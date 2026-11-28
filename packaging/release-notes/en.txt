@@ -7,3 +7,5 @@ File logs show the date when an import spans several days. Upload conflicts now 
 The folder scanner stays quiet when off and reconnects automatically when on.
 
 Interrupted uploads now recover their position automatically and finish when the server has already received the file.
+
+The upload queue shows the current attempt in a compact log, with earlier attempts available separately.

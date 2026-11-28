@@ -51,7 +51,7 @@ public sealed class ImportLinesTests
             row.SetLog([first, next]);
             row.LogEntries[0].Time.Should().Contain(Loc.IsArabic ? Loc.ToArabicDigits(previous) : previous);
             row.LogEntries[1].Time.Should().Contain(Loc.IsArabic ? Loc.ToArabicDigits(today) : today);
-            var copied = BulkImportViewModel.FormatLog(row.FileName, [first, next]).Split('\n');
+            var copied = ImportQueueLogs.FormatLog(row.FileName, [first, next]).Split('\n');
             copied[1].Should().StartWith(Loc.IsArabic ? "٢٧ نوفمبر ٢٠٢٦" : previous);
             copied[2].Should().StartWith(Loc.IsArabic ? "٢٨ نوفمبر ٢٠٢٦" : today);
 
@@ -63,6 +63,18 @@ public sealed class ImportLinesTests
             row.LogEntries.Should().BeEmpty();
         });
     }
+
+    [Theory]
+    [InlineData("en-US", "Earlier attempts (2)")]
+    [InlineData("ar", "المحاولات السابقة (٢)")]
+    public void The_earlier_attempt_count_uses_the_interface_language(string culture, string label) => WithCulture(culture, () =>
+    {
+        var row = new QueueRow("id", "video.mp4", "Video");
+        row.SetLog(new[] { "added", "started", "attempt", "resumed" }
+            .Select(code => new LogLine(DateTimeOffset.UnixEpoch, LogLevel.Info, code, code)).ToArray());
+
+        row.EarlierAttemptsLabel.Should().Be(label);
+    });
 
     [Theory]
     [InlineData("en-US", "server", "Try again")]

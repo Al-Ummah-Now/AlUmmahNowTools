@@ -2376,6 +2376,18 @@ Try again.</value>
   <data name="Import_SumFailed" xml:space="preserve">
     <value>{0} stopped</value>
   </data>
+  <data name="Import_LogEarlierAttempts" xml:space="preserve">
+    <value>Earlier attempts</value>
+  </data>
+  <data name="Import_LogCurrent" xml:space="preserve">
+    <value>Current attempt</value>
+  </data>
+  <data name="Import_LogHistory" xml:space="preserve">
+    <value>Import log</value>
+  </data>
+  <data name="Import_LogClose" xml:space="preserve">
+    <value>Close</value>
+  </data>
   <data name="Import_LogCopyButton.Text" xml:space="preserve">
     <value>Copy log</value>
   </data>
