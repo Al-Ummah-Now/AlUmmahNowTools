@@ -4097,7 +4097,7 @@
     <value>لم يعد هذا الإصدار مدعومًا</value>
   </data>
   <data name="Update_ForcedRequiredVersion" xml:space="preserve">
-    <value>حدّث إلى الإصدار</value>
+    <value>حَدِّث إلى الإصدار</value>
   </data>
   <data name="Update_Quit" xml:space="preserve">
     <value>إنهاء</value>
