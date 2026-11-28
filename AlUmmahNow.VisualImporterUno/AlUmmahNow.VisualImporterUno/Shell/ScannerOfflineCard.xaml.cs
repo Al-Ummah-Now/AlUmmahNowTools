@@ -2,6 +2,7 @@ using AlUmmahNow.VisualImporterUno.Services;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
@@ -58,19 +59,35 @@ public sealed partial class ScannerOfflineCard : UserControl
         }
 
         var status = _client.GetServiceStatus();
-        var (title, detail) = status switch
+        var (title, detail, glyph, brushKey) = status switch
         {
-            ServiceStatus.Starting => ("Scanner_StartingTitle", "Scanner_StartingDetail"),
-            ServiceStatus.Reconnecting => ("Scanner_ConnectionReconnecting", null),
-            ServiceStatus.NotAvailable => ("Scanner_FailedTitle", _client.FailureReason ?? "Scanner_ReasonConnection"),
-            _ => ("Offline_Title", "Offline_Detail"),
+            ServiceStatus.Starting => ("Scanner_StartingTitle", "Scanner_StartingDetail", "\uE895", "FanousAccentBrush"),
+            ServiceStatus.Reconnecting => ("Scanner_ConnectionReconnecting", null, "\uE895", "FanousAccentBrush"),
+            ServiceStatus.NotAvailable => ("Scanner_FailedTitle", _client.FailureReason ?? "Scanner_ReasonConnection", "\uE7BA", "FanousErrorTextBrush"),
+            _ => ("Scanner_OffTitle", "Offline_Detail", "\uE7E8", "FanousTextSecondaryBrush"),
         };
+        var tone = (Brush)Application.Current.Resources[brushKey];
+        StatusIcon.Glyph = glyph;
+        StatusIcon.Foreground = tone;
+        var failed = status == ServiceStatus.NotAvailable;
+        if (failed)
+        {
+            Card.BorderBrush = tone;
+            Title.Foreground = tone;
+        }
+        else
+        {
+            Card.ClearValue(Border.BorderBrushProperty);
+            Title.ClearValue(TextBlock.ForegroundProperty);
+        }
         Title.Text = Loc.Get(title);
         Detail.Text = detail is null ? "" : Loc.Get(detail);
         Detail.Visibility = detail is null ? Visibility.Collapsed : Visibility.Visible;
-        OpenButton.Visibility = status == ServiceStatus.Stopped ? Visibility.Visible : Visibility.Collapsed;
-        RetryButton.Visibility = status == ServiceStatus.NotAvailable ? Visibility.Visible : Visibility.Collapsed;
-        Actions.Visibility = status is ServiceStatus.Stopped or ServiceStatus.NotAvailable ? Visibility.Visible : Visibility.Collapsed;
+        var off = status == ServiceStatus.Stopped;
+        var retry = failed && detail != "Scanner_ReasonMissing";
+        OpenButton.Visibility = off ? Visibility.Visible : Visibility.Collapsed;
+        RetryButton.Visibility = retry ? Visibility.Visible : Visibility.Collapsed;
+        Actions.Visibility = off || retry ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private async void Retry_Click(object sender, RoutedEventArgs e) => await _client.EnableAsync();

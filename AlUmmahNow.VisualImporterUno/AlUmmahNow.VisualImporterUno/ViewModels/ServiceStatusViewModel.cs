@@ -274,7 +274,12 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
         };
         IsScannerBusy = state is ScannerState.Starting or ScannerState.Reconnecting;
         CanRunScannerAction = state != ScannerState.Starting && (state != ScannerState.On || IsServiceManaged);
-        ShowScannerAction = state != ScannerState.On || IsServiceManaged;
+        ShowScannerAction = state switch
+        {
+            ScannerState.On => IsServiceManaged,
+            ScannerState.Failed => _signalRClient.FailureReason != "Scanner_ReasonMissing",
+            _ => true,
+        };
         ScannerStatusColor = state switch
         {
             ScannerState.On => "#FF2FA866",

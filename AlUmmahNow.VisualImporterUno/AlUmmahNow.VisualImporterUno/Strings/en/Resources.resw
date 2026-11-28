@@ -390,12 +390,6 @@
   <data name="Scanner_NoActivity.Text" xml:space="preserve">
     <value>Nothing yet. Turning the scanner on, scans and problems are listed here.</value>
   </data>
-  <data name="Scanner_CheckingTitle" xml:space="preserve">
-    <value>Checking the scanner</value>
-  </data>
-  <data name="Scanner_CheckingDetail" xml:space="preserve">
-    <value>Looking for the folder scanner on this computer.</value>
-  </data>
   <data name="Scanner_OnTitle" xml:space="preserve">
     <value>Scanner is on</value>
   </data>
@@ -406,34 +400,19 @@
     <value>It was already running when Tools opened, so Tools uses it as is.</value>
   </data>
   <data name="Scanner_OffTitle" xml:space="preserve">
-    <value>Scanner is off</value>
+    <value>The folder scanner is off</value>
   </data>
   <data name="Scanner_OffDetail" xml:space="preserve">
     <value>Turn it on to search watched folders for new videos. Imports you start yourself still work.</value>
   </data>
   <data name="Scanner_StartingTitle" xml:space="preserve">
-    <value>Turning the scanner on</value>
+    <value>Starting the folder scanner</value>
   </data>
   <data name="Scanner_StartingDetail" xml:space="preserve">
     <value>This takes a few seconds.</value>
   </data>
-  <data name="Scanner_StoppingTitle" xml:space="preserve">
-    <value>Turning the scanner off</value>
-  </data>
-  <data name="Scanner_StoppingDetail" xml:space="preserve">
-    <value>Scans that are running finish first.</value>
-  </data>
-  <data name="Scanner_MissingTitle" xml:space="preserve">
-    <value>Scanner isn’t installed</value>
-  </data>
-  <data name="Scanner_MissingDetail" xml:space="preserve">
-    <value>Tools couldn’t find the folder scanner next to the app. Reinstalling Tools puts it back.</value>
-  </data>
   <data name="Scanner_FailedTitle" xml:space="preserve">
-    <value>Couldn’t connect to the scanner</value>
-  </data>
-  <data name="Scanner_FailedDetail" xml:space="preserve">
-    <value>Try again. If it keeps stopping, the activity below says why.</value>
+    <value>Couldn't connect to the folder scanner</value>
   </data>
   <data name="Scanner_ActionTurnOn" xml:space="preserve">
     <value>Turn on</value>
@@ -451,7 +430,7 @@
     <value>Connected</value>
   </data>
   <data name="Scanner_ConnectionReconnecting" xml:space="preserve">
-    <value>Reconnecting to the scanner…</value>
+    <value>Reconnecting to the folder scanner…</value>
   </data>
   <data name="Activity_ScannerFound" xml:space="preserve">
     <value>Found the scanner already running</value>
@@ -477,26 +456,8 @@
   <data name="Activity_ScanCancelled" xml:space="preserve">
     <value>Scan cancelled</value>
   </data>
-  <data name="Problem_ScannerCheck" xml:space="preserve">
-    <value>Couldn’t check the scanner</value>
-  </data>
-  <data name="Problem_ScannerStart" xml:space="preserve">
-    <value>Couldn’t turn the scanner on</value>
-  </data>
   <data name="Problem_ScannerStop" xml:space="preserve">
     <value>Couldn’t turn the scanner off</value>
-  </data>
-  <data name="Problem_ScannerStopped" xml:space="preserve">
-    <value>The scanner stopped unexpectedly</value>
-  </data>
-  <data name="Problem_Connect" xml:space="preserve">
-    <value>Couldn’t connect to the scanner</value>
-  </data>
-  <data name="Problem_Connection" xml:space="preserve">
-    <value>The connection to the scanner dropped</value>
-  </data>
-  <data name="Problem_Disconnect" xml:space="preserve">
-    <value>Couldn’t disconnect from the scanner</value>
   </data>
   <data name="Problem_Refresh" xml:space="preserve">
     <value>Couldn’t refresh the scanner’s state</value>
@@ -933,9 +894,6 @@
   <data name="Watch_Connected" xml:space="preserve">
     <value>Connected to the folder scanner.</value>
   </data>
-  <data name="Watch_Disconnected" xml:space="preserve">
-    <value>Disconnected from the folder scanner.</value>
-  </data>
   <data name="Watch_ScannerProblem" xml:space="preserve">
     <value>The folder scanner reported a problem</value>
   </data>
@@ -1266,9 +1224,6 @@
   <data name="Approve_StartFailed" xml:space="preserve">
     <value>Couldn’t load approvals</value>
   </data>
-  <data name="Approve_Connecting" xml:space="preserve">
-    <value>Connecting to the folder scanner…</value>
-  </data>
   <data name="Approve_Started" xml:space="preserve">
     <value>Approvals are up to date.</value>
   </data>
@@ -1442,9 +1397,6 @@
   </data>
   <data name="Stats_StatusOther" xml:space="preserve">
     <value>Done</value>
-  </data>
-  <data name="Offline_Title" xml:space="preserve">
-    <value>The folder scanner is off</value>
   </data>
   <data name="Offline_Open.Text" xml:space="preserve">
     <value>Open Folder scanner</value>
@@ -3848,10 +3800,10 @@ The posts and videos it already brought stay on the channel.</value>
     <value>The scanner could not start.</value>
   </data>
   <data name="Scanner_ReasonMissing" xml:space="preserve">
-    <value>The scanner executable could not be found.</value>
+    <value>The folder scanner isn't installed. Reinstall Tools to put it back.</value>
   </data>
   <data name="Scanner_ReasonExited" xml:space="preserve">
-    <value>The scanner process stopped unexpectedly.</value>
+    <value>The folder scanner stopped unexpectedly.</value>
   </data>
   <data name="Scanner_ReasonPort" xml:space="preserve">
     <value>The scanner’s port is in use.</value>
@@ -3863,6 +3815,6 @@ The posts and videos it already brought stay on the channel.</value>
     <value>The configured scanner address could not be reached.</value>
   </data>
   <data name="Problem_ScannerOperation" xml:space="preserve">
-    <value>The scanner could not complete an operation</value>
+    <value>Couldn't complete a folder scanner action</value>
   </data>
 </root>

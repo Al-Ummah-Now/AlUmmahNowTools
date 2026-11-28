@@ -11,6 +11,7 @@
 
     <Page.Resources>
         <converters:LocFormatConverter x:Key="LocFormat"/>
+        <converters:BoolToVisibilityConverter x:Key="BoolToVisibility"/>
         <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
         <converters:StringToVisibilityConverter x:Key="StringToVisibility"/>
     </Page.Resources>
@@ -19,7 +20,7 @@
         <StackPanel Spacing="16" Padding="24,8,24,24" MaxWidth="1200">
             <shell:ScannerOfflineCard x:Name="OfflineCard" Connected="OfflineCard_Connected" />
 
-            <StackPanel Spacing="16" Visibility="{x:Bind OfflineCard.IsConnected, Mode=OneWay}">
+            <StackPanel Spacing="16" Visibility="{x:Bind OfflineCard.IsConnected, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
 
             <!-- Actions -->
             <StackPanel Orientation="Horizontal" Spacing="12">
@@ -36,7 +37,8 @@
                     <FontIcon Glyph="&#xE72C;" FontSize="14" />
                 </Button>
             </StackPanel>
-            <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
+            <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" Style="{StaticResource ToolsMuted}"
+                       Visibility="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
 
             <!-- Numbers -->
             <shell:TileGrid MinItemWidth="200" MaxColumns="4" Spacing="16">

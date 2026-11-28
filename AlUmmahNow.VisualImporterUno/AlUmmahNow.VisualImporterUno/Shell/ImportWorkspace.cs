@@ -217,8 +217,16 @@ public sealed class ImportWorkspace : IDisposable
 
     private void SendScannerFailure(string kind, Exception error)
     {
-        if (!IsDemo)
-            Reporter.Report("caught", error, $"Folder scanner event: {kind} ({error.Message})", "/scanner");
+        if (IsDemo) return;
+
+        var message = kind == "scanner_connection_dropped"
+            ? "Folder scanner connection dropped"
+            : "Folder scanner recovery failed";
+        Reporter.Report("caught", error, message, "/scanner", new Dictionary<string, object?>
+        {
+            ["kind"] = kind,
+            ["reason"] = error.Message,
+        });
     }
 
     public void Dispose()
