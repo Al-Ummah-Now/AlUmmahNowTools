@@ -90,7 +90,7 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
             System.Diagnostics.Debug.WriteLine($"No dispatcher for the scanner view model: {ex.Message}");
         }
 
-        _metricsTimer = new System.Threading.Timer(async _ => await UpdateMetricsAsync(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+        _metricsTimer = new System.Threading.Timer(_ => UpdateMetrics(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
         SubscribeToEvents();
         ApplyConnection();
         if (_signalRClient.IsConnected) _ = ReloadScansAsync();
@@ -317,40 +317,21 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
     /// <summary>A problem staff can act on: a plain title, with the technical detail kept for the details line.</summary>
     private void Problem(string titleKey, string? detail) => Log(ActivityKind.Problem, titleKey, detail);
 
-    private async Task UpdateMetricsAsync()
+    private void UpdateMetrics()
     {
-        if (_disposed || !_signalRClient.IsConnected || !_serviceManager.IsServiceManaged) return;
+        if (_disposed || !_signalRClient.IsConnected || _serviceManager.ManagedProcessId is not int pid) return;
         try
         {
-            var info = await _serviceManager.GetServiceInfoAsync();
-            System.Diagnostics.Process? process = null;
-            if (info.IsRunning && info.ProcessId is int pid)
-            {
-                try
-                {
-                    process = System.Diagnostics.Process.GetProcessById(pid);
-                }
-                catch (Exception)
-                {
-                    process = null;
-                }
-            }
-
-            if (process == null || process.HasExited)
-            {
-                OnUi(() => ProcessText = UptimeText = MemoryText = ThreadsText = CpuText = "–");
-                return;
-            }
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            if (process.HasExited) return;
 
             var uptime = DateTime.Now - process.StartTime;
             var memory = process.WorkingSet64;
             var threads = process.Threads.Count;
-            var id = process.Id;
-            process.Dispose();
             OnUi(() =>
             {
                 if (!_signalRClient.IsConnected) return;
-                ProcessText = Loc.IsArabic ? Loc.ToArabicDigits(id.ToString(System.Globalization.CultureInfo.InvariantCulture)) : id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                ProcessText = Loc.IsArabic ? Loc.ToArabicDigits(pid.ToString(System.Globalization.CultureInfo.InvariantCulture)) : pid.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 UptimeText = Loc.Duration(uptime);
                 MemoryText = Loc.Bytes(memory);
                 ThreadsText = Loc.Number(threads);
