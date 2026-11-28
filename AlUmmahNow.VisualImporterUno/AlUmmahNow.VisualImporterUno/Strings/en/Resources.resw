@@ -2130,6 +2130,12 @@ Try again.</value>
   <data name="ImportError_videos_unreachable" xml:space="preserve">
     <value>Couldn’t reach the Al Ummah Now videos service. Check the connection.</value>
   </data>
+  <data name="ImportError_upload_offset_conflict" xml:space="preserve">
+    <value>The server could not confirm where the upload stopped. Try again to resume.</value>
+  </data>
+  <data name="ImportError_upload_already_complete" xml:space="preserve">
+    <value>The server says this upload is complete. Try again to verify it and finish.</value>
+  </data>
   <data name="ImportError_upload_refused" xml:space="preserve">
     <value>The upload was refused.</value>
   </data>

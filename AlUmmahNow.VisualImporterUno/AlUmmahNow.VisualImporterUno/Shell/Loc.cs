@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using AlUmmahNow.ToolsCore.Import;
 using Windows.ApplicationModel.Resources;
 
 namespace AlUmmahNow.VisualImporterUno.Shell;
@@ -137,10 +138,12 @@ public static class Loc
     public static string Groups(IEnumerable<string> groups) => string.Join(IsArabic ? "؛ " : "\u00A0· ", groups);
 
     /// <summary>A time of day in the device's zone: "2:05 PM" / «٢:٠٥ م».</summary>
-    public static string Time(DateTime local)
+    public static string Time(DateTime local) => Time(local, forDisplay: true);
+
+    private static string Time(DateTime local, bool forDisplay)
     {
         var text = local.ToString("t", CultureInfo.CurrentUICulture).Replace('\u202F', '\u00A0');
-        return IsArabic ? ToArabicDigits(text) : text;
+        return IsArabic ? ArabicDigits(text, forDisplay) : text;
     }
 
     /// <summary>
@@ -152,7 +155,10 @@ public static class Loc
     public static string ZoneLabel(DateTime local) => ZoneLabel(local, TimeZoneInfo.Local, IsArabic);
 
     /// <summary>The label for a given zone (tests pin the zone and the language).</summary>
-    public static string ZoneLabel(DateTime local, TimeZoneInfo zone, bool arabic)
+    public static string ZoneLabel(DateTime local, TimeZoneInfo zone, bool arabic) =>
+        ZoneLabel(local, zone, arabic, forDisplay: true);
+
+    private static string ZoneLabel(DateTime local, TimeZoneInfo zone, bool arabic, bool forDisplay)
     {
         var offset = zone.GetUtcOffset(local);
         if (!arabic && UsZoneName(zone, local) is { } us) return us;
@@ -160,7 +166,7 @@ public static class Loc
         var name = arabic ? "غرينتش" : "GMT";
         if (offset == TimeSpan.Zero) return name;
         var number = OffsetNumber(offset);
-        return name + (offset < TimeSpan.Zero ? "-" : "+") + (arabic ? ToArabicDigits(number) : number);
+        return name + (offset < TimeSpan.Zero ? "-" : "+") + (arabic ? ArabicDigits(number, forDisplay) : number);
     }
 
     private static string OffsetNumber(TimeSpan offset)
@@ -192,6 +198,18 @@ public static class Loc
 
     /// <summary>A time of day with the device's zone: "2:05 PM EST" / «٢:٠٥ م غرينتش-٥».</summary>
     public static string TimeWithZone(DateTime local) => Time(local) + " " + ZoneLabel(local);
+
+    public static bool LogSpansDays(IReadOnlyList<LogLine> lines) =>
+        lines.Count > 1 && lines.Any(line => line.At.LocalDateTime.Date != lines[0].At.LocalDateTime.Date);
+
+    public static string LogTime(DateTimeOffset at, bool showDate, bool forDisplay = true)
+    {
+        var local = at.LocalDateTime;
+        var time = Time(local, forDisplay) + " " + ZoneLabel(local, TimeZoneInfo.Local, IsArabic, forDisplay);
+        if (!showDate) return time;
+        var date = local.ToString("d MMM yyyy", CultureInfo.CurrentUICulture);
+        return Format("When_Date", IsArabic ? ArabicDigits(date, forDisplay) : date, time);
+    }
 
     /// <summary>The same moment in UTC, with its date, for a time's tooltip: "Nov 22, 2026, 7:05 PM UTC" / «٢٢ نوفمبر ٢٠٢٦، ٧:٠٥ م غرينتش».</summary>
     public static string UtcText(DateTimeOffset at)
@@ -297,13 +315,15 @@ public static class Loc
     }
 
     /// <summary>Western digits to Arabic-Indic; digits already Arabic-Indic are left as they are.</summary>
-    public static string ToArabicDigits(string text)
+    public static string ToArabicDigits(string text) => ArabicDigits(text, forDisplay: true);
+
+    private static string ArabicDigits(string text, bool forDisplay)
     {
 #if HAS_UNO
         // Uno's Skia text lays a line out left to right and flips each right-to-left run character by character, and it
         // counts Arabic-Indic digits as right-to-left, so «١٤» would show as «٤١». Each number is stored back to front so
         // the flip puts it the right way round. Windows draws text natively and needs nothing.
-        text = DigitRun.Replace(text, m => Convert(new string(m.Value.Reverse().ToArray())));
+        if (forDisplay) text = DigitRun.Replace(text, m => Convert(new string(m.Value.Reverse().ToArray())));
 #endif
         return Convert(text);
     }

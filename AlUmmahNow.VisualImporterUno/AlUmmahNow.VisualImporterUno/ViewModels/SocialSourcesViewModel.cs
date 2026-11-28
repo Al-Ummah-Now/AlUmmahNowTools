@@ -511,6 +511,11 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
                     file.Progress = "";
                     file.Error = Loc.KeepLastWords(Loc.Get("Takeout_Error_upload_gone"));
                 }
+                catch (TusException ex) when (ex.Status == 409 && ex.Code is not null)
+                {
+                    file.Progress = "";
+                    file.Error = Loc.KeepLastWords(BulkImportViewModel.ErrorText(ex));
+                }
                 catch (Exception ex) when (ex is TusException or IOException or InvalidOperationException or HttpRequestException)
                 {
                     file.Progress = "";

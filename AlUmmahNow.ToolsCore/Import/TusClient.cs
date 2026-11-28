@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace AlUmmahNow.ToolsCore.Import;
 
@@ -140,12 +142,14 @@ public sealed class TusGoneException : Exception
 /// <summary>A TUS request failed. <see cref="Status"/> is 0 when it was never answered.</summary>
 public sealed class TusException : Exception
 {
-    public TusException(int status, string message, TimeSpan? retryAfter = null, Exception? inner = null) : base(message, inner)
+    public TusException(int status, string message, TimeSpan? retryAfter = null, Exception? inner = null, string? code = null) : base(message, inner)
     {
         Status = status;
         RetryAfter = retryAfter;
+        Code = code;
     }
 
+    public string? Code { get; }
     public int Status { get; }
     public TimeSpan? RetryAfter { get; }
     public bool IsRetryable => Status is 0 or 401 or 408 or 409 or 412 or 423 or 429 or >= 500;
@@ -239,8 +243,47 @@ public class TusClient
         request.Headers.Add("Upload-Offset", offset.ToString(System.Globalization.CultureInfo.InvariantCulture));
         request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/offset+octet-stream");
         using var response = await SendAsync(request, ct).ConfigureAwait(false);
-        if (response.StatusCode != HttpStatusCode.NoContent && !response.IsSuccessStatusCode) throw Failure(response, "PATCH");
+        if (response.StatusCode == HttpStatusCode.Conflict)
+        {
+            var conflict = await PatchConflictAsync(response, ct).ConfigureAwait(false);
+            // The chunk may already be stored. HEAD confirms where to continue. If it cannot
+            // move forward, leave the upload intact and let the caller retry with backoff.
+            var confirmed = await OffsetAsync(upload, token, ct).ConfigureAwait(false);
+            if (confirmed > offset) return confirmed;
+            throw conflict;
+        }
+        if (!response.IsSuccessStatusCode) throw Failure(response, "PATCH");
         return Offset(response) ?? offset + part.Length;
+    }
+
+    private static async Task<TusException> PatchConflictAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        JsonNode? body = null;
+        try
+        {
+            body = JsonNode.Parse(await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false));
+        }
+        catch (JsonException)
+        {
+            // A proxy can send an empty or non-JSON 409. HEAD is still safe.
+        }
+        var code = ImportApiClient.ErrorField(body, "code");
+        // Older servers use the generic conflict code and keep the reason in the legacy error string.
+        if (code is null or "conflict" or "http_409")
+        {
+            code = (body as JsonObject)?["error"] is JsonValue reason && reason.TryGetValue<string>(out var text)
+                ? text switch
+                {
+                    "Upload already completed" => "upload_completed",
+                    "Offset mismatch" => "offset_mismatch",
+                    _ => code,
+                }
+                : code;
+        }
+        var message = code == "upload_completed"
+            ? "The server says this upload is complete. Try again to verify it and finish."
+            : "The server could not confirm the upload position. Try again to resume the upload.";
+        return new TusException(409, message, RetryAfter(response), code: code ?? "conflict");
     }
 
     public static string EncodeMetadata(IReadOnlyDictionary<string, string> metadata)
@@ -278,7 +321,9 @@ public class TusClient
     {
         var status = (int)response.StatusCode;
         if (status is 404 or 410) return new TusGoneException($"The upload is gone ({what} {status})");
-        return new TusException(status, $"{what} failed with {status}", response.Headers.RetryAfter?.Delta
-            ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow));
+        return new TusException(status, $"{what} failed with {status}", RetryAfter(response));
     }
+
+    private static TimeSpan? RetryAfter(HttpResponseMessage response) =>
+        response.Headers.RetryAfter?.Delta ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow);
 }

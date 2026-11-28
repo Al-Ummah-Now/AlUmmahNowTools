@@ -435,6 +435,7 @@ public sealed class ImportQueue : IDisposable
     private readonly object _cleanGate = new();
     private Task _cleaning = Task.CompletedTask;
     private bool _stopped;
+    private bool _prunedLogs;
 
     public ImportQueue(string path, IEnumerable<IImportStep> steps, IImportFailureSink? sink = null, TimeProvider? time = null, Func<int, TimeSpan>? backoff = null, WorkFolders? work = null)
     {
@@ -528,6 +529,7 @@ public sealed class ImportQueue : IDisposable
             foreach (var item in items)
             {
                 if (_items.Any(i => i.Id == item.Id)) continue;
+                item.Log.Clear();
                 AppendLog(item, LogLevel.Info, "added", $"Added: {item.Video.FileName}", item.Video.FileName);
                 // Nothing starts while all is paused
                 if (held && item.Pausable) PauseLocked(item);
@@ -639,7 +641,7 @@ public sealed class ImportQueue : IDisposable
     }
 
     /// <summary>The step starts from its first attempt.</summary>
-    private static void Again(QueueItem item, StepState step)
+    private void Again(QueueItem item, StepState step)
     {
         step.Status = StepStatus.Pending;
         step.Attempts = 0;
@@ -771,6 +773,7 @@ public sealed class ImportQueue : IDisposable
             _items.RemoveAll(items.Contains);
             foreach (var item in items)
             {
+                item.Log.Clear();
                 // A running step lets go of its files first (RunStepAsync)
                 if (_running.TryGetValue(item.Id, out var cts)) Cancel(cts);
                 else idle.Add(item);
@@ -810,6 +813,7 @@ public sealed class ImportQueue : IDisposable
         {
             done = _items.Where(i => i.Phase == ItemPhase.Done).ToList();
             _items.RemoveAll(i => i.Phase == ItemPhase.Done);
+            foreach (var item in done) item.Log.Clear();
             if (done.Count > 0) SaveLocked();
         }
         if (done.Count > 0) Notify(null);
@@ -822,6 +826,12 @@ public sealed class ImportQueue : IDisposable
     public IReadOnlyList<LogLine> LogLines(string id)
     {
         lock (_gate) return _items.FirstOrDefault(i => i.Id == id)?.Log.ToList() ?? new List<LogLine>();
+    }
+
+    /// <summary>A snapshot for a specific entry, if it is still in the queue.</summary>
+    public IReadOnlyList<LogLine> LogLines(QueueItem item)
+    {
+        lock (_gate) return _items.Contains(item) ? item.Log.ToList() : [];
     }
 
     /// <summary>The file's log as English text, oldest first, for support.</summary>
@@ -839,6 +849,7 @@ public sealed class ImportQueue : IDisposable
         lock (_gate)
         {
             if (_loop is not null) return;
+            if (_prunedLogs) SaveLocked();
             _stopped = false;
             _loop = new CancellationTokenSource();
             var ct = _loop.Token;
@@ -1046,7 +1057,7 @@ public sealed class ImportQueue : IDisposable
                 step.Status = StepStatus.Pending;
                 step.Attempts = Math.Max(0, step.Attempts - 1);
                 step.WaitingOnServer = wasWaiting;
-                AppendLog(item, LogLevel.Info, "stopped", $"{step.Kind}: stopped", step.Kind.ToString());
+                if (_items.Contains(item)) AppendLog(item, LogLevel.Info, "stopped", $"{step.Kind}: stopped", step.Kind.ToString());
                 Finish(item);
             }
             Notify(item.Id);
@@ -1062,6 +1073,13 @@ public sealed class ImportQueue : IDisposable
         IReadOnlyList<LogLine>? logSnapshot = null;
         lock (_gate)
         {
+            if (!_items.Contains(item))
+            {
+                // The file was removed while this attempt ended. There is no longer a log or failure to report.
+                Finish(item);
+                _wake.Release();
+                return;
+            }
             if (failure is null && result == StepResult.NoVideo)
             {
                 SkipNoVideo(item, step);
@@ -1147,7 +1165,11 @@ public sealed class ImportQueue : IDisposable
             }
             catch (Exception ex)
             {
-                lock (_gate) AppendLog(item, LogLevel.Warning, "report_failed", $"The failure could not be reported to the server: {Describe(ex)}", ErrorCode(ex), Describe(ex));
+                lock (_gate)
+                {
+                    if (_items.Contains(item))
+                        AppendLog(item, LogLevel.Warning, "report_failed", $"The failure could not be reported to the server: {Describe(ex)}", ErrorCode(ex), Describe(ex));
+                }
             }
         }
 
@@ -1194,6 +1216,8 @@ public sealed class ImportQueue : IDisposable
         ImportApiException { Status: 401 } => "signed_out",
         ImportApiException => "server",
         TusException { Status: 0 } => "videos_unreachable",
+        TusException { Status: 409, Code: "upload_completed" } => "upload_already_complete",
+        TusException { Status: 409, Code: not null } => "upload_offset_conflict",
         TusException => "upload_refused",
         TusGoneException => "upload_gone",
         AlreadyImportedException => "already_imported",
@@ -1233,9 +1257,9 @@ public sealed class ImportQueue : IDisposable
 
     private void Notify(string? id) => Changed?.Invoke(id);
 
-    private static void AppendLog(QueueItem item, LogLevel level, string code, string text, params string[] args)
+    private void AppendLog(QueueItem item, LogLevel level, string code, string text, params string[] args)
     {
-        item.Log.Add(new LogLine(DateTimeOffset.UtcNow, level, text, code, args.Length == 0 ? null : args));
+        item.Log.Add(new LogLine(_time.GetUtcNow(), level, text, code, args.Length == 0 ? null : args));
         if (item.Log.Count > MaxLogLines) item.Log.RemoveRange(0, item.Log.Count - MaxLogLines);
     }
 
@@ -1255,6 +1279,16 @@ public sealed class ImportQueue : IDisposable
             _account = saved.Account;
             foreach (var item in saved.Items ?? new List<QueueItem>())
             {
+                // Logs live inside their queue item. An older caller could add the same object again
+                // with its previous log still attached. A second "added" starts a new entry's history.
+                var lastAdded = item.Log.FindLastIndex(line => line.Code == "added");
+                var currentLife = lastAdded > item.Log.FindIndex(line => line.Code == "added") ? lastAdded : 0;
+                var discard = Math.Max(currentLife, item.Log.Count - MaxLogLines);
+                if (discard > 0)
+                {
+                    item.Log.RemoveRange(0, discard);
+                    _prunedLogs = true;
+                }
                 // A step that was running when the app closed starts again (an upload from its saved offset)
                 foreach (var step in item.Steps.Where(s => s.Status == StepStatus.Running))
                 {
@@ -1293,6 +1327,7 @@ public sealed class ImportQueue : IDisposable
         // Pause all ends with the last file it paused (resumed, finished or removed)
         _allPaused = HeldLocked;
         AtomicFile.Write(_path, JsonSerializer.Serialize(new Saved(_settings, _items, _allPaused, _account, VideoProbeVersion), Json));
+        _prunedLogs = false;
     }
 
     private sealed class Context : IStepContext
@@ -1309,7 +1344,11 @@ public sealed class ImportQueue : IDisposable
 
         public void Log(LogLevel level, string code, string text, params string[] args)
         {
-            lock (_queue._gate) AppendLog(_item, level, code, text, args);
+            lock (_queue._gate)
+            {
+                if (!_queue._items.Contains(_item)) return;
+                _queue.AppendLog(_item, level, code, text, args);
+            }
             _queue.Notify(_item.Id);
         }
 

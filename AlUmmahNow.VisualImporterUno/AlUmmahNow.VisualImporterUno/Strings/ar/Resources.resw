@@ -2445,6 +2445,12 @@
   <data name="ImportError_videos_unreachable" xml:space="preserve">
     <value>تعذّر الوصول إلى خدمة المرئيات في الأمة الآن. تحقّق من الاتصال.</value>
   </data>
+  <data name="ImportError_upload_offset_conflict" xml:space="preserve">
+    <value>تعذّر على الخادم تحديد موضع توقّف الرفع. أعد المحاولة للمتابعة.</value>
+  </data>
+  <data name="ImportError_upload_already_complete" xml:space="preserve">
+    <value>يشير الخادم إلى اكتمال الرفع. أعد المحاولة للتحقق منه والمتابعة.</value>
+  </data>
   <data name="ImportError_upload_refused" xml:space="preserve">
     <value>رُفض الرفع.</value>
   </data>

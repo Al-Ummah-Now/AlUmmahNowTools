@@ -246,6 +246,7 @@ internal sealed class FakeServer : HttpMessageHandler
     public long? LoseAt;
     public bool LoseKeeps;
     public int LoseStatus = 502;
+    public string? LoseBody;
     /// <summary>Answer this to every DELETE</summary>
     public int? DeleteStatus;
     /// <summary>Answer 503 to this many DELETEs first</summary>
@@ -333,7 +334,9 @@ internal sealed class FakeServer : HttpMessageHandler
                 if (lost)
                 {
                     LoseAt = null;
-                    return new HttpResponseMessage((HttpStatusCode)LoseStatus);
+                    return LoseBody is { } payload
+                        ? Json((HttpStatusCode)LoseStatus, payload)
+                        : new HttpResponseMessage((HttpStatusCode)LoseStatus);
                 }
             }
             answer.Headers.Add("Upload-Offset", up.Data.Length.ToString());
@@ -625,6 +628,22 @@ public class UploadStepTests
         Assert.Equal(File.ReadAllBytes(path), Assert.Single(server.Uploads).Value.Data.ToArray());
     }
 
+    [Theory]
+    [InlineData(1000, "{\"error\":{\"code\":\"offset_mismatch\"}}")]
+    [InlineData(2000, "{\"code\":\"conflict\",\"error\":\"Upload already completed\"}")]
+    public async Task A_patch_conflict_resumes_from_head_without_resending_stored_bytes(int at, string body)
+    {
+        var server = new FakeServer { LoseAt = at, LoseKeeps = true, LoseStatus = 409, LoseBody = body };
+        var (item, path) = Item(2500);
+
+        Assert.Equal(StepResult.Done, await Step(server).RunAsync(item, new RecordingContext(), default));
+
+        Assert.Equal(File.ReadAllBytes(path), Assert.Single(server.Uploads).Value.Data.ToArray());
+        Assert.Equal(3, server.Calls.Count(c => c.Method == "PATCH"));
+        Assert.Equal(2, server.Calls.Count(c => c.Method == "HEAD"));
+        Assert.Contains("item-1", server.Uploaded);
+    }
+
     [Fact]
     public async Task Lost_upload_restarts_once_even_across_queue_attempts()
     {
@@ -830,6 +849,123 @@ public class ImportQueueTests
         queue.Retry(item.Id);
         Assert.Equal(StepStatus.Pending, queue.Items[0].Steps[0].Status);
         Assert.Equal(0, queue.Items[0].Steps[0].Attempts);
+    }
+
+    [Theory]
+    [InlineData("{\"error\":{\"code\":\"offset_mismatch\"}}", "upload_offset_conflict")]
+    [InlineData("{\"code\":\"conflict\",\"error\":\"Upload already completed\"}", "upload_already_complete")]
+    [InlineData("Not JSON", "upload_offset_conflict")]
+    public async Task A_patch_conflict_without_progress_uses_queue_backoff_and_can_be_retried(string body, string code)
+    {
+        var requests = new List<HttpMethod>();
+        var handler = new FakeHandler
+        {
+            Answer = request =>
+            {
+                requests.Add(request.Method);
+                if (request.Method == HttpMethod.Patch) return FakeHandler.Json(HttpStatusCode.Conflict, body);
+                var reply = new HttpResponseMessage(HttpStatusCode.OK);
+                reply.Headers.Add("Upload-Offset", "0");
+                return reply;
+            },
+        };
+        var tus = new TusClient(handler);
+        var step = new ScriptedStep(ImportStepKind.Hash, async (_, _, ct) =>
+        {
+            await tus.PatchAsync(new Uri("https://videos.example/api/videos/tus/upload"), "token", new byte[10], 0, ct);
+            return StepResult.Done;
+        });
+        var now = new ManualImportTime();
+        using var queue = new ImportQueue(QueuePath(), [step], time: now, backoff: _ => TimeSpan.FromSeconds(10));
+        queue.Settings.MaxAttempts = 2;
+        var item = QueueItem.For(Video(), "b1", "ch1", now.GetUtcNow());
+        queue.Add([item]);
+
+        await Drain(queue, () => item.Phase == ItemPhase.RetryWaiting);
+        Assert.Equal(new[] { HttpMethod.Patch, HttpMethod.Head }, requests);
+        Assert.Equal(now.GetUtcNow().AddSeconds(10), item.CurrentStep!.NextAttemptAt);
+        Assert.Equal(code, Assert.Single(item.Log, l => l.Code == "attempt_failed").Args![2]);
+        Assert.Equal(0, queue.Pump());
+
+        now.Now = now.Now.AddSeconds(10);
+        await Drain(queue, () => item.Phase == ItemPhase.Failed);
+        Assert.Equal(code, item.CurrentStep.LastErrorCode);
+        Assert.Contains("Try again", item.CurrentStep.LastError);
+        Assert.DoesNotContain("PATCH failed with 409", queue.LogText(item.Id));
+        Assert.True(item.CurrentStep.CanTryAgain);
+        queue.Retry(item.Id);
+        Assert.Equal(StepStatus.Pending, item.CurrentStep.Status);
+    }
+
+    private sealed class ManualImportTime : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 11, 28, 18, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_removed_or_cleared_entry_has_no_log_and_readding_the_file_starts_a_new_log(bool clearDone)
+    {
+        var path = QueuePath();
+        var when = new ManualImportTime();
+        var initial = QueueItem.For(Video(), "b1", "ch1", when.Now);
+        var live = QueueItem.For(Video("other.mp4"), "b1", "ch1", when.Now);
+        string newId;
+        using (var queue = new ImportQueue(path, All(), time: when))
+        {
+            queue.Add([initial, live]);
+            queue.Pause(live.Id);
+            if (clearDone)
+            {
+                await Drain(queue, () => initial.Phase == ItemPhase.Done);
+                Assert.Equal(1, queue.ClearDone());
+            }
+            else
+            {
+                queue.Pause(initial.Id);
+                queue.Remove(initial.Id);
+            }
+            Assert.Empty(initial.Log);
+            Assert.Empty(queue.LogLines(initial.Id));
+            Assert.Empty(queue.LogLines(initial));
+
+            when.Now = when.Now.AddDays(1);
+            var added = QueueItem.For(initial.Video, "b2", initial.ChannelId, when.Now);
+            newId = added.Id;
+            added.Log.Add(new LogLine(initial.CreatedAt, LogLevel.Info, "Old entry's event"));
+            queue.Add([added]);
+            Assert.Equal("added", Assert.Single(queue.LogLines(newId)).Code);
+            Assert.DoesNotContain("Old entry's event", DiagnosticLog.Build(added, "v1", lines: queue.LogLines(added)).Content);
+        }
+
+        Assert.DoesNotContain(initial.Id, File.ReadAllText(path));
+        using var restarted = new ImportQueue(path, []);
+        Assert.Empty(restarted.LogLines(initial.Id));
+        Assert.Equal(new[] { "added", "paused" }, restarted.LogLines(live.Id).Select(l => l.Code));
+        Assert.Equal(when.Now, Assert.Single(restarted.LogLines(newId)).At);
+    }
+
+    [Fact]
+    public async Task Startup_prunes_the_history_before_a_reused_entry_was_added_again()
+    {
+        var path = QueuePath();
+        var when = new ManualImportTime();
+        var item = QueueItem.For(Video(), "b1", "ch1", when.Now);
+        using (var original = new ImportQueue(path, [], time: when))
+        {
+            original.Add([item]);
+            original.Pause(item.Id);
+            when.Now = when.Now.AddDays(1);
+            item.Log.Add(new LogLine(when.Now, LogLevel.Info, "Added again", "added"));
+            item.Log.Add(new LogLine(when.Now.AddMinutes(1), LogLevel.Info, "Resumed", "resumed"));
+        }
+
+        using var restarted = new ImportQueue(path, []);
+        Assert.Equal(new[] { "added", "resumed" }, restarted.LogLines(item.Id).Select(l => l.Code));
+        restarted.Start();
+        Assert.DoesNotContain("\"code\":\"paused\"", await File.ReadAllTextAsync(path));
     }
 
     [Fact]

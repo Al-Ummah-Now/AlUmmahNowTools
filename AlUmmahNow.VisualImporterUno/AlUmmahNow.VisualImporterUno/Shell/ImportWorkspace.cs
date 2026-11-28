@@ -59,8 +59,12 @@ public sealed class ImportWorkspace : IDisposable
         {
             // Screenshots show a queue in every state; nothing runs and nothing is sent
             Queue.Add(DemoImport.QueueItems(Environment));
-            DemoImport.Settle(Queue);
-            DemoImport.SettleState(Queue);
+            if (DemoImport.State == "upload-conflict") DemoImport.SettleUploadConflict(Queue.Items.Single());
+            else
+            {
+                DemoImport.Settle(Queue);
+                DemoImport.SettleState(Queue);
+            }
         }
         else if (AppInstance.OwnsQueue)
         {
@@ -371,11 +375,32 @@ internal static class DemoImport
             Video(folder, "fiqh-of-fasting-14.mp4", 1_110_183_936, "فقه الصيام، الدرس الرابع عشر: تفسير آيات الصيام", Array.Empty<string>(), false, true),
             Video(folder, "fiqh-of-fasting-15.mp4", 1_046_478_848, "فقه الصيام، الدرس الخامس عشر: مراجعة", Array.Empty<string>(), false, true),
         };
+        if (State == "upload-conflict")
+        {
+            yield return QueueItem.For(files[3], "batch_demo", ChannelId, start.AddDays(-1), serverEncodes: true);
+            yield break;
+        }
         for (var i = 0; i < files.Length; i++)
         {
             // The ninth file's batch was added with "Let the server encode"; the last two were transcribed here
             yield return QueueItem.For(files[i], "batch_demo", ChannelId, start.AddSeconds(i), serverEncodes: i == 8, transcribe: i >= 9 ? new TranscribeChoice(null, CoreTranscriber.DefaultModel) : null, translate: i >= 9);
         }
+    }
+
+    public static void SettleUploadConflict(QueueItem item)
+    {
+        const string code = "upload_offset_conflict";
+        const string reason = "The server could not confirm where the upload stopped. Try again to resume.";
+        var upload = item.Steps.Single(step => step.Kind == ImportStepKind.Upload);
+        foreach (var step in item.Steps.Where(step => step.Kind < ImportStepKind.Upload)) step.Status = StepStatus.Done;
+        upload.Status = StepStatus.Failed;
+        upload.Attempts = 3;
+        upload.LastError = reason;
+        upload.LastErrorCode = code;
+        upload.Retryable = true;
+        item.Log[0] = item.Log[0] with { At = item.CreatedAt };
+        item.Log.Add(new LogLine(item.CreatedAt.AddMinutes(1), LogLevel.Info, "Upload started", "started", ["Upload"]));
+        item.Log.Add(new LogLine(Now, LogLevel.Error, reason, "failed", ["Upload", "3", code, "ERR-7K2M-Q9XD", reason]));
     }
 
     /// <summary>What <c>TOOLS_DEMO_IMPORT</c> asks for beyond the settled queue.</summary>
