@@ -247,6 +247,11 @@ internal sealed class FakeServer : HttpMessageHandler
     public bool LoseKeeps;
     public int LoseStatus = 502;
     public string? LoseBody;
+    public long? RewindTo;
+    public int? CompletedHeadStatus;
+    public int? CompletedPatchStatus;
+    public Action? BeforeHead;
+    public Func<long, Action, CancellationToken, Task>? BeforePatch;
     /// <summary>Answer this to every DELETE</summary>
     public int? DeleteStatus;
     /// <summary>Answer 503 to this many DELETEs first</summary>
@@ -275,6 +280,11 @@ internal sealed class FakeServer : HttpMessageHandler
             // The second opening resumes: the earlier proxy upload goes on
             var resume = OpenCount > 1 && Uploads.Count > 0 ? ",\"tusUploadId\":\"" + Uploads.Keys.First() + "\",\"reused\":true" : "";
             return Json(HttpStatusCode.Created, "{\"success\":true,\"result\":{\"item\":{\"id\":\"item-1\",\"batchId\":\"b1\",\"videoId\":\"vid-1\",\"state\":\"initiated\",\"error\":null},\"upload\":{\"videoId\":\"vid-1\",\"tusSessionId\":\"sess-" + OpenCount + "\",\"chunkSize\":1000,\"resumable\":true" + resume + "}}}");
+        }
+        if (path == "/api/content/videos/vid-1")
+        {
+            var status = Uploads.Values.Any(up => up.Data.Length == up.Length) ? "processing" : "uploading";
+            return Json(HttpStatusCode.OK, $$$"""{"success":true,"result":{"status":"{{{status}}}","isDeleted":false}}""");
         }
         if (path.EndsWith("/uploaded"))
         {
@@ -316,6 +326,9 @@ internal sealed class FakeServer : HttpMessageHandler
             }
             if (request.Method == HttpMethod.Head)
             {
+                BeforeHead?.Invoke();
+                if (CompletedHeadStatus is { } status && up.Data.Length == up.Length)
+                    return new HttpResponseMessage((HttpStatusCode)status);
                 answer = new HttpResponseMessage(HttpStatusCode.OK);
             }
             else if (request.Method == HttpMethod.Patch)
@@ -330,7 +343,16 @@ internal sealed class FakeServer : HttpMessageHandler
                 if (offset != up.Data.Length) return new HttpResponseMessage(HttpStatusCode.Conflict);
                 var chunk = await request.Content!.ReadAsByteArrayAsync(ct);
                 var lost = LoseAt == offset;
-                if (!lost || LoseKeeps) up.Data.Write(chunk);
+                void Commit()
+                {
+                    up.Data.Position = offset;
+                    up.Data.Write(chunk);
+                }
+                if (BeforePatch is { } beforePatch) await beforePatch(offset, Commit, ct);
+                if (!lost || LoseKeeps) Commit();
+                if (lost && RewindTo is { } rewind) up.Data.SetLength(rewind);
+                if (CompletedPatchStatus is { } completed && up.Data.Length == up.Length)
+                    return new HttpResponseMessage((HttpStatusCode)completed);
                 if (lost)
                 {
                     LoseAt = null;
@@ -612,7 +634,6 @@ public class UploadStepTests
     }
 
     [Theory]
-    [InlineData(409)]
     [InlineData(412)]
     [InlineData(503)]
     public async Task Contention_leaves_the_same_upload_for_a_queue_retry(int status)
@@ -642,6 +663,117 @@ public class UploadStepTests
         Assert.Equal(3, server.Calls.Count(c => c.Method == "PATCH"));
         Assert.Equal(2, server.Calls.Count(c => c.Method == "HEAD"));
         Assert.Contains("item-1", server.Uploaded);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(500)]
+    [InlineData(1000)]
+    public async Task A_patch_conflict_rewinds_to_the_server_offset(long rewind)
+    {
+        var server = new FakeServer { LoseAt = 2000, LoseStatus = 409, RewindTo = rewind };
+        var (item, path) = Item(2500);
+
+        Assert.Equal(StepResult.Done, await Step(server).RunAsync(item, new RecordingContext(), default));
+
+        Assert.Equal(File.ReadAllBytes(path), Assert.Single(server.Uploads).Value.Data.ToArray());
+        Assert.Equal(1, server.OpenCount);
+        Assert.Contains("item-1", server.Uploaded);
+    }
+
+    [Fact]
+    public async Task Rewinding_verifies_the_saved_prefix_before_resending_even_past_the_new_offset()
+    {
+        var server = new FakeServer { LoseAt = 2000, LoseStatus = 503, RewindTo = 500 };
+        var (item, path) = Item(2500);
+        await Assert.ThrowsAsync<TusException>(() => Step(server).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal(2000, item.SentTo);
+        item = JsonSerializer.Deserialize<QueueItem>(JsonSerializer.Serialize(item))!;
+        var modified = File.GetLastWriteTimeUtc(path);
+        var bytes = File.ReadAllBytes(path);
+        bytes[1500] ^= 0xff;
+        File.WriteAllBytes(path, bytes);
+        File.SetLastWriteTimeUtc(path, modified);
+        var patchCount = server.Calls.Count(c => c.Method == "PATCH");
+
+        var error = await Assert.ThrowsAsync<StepFailedException>(() => Step(server).RunAsync(item, new RecordingContext(), default));
+
+        Assert.Equal("content_changed", error.Code);
+        Assert.Equal(patchCount, server.Calls.Count(c => c.Method == "PATCH"));
+        Assert.Empty(server.Uploaded);
+    }
+
+    [Fact]
+    public async Task A_conflict_at_the_same_offset_is_retried_without_waiting_for_the_queue()
+    {
+        var server = new FakeServer { LoseAt = 1000, LoseStatus = 409 };
+        var (item, path) = Item(2500);
+
+        Assert.Equal(StepResult.Done, await Step(server).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal(File.ReadAllBytes(path), Assert.Single(server.Uploads).Value.Data.ToArray());
+        Assert.Equal(4, server.Calls.Count(c => c.Method == "PATCH"));
+    }
+
+    [Theory]
+    [InlineData(409, null)]
+    [InlineData(409, 404)]
+    [InlineData(409, 410)]
+    [InlineData(404, 404)]
+    [InlineData(410, 410)]
+    public async Task An_uncertain_final_patch_checks_video_state_before_finishing(int patchStatus, int? headStatus)
+    {
+        var server = new FakeServer { CompletedPatchStatus = patchStatus, CompletedHeadStatus = headStatus };
+        var (item, _) = Item(2500);
+
+        Assert.Equal(StepResult.Done, await Step(server).RunAsync(item, new RecordingContext(), default));
+
+        Assert.Equal(2500, item.UploadOffset);
+        Assert.Equal(1, server.OpenCount);
+        Assert.Single(server.Calls, c => c.Path == "/api/content/videos/vid-1");
+        Assert.Contains("item-1", server.Uploaded);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Resume_waits_for_a_chunk_that_can_commit_after_the_request_ends(bool pause)
+    {
+        var server = new FakeServer();
+        var (item, path) = Item(2500);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Action? commit = null;
+        server.BeforePatch = async (offset, store, ct) =>
+        {
+            Assert.Equal(0, offset);
+            server.BeforePatch = null;
+            commit = store;
+            entered.SetResult();
+            if (pause) await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            throw new TaskCanceledException("The HTTP request timed out");
+        };
+        var step = Step(server);
+        using var stop = new CancellationTokenSource();
+        var run = step.RunAsync(item, new RecordingContext(), stop.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        if (pause)
+        {
+            stop.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
+        }
+        else await Assert.ThrowsAsync<TusException>(() => run);
+
+        // A restarted process knows that the previous request had an uncertain outcome.
+        item = JsonSerializer.Deserialize<QueueItem>(JsonSerializer.Serialize(item))!;
+        var heads = 0;
+        server.BeforeHead = () =>
+        {
+            if (++heads == 2) commit!();
+        };
+        Assert.Equal(StepResult.Done, await Step(server).RunAsync(item, new RecordingContext(), default));
+
+        Assert.True(heads >= 2);
+        Assert.Equal(3, server.Calls.Count(c => c.Method == "PATCH"));
+        Assert.Equal(File.ReadAllBytes(path), Assert.Single(server.Uploads).Value.Data.ToArray());
     }
 
     [Fact]
@@ -895,6 +1027,51 @@ public class ImportQueueTests
         Assert.True(item.CurrentStep.CanTryAgain);
         queue.Retry(item.Id);
         Assert.Equal(StepStatus.Pending, item.CurrentStep.Status);
+    }
+
+    [Fact]
+    public async Task Pause_resume_and_retry_keep_one_runner_for_an_item_and_its_duplicate()
+    {
+        var unwinding = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var upload = new ScriptedStep(ImportStepKind.Upload, async (_, _, ct) =>
+        {
+            if (!unwinding.Task.IsCompleted)
+            {
+                using var registration = ct.Register(() => unwinding.TrySetResult());
+                await release.Task;
+                ct.ThrowIfCancellationRequested();
+            }
+            return StepResult.Done;
+        });
+        using var queue = new ImportQueue(QueuePath(), [upload]);
+        queue.SetParallel(ImportStepKind.Upload, 2);
+        var first = QueueItem.For(Video(), "b1", "ch1", DateTimeOffset.UtcNow);
+        var duplicate = QueueItem.For(Video("copy.mp4"), "b2", "ch1", first.CreatedAt.AddSeconds(1));
+        foreach (var item in new[] { first, duplicate })
+        {
+            item.Sha256 = new string('a', 64);
+            item.Steps.RemoveAll(s => s.Kind != ImportStepKind.Upload);
+        }
+        queue.Add([first]);
+        try
+        {
+            Assert.Equal(1, queue.Pump());
+            await Temp.WaitUntil(() => upload.Running == 1);
+            queue.PauseAll();
+            await unwinding.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            queue.Add([duplicate]);
+            queue.ResumeAll();
+            queue.Retry(first.Id);
+            Assert.Equal(0, queue.Pump());
+        }
+        finally
+        {
+            release.TrySetResult();
+        }
+        await Drain(queue, () => first.Phase == ItemPhase.Done && duplicate.Phase == ItemPhase.Done);
+        Assert.Equal(3, upload.Runs);
+        Assert.Equal(1, upload.MostAtOnce);
     }
 
     private sealed class ManualImportTime : TimeProvider

@@ -167,7 +167,7 @@ public class TusClient
 
     public TusClient(HttpMessageHandler? handler = null)
     {
-        _http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false }, disposeHandler: true) { Timeout = TimeSpan.FromMinutes(10) };
+        _http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false }, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowTools/1.0");
     }
 
@@ -235,7 +235,10 @@ public class TusClient
     }
 
     /// <summary>Sends <paramref name="part"/> at <paramref name="offset"/>; answers the new offset.</summary>
-    public virtual async Task<long> PatchAsync(Uri upload, string token, byte[] part, long offset, CancellationToken ct)
+    public virtual async Task<long> PatchAsync(Uri upload, string token, byte[] part, long offset, CancellationToken ct) =>
+        (await PatchWithOffsetAsync(upload, token, part, offset, ct).ConfigureAwait(false)).Offset;
+
+    internal async Task<(long Offset, bool Reconciled)> PatchWithOffsetAsync(Uri upload, string token, byte[] part, long offset, CancellationToken ct)
     {
         if (!IsSafeNetworkUri(upload)) throw new TusException(400, "Refused insecure TUS upload URL");
         using var request = new HttpRequestMessage(HttpMethod.Patch, upload) { Content = new ByteArrayContent(part) };
@@ -246,14 +249,15 @@ public class TusClient
         if (response.StatusCode == HttpStatusCode.Conflict)
         {
             var conflict = await PatchConflictAsync(response, ct).ConfigureAwait(false);
-            // The chunk may already be stored. HEAD confirms where to continue. If it cannot
-            // move forward, leave the upload intact and let the caller retry with backoff.
+            // HEAD is authoritative in either direction. The caller has the whole source file.
             var confirmed = await OffsetAsync(upload, token, ct).ConfigureAwait(false);
-            if (confirmed > offset) return confirmed;
+            if (confirmed != offset) return (confirmed, true);
             throw conflict;
         }
         if (!response.IsSuccessStatusCode) throw Failure(response, "PATCH");
-        return Offset(response) ?? offset + part.Length;
+        if (Offset(response) is not { } next || next <= offset)
+            throw new TusException(502, "PATCH did not confirm any bytes, retrying from the server's offset");
+        return (next, false);
     }
 
     private static async Task<TusException> PatchConflictAsync(HttpResponseMessage response, CancellationToken ct)
@@ -304,9 +308,13 @@ public class TusClient
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        // Allow larger chunks more time on slow connections, while bounding requests that stop responding.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var bytes = request.Content?.Headers.ContentLength ?? 0;
+        limit.CancelAfter(TimeSpan.FromSeconds(Math.Max(600, 120 + bytes / 8192.0)));
         try
         {
-            return await _http.SendAsync(request, ct).ConfigureAwait(false);
+            return await _http.SendAsync(request, limit.Token).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
         {
