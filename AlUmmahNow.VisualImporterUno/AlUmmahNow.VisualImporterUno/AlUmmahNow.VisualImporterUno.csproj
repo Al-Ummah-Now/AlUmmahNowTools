@@ -79,4 +79,5 @@
     <PackageReference Include="Velopack" />
   </ItemGroup>
 
+  <Import Project="UnoSkiaTextFix.targets" Condition="'$(TargetFramework)' == 'net9.0-desktop'" />
 </Project>

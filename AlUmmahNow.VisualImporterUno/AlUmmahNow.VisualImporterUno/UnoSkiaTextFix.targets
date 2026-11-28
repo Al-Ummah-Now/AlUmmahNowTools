@@ -1,0 +1,85 @@
+<Project>
+  <!-- Uno 6.3.62 passes HarfBuzz's y-up offsets directly to Skia's y-down canvas.
+       Fix the desktop runtime copy, leaving the NuGet cache and the native WinUI target alone.
+       Upstream source: unoplatform/uno@f5598332f077fc64a1ca51762bdab72d20f9538d,
+       src/Uno.UI/UI/Xaml/Documents/Run.skia.cs (GetGlyphs). -->
+  <UsingTask TaskName="FixUnoSkiaTextOffsets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SourcePath ParameterType="System.String" Required="true" />
+      <PatchedPath ParameterType="System.String" Required="true" />
+      <RuntimeAssemblies ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Reference Include="$(PkgUno_WinUI)/buildTransitive/Uno.UI.Tasks/Mono.Cecil.dll" />
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Linq" />
+      <Using Namespace="System.Security.Cryptography" />
+      <Using Namespace="Mono.Cecil" />
+      <Using Namespace="Mono.Cecil.Cil" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        const string expectedHash = "8cf4439a3a43469a1aac923c73526410b9c040e0b39bcb6d1972e19010cf6643";
+        using (var sha = SHA256.Create())
+        using (var input = File.OpenRead(SourcePath))
+        {
+            var hash = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
+            if (!hash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
+            {
+                Log.LogError("The Uno Skia runtime changed. Verify upstream glyph positioning before updating or removing the text fix.");
+                return false;
+            }
+        }
+
+        using (var resolver = new DefaultAssemblyResolver())
+        {
+            resolver.AddSearchDirectory(Path.GetDirectoryName(typeof(object).Assembly.Location));
+            foreach (var directory in RuntimeAssemblies.Select(item => Path.GetDirectoryName(item.GetMetadata("FullPath"))).Distinct())
+                resolver.AddSearchDirectory(directory);
+
+            using var assembly = AssemblyDefinition.ReadAssembly(SourcePath, new ReaderParameters { AssemblyResolver = resolver });
+            var run = assembly.MainModule.GetType("Microsoft.UI.Xaml.Documents.Run");
+            var getGlyphs = run.Methods.Single(method => method.Name.StartsWith("<GetSegments>g__GetGlyphs|", StringComparison.Ordinal));
+            var readOffset = getGlyphs.Body.Instructions.Single(instruction =>
+                instruction.Operand is MethodReference method &&
+                method.DeclaringType.FullName == "HarfBuzzSharp.GlyphPosition" &&
+                method.Name == "get_YOffset");
+            // Convert the offset to float, load the Y scale, then multiply.
+            var scaleOffset = readOffset.Next.Next.Next;
+            if (scaleOffset.OpCode != OpCodes.Mul)
+            {
+                Log.LogError("Could not identify the scaled Uno Skia glyph offset.");
+                return false;
+            }
+
+            var il = getGlyphs.Body.GetILProcessor();
+            il.InsertAfter(scaleOffset, il.Create(OpCodes.Neg));
+            Directory.CreateDirectory(Path.GetDirectoryName(PatchedPath));
+            using var output = new MemoryStream();
+            assembly.Write(output);
+            File.WriteAllBytes(PatchedPath, output.ToArray());
+        }
+      ]]></Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="_FixUnoSkiaTextOffsets"
+          AfterTargets="ReplaceUnoRuntime"
+          Condition="'$(TargetFramework)' == 'net9.0-desktop'">
+    <ItemGroup>
+      <_UnoSkiaRuntime Include="@(RuntimeCopyLocalItems)"
+                       Condition="'%(RuntimeCopyLocalItems.Filename)%(RuntimeCopyLocalItems.Extension)' == 'Uno.UI.dll'" />
+    </ItemGroup>
+    <Error Condition="'@(_UnoSkiaRuntime->Count())' != '1'" Text="Expected one Uno Skia runtime to fix glyph positioning." />
+    <PropertyGroup>
+      <_PatchedUnoSkiaRuntime>$(IntermediateOutputPath)uno-skia-text/Uno.UI.dll</_PatchedUnoSkiaRuntime>
+    </PropertyGroup>
+    <FixUnoSkiaTextOffsets SourcePath="@(_UnoSkiaRuntime)"
+                           PatchedPath="$(_PatchedUnoSkiaRuntime)"
+                           RuntimeAssemblies="@(RuntimeCopyLocalItems)" />
+    <ItemGroup>
+      <RuntimeCopyLocalItems Remove="@(_UnoSkiaRuntime)" />
+      <RuntimeCopyLocalItems Include="@(_UnoSkiaRuntime->'$(_PatchedUnoSkiaRuntime)')" />
+      <FileWrites Include="$(_PatchedUnoSkiaRuntime)" />
+    </ItemGroup>
+  </Target>
+</Project>

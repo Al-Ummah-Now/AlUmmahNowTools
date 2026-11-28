@@ -82,7 +82,9 @@ public sealed partial class ScannerOfflineCard : UserControl
         }
         Title.Text = Loc.Get(title);
         Detail.Text = detail is null ? "" : Loc.Get(detail);
-        Detail.Visibility = detail is null ? Visibility.Collapsed : Visibility.Visible;
+        if (status == ServiceStatus.Reconnecting && Loc.IsArabic && DemoDialogs.Name == "scanner-arabic-marks")
+            Detail.Text = "جارٍ التَّحَقُّق، ثوانٍ، مُتَوَقَّع، مُتَوَقِّع، تلقائيًا، فَحْصٌ مُكْتَمِلٌ";
+        Detail.Visibility = Detail.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         var off = status == ServiceStatus.Stopped;
         var retry = failed && detail != "Scanner_ReasonMissing";
         OpenButton.Visibility = off ? Visibility.Visible : Visibility.Collapsed;
