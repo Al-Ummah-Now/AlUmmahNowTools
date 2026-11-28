@@ -1,1 +1,1 @@
-You can now turn on diagnostic log sharing in Settings (off by default) to include a redacted log excerpt when reporting an import problem, or use Send diagnostic log on demand to get a reference code for support.
+Interrupted uploads now continue from where they stopped instead of starting again, and a lost connection while an upload is starting no longer creates a second copy of the video. An upload that still fails shows the reason on its row, with a Try again now button. Links, CSV exports and local files are also handled more safely.
