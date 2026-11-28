@@ -14,12 +14,10 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels;
 /// <summary>What the folder scanner (the local FileScan service) is doing, in the words staff see.</summary>
 public enum ScannerState
 {
-    Checking,
     Off,
     Starting,
+    Reconnecting,
     On,
-    Stopping,
-    Missing,
     Failed,
 }
 
@@ -30,9 +28,6 @@ public enum ScannerState
 /// </summary>
 public partial class ServiceStatusViewModel : ObservableObject, IDisposable
 {
-    /// <summary>Start the scanner when the app opens. Screenshot runs turn it off so they never launch processes.</summary>
-    public static bool AutoStart { get; set; } = true;
-
     private const int ActivityLimit = 200;
 
     private readonly FileScanSignalRClient _signalRClient;
@@ -42,24 +37,19 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
     private bool _disposed;
 
     [ObservableProperty] private ServiceStatus _serviceStatus = ServiceStatus.NotAvailable;
-    [ObservableProperty] private ServiceHealthStatus _serviceHealthStatus = ServiceHealthStatus.Unknown;
     [ObservableProperty] private bool _isServiceManaged;
 
-    [ObservableProperty] private ScannerState _scannerState = ScannerState.Checking;
-    [ObservableProperty] private string _scannerTitle = Loc.Get("Scanner_CheckingTitle");
-    [ObservableProperty] private string _scannerDetail = Loc.Get("Scanner_CheckingDetail");
+    [ObservableProperty] private ScannerState _scannerState = ScannerState.Off;
+    [ObservableProperty] private string _scannerTitle = Loc.Get("Scanner_OffTitle");
+    [ObservableProperty] private string _scannerDetail = Loc.Get("Scanner_OffDetail");
     [ObservableProperty] private string _scannerActionText = Loc.Get("Scanner_ActionTurnOn");
     [ObservableProperty] private bool _canRunScannerAction;
     /// <summary>A scanner Tools didn't start can't be turned off from here, so its card has no button.</summary>
     [ObservableProperty] private bool _showScannerAction = true;
-    [ObservableProperty] private bool _isScannerBusy = true;
+    [ObservableProperty] private bool _isScannerBusy;
+    [ObservableProperty] private bool _isScannerConnected;
     [ObservableProperty] private string _scannerStatusColor = "#FF8BA3AE";
 
-    [ObservableProperty] private bool _canStartService;
-    [ObservableProperty] private bool _canStopService;
-    [ObservableProperty] private bool _isConnecting;
-    [ObservableProperty] private bool _isStartingService;
-    [ObservableProperty] private bool _isStoppingService;
 
     [ObservableProperty] private string _connectionText = Loc.Get("Scanner_ConnectionNone");
     [ObservableProperty] private string _processText = "–";
@@ -102,40 +92,8 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
 
         _metricsTimer = new System.Threading.Timer(async _ => await UpdateMetricsAsync(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
         SubscribeToEvents();
-        _ = Task.Run(InitializeAsync);
-    }
-
-    private async Task InitializeAsync()
-    {
-        try
-        {
-            await Task.Delay(500);
-            await RefreshHealthAsync();
-            if (_signalRClient.IsConnected)
-            {
-                // Already talking to a scanner (one started outside Tools): it is running
-                OnUi(() => SetHealth(ServiceHealthStatus.Running));
-                await ConnectAsync();
-            }
-            else if (await _serviceManager.IsServiceRunningAsync())
-            {
-                Log(ActivityKind.Success, "Activity_ScannerFound");
-                await ConnectAsync();
-            }
-            else if (AutoStart)
-            {
-                await StartAsync();
-            }
-            else
-            {
-                OnUi(() => SetHealth(ServiceHealthStatus.Stopped));
-            }
-        }
-        catch (Exception ex)
-        {
-            Problem("Problem_ScannerCheck", ex.Message);
-            OnUi(() => SetHealth(ServiceHealthStatus.Error));
-        }
+        ApplyConnection();
+        if (_signalRClient.IsConnected) _ = ReloadScansAsync();
     }
 
     private void SubscribeToEvents()
@@ -147,14 +105,13 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
         _signalRClient.ScanFailed += OnScanFailed;
         _signalRClient.ScanCancelled += OnScanCancelled;
         _signalRClient.ErrorOccurred += OnConnectionError;
-        _serviceManager.ServiceStatusChanged += OnHealthChanged;
     }
 
     /// <summary>The scanner card's one button: turn on, turn off, or try again after a problem.</summary>
     [RelayCommand]
     private async Task ScannerActionAsync()
     {
-        if (ScannerState == ScannerState.On)
+        if (ScannerState is ScannerState.On or ScannerState.Reconnecting)
         {
             // Nothing is lost but the scans that run now
             if (OngoingOperations.Count > 0 && !await AskToStopAsync(OngoingOperations.Count)) return;
@@ -167,43 +124,19 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
         Loc.Get("Scanner_StopTitle"), [Loc.Format("Scanner_StopScans", scans), Loc.Get("Scanner_StopBody")], Loc.Get("Scanner_ActionTurnOff")));
 
     [RelayCommand]
-    private Task StartServiceAsync() => StartAsync();
+    private Task RefreshStatusAsync() => ReloadScansAsync();
 
-    [RelayCommand]
-    private Task StopServiceAsync() => StopAsync();
-
-    [RelayCommand]
-    private Task ConnectToServiceAsync() => ConnectAsync();
-
-    [RelayCommand]
-    private async Task DisconnectFromServiceAsync()
+    private async Task ReloadScansAsync()
     {
+        if (!_signalRClient.IsConnected) return;
         try
         {
-            await _signalRClient.DisconnectAsync();
-            Log(ActivityKind.Info, "Activity_Disconnected");
-        }
-        catch (Exception ex)
-        {
-            Problem("Problem_Disconnect", ex.Message);
-        }
-    }
-
-    /// <summary>Checks the scanner again, reconnects when it is on, and reloads the running scans.</summary>
-    [RelayCommand]
-    private async Task RefreshStatusAsync()
-    {
-        try
-        {
-            await RefreshHealthAsync();
-            if (ServiceHealthStatus == ServiceHealthStatus.Running && !_signalRClient.IsConnected) await ConnectAsync();
-            if (!_signalRClient.IsConnected) return;
-
             var sessions = await _signalRClient.GetAllSessionsAsync();
             OnUi(() =>
             {
+                if (!_signalRClient.IsConnected) return;
                 OngoingOperations.Clear();
-                foreach (var scan in sessions.Where(s => s.Status == "InProgress"))
+                foreach (var scan in sessions.Where(s => s.Status is "InProgress" or "Pending"))
                 {
                     OngoingOperations.Add(new OperationInfo { SessionId = scan.Id, ItemsProcessed = scan.FilesScanned, StartTime = scan.CreatedAt });
                 }
@@ -212,7 +145,7 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            Problem("Problem_Refresh", ex.Message);
+            if (_signalRClient.IsConnected) Problem("Problem_Refresh", ex.Message);
         }
     }
 
@@ -224,141 +157,44 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
         UpdateProblemCounts();
     });
 
-    private async Task StartAsync()
-    {
-        OnUi(() =>
-        {
-            IsStartingService = true;
-            SetHealth(ServiceHealthStatus.Starting);
-        });
-        try
-        {
-            if (await _serviceManager.EnsureServiceRunningAsync())
-            {
-                Log(ActivityKind.Success, "Activity_ScannerStarted");
-                await Task.Delay(1500);
-                await ConnectAsync();
-            }
-            else
-            {
-                await RefreshHealthAsync();
-                if (ServiceHealthStatus != ServiceHealthStatus.NotFound) Problem("Problem_ScannerStart", null);
-            }
-        }
-        catch (Exception ex)
-        {
-            Problem("Problem_ScannerStart", ex.Message);
-        }
-        finally
-        {
-            OnUi(() => IsStartingService = false);
-            await RefreshHealthAsync();
-        }
-    }
+    private Task StartAsync() => _signalRClient.EnableAsync();
 
     private async Task StopAsync()
     {
-        OnUi(() =>
-        {
-            IsStoppingService = true;
-            SetHealth(ServiceHealthStatus.Stopping);
-        });
-        try
-        {
-            await _signalRClient.DisconnectAsync();
-            if (await _serviceManager.StopServiceAsync()) Log(ActivityKind.Info, "Activity_ScannerStopped");
-            else Problem("Problem_ScannerStop", null);
-        }
-        catch (Exception ex)
-        {
-            Problem("Problem_ScannerStop", ex.Message);
-        }
-        finally
-        {
-            OnUi(() => IsStoppingService = false);
-            await RefreshHealthAsync();
-        }
-    }
-
-    private async Task ConnectAsync()
-    {
-        OnUi(() => IsConnecting = true);
-        try
-        {
-            if (await _signalRClient.ConnectAsync()) Log(ActivityKind.Success, "Activity_Connected");
-            else Problem("Problem_Connect", null);
-        }
-        catch (Exception ex)
-        {
-            Problem("Problem_Connect", ex.Message);
-        }
-        finally
-        {
-            OnUi(() => IsConnecting = false);
-        }
-    }
-
-    private async Task RefreshHealthAsync()
-    {
-        try
-        {
-            var info = await _serviceManager.GetServiceInfoAsync();
-            OnUi(() =>
-            {
-                IsServiceManaged = info.IsManaged;
-                SetHealth(info.Status);
-            });
-        }
-        catch (Exception ex)
-        {
-            Problem("Problem_ScannerCheck", ex.Message);
-        }
-    }
-
-    private void OnHealthChanged(object? sender, ServiceStatusChangedEventArgs e)
-    {
-        OnUi(() =>
-        {
-            SetHealth(e.CurrentStatus);
-            if (e.CurrentStatus == ServiceHealthStatus.Error) Problem("Problem_ScannerStopped", null);
-        });
-        if (e.CurrentStatus == ServiceHealthStatus.Running && ServiceStatus != ServiceStatus.Connected && !IsConnecting)
-        {
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(1000);
-                await ConnectAsync();
-            });
-        }
+        if (await _signalRClient.DisableAsync()) Log(ActivityKind.Info, "Activity_ScannerStopped");
+        else Problem("Problem_ScannerStop", null);
     }
 
     private void OnConnectionChanged(object? sender, ServiceStatusEventArgs e)
     {
-        OnUi(() =>
-        {
-            ServiceStatus = e.Status;
-            ConnectionText = Loc.Get(e.Status switch
-            {
-                ServiceStatus.Connected => "Scanner_ConnectionConnected",
-                ServiceStatus.Reconnecting => "Scanner_ConnectionReconnecting",
-                _ => "Scanner_ConnectionNone",
-            });
-            if (e.Status is ServiceStatus.Disconnected or ServiceStatus.NotAvailable)
-            {
-                OngoingOperations.Clear();
-                UpdateOperationCounts();
-            }
-            // A scanner Tools is connected to is running, even when Tools didn't start it
-            if (e.Status == ServiceStatus.Connected && ServiceHealthStatus != ServiceHealthStatus.Running)
-            {
-                SetHealth(ServiceHealthStatus.Running);
-                return;
-            }
-            UpdateScanner();
-        });
+        OnUi(ApplyConnection);
+        if (e.Status == ServiceStatus.Connected) _ = ReloadScansAsync();
     }
 
-    private void OnConnectionError(object? sender, string error) => Problem("Problem_Connection", error);
+    private void ApplyConnection()
+    {
+        ServiceStatus = _signalRClient.GetServiceStatus();
+        IsScannerConnected = ServiceStatus == ServiceStatus.Connected;
+        IsServiceManaged = _serviceManager.IsServiceManaged;
+        ConnectionText = Loc.Get(ServiceStatus switch
+        {
+            ServiceStatus.Connected => "Scanner_ConnectionConnected",
+            ServiceStatus.Reconnecting => "Scanner_ConnectionReconnecting",
+            _ => "Scanner_ConnectionNone",
+        });
+        if (ServiceStatus == ServiceStatus.Stopped)
+        {
+            OngoingOperations.Clear();
+            UpdateOperationCounts();
+            ProcessText = UptimeText = MemoryText = ThreadsText = CpuText = "–";
+        }
+        UpdateScanner();
+    }
+
+    private void OnConnectionError(object? sender, string error)
+    {
+        if (_signalRClient.IsConnected) Problem("Problem_ScannerOperation", error);
+    }
 
     private void OnScanProgress(object? sender, FileScanProgressEventArgs e)
     {
@@ -377,6 +213,7 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
     {
         OnUi(() =>
         {
+            if (!_signalRClient.IsConnected || OngoingOperations.Any(o => o.SessionId == sessionId)) return;
             OngoingOperations.Add(new OperationInfo { SessionId = sessionId, StartTime = DateTime.Now });
             UpdateOperationCounts();
         });
@@ -416,45 +253,33 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
         Log(ActivityKind.Info, "Activity_ScanCancelled");
     }
 
-    private void SetHealth(ServiceHealthStatus status)
-    {
-        ServiceHealthStatus = status;
-        CanStartService = status is not (ServiceHealthStatus.Running or ServiceHealthStatus.Starting or ServiceHealthStatus.Stopping);
-        CanStopService = IsServiceManaged && status is ServiceHealthStatus.Running or ServiceHealthStatus.Starting;
-        UpdateScanner();
-    }
-
     private void UpdateScanner()
     {
-        var state = ServiceHealthStatus switch
+        var state = ServiceStatus switch
         {
-            ServiceHealthStatus.Running => ScannerState.On,
-            ServiceHealthStatus.Starting => ScannerState.Starting,
-            ServiceHealthStatus.Stopping => ScannerState.Stopping,
-            ServiceHealthStatus.Stopped => ScannerState.Off,
-            ServiceHealthStatus.NotFound => ScannerState.Missing,
-            ServiceHealthStatus.Error => ScannerState.Failed,
-            _ => ScannerState.Checking,
+            ServiceStatus.Connected => ScannerState.On,
+            ServiceStatus.Starting => ScannerState.Starting,
+            ServiceStatus.Reconnecting => ScannerState.Reconnecting,
+            ServiceStatus.NotAvailable => ScannerState.Failed,
+            _ => ScannerState.Off,
         };
         ScannerState = state;
         (ScannerTitle, ScannerDetail, ScannerActionText) = state switch
         {
             ScannerState.On => (Loc.Get("Scanner_OnTitle"), Loc.Get(IsServiceManaged ? "Scanner_OnDetail" : "Scanner_OnExternalDetail"), Loc.Get("Scanner_ActionTurnOff")),
-            ScannerState.Off => (Loc.Get("Scanner_OffTitle"), Loc.Get("Scanner_OffDetail"), Loc.Get("Scanner_ActionTurnOn")),
             ScannerState.Starting => (Loc.Get("Scanner_StartingTitle"), Loc.Get("Scanner_StartingDetail"), Loc.Get("Scanner_ActionTurnOn")),
-            ScannerState.Stopping => (Loc.Get("Scanner_StoppingTitle"), Loc.Get("Scanner_StoppingDetail"), Loc.Get("Scanner_ActionTurnOff")),
-            ScannerState.Missing => (Loc.Get("Scanner_MissingTitle"), Loc.Get("Scanner_MissingDetail"), Loc.Get("Scanner_ActionTryAgain")),
-            ScannerState.Failed => (Loc.Get("Scanner_FailedTitle"), Loc.Get("Scanner_FailedDetail"), Loc.Get("Scanner_ActionTryAgain")),
-            _ => (Loc.Get("Scanner_CheckingTitle"), Loc.Get("Scanner_CheckingDetail"), Loc.Get("Scanner_ActionTurnOn")),
+            ScannerState.Reconnecting => (Loc.Get("Scanner_ConnectionReconnecting"), "", Loc.Get("Scanner_ActionTurnOff")),
+            ScannerState.Failed => (Loc.Get("Scanner_FailedTitle"), Loc.Get(_signalRClient.FailureReason ?? "Scanner_ReasonConnection"), Loc.Get("Scanner_ActionTryAgain")),
+            _ => (Loc.Get("Scanner_OffTitle"), Loc.Get("Scanner_OffDetail"), Loc.Get("Scanner_ActionTurnOn")),
         };
-        IsScannerBusy = state is ScannerState.Checking or ScannerState.Starting or ScannerState.Stopping;
-        CanRunScannerAction = !IsScannerBusy && (state != ScannerState.On || IsServiceManaged);
+        IsScannerBusy = state is ScannerState.Starting or ScannerState.Reconnecting;
+        CanRunScannerAction = state != ScannerState.Starting && (state != ScannerState.On || IsServiceManaged);
         ShowScannerAction = state != ScannerState.On || IsServiceManaged;
         ScannerStatusColor = state switch
         {
             ScannerState.On => "#FF2FA866",
-            ScannerState.Failed or ScannerState.Missing => "#FFE0605A",
-            ScannerState.Off => "#FF7F97A3",
+            ScannerState.Failed => "#FFE0605A",
+            ScannerState.Off or ScannerState.Reconnecting => "#FF7F97A3",
             _ => "#FFE0962A",
         };
     }
@@ -494,7 +319,7 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
 
     private async Task UpdateMetricsAsync()
     {
-        if (_disposed) return;
+        if (_disposed || !_signalRClient.IsConnected || !_serviceManager.IsServiceManaged) return;
         try
         {
             var info = await _serviceManager.GetServiceInfoAsync();
@@ -521,8 +346,10 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
             var memory = process.WorkingSet64;
             var threads = process.Threads.Count;
             var id = process.Id;
+            process.Dispose();
             OnUi(() =>
             {
+                if (!_signalRClient.IsConnected) return;
                 ProcessText = Loc.IsArabic ? Loc.ToArabicDigits(id.ToString(System.Globalization.CultureInfo.InvariantCulture)) : id.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 UptimeText = Loc.Duration(uptime);
                 MemoryText = Loc.Bytes(memory);
@@ -554,7 +381,6 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
         _signalRClient.ScanFailed -= OnScanFailed;
         _signalRClient.ScanCancelled -= OnScanCancelled;
         _signalRClient.ErrorOccurred -= OnConnectionError;
-        _serviceManager.ServiceStatusChanged -= OnHealthChanged;
     }
 }
 

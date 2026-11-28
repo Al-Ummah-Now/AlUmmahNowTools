@@ -18,6 +18,7 @@ public sealed class ImportWorkspace : IDisposable
     private static ImportWorkspace? _current;
     private static readonly object Gate = new();
     private static bool _watching;
+    private static readonly Queue<(string Kind, Exception Error)> ScannerFailures = new();
     private volatile bool _disposed;
 
     private ImportWorkspace(ShellState shell)
@@ -176,6 +177,8 @@ public sealed class ImportWorkspace : IDisposable
                 if (_current is not null && ReferenceEquals(_current.Session, shell.Session)) return _current;
                 _current?.Dispose();
                 _current = new ImportWorkspace(shell);
+                while (ScannerFailures.TryDequeue(out var failure))
+                    _current.SendScannerFailure(failure.Kind, failure.Error);
                 return _current;
             }
         }
@@ -195,6 +198,27 @@ public sealed class ImportWorkspace : IDisposable
     public static ImportWorkspace? IfStarted
     {
         get { lock (Gate) return _current; }
+    }
+
+    internal static void ReportScannerFailure(string kind, Exception error)
+    {
+        lock (Gate)
+        {
+            if (_current is { } workspace)
+            {
+                workspace.SendScannerFailure(kind, error);
+                return;
+            }
+
+            if (ScannerFailures.Count == 8) ScannerFailures.Dequeue();
+            ScannerFailures.Enqueue((kind, error));
+        }
+    }
+
+    private void SendScannerFailure(string kind, Exception error)
+    {
+        if (!IsDemo)
+            Reporter.Report("caught", error, $"Folder scanner event: {kind} ({error.Message})", "/scanner");
     }
 
     public void Dispose()

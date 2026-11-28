@@ -18,4 +18,4 @@ setInterval(write, 100);
 process.on('SIGTERM', () => {});
 process.on('SIGINT', () => {});
 process.stdin.on('error', () => {}).resume();
-if (kind === 'scanner') createServer((_, res) => res.end('ok')).listen(47923);
+if (kind === 'scanner') createServer((_, res) => res.end(JSON.stringify({ service: 'FileScanService' }))).listen(47923);

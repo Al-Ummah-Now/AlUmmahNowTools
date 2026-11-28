@@ -2,7 +2,8 @@
   <PropertyGroup>
     <TargetFramework>net9.0-desktop</TargetFramework>
     <UnoSingleProject>true</UnoSingleProject>
-    <OutputType>Library</OutputType>
+    <OutputType>Exe</OutputType>
+    <StartupObject>AlUmmahNow.VisualImporterUno.Tests.ScannerTestHost</StartupObject>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
     <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
@@ -18,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\AlUmmahNow.VisualImporterUno\AlUmmahNow.VisualImporterUno.csproj" />
   </ItemGroup>
 </Project>

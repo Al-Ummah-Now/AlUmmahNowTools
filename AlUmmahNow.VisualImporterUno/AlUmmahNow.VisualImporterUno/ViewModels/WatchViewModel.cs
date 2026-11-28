@@ -330,9 +330,9 @@ public partial class WatchViewModel : ObservableObject, IDisposable
                 StatusMessage = Loc.Get("Watch_Connected");
                 _ = Task.Run(async () => await RefreshWatchesAsync());
             }
-            else if (e.Status == ServiceStatus.Disconnected || e.Status == ServiceStatus.NotAvailable)
+            else if (e.Status is ServiceStatus.Stopped or ServiceStatus.Disconnected or ServiceStatus.NotAvailable)
             {
-                StatusMessage = Loc.Get("Watch_Disconnected");
+                StatusMessage = Loc.Get(e.Status == ServiceStatus.Stopped ? "Scanner_OffTitle" : "Scanner_FailedTitle");
                 ActiveWatches.Clear();
                 PendingApprovals.Clear();
                 FilteredPendingApprovals.Clear();
@@ -344,7 +344,7 @@ public partial class WatchViewModel : ObservableObject, IDisposable
     {
         DispatcherExecute(() =>
         {
-            StatusMessage = Loc.GetWithDetail("Watch_ScannerProblem", error);
+            if (_signalRClient.IsConnected) StatusMessage = Loc.GetWithDetail("Watch_ScannerProblem", error);
         });
     }
 

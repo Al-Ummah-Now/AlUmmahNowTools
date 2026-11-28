@@ -146,6 +146,10 @@ namespace AlUmmahNow.FileScanService.Services
                     // Update channel statistics
                     await UpdateChannelStatisticsAsync(channel.Id);
                 }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
                 catch (UnauthorizedAccessException ex)
                 {
                     _logger.LogWarning("Access denied to directory {Directory}: {Error}", currentDir.FullName, ex.Message);
@@ -155,6 +159,8 @@ namespace AlUmmahNow.FileScanService.Services
                     _logger.LogError(ex, "Error scanning directory {Directory}", currentDir.FullName);
                 }
             }
+
+            cancellationToken.ThrowIfCancellationRequested();
 
             // Phase 3: Detect duplicates
             await UpdateScanProgress(scanSession, "Detecting duplicates...", 85, totalFilesFound, processedDirectories, totalDirectories);
@@ -355,6 +361,10 @@ namespace AlUmmahNow.FileScanService.Services
                 await SaveScannedFileAsync(cancellationToken);
                 _logger.LogTrace("Video file {FileName} persisted successfully with ID {FileId}",
                     videoFile.Name, scannedFile.Id);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {

@@ -25,12 +25,13 @@ namespace AlUmmahNow.FileScanService
 
         public static async Task<int> Main(string[] args)
         {
-            // Configure Serilog for both console and web hosting
+            var logDirectory = Environment.GetEnvironmentVariable("TOOLS_SCANNER_LOG_DIR") ?? "logs";
             Log.Logger = new LoggerConfiguration()
                 .WriteTo.Console()
-                .WriteTo.File("logs/filescan-service-.txt", 
+                .WriteTo.File(Path.Combine(logDirectory, "filescan-service-.txt"),
                     rollingInterval: RollingInterval.Day,
-                    retainedFileCountLimit: 30)
+                    retainedFileCountLimit: 30,
+                    shared: true)
                 .CreateLogger();
 
             try
@@ -161,8 +162,11 @@ namespace AlUmmahNow.FileScanService
             catch (Exception ex)
             {
                 Log.Error(ex, "Database schema upgrade failed");
-                return 1;
+                return 4;
             }
+
+            if (Environment.GetEnvironmentVariable("TOOLS_SCANNER_MANAGED") == "1" && Console.IsInputRedirected)
+                _ = Task.Run(() => ListenForShutdownAsync(app.Lifetime));
 
             Log.Information("FileScanService SignalR Hub available at /scanHub on port {Port}", port);
             Console.WriteLine($"?? FileScanService running on port {port}");
@@ -182,6 +186,20 @@ namespace AlUmmahNow.FileScanService
             }
         }
 
+        private static async Task ListenForShutdownAsync(IHostApplicationLifetime lifetime)
+        {
+            try
+            {
+                // The owner closes stdin on quit. EOF also covers a parent process that exited unexpectedly.
+                var command = await Console.In.ReadLineAsync();
+                if (command is null or "exit") lifetime.StopApplication();
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Could not read the scanner shutdown command");
+            }
+        }
+
         internal static (WebApplicationBuilder Builder, int Port) CreateSignalRBuilder(
             string[] args,
             Action<IConfigurationBuilder>? configureAdditionalConfig = null,
@@ -197,8 +215,8 @@ namespace AlUmmahNow.FileScanService
             ClearConfiguredKestrelEndpoints(builder.Configuration);
             builder.WebHost.UseKestrel(options => ConfigureLoopbackEndpoint(options, port));
 
-            // Add SignalR
-            builder.Services.AddSignalR();
+            // Bulk approval requests can carry thousands of IDs. Keep a finite limit on the local hub.
+            builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 1024 * 1024);
 
             // Configure database with SQL Server
             builder.Services.AddDbContext<ImportDbContext>(options =>
