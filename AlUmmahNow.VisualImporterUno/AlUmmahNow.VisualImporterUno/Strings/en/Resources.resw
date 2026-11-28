@@ -3710,7 +3710,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Checking…</value>
   </data>
   <data name="Update_SettingsUpToDate" xml:space="preserve">
-    <value>You’re up to date</value>
+    <value>You’re up to date on {0}</value>
   </data>
   <data name="Update_SettingsFound" xml:space="preserve">
     <value>Version {0} is available.</value>
@@ -3794,16 +3794,16 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Current version</value>
   </data>
   <data name="Update_SettingsAvailable" xml:space="preserve">
-    <value>A new version is available</value>
+    <value>New version {0} is available</value>
   </data>
   <data name="Update_SettingsUpdateNow" xml:space="preserve">
     <value>Update now</value>
   </data>
   <data name="Update_SettingsReady" xml:space="preserve">
-    <value>Update ready to install</value>
+    <value>Update {0} is ready</value>
   </data>
   <data name="Update_SettingsBusy" xml:space="preserve">
-    <value>Finish or pause your imports first</value>
+    <value>Update {0} is ready. Finish or pause your imports first.</value>
   </data>
   <data name="Update_SettingsPauseRestart" xml:space="preserve">
     <value>Pause all and restart</value>
@@ -3828,5 +3828,11 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Update_SettingsOff" xml:space="preserve">
     <value>Off</value>
+  </data>
+  <data name="Update_SettingsDownloading" xml:space="preserve">
+    <value>Downloading {0}… {1}</value>
+  </data>
+  <data name="Update_AvailableLabel" xml:space="preserve">
+    <value>New version available</value>
   </data>
 </root>

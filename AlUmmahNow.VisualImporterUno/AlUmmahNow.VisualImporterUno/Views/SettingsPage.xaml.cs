@@ -73,10 +73,19 @@ namespace AlUmmahNow.VisualImporterUno.Views
             _rendering = true;
             UpdatesTitle.Text = Loc.Get("Update_SettingsTitle");
             UpdatesVersionLabel.Text = Loc.Get("Update_SettingsVersionLabel");
-            UpdatesVersion.Text = Loc.IsArabic ? Loc.Version(updates.InstalledVersion) : "v" + updates.InstalledVersion;
-            UpdatesLastChecked.Text = updates.LastChecked is { } at
-                ? Loc.Format("Update_SettingsLastChecked", Loc.When(at.LocalDateTime) + " " + Loc.ZoneLabel(at.LocalDateTime))
-                : Loc.Get("Update_SettingsNeverChecked");
+            UpdatesVersion.Text = Loc.ExactVersion(updates.InstalledVersion);
+            if (updates.LastChecked is { } at)
+            {
+                var (date, time, zone) = Loc.WhenPartsWithZone(at.LocalDateTime);
+                UpdatesLastChecked.Text = Loc.Format("Update_SettingsLastChecked", date);
+                UpdatesCheckTime.Text = time;
+                UpdatesCheckZone.Text = zone;
+            }
+            else
+            {
+                UpdatesLastChecked.Text = Loc.Get("Update_SettingsNeverChecked");
+                UpdatesCheckTime.Text = UpdatesCheckZone.Text = string.Empty;
+            }
             UpdatesAuto.Visibility = UpdatesAutoHint.Visibility = Visible(updates.CanSelfUpdate);
             UpdatesAuto.Header = Loc.Get("Update_SettingsAuto");
             UpdatesAuto.OnContent = Loc.Get("Update_SettingsOn");
@@ -85,7 +94,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
             UpdatesAutoHint.Text = Loc.Get("Update_SettingsAutoHint");
             UpdatesCheckNow.Content = Loc.Get(updates.Failure is null ? "Update_SettingsCheckNow" : "Update_SettingsRetry");
             UpdatesCheckNow.IsEnabled = !updates.IsChecking && !downloading && !_restarting;
-            UpdatesStatus.Text = updates.Failure is { } failure ? Loc.Get(failure switch
+            var status = updates.Failure is { } failure ? Loc.Get(failure switch
             {
                 UpdateFailure.Offline => "Update_SettingsOffline",
                 UpdateFailure.Verification => "Update_SettingsVerification",
@@ -93,7 +102,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
                 _ => "Update_SettingsServer",
             }) : view.Stage switch
             {
-                UpdateStage.Downloading => Loc.Format("Update_Downloading", Loc.Percent((view.Progress ?? 0) * 100)),
+                UpdateStage.Downloading => Loc.Get("Update_SettingsDownloading").Replace("{1}", Loc.Percent((view.Progress ?? 0) * 100)),
                 _ when updates.IsChecking => Loc.Get("Update_SettingsChecking"),
                 UpdateStage.Available => Loc.Get("Update_SettingsAvailable"),
                 UpdateStage.Ready when busy => Loc.Get("Update_SettingsBusy"),
@@ -102,14 +111,18 @@ namespace AlUmmahNow.VisualImporterUno.Views
                 UpdateStage.RequiredSoon => Loc.Get("Update_RequiredSoon"),
                 _ => updates.CheckedSuccessfully ? Loc.Get("Update_SettingsUpToDate") : string.Empty,
             };
-            UpdatesOfferVersion.Text = available || ready || downloading ? Loc.Version(view.Version) : updates.CheckedSuccessfully && updates.Failure is null && view.Stage == UpdateStage.Hidden && !updates.IsChecking ? UpdatesVersion.Text : string.Empty;
-            UpdatesOfferVersion.Visibility = Visible(UpdatesOfferVersion.Text.Length > 0);
+            var parts = status.Split("{0}", 2, StringSplitOptions.TrimEntries);
+            var hasVersion = parts.Length == 2;
+            UpdatesStatus.Text = parts[0];
+            Grid.SetColumnSpan(UpdatesStatus, hasVersion ? 1 : 3);
+            UpdatesStatusVersion.Text = hasVersion ? Loc.ExactVersion(view.Version ?? updates.InstalledVersion) : string.Empty;
+            UpdatesStatusDetail.Text = hasVersion ? parts[1] : string.Empty;
             UpdatesAction.Content = Loc.Get(ready ? "Update_RestartNow" : view.DownloadOnly ? "Update_Download" : "Update_SettingsUpdateNow");
             UpdatesAction.Visibility = Visible(!updates.IsChecking && (available || ready));
             UpdatesAction.IsEnabled = !_restarting && (!ready || (!busy && !updates.OtherCopyRunning));
             UpdatesPauseRestart.Content = Loc.Get("Update_SettingsPauseRestart");
             UpdatesPauseRestart.Visibility = Visible(ready && busy);
-            UpdatesPauseRestart.IsEnabled = !_restarting && !updates.IsChecking && !updates.OtherCopyRunning;
+            UpdatesPauseRestart.IsEnabled = ready && busy && !_restarting && !updates.IsChecking && !updates.OtherCopyRunning;
             UpdatesNotes.Content = Loc.Get("Update_WhatsNew");
             UpdatesNotes.Visibility = Visible(available && (Loc.IsArabic ? view.NotesAr : view.NotesEn) is { Length: > 0 });
             _rendering = false;

@@ -17,6 +17,8 @@ public sealed partial class UpdateBar : UserControl
     private readonly UpdateService _service;
     private readonly Func<bool> _busy;
     private readonly TextBlock _text = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _message = new() { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _version = new() { FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
     private readonly ProgressBar _progress = new() { Width = 120, VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed };
     private readonly HyperlinkButton _whatsNew = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Button _action = new() { VerticalAlignment = VerticalAlignment.Center, MinHeight = 32, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(8) };
@@ -43,13 +45,15 @@ public sealed partial class UpdateBar : UserControl
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var icon = new FontIcon { Glyph = "", FontSize = 16, VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)Application.Current.Resources["FanousPrimaryBrush"] };
-        Grid.SetColumn(_text, 1);
+        _message.Children.Add(_text);
+        _message.Children.Add(_version);
+        Grid.SetColumn(_message, 1);
         Grid.SetColumn(_progress, 2);
         Grid.SetColumn(_whatsNew, 3);
         Grid.SetColumn(_action, 4);
         Grid.SetColumn(_close, 5);
         row.Children.Add(icon);
-        row.Children.Add(_text);
+        row.Children.Add(_message);
         row.Children.Add(_progress);
         row.Children.Add(_whatsNew);
         row.Children.Add(_action);
@@ -62,7 +66,7 @@ public sealed partial class UpdateBar : UserControl
             var narrow = e.NewSize.Width < 640;
             if (Grid.GetRow(_action) == (narrow ? 1 : 0)) return;
             row.RowSpacing = narrow ? 6 : 0;
-            Grid.SetColumnSpan(_text, narrow ? 4 : 1);
+            Grid.SetColumnSpan(_message, narrow ? 4 : 1);
             foreach (var part in new FrameworkElement[] { _progress, _whatsNew, _action }) Grid.SetRow(part, narrow ? 1 : 0);
         };
         // Brushes through {ThemeResource} so the bar follows Light and Dark (a code lookup would pin one theme)
@@ -87,15 +91,18 @@ public sealed partial class UpdateBar : UserControl
         }
         Visibility = Visibility.Visible;
         FlowDirection = Loc.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        var version = Loc.Version(v.Version);
+        _message.Orientation = v.Stage == UpdateStage.Available ? Orientation.Horizontal : Orientation.Vertical;
+        _version.Text = Loc.ExactVersion(v.Version);
+        _version.Visibility = v.Stage == UpdateStage.Available ? Visibility.Visible : Visibility.Collapsed;
         (_text.Text, var action) = v.Stage switch
         {
-            UpdateStage.Available => (Loc.Format("Update_Available", version), v.DownloadOnly ? Loc.Get("Update_Download") : Loc.Get("Update_Update")),
+            UpdateStage.Available => (Loc.Get("Update_AvailableLabel"), v.DownloadOnly ? Loc.Get("Update_Download") : Loc.Get("Update_Update")),
             UpdateStage.Downloading => (Loc.Format("Update_Downloading", Loc.Percent((v.Progress ?? 0) * 100)), null),
             UpdateStage.Ready => (Loc.Get(_busy() ? "Update_ReadyBusy" : _service.OtherCopyRunning ? "Update_ReadyOtherCopy" : "Update_Ready"), Loc.Get("Update_RestartNow")),
             UpdateStage.RequiredSoon => (Loc.Get("Update_RequiredSoon"), null),
             _ => (string.Empty, null),
         };
+        AutomationProperties.SetName(_text, v.Stage == UpdateStage.Available ? _text.Text + " " + _version.Text : _text.Text);
         _action.Content = action;
         _action.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
         _action.IsEnabled = !(v.Stage == UpdateStage.Ready && _busy());

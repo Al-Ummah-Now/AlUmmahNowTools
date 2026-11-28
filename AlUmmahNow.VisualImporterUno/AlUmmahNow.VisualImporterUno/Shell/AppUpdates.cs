@@ -51,7 +51,7 @@ public static class AppUpdates
             ToolsUpdateKeys.RootKeys.Length > 0,
             // Velopack's updater ends every process of the install folder: never while another copy runs from it (Tools #89)
             quit: () => AppQuit.QuitNowAsync("restart now"),
-            otherCopy: () => demo == "ready-other" || AppInstance.Install?.OtherCopyRunning() == true);
+            otherCopy: () => demo is { Length: > 0 } ? demo == "ready-other" : AppInstance.Install?.OtherCopyRunning() == true);
 #if UPDATE_TEST
         UpdateTestHandler.Watch(Service);
 #endif
