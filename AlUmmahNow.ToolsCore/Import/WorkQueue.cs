@@ -140,6 +140,8 @@ public sealed class QueueItem
     public string? UploadUrl { get; set; }
     public long UploadOffset { get; set; }
     public bool UploadCreatePending { get; set; }
+    /// <summary>A PATCH may have reached the server without an answer. Recheck its offset before resending.</summary>
+    public bool UploadPatchPending { get; set; }
     public bool RestartedLostUpload { get; set; }
     public long ChunkSize { get; set; }
     /// <summary>The file has a video in it (or what would tell is not on this computer)</summary>
@@ -423,6 +425,7 @@ public sealed class ImportQueue : IDisposable
     private readonly Func<int, TimeSpan> _backoff;
     private readonly List<QueueItem> _items = new();
     private readonly Dictionary<string, CancellationTokenSource> _running = new();
+    private readonly HashSet<(string Channel, string Sha256)> _runningUploads = new();
     private readonly List<Task> _stepTasks = new();
     private readonly SemaphoreSlim _wake = new(0);
     private CancellationTokenSource? _loop;
@@ -959,7 +962,7 @@ public sealed class ImportQueue : IDisposable
     /// <summary>Starts every step that may run now; answers how many started (the loop calls it, and so can tests).</summary>
     internal int Pump()
     {
-        var started = new List<(QueueItem Item, StepState Step, CancellationTokenSource Cts)>();
+        var started = new List<(QueueItem Item, StepState Step, CancellationTokenSource Cts, (string, string)? UploadKey)>();
         lock (_gate)
         {
             if (_stopped) return 0;
@@ -973,6 +976,13 @@ public sealed class ImportQueue : IDisposable
                 if (step.NextAttemptAt is { } at && at > now) continue;
                 if (busy[step.Kind] >= _settings.ParallelFor(step.Kind)) continue;
                 if (!_steps.ContainsKey(step.Kind)) continue;
+                // Admin API reuses the upload for the same content in the same channel, including across batches.
+                (string, string)? uploadKey = null;
+                if (step.Kind is ImportStepKind.Encode or ImportStepKind.Upload && item.Sha256 is { } sha)
+                {
+                    uploadKey = (item.ChannelId, sha);
+                    if (!_runningUploads.Add(uploadKey.Value)) continue;
+                }
                 busy[step.Kind]++;
                 step.Status = StepStatus.Running;
                 step.Attempts++;
@@ -986,14 +996,14 @@ public sealed class ImportQueue : IDisposable
                 // waits for a cancellation in flight, which may be waiting for the lock this is under
                 var cts = new CancellationTokenSource();
                 _running[item.Id] = cts;
-                started.Add((item, step, cts));
+                started.Add((item, step, cts, uploadKey));
             }
             if (started.Count > 0) SaveLocked();
         }
-        foreach (var (item, step, cts) in started)
+        foreach (var (item, step, cts, uploadKey) in started)
         {
             Notify(item.Id);
-            var task = Task.Run(() => RunStepAsync(item, step, cts));
+            var task = Task.Run(() => RunStepAsync(item, step, cts, uploadKey));
             lock (_gate)
             {
                 _stepTasks.RemoveAll(t => t.IsCompleted);
@@ -1033,7 +1043,7 @@ public sealed class ImportQueue : IDisposable
         }
     }
 
-    private async Task RunStepAsync(QueueItem item, StepState step, CancellationTokenSource cts)
+    private async Task RunStepAsync(QueueItem item, StepState step, CancellationTokenSource cts, (string, string)? uploadKey)
     {
         var context = new Context(this, item);
         var wasWaiting = step.WaitingOnServer;
@@ -1180,6 +1190,7 @@ public sealed class ImportQueue : IDisposable
             if (step.Kind == ImportStepKind.Upload && (i.UploadUrl is not null || i.Renditions is { Sent: true } or { StagingId: not null })) i.UploadOpened = true;
             // Not let go of: it has no timer and no handle, and its cancellation may still be running
             _running.Remove(i.Id);
+            if (uploadKey is { } key) _runningUploads.Remove(key);
             i.Wait = StepWait.None;
             i.Copying = false;
             // Removed while it ran: its files are free now

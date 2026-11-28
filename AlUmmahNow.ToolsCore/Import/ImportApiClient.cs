@@ -471,6 +471,20 @@ public partial class ImportApiClient
         return new OpenedItem(item, upload);
     }
 
+    internal async Task<bool> IsVideoUploadedAsync(string videoId, CancellationToken ct)
+    {
+        try
+        {
+            var result = await SendAsync(HttpMethod.Get, $"/api/content/videos/{SafePathSegment(videoId, nameof(videoId))}", null, ct).ConfigureAwait(false);
+            return result?["isDeleted"]?.GetValue<bool>() == false
+                && result?["status"]?.GetValue<string>() is "processing" or "ready";
+        }
+        catch (ImportApiException ex) when (ex.Status == 404)
+        {
+            return false;
+        }
+    }
+
     public virtual Task MarkUploadedAsync(string itemId, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/uploaded", new { }, ct);
 

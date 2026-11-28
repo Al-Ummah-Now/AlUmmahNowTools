@@ -111,8 +111,10 @@ public sealed class UploadStep : IImportStep
                 await TransferAsync(item, context, share, ct, canReplaceGoneUpload: reopened).ConfigureAwait(false);
                 break;
             }
-            catch (TusGoneException) when (!reopened)
+            catch (TusGoneException)
             {
+                if (await AlreadyUploadedAsync(item, context, ct).ConfigureAwait(false)) break;
+                if (reopened) throw;
                 reopened = true;
                 context.Log(LogLevel.Warning, "session_ended", "The upload session ended; opening it again");
                 if (!await OpenAsync(_api, _tusEndpoint, item, context, ct, recovering: true).ConfigureAwait(false)) return StepResult.SkipRest;
@@ -194,6 +196,7 @@ public sealed class UploadStep : IImportStep
                 ["videoId"] = item.VideoId!,
             };
             item.UploadCreatePending = true;
+            item.UploadPatchPending = false;
             context.Save();
             item.UploadUrl = (await _tus.CreateAsync(_tusEndpoint, token, size, metadata, ct).ConfigureAwait(false)).ToString();
             item.UploadCreatePending = false;
@@ -206,10 +209,11 @@ public sealed class UploadStep : IImportStep
         long offset;
         try
         {
-            offset = await _tus.OffsetAsync(url, token, ct).ConfigureAwait(false);
+            offset = await ConfirmOffsetAsync(url, token, item.UploadOffset, item.UploadPatchPending, ct).ConfigureAwait(false);
         }
         catch (TusGoneException) when (canReplaceGoneUpload)
         {
+            if (await AlreadyUploadedAsync(item, context, ct).ConfigureAwait(false)) return;
             RecordLostUploadRestart(item, context);
             item.UploadUrl = null;
             item.UploadOffset = 0;
@@ -217,9 +221,13 @@ public sealed class UploadStep : IImportStep
             return;
         }
         if (offset < 0 || offset > size) throw new TusException(502, "The server returned an invalid upload offset");
-        if (offset == 0 && item.UploadOffset > 0)
-            RecordLostUploadRestart(item, context);
+        if (offset == size)
+        {
+            if (await AlreadyUploadedAsync(item, context, ct).ConfigureAwait(false)) return;
+            throw new TusException(503, "The server is still confirming the finished upload");
+        }
         item.UploadOffset = offset;
+        item.UploadPatchPending = false;
         context.Save();
         if (item.StartOver || item.UploadUrl == item.LeftUploadUrl)
         {
@@ -228,6 +236,9 @@ public sealed class UploadStep : IImportStep
             context.Save();
         }
         await using var file = _source.Open(item.Video.Path, size, item.Video.LastModifiedMs, context);
+        await VerifyRewindAsync(item, file, offset, context, ct).ConfigureAwait(false);
+        var highWater = offset;
+        var corrections = 0;
         while (offset < size)
         {
             ct.ThrowIfCancellationRequested();
@@ -246,14 +257,79 @@ public sealed class UploadStep : IImportStep
                 if (sent.Sha256 != item.Sha256) throw await DifferentAsync(item, context, ct).ConfigureAwait(false);
             }
             token = await Token(ct).ConfigureAwait(false);
-            offset = await _tus.PatchAsync(url, token, part, offset, ct).ConfigureAwait(false);
-            // Also when only the answer was lost
-            if (offset == sent.Offset) (item.SentTo, item.SentSha256) = (offset, sent.Sha256);
-            if (offset < 0 || offset > size) throw new TusException(502, "The server returned an invalid upload offset");
-            item.UploadOffset = offset;
+            item.UploadPatchPending = true;
             context.Save();
-            context.Progress(from + ((1 - from) * (size == 0 ? 1 : (double)offset / size)));
+            var previous = offset;
+            bool reconciled;
+            try
+            {
+                (offset, reconciled) = await _tus.PatchWithOffsetAsync(url, token, part, offset, ct).ConfigureAwait(false);
+            }
+            catch (TusException conflict) when (conflict.Status == 409 && corrections < 2)
+            {
+                if (conflict.Code == "upload_completed" && await AlreadyUploadedAsync(item, context, ct).ConfigureAwait(false))
+                    return;
+                offset = await ConfirmOffsetAsync(url, token, offset, mayBeWriting: true, ct).ConfigureAwait(false);
+                reconciled = true;
+            }
+            if (offset < 0 || offset > size) throw new TusException(502, "The server returned an invalid upload offset");
+            if (offset == size && reconciled)
+            {
+                if (await AlreadyUploadedAsync(item, context, ct).ConfigureAwait(false)) return;
+                throw new TusException(503, "The server is still confirming the finished upload");
+            }
+            if (offset > highWater)
+            {
+                highWater = offset;
+                corrections = 0;
+            }
+            else if (reconciled && ++corrections > 2)
+            {
+                throw new TusException(409, "The server could not confirm the upload position. Try again to resume the upload.", code: "offset_mismatch");
+            }
+            if (offset < previous) await VerifyRewindAsync(item, file, offset, context, ct).ConfigureAwait(false);
+            // Keep the longest verified checkpoint until the retransmission catches up.
+            if (offset == sent.Offset && offset >= item.SentTo) (item.SentTo, item.SentSha256) = (offset, sent.Sha256);
+            item.UploadOffset = offset;
+            item.UploadPatchPending = false;
+            context.Save();
+            context.Progress(from + ((1 - from) * (double)offset / size));
         }
+    }
+
+    private async Task<long> ConfirmOffsetAsync(Uri url, string token, long previous, bool mayBeWriting, CancellationToken ct)
+    {
+        var offset = await _tus.OffsetAsync(url, token, ct).ConfigureAwait(false);
+        // A dropped response or a cancelled client may leave the server committing a complete body.
+        // A server with a write lock returns 423 while busy. Give older servers time to commit too.
+        if (mayBeWriting)
+        {
+            for (var delay = 250; offset <= previous && delay <= 1000; delay *= 2)
+            {
+                await Task.Delay(delay, ct).ConfigureAwait(false);
+                offset = await _tus.OffsetAsync(url, token, ct).ConfigureAwait(false);
+            }
+        }
+        return offset;
+    }
+
+    private async Task<bool> AlreadyUploadedAsync(QueueItem item, IStepContext context, CancellationToken ct)
+    {
+        if (item.VideoId is null || !await _api.IsVideoUploadedAsync(item.VideoId, ct).ConfigureAwait(false)) return false;
+        item.UploadOffset = item.Video.Size;
+        item.UploadPatchPending = false;
+        context.Save();
+        context.Progress(1);
+        return true;
+    }
+
+    private async Task VerifyRewindAsync(QueueItem item, Stream file, long offset, IStepContext context, CancellationToken ct)
+    {
+        if (offset >= item.SentTo || item.SentSha256 is null) return;
+        // Verify even the portion the server lost. Rehash the prefix from this file before resending it.
+        item.Sending?.Dispose();
+        item.Sending = null;
+        await SentAsync(item, file, item.SentTo, context, ct).ConfigureAwait(false);
     }
 
     /// <summary>The hash of what the server has. What was sent before this start of the app is read again, and must be the same.</summary>
