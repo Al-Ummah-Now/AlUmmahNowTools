@@ -72,7 +72,7 @@ public sealed partial class ForcedUpdateView : UserControl
         {
             Orientation = Orientation.Horizontal,
             HorizontalAlignment = HorizontalAlignment.Center,
-            Spacing = 6,
+            Spacing = 4,
             Children = { new TextBlock { Text = Loc.Get(label) }, version },
         };
 
