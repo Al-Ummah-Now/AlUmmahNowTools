@@ -24,7 +24,11 @@
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <TextBlock x:Name="UpdatesLastChecked" Style="{StaticResource ToolsMuted}" />
                             <TextBlock x:Name="UpdatesCheckTime" FlowDirection="LeftToRight" Style="{StaticResource ToolsMuted}" />
-                            <TextBlock x:Name="UpdatesCheckZone" Style="{StaticResource ToolsMuted}" />
+                            <TextBlock x:Name="UpdatesCheckPeriod" Style="{StaticResource ToolsMuted}" />
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="UpdatesCheckZone" Style="{StaticResource ToolsMuted}" />
+                                <TextBlock x:Name="UpdatesCheckOffset" FlowDirection="LeftToRight" Style="{StaticResource ToolsMuted}" />
+                            </StackPanel>
                         </StackPanel>
                     </StackPanel>
                     <ToggleSwitch x:Name="UpdatesAuto" Toggled="UpdatesAuto_Toggled" />
