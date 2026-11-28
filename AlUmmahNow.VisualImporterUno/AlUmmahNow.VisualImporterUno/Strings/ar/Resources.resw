@@ -379,7 +379,7 @@
     <value>لا شيء بعد. تشغيل الفاحص وعمليات الفحص والمشكلات تظهر هنا.</value>
   </data>
   <data name="Scanner_OnTitle" xml:space="preserve">
-    <value>الفاحص يعمل</value>
+    <value>فاحص المجلدات يعمل</value>
   </data>
   <data name="Scanner_OnDetail" xml:space="preserve">
     <value>يجري البحث في المجلدات المراقبة عن المرئيات الجديدة فور وصولها.</value>
@@ -420,20 +420,8 @@
   <data name="Scanner_ConnectionReconnecting" xml:space="preserve">
     <value>جارٍ إعادة الاتصال بفاحص المجلدات…</value>
   </data>
-  <data name="Activity_ScannerFound" xml:space="preserve">
-    <value>وُجد الفاحص يعمل مسبقًا</value>
-  </data>
-  <data name="Activity_ScannerStarted" xml:space="preserve">
-    <value>شُغّل الفاحص</value>
-  </data>
   <data name="Activity_ScannerStopped" xml:space="preserve">
     <value>أُوقف الفاحص</value>
-  </data>
-  <data name="Activity_Connected" xml:space="preserve">
-    <value>اتصلت الأدوات بالفاحص</value>
-  </data>
-  <data name="Activity_Disconnected" xml:space="preserve">
-    <value>انقطع الاتصال بالفاحص</value>
   </data>
   <data name="Activity_ScanStarted" xml:space="preserve">
     <value>بدأ الفحص</value>
@@ -4247,7 +4235,7 @@
     <value>توقّف فاحص المجلدات على نحو غير متوقع.</value>
   </data>
   <data name="Scanner_ReasonPort" xml:space="preserve">
-    <value>منفذ الفاحص قيد الاستخدام.</value>
+    <value>يستخدم برنامج آخر اتصال فاحص المجلدات.</value>
   </data>
   <data name="Scanner_ReasonDatabase" xml:space="preserve">
     <value>تعذّر على الفاحص تحديث قاعدة بياناته.</value>

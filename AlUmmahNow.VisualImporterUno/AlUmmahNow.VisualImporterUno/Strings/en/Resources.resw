@@ -391,7 +391,7 @@
     <value>Nothing yet. Turning the scanner on, scans and problems are listed here.</value>
   </data>
   <data name="Scanner_OnTitle" xml:space="preserve">
-    <value>Scanner is on</value>
+    <value>The folder scanner is on</value>
   </data>
   <data name="Scanner_OnDetail" xml:space="preserve">
     <value>Watched folders are searched for new videos as they arrive.</value>
@@ -412,7 +412,7 @@
     <value>This takes a few seconds.</value>
   </data>
   <data name="Scanner_FailedTitle" xml:space="preserve">
-    <value>Couldn't connect to the folder scanner</value>
+    <value>Couldn’t connect to the folder scanner</value>
   </data>
   <data name="Scanner_ActionTurnOn" xml:space="preserve">
     <value>Turn on</value>
@@ -432,20 +432,8 @@
   <data name="Scanner_ConnectionReconnecting" xml:space="preserve">
     <value>Reconnecting to the folder scanner…</value>
   </data>
-  <data name="Activity_ScannerFound" xml:space="preserve">
-    <value>Found the scanner already running</value>
-  </data>
-  <data name="Activity_ScannerStarted" xml:space="preserve">
-    <value>Scanner turned on</value>
-  </data>
   <data name="Activity_ScannerStopped" xml:space="preserve">
     <value>Scanner turned off</value>
-  </data>
-  <data name="Activity_Connected" xml:space="preserve">
-    <value>Connected to the scanner</value>
-  </data>
-  <data name="Activity_Disconnected" xml:space="preserve">
-    <value>Disconnected from the scanner</value>
   </data>
   <data name="Activity_ScanStarted" xml:space="preserve">
     <value>Scan started</value>
@@ -3800,13 +3788,13 @@ The posts and videos it already brought stay on the channel.</value>
     <value>The scanner could not start.</value>
   </data>
   <data name="Scanner_ReasonMissing" xml:space="preserve">
-    <value>The folder scanner isn't installed. Reinstall Tools to put it back.</value>
+    <value>The folder scanner isn’t installed. Reinstall Tools to put it back.</value>
   </data>
   <data name="Scanner_ReasonExited" xml:space="preserve">
     <value>The folder scanner stopped unexpectedly.</value>
   </data>
   <data name="Scanner_ReasonPort" xml:space="preserve">
-    <value>The scanner’s port is in use.</value>
+    <value>Another program is using the folder scanner’s connection.</value>
   </data>
   <data name="Scanner_ReasonDatabase" xml:space="preserve">
     <value>The scanner could not update its database.</value>
@@ -3815,6 +3803,6 @@ The posts and videos it already brought stay on the channel.</value>
     <value>The configured scanner address could not be reached.</value>
   </data>
   <data name="Problem_ScannerOperation" xml:space="preserve">
-    <value>Couldn't complete a folder scanner action</value>
+    <value>Couldn’t complete a folder scanner action</value>
   </data>
 </root>
