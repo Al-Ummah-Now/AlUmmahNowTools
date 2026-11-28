@@ -378,12 +378,6 @@
   <data name="Scanner_NoActivity.Text" xml:space="preserve">
     <value>لا شيء بعد. تشغيل الفاحص وعمليات الفحص والمشكلات تظهر هنا.</value>
   </data>
-  <data name="Scanner_CheckingTitle" xml:space="preserve">
-    <value>جار التحقق من الفاحص</value>
-  </data>
-  <data name="Scanner_CheckingDetail" xml:space="preserve">
-    <value>نبحث عن فاحص المجلدات على هذا الجهاز.</value>
-  </data>
   <data name="Scanner_OnTitle" xml:space="preserve">
     <value>الفاحص يعمل</value>
   </data>
@@ -394,34 +388,19 @@
     <value>كان يعمل قبل فتح الأدوات، فتستخدمه الأدوات كما هو.</value>
   </data>
   <data name="Scanner_OffTitle" xml:space="preserve">
-    <value>الفاحص متوقف</value>
+    <value>فاحص المجلدات متوقّف</value>
   </data>
   <data name="Scanner_OffDetail" xml:space="preserve">
     <value>شغّله ليبحث في المجلدات المراقبة عن مرئيات جديدة. الاستيراد الذي تبدؤه بنفسك يعمل على أي حال.</value>
   </data>
   <data name="Scanner_StartingTitle" xml:space="preserve">
-    <value>جار تشغيل الفاحص</value>
+    <value>جارٍ تشغيل فاحص المجلدات</value>
   </data>
   <data name="Scanner_StartingDetail" xml:space="preserve">
     <value>يستغرق ذلك بضع ثوانٍ.</value>
   </data>
-  <data name="Scanner_StoppingTitle" xml:space="preserve">
-    <value>جار إيقاف الفاحص</value>
-  </data>
-  <data name="Scanner_StoppingDetail" xml:space="preserve">
-    <value>تنتهي عمليات الفحص الجارية أولًا.</value>
-  </data>
-  <data name="Scanner_MissingTitle" xml:space="preserve">
-    <value>الفاحص غير مثبّت</value>
-  </data>
-  <data name="Scanner_MissingDetail" xml:space="preserve">
-    <value>لم تجد الأدوات فاحص المجلدات بجانب التطبيق. إعادة تثبيت الأدوات تعيده.</value>
-  </data>
   <data name="Scanner_FailedTitle" xml:space="preserve">
-    <value>تعذّر الاتصال بالفاحص</value>
-  </data>
-  <data name="Scanner_FailedDetail" xml:space="preserve">
-    <value>أعد المحاولة. إن ظلّ يتوقف فالنشاط أدناه يوضح السبب.</value>
+    <value>تعذّر الاتصال بفاحص المجلدات</value>
   </data>
   <data name="Scanner_ActionTurnOn" xml:space="preserve">
     <value>تشغيل</value>
@@ -439,7 +418,7 @@
     <value>متصل</value>
   </data>
   <data name="Scanner_ConnectionReconnecting" xml:space="preserve">
-    <value>جارٍ إعادة الاتصال بالفاحص…</value>
+    <value>جارٍ إعادة الاتصال بفاحص المجلدات…</value>
   </data>
   <data name="Activity_ScannerFound" xml:space="preserve">
     <value>وُجد الفاحص يعمل مسبقًا</value>
@@ -465,26 +444,8 @@
   <data name="Activity_ScanCancelled" xml:space="preserve">
     <value>أُلغي الفحص</value>
   </data>
-  <data name="Problem_ScannerCheck" xml:space="preserve">
-    <value>تعذّر التحقق من الفاحص</value>
-  </data>
-  <data name="Problem_ScannerStart" xml:space="preserve">
-    <value>تعذّر تشغيل الفاحص</value>
-  </data>
   <data name="Problem_ScannerStop" xml:space="preserve">
     <value>تعذّر إيقاف الفاحص</value>
-  </data>
-  <data name="Problem_ScannerStopped" xml:space="preserve">
-    <value>توقّف الفاحص على نحو غير متوقع</value>
-  </data>
-  <data name="Problem_Connect" xml:space="preserve">
-    <value>تعذّر الاتصال بالفاحص</value>
-  </data>
-  <data name="Problem_Connection" xml:space="preserve">
-    <value>انقطع الاتصال بالفاحص</value>
-  </data>
-  <data name="Problem_Disconnect" xml:space="preserve">
-    <value>تعذّر قطع الاتصال بالفاحص</value>
   </data>
   <data name="Problem_Refresh" xml:space="preserve">
     <value>تعذّر تحديث حالة الفاحص</value>
@@ -921,9 +882,6 @@
   <data name="Watch_Connected" xml:space="preserve">
     <value>اتصلت الأدوات بفاحص المجلدات.</value>
   </data>
-  <data name="Watch_Disconnected" xml:space="preserve">
-    <value>انقطع الاتصال بفاحص المجلدات.</value>
-  </data>
   <data name="Watch_ScannerProblem" xml:space="preserve">
     <value>أبلغ فاحص المجلدات عن مشكلة</value>
   </data>
@@ -1254,9 +1212,6 @@
   <data name="Approve_StartFailed" xml:space="preserve">
     <value>تعذّر تحميل الموافقات</value>
   </data>
-  <data name="Approve_Connecting" xml:space="preserve">
-    <value>جار الاتصال بفاحص المجلدات…</value>
-  </data>
   <data name="Approve_Started" xml:space="preserve">
     <value>الموافقات محدّثة.</value>
   </data>
@@ -1431,14 +1386,11 @@
   <data name="Stats_StatusOther" xml:space="preserve">
     <value>انتهى</value>
   </data>
-  <data name="Offline_Title" xml:space="preserve">
-    <value>فاحص المجلدات متوقف</value>
-  </data>
   <data name="Offline_Open.Text" xml:space="preserve">
     <value>افتح صفحة فاحص المجلدات</value>
   </data>
   <data name="Offline_Retry.Text" xml:space="preserve">
-    <value>إعادة المحاولة</value>
+    <value>أعد المحاولة</value>
   </data>
   <data name="Offline_Detail" xml:space="preserve">
     <value>تحتاج هذه الصفحة إلى تشغيله. شغّله من صفحة فاحص المجلدات، وستمتلئ هذه الصفحة تلقائيًا.</value>
@@ -4289,10 +4241,10 @@
     <value>تعذّر تشغيل الفاحص.</value>
   </data>
   <data name="Scanner_ReasonMissing" xml:space="preserve">
-    <value>تعذّر العثور على ملف تشغيل الفاحص.</value>
+    <value>فاحص المجلدات غير مثبّت. أعد تثبيت الأدوات لإعادته.</value>
   </data>
   <data name="Scanner_ReasonExited" xml:space="preserve">
-    <value>توقّفت عملية الفاحص على نحو غير متوقع.</value>
+    <value>توقّف فاحص المجلدات على نحو غير متوقع.</value>
   </data>
   <data name="Scanner_ReasonPort" xml:space="preserve">
     <value>منفذ الفاحص قيد الاستخدام.</value>
@@ -4304,6 +4256,6 @@
     <value>تعذّر الوصول إلى عنوان الفاحص المحدّد.</value>
   </data>
   <data name="Problem_ScannerOperation" xml:space="preserve">
-    <value>تعذّر على الفاحص إكمال العملية</value>
+    <value>تعذّر على فاحص المجلدات إكمال العملية</value>
   </data>
 </root>
