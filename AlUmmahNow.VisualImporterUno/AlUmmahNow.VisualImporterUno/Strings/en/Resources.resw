@@ -3679,8 +3679,8 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Update_ForcedTitle" xml:space="preserve">
     <value>This version is no longer supported</value>
   </data>
-  <data name="Update_ForcedBody" xml:space="preserve">
-    <value>You have {0}. Update to {1} to keep using Tools.</value>
+  <data name="Update_ForcedRequiredVersion" xml:space="preserve">
+    <value>Update to version</value>
   </data>
   <data name="Update_Quit" xml:space="preserve">
     <value>Quit</value>

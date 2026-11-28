@@ -14,7 +14,8 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 public sealed partial class ForcedUpdateView : UserControl
 {
     private readonly UpdateService _service;
-    private readonly TextBlock _body = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 480 };
+    private readonly TextBlock _installedVersion = new() { FlowDirection = FlowDirection.LeftToRight };
+    private readonly TextBlock _requiredVersion = new() { FlowDirection = FlowDirection.LeftToRight };
     private readonly TextBlock _message = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 480 };
     private readonly Button _update = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly Button _quit = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -51,7 +52,12 @@ public sealed partial class ForcedUpdateView : UserControl
             Background = new ImageBrush { ImageSource = new Microsoft.UI.Xaml.Media.Imaging.BitmapImage(new Uri("ms-appx:///Assets/Images/staff_mark.png")), Stretch = Stretch.UniformToFill },
         };
         var buttons = new StackPanel { Spacing = 10, Width = 280, HorizontalAlignment = HorizontalAlignment.Center, Children = { _update, _quit } };
-        var panel = new StackPanel { Spacing = 16, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(24), Children = { icon, title, _body, _message, _progress, buttons } };
+        var versions = new StackPanel { Spacing = 6, Children =
+        {
+            VersionLine("Update_SettingsVersionLabel", _installedVersion),
+            VersionLine("Update_ForcedRequiredVersion", _requiredVersion),
+        } };
+        var panel = new StackPanel { Spacing = 16, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center, Padding = new Thickness(24), Children = { icon, title, versions, _message, _progress, buttons } };
         // The page background through {ThemeResource}, so the screen follows Light and Dark
         var root = UpdateBar.Themed<Grid>("<Grid Background=\"{ThemeResource FanousBackgroundBrush}\" />");
         root.Children.Add(new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
@@ -61,13 +67,23 @@ public sealed partial class ForcedUpdateView : UserControl
         Render(_service.View);
     }
 
+    private static StackPanel VersionLine(string label, TextBlock version) =>
+        new()
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Spacing = 6,
+            Children = { new TextBlock { Text = Loc.Get(label) }, version },
+        };
+
     private void Render(UpdateView v)
     {
         var forced = v.Stage == UpdateStage.Forced || (v.Required && v.Stage is UpdateStage.Downloading or UpdateStage.Ready);
         Visibility = forced ? Visibility.Visible : Visibility.Collapsed;
         if (!forced) return;
         FlowDirection = Loc.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        _body.Text = Loc.Format("Update_ForcedBody", Loc.Version(_service.InstalledVersion), Loc.Version(v.Version));
+        _installedVersion.Text = Loc.ExactVersion(_service.InstalledVersion);
+        _requiredVersion.Text = Loc.ExactVersion(v.Version);
         var message = Loc.IsArabic ? v.MessageAr : v.MessageEn;
         _message.Text = message ?? string.Empty;
         _message.Visibility = string.IsNullOrEmpty(message) ? Visibility.Collapsed : Visibility.Visible;

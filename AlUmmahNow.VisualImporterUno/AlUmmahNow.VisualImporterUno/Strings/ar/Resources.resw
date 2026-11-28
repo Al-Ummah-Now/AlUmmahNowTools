@@ -2053,7 +2053,7 @@
     <value>الترجمات والملحقات</value>
   </data>
   <data name="Channel_Searching" xml:space="preserve">
-    <value>جارٍ البحث…</value>
+    <value>جارٍ التحقق من التحديثات…</value>
   </data>
   <data name="Import_ChannelNone" xml:space="preserve">
     <value>لا توجد قناة مطابقة.</value>
@@ -4052,7 +4052,7 @@
     <value>إغلاق لهذا الإصدار</value>
   </data>
   <data name="Update_Downloading" xml:space="preserve">
-    <value>جار تنزيل التحديث… {0}</value>
+    <value>جارٍ تنزيل التحديث… {0}</value>
   </data>
   <data name="Update_Ready" xml:space="preserve">
     <value>التحديث جاهز، ويُثبَّت عند إغلاق التطبيق.</value>
@@ -4096,8 +4096,8 @@
   <data name="Update_ForcedTitle" xml:space="preserve">
     <value>لم يعد هذا الإصدار مدعومًا</value>
   </data>
-  <data name="Update_ForcedBody" xml:space="preserve">
-    <value>لديك الإصدار {0}. حدِّث إلى {1} لتواصل استخدام الأدوات.</value>
+  <data name="Update_ForcedRequiredVersion" xml:space="preserve">
+    <value>حدّث إلى الإصدار</value>
   </data>
   <data name="Update_Quit" xml:space="preserve">
     <value>إنهاء</value>
@@ -4109,10 +4109,10 @@
     <value>الإصدار {0}</value>
   </data>
   <data name="Update_SettingsLastChecked" xml:space="preserve">
-    <value>آخر تحقق {0}</value>
+    <value>آخر تحقق: {0}</value>
   </data>
   <data name="Update_SettingsNeverChecked" xml:space="preserve">
-    <value>لم يُبحث بعد</value>
+    <value>لم يتم التحقق بعد</value>
   </data>
   <data name="Update_SettingsAuto" xml:space="preserve">
     <value>التحديثات التلقائية</value>
@@ -4124,7 +4124,7 @@
     <value>التحقق من التحديثات</value>
   </data>
   <data name="Update_SettingsChecking" xml:space="preserve">
-    <value>جارٍ البحث…</value>
+    <value>جارٍ التحقق من التحديثات…</value>
   </data>
   <data name="Update_SettingsUpToDate" xml:space="preserve">
     <value>لديك أحدث إصدار {0}</value>
@@ -4133,7 +4133,7 @@
     <value>يتوفّر الإصدار {0}.</value>
   </data>
   <data name="Update_SettingsCheckFailed" xml:space="preserve">
-    <value>تعذّر البحث عن تحديثات. حاول مرة أخرى لاحقًا.</value>
+    <value>تعذّر التحقق من التحديثات. حاول مرة أخرى لاحقًا.</value>
   </data>
   <data name="Leave_SignOutTitle" xml:space="preserve">
     <value>تسجيل الخروج والاستيراد جارٍ؟</value>
@@ -4253,10 +4253,10 @@
     <value>إعادة المحاولة</value>
   </data>
   <data name="Update_SettingsOffline" xml:space="preserve">
-    <value>تعذّر الاتصال بخادم التحديثات. تحقق من اتصالك بالإنترنت.</value>
+    <value>تعذّر التحقق من التحديثات. تحقق من اتصالك بالإنترنت.</value>
   </data>
   <data name="Update_SettingsServer" xml:space="preserve">
-    <value>أعاد خادم التحديثات خطأً.</value>
+    <value>تعذّر التحقق من التحديثات بسبب خطأ في الخادم.</value>
   </data>
   <data name="Update_SettingsVerification" xml:space="preserve">
     <value>تعذّر التحقق من توقيع التحديث أو سلامة ملفاته.</value>
@@ -4271,7 +4271,7 @@
     <value>متوقفة</value>
   </data>
   <data name="Update_SettingsDownloading" xml:space="preserve">
-    <value>جار تنزيل التحديث {0} بنسبة {1}</value>
+    <value>جارٍ تنزيل التحديث {0} بنسبة {1}</value>
   </data>
   <data name="Update_AvailableLabel" xml:space="preserve">
     <value>يتوفر إصدار جديد</value>
