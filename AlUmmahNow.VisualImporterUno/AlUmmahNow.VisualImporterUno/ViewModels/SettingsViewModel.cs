@@ -34,9 +34,12 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
         private bool _enableNotificationSound = true;
         private readonly AlUmmahNow.ToolsCore.UserSettingsFile _file;
         private bool _unread;
+        private bool _savedAutoStart;
+        private readonly FileScanSignalRClient? _scanner;
 
-        public SettingsViewModel(IConfiguration configuration, ILogger<SettingsViewModel> logger, FileScanServiceManager serviceManager, INotificationService notificationService, AlUmmahNow.ToolsCore.UserSettingsFile? file = null)
+        public SettingsViewModel(IConfiguration configuration, ILogger<SettingsViewModel> logger, FileScanServiceManager serviceManager, INotificationService notificationService, AlUmmahNow.ToolsCore.UserSettingsFile? file = null, FileScanSignalRClient? scanner = null)
         {
+            _scanner = scanner;
             _file = file ?? AlUmmahNow.ToolsCore.UserSettingsFile.Default;
             _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -45,6 +48,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
 
             (_enableNotifications, _enableNotificationSound) = (_notificationService.IsEnabled, _notificationService.IsSoundEnabled);
             LoadSettings();
+            _savedAutoStart = AutoStartService;
             DetectServicePaths();
         }
 
@@ -144,6 +148,11 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
         public async Task TestConnectionAsync()
         {
             if (IsTesting) return;
+            if (_scanner is { IsEnabled: false })
+            {
+                TestResults = Loc.Get("Scanner_OffTitle");
+                return;
+            }
 
             IsTesting = true;
             TestResults = Loc.Get("Settings_Testing");
@@ -203,6 +212,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
                     LoadSettings();
                     return false;
                 }
+                var autoStart = AutoStartService;
                 var settings = new
                 {
                     FileScanService = new { Url = FileScanServiceUrl },
@@ -210,7 +220,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
                     ServiceInstallation = new
                     {
                         ExecutablePath = ServiceExecutablePath,
-                        StartAutomatically = AutoStartService
+                        StartAutomatically = autoStart
                     }
                 };
                 
@@ -222,6 +232,12 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
                 await Task.Run(() => _file.Write(json));
                 
                 _logger.LogInformation("Settings saved to: {SettingsPath}", _file.Path);
+                if (_savedAutoStart != autoStart)
+                {
+                    _savedAutoStart = autoStart;
+                    if (_scanner != null && Environment.GetEnvironmentVariable("TOOLS_DEMO") != "1")
+                        _ = ApplyScannerSettingAsync(_scanner, autoStart);
+                }
                 return true;
             }
             catch (Exception ex)
@@ -232,6 +248,19 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
             finally
             {
                 IsSaving = false;
+            }
+        }
+
+        private async Task ApplyScannerSettingAsync(FileScanSignalRClient scanner, bool enabled)
+        {
+            try
+            {
+                if (enabled) await scanner.EnableAsync();
+                else await scanner.DisableAsync();
+            }
+            catch (Exception error)
+            {
+                _logger.LogWarning(error, "Could not apply the folder scanner setting");
             }
         }
 
@@ -257,6 +286,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
             {
                 // The user settings file
                 _unread = false;
+                AutoStartService = _configuration.GetValue("ServiceInstallation:StartAutomatically", true);
                 if (_file.Read() is { } json)
                 {
                     var settings = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(json);
@@ -274,7 +304,8 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
                             ServiceExecutablePath = execPath.GetString() ?? "";
                         }
                         
-                        if (serviceInstallation.TryGetProperty("StartAutomatically", out var autoStart))
+                        if (serviceInstallation.TryGetProperty("StartAutomatically", out var autoStart) &&
+                            autoStart.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
                         {
                             AutoStartService = autoStart.GetBoolean();
                         }

@@ -22,10 +22,9 @@ public sealed partial class ScannerOfflineCard : UserControl
         InitializeComponent();
         _client = App.GetService<FileScanSignalRClient>();
         _dispatcher = DispatcherQueue.GetForCurrentThread();
-        Detail.Text = Loc.Get("Offline_Detail");
         Loaded += OnLoaded;
         Unloaded += (_, _) => _client.ServiceStatusChanged -= OnStatusChanged;
-        Apply(_client.IsConnected);
+        Apply();
     }
 
     /// <summary>The scanner is reachable; the card hides itself</summary>
@@ -38,37 +37,43 @@ public sealed partial class ScannerOfflineCard : UserControl
     /// <summary>The scanner became reachable after the page opened</summary>
     public event EventHandler? Connected;
 
-    private async void OnLoaded(object sender, RoutedEventArgs e)
+    private void OnLoaded(object sender, RoutedEventArgs e)
     {
         _client.ServiceStatusChanged += OnStatusChanged;
-        if (!_client.IsConnected) await TryConnectAsync();
+        Apply();
     }
 
     private void OnStatusChanged(object? sender, ServiceStatusEventArgs e) =>
-        _dispatcher.TryEnqueue(() => Apply(_client.IsConnected));
+        _dispatcher.TryEnqueue(Apply);
 
-    private void Apply(bool connected)
+    private void Apply()
     {
         var wasConnected = IsConnected;
-        IsConnected = connected;
-        Visibility = connected ? Visibility.Collapsed : Visibility.Visible;
-        if (connected && !wasConnected) Connected?.Invoke(this, EventArgs.Empty);
+        IsConnected = _client.IsConnected;
+        Visibility = IsConnected ? Visibility.Collapsed : Visibility.Visible;
+        if (IsConnected)
+        {
+            if (!wasConnected) Connected?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
+        var status = _client.GetServiceStatus();
+        var (title, detail) = status switch
+        {
+            ServiceStatus.Starting => ("Scanner_StartingTitle", "Scanner_StartingDetail"),
+            ServiceStatus.Reconnecting => ("Scanner_ConnectionReconnecting", null),
+            ServiceStatus.NotAvailable => ("Scanner_FailedTitle", _client.FailureReason ?? "Scanner_ReasonConnection"),
+            _ => ("Offline_Title", "Offline_Detail"),
+        };
+        Title.Text = Loc.Get(title);
+        Detail.Text = detail is null ? "" : Loc.Get(detail);
+        Detail.Visibility = detail is null ? Visibility.Collapsed : Visibility.Visible;
+        OpenButton.Visibility = status == ServiceStatus.Stopped ? Visibility.Visible : Visibility.Collapsed;
+        RetryButton.Visibility = status == ServiceStatus.NotAvailable ? Visibility.Visible : Visibility.Collapsed;
+        Actions.Visibility = status is ServiceStatus.Stopped or ServiceStatus.NotAvailable ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private async Task TryConnectAsync()
-    {
-        RetryButton.IsEnabled = false;
-        try
-        {
-            Apply(await _client.ConnectAsync());
-        }
-        finally
-        {
-            RetryButton.IsEnabled = true;
-        }
-    }
-
-    private async void Retry_Click(object sender, RoutedEventArgs e) => await TryConnectAsync();
+    private async void Retry_Click(object sender, RoutedEventArgs e) => await _client.EnableAsync();
 
     private void OpenScanner_Click(object sender, RoutedEventArgs e) =>
         (App.Current.MainWindow as MainWindow)?.NavigateToServiceStatusView();

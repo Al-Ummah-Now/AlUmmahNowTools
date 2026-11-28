@@ -23,6 +23,7 @@ public sealed class DemoScannerClient : FileScanSignalRClient
 
     public DemoScannerClient(string serviceUrl) : base(serviceUrl)
     {
+        _ = EnableAsync();
         _approvals = Seed();
         var today = DateTime.Today;
         _watches = Channels.Select((c, i) => new WatchStatusDto
@@ -38,16 +39,32 @@ public sealed class DemoScannerClient : FileScanSignalRClient
         }).ToList();
     }
 
+    private static string? Scenario => Environment.GetEnvironmentVariable("TOOLS_DEMO_SCANNER");
+
     public static bool Requested =>
-        Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1" && Environment.GetEnvironmentVariable("TOOLS_DEMO_SCANNER") == "1";
+        Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1" && Scenario is "1" or "reconnecting" or "failed" or "off";
 
-    public override bool IsConnected => true;
+    public override bool IsEnabled => Scenario != "off";
+    public override bool IsConnected => Scenario == "1";
 
-    public override Task<bool> ConnectAsync()
+    public override Task<bool> EnableAsync()
     {
-        RaiseServiceStatus(ServiceStatus.Connected);
-        return Task.FromResult(true);
+        switch (Scenario)
+        {
+            case "reconnecting":
+                RaiseServiceStatus(ServiceStatus.Reconnecting);
+                break;
+            case "failed":
+                PublishServiceStatus(ServiceStatus.NotAvailable, "Scanner_ReasonExited");
+                break;
+            case "1":
+                RaiseServiceStatus(ServiceStatus.Connected);
+                break;
+        }
+        return Task.FromResult(IsConnected);
     }
+
+    public override Task<bool> DisableAsync(bool stopService = true) => Task.FromResult(true);
 
     public override Task<List<WatchStatusDto>> GetActiveWatchesAsync() => Task.FromResult(_watches.ToList());
 

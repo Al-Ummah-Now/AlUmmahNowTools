@@ -1,8 +1,9 @@
 using Microsoft.AspNetCore.SignalR.Client;
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using AlUmmahNow.Data.Models.FileScanning;
 
 namespace AlUmmahNow.VisualImporterUno.Services;
@@ -14,7 +15,17 @@ public class FileScanSignalRClient : IAsyncDisposable
 {
     private readonly HubConnection _connection;
     private readonly string _hubUrl;
-    private bool _isConnected = false;
+    private static readonly TimeSpan[] RetryDelays =
+        [TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
+    private readonly SemaphoreSlim _lifecycle = new(1, 1);
+    private readonly object _intentLock = new();
+    private CancellationTokenSource? _enabled;
+    private bool _disposed;
+    private readonly FileScanServiceManager? _manager;
+    private readonly ILogger<FileScanSignalRClient>? _logger;
+    private readonly Action<string, Exception>? _report;
+    private volatile ServiceStatus _status = ServiceStatus.Stopped;
+    private volatile string? _failureReason;
 
     // Scan Events
     public event EventHandler<ServiceStatusEventArgs>? ServiceStatusChanged;
@@ -41,16 +52,37 @@ public class FileScanSignalRClient : IAsyncDisposable
     public event EventHandler<string>? ErrorOccurred;
 
     /// <summary>Lets a stand-in client report its connection like the real one</summary>
-    protected void RaiseServiceStatus(ServiceStatus status) =>
-        ServiceStatusChanged?.Invoke(this, new ServiceStatusEventArgs { Status = status, Message = status.ToString() });
+    protected void RaiseServiceStatus(ServiceStatus status) => PublishServiceStatus(status);
+
+    protected void PublishServiceStatus(ServiceStatus status, string? reason = null)
+    {
+        _failureReason = reason;
+        _status = status;
+        ServiceStatusChanged?.Invoke(this, new ServiceStatusEventArgs { Status = status, Message = reason ?? status.ToString() });
+    }
+
+    public virtual bool IsEnabled
+    {
+        get { lock (_intentLock) return _enabled != null; }
+    }
+
+    public string? FailureReason => _failureReason;
 
     public FileScanSignalRClient(string serviceUrl)
+        : this(serviceUrl, null, null, null)
     {
+    }
+
+    internal FileScanSignalRClient(string serviceUrl, FileScanServiceManager? manager,
+        ILogger<FileScanSignalRClient>? logger, Action<string, Exception>? report)
+    {
+        _manager = manager;
+        _logger = logger;
+        _report = report;
         _hubUrl = $"{serviceUrl.TrimEnd('/')}/scanHub";
 
         _connection = new HubConnectionBuilder()
             .WithUrl(_hubUrl)
-            .WithAutomaticReconnect(new[] { TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10) })
             .Build();
 
         SetupEventHandlers();
@@ -79,29 +111,16 @@ public class FileScanSignalRClient : IAsyncDisposable
             ScanStarted?.Invoke(this, sessionId);
         });
 
-        _connection.On<Guid, object>("ScanProgress", (sessionId, progress) =>
+        _connection.On<Guid, ScanProgressData>("ScanProgress", (sessionId, progress) =>
         {
-            try
+            ScanProgressReceived?.Invoke(this, new FileScanProgressEventArgs
             {
-                var progressData = JsonSerializer.Deserialize<ScanProgressData>(
-                    JsonSerializer.Serialize(progress));
-
-                if (progressData != null)
-                {
-                    ScanProgressReceived?.Invoke(this, new FileScanProgressEventArgs
-                    {
-                        SessionId = sessionId,
-                        FilesScanned = progressData.FilesScanned,
-                        CurrentFile = progressData.CurrentFile ?? "",
-                        ProgressPercentage = progressData.ProgressPercentage,
-                        CurrentOperation = progressData.CurrentOperation
-                    });
-                }
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error processing scan progress: {ex.Message}");
-            }
+                SessionId = sessionId,
+                FilesScanned = progress.FilesScanned,
+                CurrentFile = progress.CurrentFile ?? "",
+                ProgressPercentage = progress.ProgressPercentage,
+                CurrentOperation = progress.CurrentOperation
+            });
         });
 
         _connection.On<Guid, int>("ScanCompleted", (sessionId, fileCount) =>
@@ -222,114 +241,152 @@ public class FileScanSignalRClient : IAsyncDisposable
 
     private void SetupConnectionEventHandlers()
     {
-        _connection.Reconnecting += error =>
-        {
-            _isConnected = false;
-            System.Diagnostics.Debug.WriteLine($"Connection lost. Reconnecting...");
-            ServiceStatusChanged?.Invoke(this, new ServiceStatusEventArgs
-            {
-                Status = ServiceStatus.Reconnecting,
-                Message = "Connection lost. Attempting to reconnect..."
-            });
-            return Task.CompletedTask;
-        };
-
-        _connection.Reconnected += connectionId =>
-        {
-            _isConnected = true;
-            System.Diagnostics.Debug.WriteLine($"Reconnected to FileScan service");
-            ServiceStatusChanged?.Invoke(this, new ServiceStatusEventArgs
-            {
-                Status = ServiceStatus.Connected,
-                Message = "Connected to FileScan service"
-            });
-            return Task.CompletedTask;
-        };
-
-        _connection.Closed += error =>
-        {
-            _isConnected = false;
-            if (error != null)
-            {
-                System.Diagnostics.Debug.WriteLine($"Connection closed with error: {error.Message}");
-                ServiceStatusChanged?.Invoke(this, new ServiceStatusEventArgs
-                {
-                    Status = ServiceStatus.Disconnected,
-                    Message = $"Connection closed: {error.Message}"
-                });
-                ErrorOccurred?.Invoke(this, $"Connection closed: {error.Message}");
-            }
-            else
-            {
-                System.Diagnostics.Debug.WriteLine($"Connection closed");
-                ServiceStatusChanged?.Invoke(this, new ServiceStatusEventArgs
-                {
-                    Status = ServiceStatus.Stopped,
-                    Message = "Service stopped"
-                });
-            }
-            return Task.CompletedTask;
-        };
+        _connection.Closed += RecoverAsync;
     }
 
-    /// <summary>
-    /// Connect to the SignalR hub
-    /// </summary>
-    public virtual async Task<bool> ConnectAsync()
+    private async Task RecoverAsync(Exception? error)
     {
+        var intent = GetIntent();
+        if (intent == null || _status != ServiceStatus.Connected) return;
+
+        await _lifecycle.WaitAsync();
         try
         {
-            if (_connection.State == HubConnectionState.Connected)
-            {
-                _isConnected = true;
-                return true;
-            }
+            if (!IsCurrent(intent) || _status != ServiceStatus.Connected ||
+                _connection.State != HubConnectionState.Disconnected) return;
 
-            await _connection.StartAsync();
-            _isConnected = true;
-
-            System.Diagnostics.Debug.WriteLine($"Connected to FileScan service at {_hubUrl}");
-            ServiceStatusChanged?.Invoke(this, new ServiceStatusEventArgs
-            {
-                Status = ServiceStatus.Connected,
-                Message = "Connected to FileScan service"
-            });
-
-            return true;
+            PublishServiceStatus(ServiceStatus.Reconnecting);
+            RecordFailure("scanner_connection_dropped", error ?? new InvalidOperationException("Scanner closed the connection"));
+            await ConnectWithBackoffAsync(intent);
         }
-        catch (Exception ex)
+        finally
         {
-            _isConnected = false;
-            System.Diagnostics.Debug.WriteLine($"Failed to connect to FileScan service at {_hubUrl}: {ex.Message}");
-            ServiceStatusChanged?.Invoke(this, new ServiceStatusEventArgs
-            {
-                Status = ServiceStatus.NotAvailable,
-                Message = $"Service not available: {ex.Message}"
-            });
-            ErrorOccurred?.Invoke(this, $"Failed to connect: {ex.Message}");
-            return false;
+            _lifecycle.Release();
         }
     }
 
-    /// <summary>
-    /// Check if connected to the service
-    /// </summary>
-    public virtual bool IsConnected => _isConnected && _connection.State == HubConnectionState.Connected;
-
-    /// <summary>
-    /// Get current service status
-    /// </summary>
-    public ServiceStatus GetServiceStatus()
+    private CancellationTokenSource? GetIntent()
     {
-        return _connection.State switch
-        {
-            HubConnectionState.Connected => ServiceStatus.Connected,
-            HubConnectionState.Connecting => ServiceStatus.Reconnecting,
-            HubConnectionState.Reconnecting => ServiceStatus.Reconnecting,
-            HubConnectionState.Disconnected => ServiceStatus.Disconnected,
-            _ => ServiceStatus.NotAvailable
-        };
+        lock (_intentLock) return _enabled;
     }
+
+    private bool IsCurrent(CancellationTokenSource intent) => ReferenceEquals(GetIntent(), intent);
+
+    internal Task StartWhenConfiguredAsync() =>
+        _manager?.StartAutomatically == true ? EnableAsync() : Task.CompletedTask;
+
+    /// <summary>Turns on the scanner for this session, or restarts it after recovery has failed.</summary>
+    public virtual async Task<bool> EnableAsync()
+    {
+        CancellationTokenSource intent;
+        Task turn;
+        lock (_intentLock)
+        {
+            if (_disposed) return false;
+            intent = _enabled ??= new CancellationTokenSource();
+            turn = _lifecycle.WaitAsync();
+        }
+
+        await turn;
+        try
+        {
+            if (!IsCurrent(intent) || IsConnected) return IsConnected;
+            var retry = _status == ServiceStatus.NotAvailable;
+            PublishServiceStatus(retry ? ServiceStatus.Reconnecting : ServiceStatus.Starting);
+            if (retry && _manager is { } manager &&
+                !await manager.StopServiceAsync(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3)))
+            {
+                if (IsCurrent(intent))
+                {
+                    RecordFailure("scanner_recovery_failed", new InvalidOperationException("Scanner process could not be stopped"), "Scanner_ReasonStart");
+                    PublishServiceStatus(ServiceStatus.NotAvailable, "Scanner_ReasonStart");
+                }
+                return false;
+            }
+            return await ConnectWithBackoffAsync(intent);
+        }
+        finally
+        {
+            _lifecycle.Release();
+        }
+    }
+
+    private async Task<bool> ConnectWithBackoffAsync(CancellationTokenSource intent)
+    {
+        Exception? failure = null;
+        var reason = "Scanner_ReasonConnection";
+        using var recovery = CancellationTokenSource.CreateLinkedTokenSource(intent.Token);
+        recovery.CancelAfter(TimeSpan.FromSeconds(45));
+        foreach (var delay in RetryDelays)
+        {
+            if (!IsCurrent(intent)) return false;
+            try
+            {
+                await Task.Delay(delay, recovery.Token);
+                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(recovery.Token);
+                // The child process can need time to initialize its database and open the port.
+                attempt.CancelAfter(TimeSpan.FromSeconds(30));
+                if (_manager != null)
+                {
+                    reason = "Scanner_ReasonStart";
+                    if (!await _manager.EnsureServiceRunningAsync(attempt.Token))
+                    {
+                        reason = _manager.FailureReason ?? reason;
+                        throw new InvalidOperationException(_manager.FailureDetail ?? "Scanner did not become ready");
+                    }
+                }
+
+                reason = "Scanner_ReasonConnection";
+                await _connection.StartAsync(attempt.Token);
+                try
+                {
+                    await _connection.InvokeAsync("JoinApprovalsGroup", attempt.Token);
+                }
+                catch (Exception error)
+                {
+                    _logger?.LogDebug(error, "Could not subscribe to scanner approval notifications");
+                }
+                if (!IsCurrent(intent)) return false;
+                if (!IsConnected)
+                    throw new InvalidOperationException("Scanner closed the connection during startup");
+                PublishServiceStatus(ServiceStatus.Connected);
+                if (IsConnected) return true;
+            }
+            catch (OperationCanceledException) when (intent.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+                _logger?.LogDebug(ex, "Scanner connection attempt failed ({Reason})", reason);
+                if (recovery.IsCancellationRequested) break;
+            }
+        }
+
+        if (IsCurrent(intent))
+        {
+            RecordFailure("scanner_recovery_failed", failure ?? new TimeoutException("Scanner recovery expired"), reason);
+            PublishServiceStatus(ServiceStatus.NotAvailable, reason);
+        }
+        return false;
+    }
+
+    private void RecordFailure(string kind, Exception error, string? reason = null)
+    {
+        _logger?.LogWarning(error, "Scanner event {Event} ({Reason})", kind, reason ?? _manager?.FailureReason);
+        try { _report?.Invoke(kind, error); }
+        catch (Exception reportError) { _logger?.LogDebug(reportError, "Could not report scanner event {Event}", kind); }
+    }
+
+    private void ReportOperationError(string error)
+    {
+        if (IsConnected) ErrorOccurred?.Invoke(this, error);
+    }
+
+    public virtual bool IsConnected => IsEnabled && _connection.State == HubConnectionState.Connected;
+
+    public ServiceStatus GetServiceStatus() => IsEnabled ? _status : ServiceStatus.Stopped;
 
     #region Scan Operations
 
@@ -352,7 +409,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to start scan: {ex.Message}");
+            ReportOperationError($"Failed to start scan: {ex.Message}");
             throw new InvalidOperationException($"Failed to start scan: {ex.Message}", ex);
         }
     }
@@ -373,7 +430,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to get scan status: {ex.Message}");
+            ReportOperationError($"Failed to get scan status: {ex.Message}");
             throw new InvalidOperationException($"Failed to get scan status: {ex.Message}", ex);
         }
     }
@@ -394,7 +451,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to get sessions: {ex.Message}");
+            ReportOperationError($"Failed to get sessions: {ex.Message}");
             throw new InvalidOperationException($"Failed to get sessions: {ex.Message}", ex);
         }
     }
@@ -415,7 +472,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to cancel scan: {ex.Message}");
+            ReportOperationError($"Failed to cancel scan: {ex.Message}");
             throw new InvalidOperationException($"Failed to cancel scan: {ex.Message}", ex);
         }
     }
@@ -442,7 +499,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to start watch: {ex.Message}");
+            ReportOperationError($"Failed to start watch: {ex.Message}");
             throw new InvalidOperationException($"Failed to start watch: {ex.Message}", ex);
         }
     }
@@ -465,7 +522,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to stop watch: {ex.Message}");
+            ReportOperationError($"Failed to stop watch: {ex.Message}");
             throw new InvalidOperationException($"Failed to stop watch: {ex.Message}", ex);
         }
     }
@@ -498,7 +555,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to get active watches: {ex.Message}");
+            ReportOperationError($"Failed to get active watches: {ex.Message}");
             throw new InvalidOperationException($"Failed to get active watches: {ex.Message}", ex);
         }
     }
@@ -519,7 +576,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to get watch status: {ex.Message}");
+            ReportOperationError($"Failed to get watch status: {ex.Message}");
             throw new InvalidOperationException($"Failed to get watch status: {ex.Message}", ex);
         }
     }
@@ -542,7 +599,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to update watch: {ex.Message}");
+            ReportOperationError($"Failed to update watch: {ex.Message}");
             throw new InvalidOperationException($"Failed to update watch: {ex.Message}", ex);
         }
     }
@@ -565,7 +622,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to delete watch: {ex.Message}");
+            ReportOperationError($"Failed to delete watch: {ex.Message}");
             throw new InvalidOperationException($"Failed to delete watch: {ex.Message}", ex);
         }
     }
@@ -587,7 +644,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to join watch group: {ex.Message}");
+            ReportOperationError($"Failed to join watch group: {ex.Message}");
             throw new InvalidOperationException($"Failed to join watch group: {ex.Message}", ex);
         }
     }
@@ -609,7 +666,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to leave watch group: {ex.Message}");
+            ReportOperationError($"Failed to leave watch group: {ex.Message}");
             throw new InvalidOperationException($"Failed to leave watch group: {ex.Message}", ex);
         }
     }
@@ -634,7 +691,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to get pending approvals: {ex.Message}");
+            ReportOperationError($"Failed to get pending approvals: {ex.Message}");
             throw new InvalidOperationException($"Failed to get pending approvals: {ex.Message}", ex);
         }
     }
@@ -655,7 +712,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to get pending approvals by channel: {ex.Message}");
+            ReportOperationError($"Failed to get pending approvals by channel: {ex.Message}");
             throw new InvalidOperationException($"Failed to get pending approvals by channel: {ex.Message}", ex);
         }
     }
@@ -678,7 +735,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to process approval decision: {ex.Message}");
+            ReportOperationError($"Failed to process approval decision: {ex.Message}");
             throw new InvalidOperationException($"Failed to process approval decision: {ex.Message}", ex);
         }
     }
@@ -701,7 +758,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to process bulk approval: {ex.Message}");
+            ReportOperationError($"Failed to process bulk approval: {ex.Message}");
             throw new InvalidOperationException($"Failed to process bulk approval: {ex.Message}", ex);
         }
     }
@@ -722,7 +779,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to get approval statistics: {ex.Message}");
+            ReportOperationError($"Failed to get approval statistics: {ex.Message}");
             throw new InvalidOperationException($"Failed to get approval statistics: {ex.Message}", ex);
         }
     }
@@ -744,7 +801,7 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to join approval group: {ex.Message}");
+            ReportOperationError($"Failed to join approval group: {ex.Message}");
             throw new InvalidOperationException($"Failed to join approval group: {ex.Message}", ex);
         }
     }
@@ -766,35 +823,49 @@ public class FileScanSignalRClient : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            ErrorOccurred?.Invoke(this, $"Failed to leave approval group: {ex.Message}");
+            ReportOperationError($"Failed to leave approval group: {ex.Message}");
             throw new InvalidOperationException($"Failed to leave approval group: {ex.Message}", ex);
         }
     }
 
     #endregion
 
-    /// <summary>
-    /// Disconnect from the service
-    /// </summary>
-    public async Task DisconnectAsync()
+    public virtual async Task<bool> DisableAsync(bool stopService = true)
     {
+        CancellationTokenSource? intent;
+        Task cancellation;
+        Task turn;
+        lock (_intentLock)
+        {
+            intent = _enabled;
+            _enabled = null;
+            cancellation = intent?.CancelAsync() ?? Task.CompletedTask;
+            turn = _lifecycle.WaitAsync();
+        }
+        PublishServiceStatus(ServiceStatus.Stopped);
+
+        await turn;
         try
         {
-            if (_connection.State != HubConnectionState.Disconnected)
-            {
-                await _connection.StopAsync();
-            }
-            _isConnected = false;
+            await cancellation;
+            await _connection.StopAsync();
+            return !stopService || _manager == null || await _manager.StopServiceAsync();
         }
-        catch (Exception ex)
+        finally
         {
-            System.Diagnostics.Debug.WriteLine($"Error disconnecting: {ex.Message}");
+            intent?.Dispose();
+            _lifecycle.Release();
         }
     }
 
     public async ValueTask DisposeAsync()
     {
-        await DisconnectAsync();
+        lock (_intentLock)
+        {
+            if (_disposed) return;
+            _disposed = true;
+        }
+        await DisableAsync(stopService: false);
         await _connection.DisposeAsync();
     }
 }
@@ -886,6 +957,7 @@ public class BulkApprovalProcessedEventArgs : EventArgs
 /// </summary>
 public enum ServiceStatus
 {
+    Starting,
     NotAvailable,
     Disconnected,
     Reconnecting,

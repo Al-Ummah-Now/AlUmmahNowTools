@@ -198,7 +198,6 @@ public sealed class ShellDemo
             Environment = Enum.TryParse<ToolsEnvironmentKind>(Environment.GetEnvironmentVariable("TOOLS_DEMO_ENV"), true, out var e) ? e : ToolsEnvironmentKind.Production,
         };
         // Screenshot runs never launch the folder scanner
-        AlUmmahNow.VisualImporterUno.ViewModels.ServiceStatusViewModel.AutoStart = false;
         return new ShellDemo(prefs, Environment.GetEnvironmentVariable("TOOLS_DEMO_STATE") ?? "staff");
     }
 

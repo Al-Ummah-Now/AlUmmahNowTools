@@ -3,3 +3,4 @@ Interrupted uploads now continue from where they stopped instead of starting aga
 In Settings, Updates shows your current version and when Tools last checked. Check for updates on demand, choose whether to download automatically, and pause imports before restarting to install an update.
 
 File logs show the date when an import spans several days. Upload conflicts now show how to retry or resume.
+The folder scanner stays quiet when off and reconnects automatically when on.

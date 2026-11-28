@@ -3,6 +3,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
+using System.Net.Http.Json;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
@@ -12,7 +14,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
 {
     /// <summary>
     /// Manages the FileScanService lifecycle for the VisualImporter
-    /// Ensures the service is running as a singleton and provides health monitoring
+    /// Starts and stops the scanner process owned by this application
     /// </summary>
     public class FileScanServiceManager : IAsyncDisposable, IDisposable
     {
@@ -20,7 +22,6 @@ namespace AlUmmahNow.VisualImporterUno.Services
         private readonly string _serviceUrl;
         private readonly string? _serviceExecutablePath;
         private readonly HttpClient _httpClient;
-        private readonly Timer _healthCheckTimer;
         private readonly object _lockObject = new object();
 
         private Process? _serviceProcess;
@@ -42,10 +43,6 @@ namespace AlUmmahNow.VisualImporterUno.Services
                 Timeout = TimeSpan.FromSeconds(10)
             };
 
-            // Start health monitoring timer (every 30 seconds)
-            _healthCheckTimer = new Timer(async _ => await CheckServiceHealthAsync(), 
-                null, TimeSpan.Zero, TimeSpan.FromSeconds(30));
-
             _logger.LogInformation("FileScanServiceManager initialized for URL: {ServiceUrl}, ExecutablePath: {ExecutablePath}", 
                 _serviceUrl, _serviceExecutablePath ?? "auto-detect");
         }
@@ -64,233 +61,159 @@ namespace AlUmmahNow.VisualImporterUno.Services
         /// Gets the service URL
         /// </summary>
         public string ServiceUrl => _serviceUrl;
+        public bool StartAutomatically { get; init; } = true;
 
-        /// <summary>
-        /// Ensures the FileScanService is running, starting it if necessary
-        /// </summary>
-        /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>True if service is running, false otherwise</returns>
+        public string? FailureReason { get; private set; }
+        public string? FailureDetail { get; private set; }
+
+        /// <summary>Find a running scanner, or start one on the configured loopback port.</summary>
         public async Task<bool> EnsureServiceRunningAsync(CancellationToken cancellationToken = default)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             lock (_lockObject)
             {
-                if (_isDisposed)
-                {
-                    _logger.LogWarning("Cannot ensure service is running - manager is disposed");
-                    return false;
-                }
+                if (_closed || _isDisposed) return false;
             }
 
+            FailureReason = FailureDetail = null;
             try
             {
-                _logger.LogInformation("Checking if FileScanService is running...");
-
-                // First, check if service is already running
-                if (await IsServiceRunningAsync())
+                if (await IsServiceRunningAsync(cancellationToken))
                 {
-                    _logger.LogInformation("FileScanService is already running");
                     UpdateServiceStatus(ServiceHealthStatus.Running);
                     return true;
                 }
 
-                // Service is not running, attempt to start it
-                _logger.LogInformation("FileScanService is not running, attempting to start...");
-                return await StartServiceAsync(cancellationToken);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Error ensuring FileScanService is running");
-                UpdateServiceStatus(ServiceHealthStatus.Error);
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Checks if the FileScanService is currently running by attempting to connect
-        /// </summary>
-        /// <returns>True if service is responding, false otherwise</returns>
-        public async Task<bool> IsServiceRunningAsync()
-        {
-            try
-            {
-                var response = await _httpClient.GetAsync($"{_serviceUrl}/health");
-                return response.IsSuccessStatusCode;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Health check failed for FileScanService");
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Starts the FileScanService if it's not already running
-        /// </summary>
-        /// <param name="cancellationToken">Cancellation token</param>
-        /// <returns>True if service was started successfully, false otherwise</returns>
-        public async Task<bool> StartServiceAsync(CancellationToken cancellationToken = default)
-        {
-            lock (_lockObject)
-            {
-                if (_isDisposed)
+                if (!Uri.TryCreate(_serviceUrl, UriKind.Absolute, out var uri) || !uri.IsLoopback || uri.Scheme != "http")
                 {
-                    _logger.LogWarning("Cannot start service - manager is disposed");
-                    return false;
+                    return Fail("Scanner_ReasonAddress", "Scanner address is unavailable; a managed scanner requires loopback HTTP");
                 }
 
-                if (_isServiceManaged && _serviceProcess != null && !_serviceProcess.HasExited)
+                var command = FindServiceExecutable();
+                if (command == null)
                 {
-                    _logger.LogInformation("FileScanService is already managed by this instance");
-                    return true;
+                    return Fail("Scanner_ReasonMissing", "Scanner executable was not found", ServiceHealthStatus.NotFound);
                 }
-            }
 
-            try
-            {
                 UpdateServiceStatus(ServiceHealthStatus.Starting);
-
-                var serviceExecutable = FindServiceExecutable();
-                if (string.IsNullOrEmpty(serviceExecutable))
-                {
-                    _logger.LogError("FileScanService executable not found");
-                    UpdateServiceStatus(ServiceHealthStatus.NotFound);
-                    return false;
-                }
-
-                _logger.LogInformation("Starting FileScanService from: {ExecutablePath}", serviceExecutable);
-
-                var processStartInfo = new ProcessStartInfo
-                {
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                    RedirectStandardInput = true
-                };
-
-                // Handle different executable types
-                if (serviceExecutable.Contains("|"))
-                {
-                    // dotnet run command
-                    var parts = serviceExecutable.Split('|');
-                    processStartInfo.FileName = parts[0]; // "dotnet"
-                    foreach (var arg in parts.Skip(1))
-                    {
-                        processStartInfo.ArgumentList.Add(arg);
-                    }
-                }
-                else
-                {
-                    // Direct executable
-                    processStartInfo.FileName = serviceExecutable;
-                }
-
-                Process? process = null;
-                bool processStarted = false;
-
+                Process process;
                 lock (_lockObject)
                 {
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (_closed) return false;
-                    _serviceProcess = new Process { StartInfo = processStartInfo };
-                    _serviceProcess.EnableRaisingEvents = true;
-                    
-                    _serviceProcess.OutputDataReceived += OnServiceOutputReceived;
-                    _serviceProcess.ErrorDataReceived += OnServiceErrorReceived;
-                    _serviceProcess.Exited += OnServiceExited;
-
-                    try
+                    if (_serviceProcess is { HasExited: false } running)
                     {
-                        _serviceProcess.Start();
-                        _serviceProcess.BeginOutputReadLine();
-                        _serviceProcess.BeginErrorReadLine();
-                        processStarted = true;
-                        process = _serviceProcess;
-
-                        _logger.LogInformation("FileScanService process started with PID: {ProcessId}", _serviceProcess.Id);
+                        process = running;
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        _logger.LogError(ex, "Failed to start FileScanService process");
                         CleanupProcess();
-                        throw;
+                        process = StartProcess(command, uri);
                     }
                 }
 
-                if (!processStarted || process == null)
+                while (true)
                 {
-                    UpdateServiceStatus(ServiceHealthStatus.Error);
-                    return false;
-                }
-
-                // Wait for service to become available (up to 30 seconds)
-                var timeout = TimeSpan.FromSeconds(30);
-                var stopwatch = Stopwatch.StartNew();
-                var lastLogTime = DateTime.MinValue;
-
-                while (stopwatch.Elapsed < timeout && !cancellationToken.IsCancellationRequested)
-                {
-                    // Check if process has exited unexpectedly
+                    cancellationToken.ThrowIfCancellationRequested();
                     if (process.HasExited)
                     {
-                        var exitCode = process.ExitCode;
-                        _logger.LogWarning("FileScanService process exited during startup with code: {ExitCode}", exitCode);
-                        
-                        // Handle specific exit codes from the service's singleton management
-                        if (exitCode == 2)
+                        // A concurrent launch may win the bind. Only adopt it if it is actually a scanner.
+                        var code = process.ExitCode;
+                        if (code == 2 && await IsServiceRunningAsync(cancellationToken))
                         {
-                            _logger.LogInformation("Another instance of FileScanService is already running (singleton enforcement)");
                             UpdateServiceStatus(ServiceHealthStatus.Running);
-                            _isServiceManaged = false; // We're not managing it, but it's running
-                            return true; // Service is available (managed by another process)
+                            return true;
                         }
-                        else if (exitCode == 3)
+                        return Fail(code switch
                         {
-                            _logger.LogWarning("FileScanService failed to acquire singleton lock");
-                            UpdateServiceStatus(ServiceHealthStatus.Error);
-                            return false;
-                        }
-                        else
-                        {
-                            _logger.LogError("FileScanService failed to start (exit code: {ExitCode})", exitCode);
-                            UpdateServiceStatus(ServiceHealthStatus.Error);
-                            return false;
-                        }
+                            2 => "Scanner_ReasonPort",
+                            4 => "Scanner_ReasonDatabase",
+                            _ => "Scanner_ReasonExited"
+                        }, $"Scanner process exited with code {code}");
                     }
 
-                    if (await IsServiceRunningAsync())
+                    if (await IsServiceRunningAsync(cancellationToken))
                     {
-                        _logger.LogInformation("FileScanService is now running and responding");
                         UpdateServiceStatus(ServiceHealthStatus.Running);
-                        _isServiceManaged = true;
                         return true;
                     }
 
-                    // Log progress periodically
-                    if (DateTime.Now - lastLogTime > TimeSpan.FromSeconds(5))
-                    {
-                        _logger.LogDebug("Waiting for FileScanService to become available... ({Elapsed:F1}s elapsed)", 
-                            stopwatch.Elapsed.TotalSeconds);
-                        lastLogTime = DateTime.Now;
-                    }
-
-                    await Task.Delay(1000, cancellationToken);
+                    await Task.Delay(500, cancellationToken);
                 }
-
-                if (cancellationToken.IsCancellationRequested)
-                {
-                    _logger.LogWarning("Service startup was cancelled");
-                    UpdateServiceStatus(ServiceHealthStatus.Stopped);
-                    return false;
-                }
-
-                _logger.LogError("FileScanService failed to become available within timeout period");
-                UpdateServiceStatus(ServiceHealthStatus.Error);
-                return false;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Failed to start FileScanService");
-                UpdateServiceStatus(ServiceHealthStatus.Error);
+                return Fail("Scanner_ReasonStart", ex.Message);
+            }
+        }
+
+        private Process StartProcess(string command, Uri uri)
+        {
+            var parts = command.Split('|');
+            var start = new ProcessStartInfo(parts[0])
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true
+            };
+
+            foreach (var argument in parts.Skip(1)) start.ArgumentList.Add(argument);
+            start.Environment["Kestrel__Endpoints__Http__Url"] = uri.GetLeftPart(UriPartial.Authority);
+            start.Environment["TOOLS_SCANNER_MANAGED"] = "1";
+            start.Environment["TOOLS_SCANNER_LOG_DIR"] =
+                Path.Combine(Path.GetDirectoryName(AlUmmahNow.ToolsCore.ToolsPreferences.DefaultPath)!, "logs");
+
+            var process = new Process { StartInfo = start, EnableRaisingEvents = true };
+            process.OutputDataReceived += OnServiceOutputReceived;
+            process.ErrorDataReceived += OnServiceErrorReceived;
+            process.Exited += OnServiceExited;
+            try
+            {
+                process.Start();
+                _serviceProcess = process;
+                _isServiceManaged = true;
+                process.BeginOutputReadLine();
+                process.BeginErrorReadLine();
+                _logger.LogInformation("Started scanner process {ProcessId} on port {Port}", process.Id, uri.Port);
+                return process;
+            }
+            catch
+            {
+                if (_serviceProcess != process) process.Dispose();
+                throw;
+            }
+        }
+
+        private bool Fail(string reason, string detail, ServiceHealthStatus status = ServiceHealthStatus.Error)
+        {
+            FailureReason = reason;
+            FailureDetail = detail;
+            _logger.LogWarning("Scanner unavailable ({Reason}): {Detail}", reason, detail);
+            UpdateServiceStatus(status);
+            return false;
+        }
+
+        public async Task<bool> IsServiceRunningAsync(CancellationToken cancellationToken = default)
+        {
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(2));
+                using var response = await _httpClient.GetAsync($"{_serviceUrl}/health", timeout.Token);
+                if (!response.IsSuccessStatusCode) return false;
+                var health = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: timeout.Token);
+                return health.TryGetProperty("service", out var service) && service.GetString() == "FileScanService";
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "Health check failed for FileScanService");
                 return false;
             }
         }
@@ -381,7 +304,11 @@ namespace AlUmmahNow.VisualImporterUno.Services
             }
             finally
             {
-                CleanupProcess();
+                lock (_lockObject)
+                {
+                    if (process.HasExited) CleanupProcess();
+                    else process.Exited += OnServiceExited;
+                }
             }
         }
 
@@ -414,17 +341,20 @@ namespace AlUmmahNow.VisualImporterUno.Services
                 }
             }
             
-            return new ServiceInfo
+            lock (_lockObject)
             {
-                Url = _serviceUrl,
-                Status = _currentStatus,
-                IsRunning = isRunning,
-                IsManaged = _isServiceManaged,
-                ProcessId = _serviceProcess?.Id,
-                HasExited = _serviceProcess?.HasExited ?? true,
-                LastHealthCheck = DateTime.Now,
-                SingletonInfo = singletonInfo
-            };
+                return new ServiceInfo
+                {
+                    Url = _serviceUrl,
+                    Status = _currentStatus,
+                    IsRunning = isRunning,
+                    IsManaged = _isServiceManaged,
+                    ProcessId = _serviceProcess?.Id,
+                    HasExited = _serviceProcess?.HasExited ?? true,
+                    LastHealthCheck = DateTime.Now,
+                    SingletonInfo = singletonInfo
+                };
+            }
         }
 
         /// <summary>
@@ -475,7 +405,8 @@ namespace AlUmmahNow.VisualImporterUno.Services
                     }
 
                     _logger.LogDebug("Using configured FileScanService executable: {Path}", _serviceExecutablePath);
-                    return Path.GetFullPath(_serviceExecutablePath);
+                    var full = Path.GetFullPath(_serviceExecutablePath);
+                    return full.EndsWith(".dll", StringComparison.OrdinalIgnoreCase) ? $"dotnet|{full}" : full;
                 }
                 else
                 {
@@ -550,36 +481,6 @@ namespace AlUmmahNow.VisualImporterUno.Services
         }
 
         /// <summary>
-        /// Performs periodic health checks on the service
-        /// </summary>
-        private async Task CheckServiceHealthAsync()
-        {
-            if (_isDisposed) return;
-
-            try
-            {
-                var isRunning = await IsServiceRunningAsync();
-                var newStatus = isRunning ? ServiceHealthStatus.Running : ServiceHealthStatus.Stopped;
-
-                // Only update if status actually changed
-                if (newStatus != _currentStatus)
-                {
-                    UpdateServiceStatus(newStatus);
-                    
-                    if (!isRunning && _isServiceManaged)
-                    {
-                        _logger.LogWarning("Managed FileScanService appears to have stopped unexpectedly");
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "Health check failed");
-                UpdateServiceStatus(ServiceHealthStatus.Error);
-            }
-        }
-
-        /// <summary>
         /// Updates the service status and notifies listeners
         /// </summary>
         private void UpdateServiceStatus(ServiceHealthStatus newStatus)
@@ -627,9 +528,12 @@ namespace AlUmmahNow.VisualImporterUno.Services
         /// </summary>
         private void OnServiceExited(object? sender, EventArgs e)
         {
-            _logger.LogInformation("FileScanService process exited");
-            CleanupProcess();
-            UpdateServiceStatus(ServiceHealthStatus.Stopped);
+            lock (_lockObject)
+            {
+                if (sender is not Process process || process != _serviceProcess) return;
+                _logger.LogWarning("Scanner process {ProcessId} exited with code {ExitCode}", process.Id, process.ExitCode);
+                _isServiceManaged = false;
+            }
         }
 
         /// <summary>
@@ -671,13 +575,8 @@ namespace AlUmmahNow.VisualImporterUno.Services
 
             try
             {
-                _healthCheckTimer?.Dispose();
-
-                // Stop the service if we're managing it
-                if (_isServiceManaged)
-                {
-                    await StopServiceAsync().WaitAsync(TimeSpan.FromSeconds(10));
-                }
+                Close();
+                await StopServiceAsync();
 
                 CleanupProcess();
                 _httpClient?.Dispose();

@@ -295,24 +295,9 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
             DispatcherExecute(() =>
             {
                 IsLoading = true;
-                StatusMessage = Loc.Get("Approve_Connecting");
             });
 
-            // Ensure SignalR connection
-            if (!_signalRClient.IsConnected)
-            {
-                var connected = await _signalRClient.ConnectAsync();
-                if (!connected)
-                {
-                    throw new InvalidOperationException(Loc.Get("Watch_NotConnected"));
-                }
-            }
-
-            // Join the approvals group for notifications
-            await JoinApprovalsGroupAsync();
-
-            // Load initial data
-            await RefreshApprovalsAsync();
+            if (_signalRClient.IsConnected) await RefreshApprovalsAsync();
 
             // Load filter presets
             await LoadPresetsAsync();
@@ -337,20 +322,6 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         finally
         {
             DispatcherExecute(() => IsLoading = false);
-        }
-    }
-
-    private async Task JoinApprovalsGroupAsync()
-    {
-        try
-        {
-            // This would typically be a method on the SignalR client
-            // For now, we assume the connection automatically subscribes
-            await Task.CompletedTask;
-        }
-        catch (Exception ex)
-        {
-            System.Diagnostics.Debug.WriteLine($"Failed to join approvals group: {ex.Message}");
         }
     }
 

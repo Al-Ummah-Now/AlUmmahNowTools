@@ -67,15 +67,7 @@ public class FileScanWorkerProgressTests : FileSystemTestBase
         metadata.Setup(m => m.ExtractVideoMetadataAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new VideoMetadata());
 
-        var sent = new ConcurrentQueue<(string Method, object?[] Args)>();
-        var all = new Mock<IClientProxy>();
-        all.Setup(p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
-            .Callback((string m, object?[] a, CancellationToken _) => sent.Enqueue((m, a)))
-            .Returns(Task.CompletedTask);
-        var clients = new Mock<IHubClients>();
-        clients.Setup(c => c.All).Returns(all.Object);
-        var hub = new Mock<IHubContext<FileScanHub>>();
-        hub.Setup(h => h.Clients).Returns(clients.Object);
+        var (hub, sent) = CaptureNotifications();
 
         // Registered as in Program.cs: one ImportDbContext per scope, shared by the worker and the engine.
         var services = new ServiceCollection();
@@ -86,7 +78,7 @@ public class FileScanWorkerProgressTests : FileSystemTestBase
         services.AddSingleton(metadata.Object);
         await using var provider = services.BuildServiceProvider();
 
-        var worker = new FileScanWorker(NullLogger<FileScanWorker>.Instance, provider, hub.Object);
+        var worker = new FileScanWorker(NullLogger<FileScanWorker>.Instance, provider, hub);
         await worker.ProcessPendingScans(CancellationToken.None);
 
         await using var check = new ImportDbContext(sqlite.Options);
@@ -105,4 +97,97 @@ public class FileScanWorkerProgressTests : FileSystemTestBase
         Assert.DoesNotContain("ScanFailed", methods);
         Assert.True(methods.Count(m => m == "ScanProgress") >= 6, string.Join(",", methods));
     }
+    [Fact]
+    public async Task A_throwing_scan_is_recorded_and_the_next_queued_scan_still_runs()
+    {
+        using var sqlite = new SqliteImportDb();
+        var bad = new ScanSession { Name = "bad", RootPath = TestRootDirectory, Status = ScanStatus.Pending };
+        var good = new ScanSession { Name = "good", RootPath = TestRootDirectory, Status = ScanStatus.Pending, CreatedAt = bad.CreatedAt.AddSeconds(1) };
+        await using (var db = new ImportDbContext(sqlite.Options))
+        {
+            db.ScanSessions.AddRange(bad, good);
+            await db.SaveChangesAsync();
+        }
+
+        var engine = new Mock<IFileScanEngine>();
+        // Cancellation unrelated to host shutdown must affect only this scan.
+        engine.Setup(x => x.ProcessScanAsync(It.Is<ScanSession>(s => s.Id == bad.Id), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new OperationCanceledException("Mock metadata reader timed out"));
+        engine.Setup(x => x.ProcessScanAsync(It.Is<ScanSession>(s => s.Id == good.Id), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        var services = new ServiceCollection();
+        services.AddScoped(_ => new ImportDbContext(sqlite.Options));
+        services.AddScoped(_ => engine.Object);
+        await using var provider = services.BuildServiceProvider();
+        var (hub, sent) = CaptureNotifications();
+        var worker = new FileScanWorker(NullLogger<FileScanWorker>.Instance, provider, hub);
+
+        await worker.ProcessPendingScans(CancellationToken.None);
+
+        await using var check = new ImportDbContext(sqlite.Options);
+        var sessions = await check.ScanSessions.ToDictionaryAsync(s => s.Id);
+        Assert.Equal(ScanStatus.Failed, sessions[bad.Id].Status);
+        Assert.Contains("timed out", sessions[bad.Id].ErrorMessage);
+        Assert.Equal(ScanStatus.Completed, sessions[good.Id].Status);
+        Assert.Contains(sent, item => item.Method == "ScanFailed" && Equals(item.Args[0], bad.Id));
+        Assert.Contains(sent, item => item.Method == "ScanCompleted" && Equals(item.Args[0], good.Id));
+    }
+
+    [Fact]
+    public async Task Host_shutdown_leaves_active_scan_for_next_worker()
+    {
+        using var sqlite = new SqliteImportDb();
+        var session = new ScanSession { Name = "interrupted", RootPath = TestRootDirectory, Status = ScanStatus.Pending };
+        await using (var db = new ImportDbContext(sqlite.Options))
+        {
+            db.ScanSessions.Add(session);
+            await db.SaveChangesAsync();
+        }
+
+        using var stopping = new CancellationTokenSource();
+        var engine = new Mock<IFileScanEngine>();
+        engine.SetupSequence(x => x.ProcessScanAsync(It.IsAny<ScanSession>(), It.IsAny<CancellationToken>()))
+            .Returns(() =>
+            {
+                stopping.Cancel();
+                return Task.FromCanceled(stopping.Token);
+            })
+            .Returns(Task.CompletedTask);
+        var services = new ServiceCollection();
+        services.AddScoped(_ => new ImportDbContext(sqlite.Options));
+        services.AddScoped(_ => engine.Object);
+        await using var provider = services.BuildServiceProvider();
+        var (hub, sent) = CaptureNotifications();
+        var worker = new FileScanWorker(NullLogger<FileScanWorker>.Instance, provider, hub);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => worker.ProcessPendingScans(stopping.Token));
+        await using (var db = new ImportDbContext(sqlite.Options))
+        {
+            Assert.Equal(ScanStatus.InProgress, (await db.ScanSessions.SingleAsync()).Status);
+        }
+
+        var replacement = new FileScanWorker(NullLogger<FileScanWorker>.Instance, provider, hub);
+        await replacement.ProcessPendingScans(CancellationToken.None);
+        await using var check = new ImportDbContext(sqlite.Options);
+        var completed = await check.ScanSessions.SingleAsync();
+        Assert.Equal(session.Id, completed.Id);
+        Assert.Equal(ScanStatus.Completed, completed.Status);
+        Assert.Single(sent, item => item.Method == "ScanCompleted");
+    }
+
+    private static (IHubContext<FileScanHub> Hub, ConcurrentQueue<(string Method, object?[] Args)> Sent) CaptureNotifications()
+    {
+        var sent = new ConcurrentQueue<(string Method, object?[] Args)>();
+        var all = new Mock<IClientProxy>();
+        all.Setup(p => p.SendCoreAsync(It.IsAny<string>(), It.IsAny<object?[]>(), It.IsAny<CancellationToken>()))
+            .Callback((string m, object?[] a, CancellationToken _) => sent.Enqueue((m, a)))
+            .Returns(Task.CompletedTask);
+        var clients = new Mock<IHubClients>();
+        clients.Setup(c => c.All).Returns(all.Object);
+        var hub = new Mock<IHubContext<FileScanHub>>();
+        hub.Setup(h => h.Clients).Returns(clients.Object);
+
+        return (hub.Object, sent);
+    }
+
 }

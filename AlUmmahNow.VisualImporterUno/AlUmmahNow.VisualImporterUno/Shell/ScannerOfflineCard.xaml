@@ -18,15 +18,15 @@
                 <FontIcon Glyph="&#xE895;" FontSize="20" Foreground="{ThemeResource FanousAccentBrush}" />
             </Border>
             <StackPanel Grid.Column="1" Spacing="4">
-                <TextBlock x:Uid="Offline_Title" Text="The folder scanner is off" Style="{StaticResource ToolsCardTitle}" />
+                <TextBlock x:Name="Title" Style="{StaticResource ToolsCardTitle}" />
                 <TextBlock x:Name="Detail" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" />
             </StackPanel>
-            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button Style="{StaticResource ToolsPrimaryButton}" Click="OpenScanner_Click">
+            <StackPanel x:Name="Actions" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button x:Name="OpenButton" Style="{StaticResource ToolsPrimaryButton}" Click="OpenScanner_Click">
                     <TextBlock x:Uid="Offline_Open" Text="Open Folder scanner" />
                 </Button>
                 <Button x:Name="RetryButton" Style="{StaticResource ToolsSecondaryButton}" Click="Retry_Click">
-                    <TextBlock x:Uid="Offline_Retry" Text="Check again" />
+                    <TextBlock x:Uid="Offline_Retry" Text="Try again" />
                 </Button>
             </StackPanel>
         </Grid>

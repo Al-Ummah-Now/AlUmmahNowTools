@@ -9,6 +9,7 @@ using AlUmmahNow.VisualImporterUno.Services;
 using AlUmmahNow.VisualImporterUno.Services.Logging;
 using AlUmmahNow.VisualImporterUno.ViewModels;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.UI.Xaml;
 using Serilog;
 using Serilog.Events;
@@ -266,6 +267,7 @@ public partial class App : Application
 
                             // Try to load settings from user settings file first
                             string? serviceExecutablePath = null;
+                            var startAutomatically = configuration.GetValue("ServiceInstallation:StartAutomatically", true);
                             try
                             {
                                 if (AlUmmahNow.ToolsCore.UserSettingsFile.Default.Read() is { } json)
@@ -278,10 +280,13 @@ public partial class App : Application
                                         fileScanServiceUrl = url.GetString() ?? fileScanServiceUrl;
                                     }
 
-                                    if (settings.TryGetProperty("ServiceInstallation", out var serviceInstallation) &&
-                                        serviceInstallation.TryGetProperty("ExecutablePath", out var execPath))
+                                    if (settings.TryGetProperty("ServiceInstallation", out var installation))
                                     {
-                                        serviceExecutablePath = execPath.GetString();
+                                        if (installation.TryGetProperty("StartAutomatically", out var start) &&
+                                            start.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
+                                            startAutomatically = start.GetBoolean();
+                                        if (installation.TryGetProperty("ExecutablePath", out var execPath))
+                                            serviceExecutablePath = execPath.GetString();
                                     }
                                 }
                             }
@@ -297,23 +302,19 @@ public partial class App : Application
                                 serviceExecutablePath = serviceConfig["ExecutablePath"];
                             }
 
-                            return new FileScanServiceManager(logger, fileScanServiceUrl, serviceExecutablePath);
+                            return new FileScanServiceManager(logger, fileScanServiceUrl, serviceExecutablePath)
+                            {
+                                StartAutomatically = startAutomatically
+                            };
                         });
 
-                        // Register SignalR client for FileScan service
-                        services.AddSingleton(sp =>
+                        services.AddSingleton<FileScanSignalRClient>(sp =>
                         {
-                            try
-                            {
-                                if (AlUmmahNow.VisualImporterUno.Shell.DemoScannerClient.Requested)
-                                    return new AlUmmahNow.VisualImporterUno.Shell.DemoScannerClient(fileScanServiceUrl);
-                                return new FileScanSignalRClient(fileScanServiceUrl);
-                            }
-                            catch (Exception ex)
-                            {
-                                Log.Warning(ex, "Failed to create FileScanSignalRClient, creating placeholder");
-                                return new FileScanSignalRClient(fileScanServiceUrl);
-                            }
+                            var manager = sp.GetRequiredService<FileScanServiceManager>();
+                            if (Shell.DemoScannerClient.Requested)
+                                return new Shell.DemoScannerClient(manager.ServiceUrl);
+                            return new FileScanSignalRClient(manager.ServiceUrl, manager,
+                                sp.GetRequiredService<ILogger<FileScanSignalRClient>>(), Shell.ImportWorkspace.ReportScannerFailure);
                         });
 
                         // Register repository
@@ -413,6 +414,16 @@ public partial class App : Application
     {
         try
         {
+            if (Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1")
+            {
+#if UPDATE_TEST
+                if (Shell.UpdateTestStep.On) await GetService<FileScanSignalRClient>().EnableAsync();
+#endif
+                return;
+            }
+
+            await GetService<FileScanSignalRClient>().StartWhenConfiguredAsync();
+
             // Ensure database is created with proper error handling
             using var scope = Host?.Services?.CreateScope();
             if (scope != null)
@@ -430,36 +441,6 @@ public partial class App : Application
                 {
                     Log.Warning(dbEx, "Database initialization failed, but application will continue");
                 }
-            }
-
-            // Initialize and start the FileScan service if needed
-            try
-            {
-                var serviceManager = Host?.Services?.GetRequiredService<FileScanServiceManager>();
-                if (serviceManager != null)
-                {
-                    // Subscribe to status changes for logging
-                    serviceManager.ServiceStatusChanged += (sender, e) =>
-                    {
-                        Log.Information("FileScan service status changed from {PreviousStatus} to {CurrentStatus}",
-                            e.PreviousStatus, e.CurrentStatus);
-                    };
-
-                    // Ensure the service is running
-                    var serviceStarted = await serviceManager.EnsureServiceRunningAsync();
-                    if (serviceStarted)
-                    {
-                        Log.Information("FileScan service is running and ready");
-                    }
-                    else
-                    {
-                        Log.Warning("FileScan service could not be started - some features may not be available");
-                    }
-                }
-            }
-            catch (Exception serviceEx)
-            {
-                Log.Warning(serviceEx, "Failed to initialize FileScan service, but application will continue");
             }
 
             Log.Information("Services initialized successfully");
@@ -481,27 +462,8 @@ public partial class App : Application
         {
             Log.Information("Application shutdown initiated");
 
-            // Stop managed FileScan service before app shutdown
-            try
-            {
-                var serviceManager = Host?.Services?.GetService<FileScanServiceManager>();
-                if (serviceManager != null)
-                {
-                    Log.Information("Stopping FileScan service...");
-
-                    // One that is being started meanwhile does not start
-                    serviceManager.Close();
-                    ended = await serviceManager.StopServiceAsync(AlUmmahNow.ToolsCore.Import.EndLimits.ScannerAsked, AlUmmahNow.ToolsCore.Import.EndLimits.ScannerKilled);
-
-                    Log.Information("FileScan service stopped: {Ended}", ended);
-                    serviceManager.Dispose();
-                }
-            }
-            catch (Exception serviceEx)
-            {
-                ended = false;
-                Log.Warning(serviceEx, "Error stopping FileScan service");
-            }
+            // Cancel scanner recovery before stopping its process during quit or update.
+            Host?.Services?.GetService<FileScanServiceManager>()?.Close();
 
             // Dispose SignalR client
             try
@@ -517,6 +479,22 @@ public partial class App : Application
             catch (Exception signalREx)
             {
                 Log.Warning(signalREx, "Error disposing SignalR client");
+            }
+
+            try
+            {
+                var manager = Host?.Services?.GetService<FileScanServiceManager>();
+                if (manager != null)
+                {
+                    var stopped = await manager.StopServiceAsync(AlUmmahNow.ToolsCore.Import.EndLimits.ScannerAsked, AlUmmahNow.ToolsCore.Import.EndLimits.ScannerKilled);
+                    ended &= stopped;
+                    if (stopped) manager.Dispose();
+                }
+            }
+            catch (Exception error)
+            {
+                ended = false;
+                Log.Warning(error, "Error stopping FileScan service");
             }
 
             // The host is not disposed here: Uno's dispatcher and its logging keep using the host's logger factory until the

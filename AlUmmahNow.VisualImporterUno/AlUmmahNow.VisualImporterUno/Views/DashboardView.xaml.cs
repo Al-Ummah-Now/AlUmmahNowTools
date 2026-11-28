@@ -59,8 +59,13 @@ namespace AlUmmahNow.VisualImporterUno.Views
             WaitingValue.Text = waiting is int w ? Loc.Number(w) : "–";
             ArrivedValue.Text = arrived is int a ? Loc.Number(a) : "–";
             WatchingValue.Text = watching is int n ? Loc.Number(n) : "–";
-            // While the scanner is off, every "–" tile says why
-            var needed = Loc.Get("Dashboard_ScannerNeeded");
+            var needed = Loc.Get(_scanner.GetServiceStatus() switch
+            {
+                ServiceStatus.Reconnecting => "Scanner_ConnectionReconnecting",
+                ServiceStatus.Starting => "Scanner_StartingTitle",
+                ServiceStatus.NotAvailable => "Scanner_FailedTitle",
+                _ => "Dashboard_ScannerNeeded",
+            });
             WaitingHint.Text = waiting is null ? needed : Loc.Get("Dashboard_WaitingCaption");
             ArrivedHint.Text = arrived is null ? needed : Loc.Get("Dashboard_ArrivedCaption");
             WatchingHint.Text = folders is int f ? Loc.Format("Dashboard_WatchingOf", f) : needed;

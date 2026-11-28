@@ -430,7 +430,7 @@
     <value>Tools couldn’t find the folder scanner next to the app. Reinstalling Tools puts it back.</value>
   </data>
   <data name="Scanner_FailedTitle" xml:space="preserve">
-    <value>Scanner stopped unexpectedly</value>
+    <value>Couldn’t connect to the scanner</value>
   </data>
   <data name="Scanner_FailedDetail" xml:space="preserve">
     <value>Try again. If it keeps stopping, the activity below says why.</value>
@@ -451,7 +451,7 @@
     <value>Connected</value>
   </data>
   <data name="Scanner_ConnectionReconnecting" xml:space="preserve">
-    <value>Reconnecting</value>
+    <value>Reconnecting to the scanner…</value>
   </data>
   <data name="Activity_ScannerFound" xml:space="preserve">
     <value>Found the scanner already running</value>
@@ -1450,7 +1450,7 @@
     <value>Open Folder scanner</value>
   </data>
   <data name="Offline_Retry.Text" xml:space="preserve">
-    <value>Check again</value>
+    <value>Try again</value>
   </data>
   <data name="Offline_Detail" xml:space="preserve">
     <value>This page needs it running. Turn it on from the Folder scanner page, and this page fills in by itself.</value>
@@ -3840,5 +3840,29 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Update_AvailableLabel" xml:space="preserve">
     <value>New version available</value>
+  </data>
+  <data name="Scanner_ReasonConnection" xml:space="preserve">
+    <value>The scanner did not respond.</value>
+  </data>
+  <data name="Scanner_ReasonStart" xml:space="preserve">
+    <value>The scanner could not start.</value>
+  </data>
+  <data name="Scanner_ReasonMissing" xml:space="preserve">
+    <value>The scanner executable could not be found.</value>
+  </data>
+  <data name="Scanner_ReasonExited" xml:space="preserve">
+    <value>The scanner process stopped unexpectedly.</value>
+  </data>
+  <data name="Scanner_ReasonPort" xml:space="preserve">
+    <value>The scanner’s port is in use.</value>
+  </data>
+  <data name="Scanner_ReasonDatabase" xml:space="preserve">
+    <value>The scanner could not update its database.</value>
+  </data>
+  <data name="Scanner_ReasonAddress" xml:space="preserve">
+    <value>The configured scanner address could not be reached.</value>
+  </data>
+  <data name="Problem_ScannerOperation" xml:space="preserve">
+    <value>The scanner could not complete an operation</value>
   </data>
 </root>

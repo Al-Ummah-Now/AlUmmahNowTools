@@ -31,6 +31,7 @@ namespace AlUmmahNow.FileScanService.Services
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            await Task.Yield();
             _logger.LogInformation("File Scan Worker started");
 
             while (!stoppingToken.IsCancellationRequested)
@@ -38,9 +39,8 @@ namespace AlUmmahNow.FileScanService.Services
                 try
                 {
                     await ProcessPendingScans(stoppingToken);
-                    await Task.Delay(_scanInterval, stoppingToken);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                 {
                     // Expected when cancellation is requested
                     break;
@@ -48,8 +48,10 @@ namespace AlUmmahNow.FileScanService.Services
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Error in FileScanWorker main loop");
-                    await Task.Delay(TimeSpan.FromMinutes(1), stoppingToken);
+
                 }
+                try { await Task.Delay(_scanInterval, stoppingToken); }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { break; }
             }
 
             _logger.LogInformation("File Scan Worker stopped");
@@ -57,23 +59,28 @@ namespace AlUmmahNow.FileScanService.Services
 
         internal async Task ProcessPendingScans(CancellationToken cancellationToken)
         {
-            using var scope = _serviceProvider.CreateScope();
-            var dbContext = scope.ServiceProvider.GetRequiredService<ImportDbContext>();
-            var scanEngine = scope.ServiceProvider.GetRequiredService<IFileScanEngine>();
-
-            // Get pending scan sessions
-            var pendingScans = await dbContext.ScanSessions
-                .Where(s => s.Status == ScanStatus.Pending || s.Status == ScanStatus.InProgress)
-                .OrderBy(s => s.CreatedAt)
-                .ToListAsync(cancellationToken);
-
-            foreach (var scanSession in pendingScans)
+            List<Guid> pendingIds;
+            using (var queryScope = _serviceProvider.CreateScope())
             {
-                if (cancellationToken.IsCancellationRequested)
-                    break;
+                var db = queryScope.ServiceProvider.GetRequiredService<ImportDbContext>();
+                pendingIds = await db.ScanSessions
+                    .Where(s => s.Status == ScanStatus.Pending || s.Status == ScanStatus.InProgress)
+                    .OrderBy(s => s.CreatedAt)
+                    .Select(s => s.Id)
+                    .ToListAsync(cancellationToken);
+            }
+
+            foreach (var id in pendingIds)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                using var scope = _serviceProvider.CreateScope();
+                var dbContext = scope.ServiceProvider.GetRequiredService<ImportDbContext>();
+                var scanSession = await dbContext.ScanSessions.SingleOrDefaultAsync(s => s.Id == id, cancellationToken);
+                if (scanSession?.Status is not (ScanStatus.Pending or ScanStatus.InProgress)) continue;
 
                 try
                 {
+                    var scanEngine = scope.ServiceProvider.GetRequiredService<IFileScanEngine>();
                     _logger.LogInformation("Processing scan session {ScanId} for path {Path}", 
                         scanSession.Id, scanSession.RootPath);
 
@@ -86,11 +93,7 @@ namespace AlUmmahNow.FileScanService.Services
                         await dbContext.SaveChangesAsync(cancellationToken);
 
                         // Notify clients via SignalR that scan started
-                        await _hubContext.Clients.All.SendAsync(
-                            "ScanStarted", 
-                            scanSession.Id, 
-                            scanSession.RootPath,
-                            cancellationToken: cancellationToken);
+                        await NotifyAsync("ScanStarted", cancellationToken, scanSession.Id, scanSession.RootPath);
                     }
 
                     // Subscribe to scan engine progress events
@@ -143,42 +146,47 @@ namespace AlUmmahNow.FileScanService.Services
                     await dbContext.SaveChangesAsync(cancellationToken);
 
                     // Notify clients via SignalR that scan completed
-                    await _hubContext.Clients.All.SendAsync(
-                        "ScanCompleted",
-                        scanSession.Id,
-                        scanSession.FilesFound,
-                        cancellationToken: cancellationToken);
+                    await NotifyAsync("ScanCompleted", cancellationToken, scanSession.Id, scanSession.FilesFound);
 
                     _logger.LogInformation("Completed scan session {ScanId}", scanSession.Id);
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
-                    // Update status to cancelled
-                    scanSession.Status = ScanStatus.Cancelled;
-                    scanSession.LastUpdated = DateTime.UtcNow;
-                    await dbContext.SaveChangesAsync(CancellationToken.None);
-                    
-                    await _hubContext.Clients.All.SendAsync(
-                        "ScanCancelled",
-                        scanSession.Id);
-                    break;
+                    // Leave the persisted session in progress so the next process can resume it.
+                    throw;
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Error processing scan session {ScanId}", scanSession.Id);
-                    
-                    // Update status to failed
-                    scanSession.Status = ScanStatus.Failed;
-                    scanSession.ErrorMessage = ex.Message;
-                    scanSession.LastUpdated = DateTime.UtcNow;
-                    await dbContext.SaveChangesAsync(CancellationToken.None);
-
-                    // Notify clients via SignalR that scan failed
-                    await _hubContext.Clients.All.SendAsync(
-                        "ScanFailed",
-                        scanSession.Id,
-                        ex.Message);
+                    _logger.LogError(ex, "Error processing scan session {ScanId}", id);
+                    try
+                    {
+                        using var failedScope = _serviceProvider.CreateScope();
+                        var db = failedScope.ServiceProvider.GetRequiredService<ImportDbContext>();
+                        var failed = await db.ScanSessions.SingleAsync(s => s.Id == id, cancellationToken);
+                        if (failed.Status is not (ScanStatus.InProgress or ScanStatus.Pending)) continue;
+                        failed.Status = ScanStatus.Failed;
+                        failed.ErrorMessage = ex.Message;
+                        failed.LastUpdated = DateTime.UtcNow;
+                        await db.SaveChangesAsync(cancellationToken);
+                        await NotifyAsync("ScanFailed", cancellationToken, id, ex.Message);
+                    }
+                    catch (Exception recordingError)
+                    {
+                        _logger.LogError(recordingError, "Could not record failure for scan session {ScanId}", id);
+                    }
                 }
+            }
+        }
+
+        private async Task NotifyAsync(string method, CancellationToken cancellationToken, params object?[] arguments)
+        {
+            try
+            {
+                await _hubContext.Clients.All.SendCoreAsync(method, arguments, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Could not broadcast {Method}", method);
             }
         }
     }

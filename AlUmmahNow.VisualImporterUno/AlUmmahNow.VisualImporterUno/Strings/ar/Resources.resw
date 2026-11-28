@@ -418,7 +418,7 @@
     <value>لم تجد الأدوات فاحص المجلدات بجانب التطبيق. إعادة تثبيت الأدوات تعيده.</value>
   </data>
   <data name="Scanner_FailedTitle" xml:space="preserve">
-    <value>توقّف الفاحص على نحو غير متوقع</value>
+    <value>تعذّر الاتصال بالفاحص</value>
   </data>
   <data name="Scanner_FailedDetail" xml:space="preserve">
     <value>أعد المحاولة. إن ظلّ يتوقف فالنشاط أدناه يوضح السبب.</value>
@@ -439,7 +439,7 @@
     <value>متصل</value>
   </data>
   <data name="Scanner_ConnectionReconnecting" xml:space="preserve">
-    <value>جار إعادة الاتصال</value>
+    <value>جارٍ إعادة الاتصال بالفاحص…</value>
   </data>
   <data name="Activity_ScannerFound" xml:space="preserve">
     <value>وُجد الفاحص يعمل مسبقًا</value>
@@ -1438,7 +1438,7 @@
     <value>افتح صفحة فاحص المجلدات</value>
   </data>
   <data name="Offline_Retry.Text" xml:space="preserve">
-    <value>تحقّق مجددًا</value>
+    <value>إعادة المحاولة</value>
   </data>
   <data name="Offline_Detail" xml:space="preserve">
     <value>تحتاج هذه الصفحة إلى تشغيله. شغّله من صفحة فاحص المجلدات، وستمتلئ هذه الصفحة تلقائيًا.</value>
@@ -4281,5 +4281,29 @@
   </data>
   <data name="Update_AvailableLabel" xml:space="preserve">
     <value>يتوفر إصدار جديد</value>
+  </data>
+  <data name="Scanner_ReasonConnection" xml:space="preserve">
+    <value>لم يستجب الفاحص.</value>
+  </data>
+  <data name="Scanner_ReasonStart" xml:space="preserve">
+    <value>تعذّر تشغيل الفاحص.</value>
+  </data>
+  <data name="Scanner_ReasonMissing" xml:space="preserve">
+    <value>تعذّر العثور على ملف تشغيل الفاحص.</value>
+  </data>
+  <data name="Scanner_ReasonExited" xml:space="preserve">
+    <value>توقّفت عملية الفاحص على نحو غير متوقع.</value>
+  </data>
+  <data name="Scanner_ReasonPort" xml:space="preserve">
+    <value>منفذ الفاحص قيد الاستخدام.</value>
+  </data>
+  <data name="Scanner_ReasonDatabase" xml:space="preserve">
+    <value>تعذّر على الفاحص تحديث قاعدة بياناته.</value>
+  </data>
+  <data name="Scanner_ReasonAddress" xml:space="preserve">
+    <value>تعذّر الوصول إلى عنوان الفاحص المحدّد.</value>
+  </data>
+  <data name="Problem_ScannerOperation" xml:space="preserve">
+    <value>تعذّر على الفاحص إكمال العملية</value>
   </data>
 </root>
