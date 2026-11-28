@@ -23,6 +23,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     public bool SpinnerMovesHere => SpinnersMove;
 
     private readonly ImportWorkspace _workspace;
+    internal ImportQueueLogs Logs { get; }
     private readonly DispatcherQueue? _dispatcher;
     private readonly Dictionary<string, string> _channelNames = new();
     private bool _attached;
@@ -31,6 +32,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     public BulkImportViewModel()
     {
         _workspace = ImportWorkspace.Current;
+        Logs = new ImportQueueLogs(_workspace.Queue, _workspace.Api, QueueRows);
         _dispatcher = App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread();
         ChannelSearch = new ChannelSearch(FindChannelsAsync, c => c.LocalizedName, Loc.Get("Import_ChannelNone"), TimeSpan.FromMilliseconds(300), ex => ChannelError = ex is null ? "" : ErrorText(ex));
         foreach (var c in DemoImport.Channels.Where(_ => _workspace.IsDemo)) _channelNames[c.Id] = c.LocalizedName;
@@ -550,55 +552,6 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     /// <summary>Now, not once the page has followed.</summary>
     public bool QueueIsEmpty => _workspace.Queue.Items.Count == 0;
 
-    /// <summary>Shows or hides the file's log under its row.</summary>
-    public void ToggleLog(QueueRow row)
-    {
-        row.ShowLog = !row.ShowLog;
-        if (row.ShowLog) row.SetLog(_workspace.Queue.LogLines(row.Id));
-    }
-
-    /// <summary>The file's log as plain text for a bug report: the file, then one line per entry.</summary>
-    public string LogTextFor(QueueRow row) => FormatLog(row.FileName, _workspace.Queue.LogLines(row.Id));
-
-    internal static string FormatLog(string fileName, IReadOnlyList<LogLine> lines)
-    {
-        var showDate = Loc.LogSpansDays(lines);
-        return fileName + "\n" + string.Join("\n", lines.Select(l => $"{Loc.LogTime(l.At, showDate, forDisplay: false)}  {LogText(l).Replace("\n", " — ")}"));
-    }
-
-    /// <summary>Scrubs and uploads this file's diagnostic log on demand; returns the reference on success.</summary>
-    public async Task<string?> SendDiagnosticLogAsync(QueueRow row)
-    {
-        if (row.SendingLog) return null;
-        var item = _workspace.Queue.Items.FirstOrDefault(i => i.Id == row.Id);
-        if (item is null) return null;
-        var lines = _workspace.Queue.LogLines(item);
-        if (lines.Count == 0)
-        {
-            row.DiagnosticStatus = Loc.Get("Import_LogSendEmpty");
-            return null;
-        }
-        row.SendingLog = true;
-        row.DiagnosticStatus = Loc.Get("Import_LogSending");
-        try
-        {
-            var existingRef = lines.LastOrDefault(l => l.Code == "failed" && l.Args is { Length: > 3 } a && !string.IsNullOrWhiteSpace(a[3]))?.Args?[3];
-            var upload = DiagnosticLog.Build(item, ImportWorkspace.Release, existingRef, lines);
-            var result = await _workspace.Api.UploadDiagnosticAsync(upload);
-            row.DiagnosticStatus = Loc.Format("Import_LogSentOnly", result.Ref);
-            return result.Ref;
-        }
-        catch
-        {
-            row.DiagnosticStatus = Loc.Get("Import_LogSendFailed");
-            return null;
-        }
-        finally
-        {
-            row.SendingLog = false;
-        }
-    }
-
     private void OnQueueChanged(string? id)
     {
         if (_disposed) return;
@@ -624,7 +577,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
                 QueueRows.Insert(Math.Min(i, QueueRows.Count), row);
             }
             row.Update(item, _channelNames.TryGetValue(item.ChannelId, out var name) ? name : null);
-            if (row.ShowLog) row.SetLog(_workspace.Queue.LogLines(item.Id));
+            if (row.ShowLog) Logs.Refresh(row);
         }
         QueueCount = QueueRows.Count;
         CanPauseAll = _workspace.Queue.CanPauseAll;
@@ -964,7 +917,20 @@ public sealed record LogEntry(string Time, string Utc, IReadOnlyList<string> Lin
     public string Text => string.Join("\n", Lines);
 
     public IReadOnlyList<ShownLine> Shown => ShownLine.Of(Text);
+
+    public LogTimestamp? Timestamp { get; init; }
+
+    internal static LogEntry From(LogLine line, bool showDate)
+    {
+        var (date, clock, minute, period, zone, offset) = Loc.LogTimeParts(line.At, showDate);
+        return new(Loc.LogTime(line.At, showDate), Loc.UtcText(line.At), BulkImportViewModel.LogText(line).Split('\n'), line.Level != LogLevel.Info)
+        {
+            Timestamp = new(date, clock, minute, period, zone, offset),
+        };
+    }
 }
+
+public sealed record LogTimestamp(string Date, string Clock, string Minute, string Period, string Zone, string Offset);
 
 /// <summary>
 /// One line of a text whose lines have their own directions. A path reads left to right with its first marks in place
@@ -1054,17 +1020,28 @@ public sealed partial class QueueRow : ObservableObject
     /// <summary>The log under the row while it is open: one entry per event, each line of it on its own.</summary>
     public ObservableCollection<LogEntry> LogEntries { get; } = new();
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasEarlierAttempts), nameof(EarlierAttemptsLabel), nameof(EarlierAttemptsCount))]
+    private int _earlierAttempts;
+
+    public bool HasEarlierAttempts => EarlierAttempts > 0;
+    public string EarlierAttemptsTitle => Loc.Get("Import_LogEarlierAttempts");
+    public string EarlierAttemptsCount => $"({Loc.Number(EarlierAttempts)})";
+    public string EarlierAttemptsLabel => $"{EarlierAttemptsTitle} {EarlierAttemptsCount}";
+
     private IReadOnlyList<LogLine> _shownLog = [];
     private bool _logHasDates;
 
-    internal void SetLog(IReadOnlyList<LogLine> lines)
+    internal void SetLog(IReadOnlyList<LogLine> history)
     {
+        var (start, earlier) = LogAttempts.Current(history);
+        EarlierAttempts = earlier;
+        var lines = start == 0 ? history : history.Skip(start).ToArray();
         var showDate = Loc.LogSpansDays(lines);
         if (showDate != _logHasDates || !_shownLog.SequenceEqual(lines.Take(_shownLog.Count))) LogEntries.Clear();
         for (var i = LogEntries.Count; i < lines.Count; i++)
         {
-            var line = lines[i];
-            LogEntries.Add(new LogEntry(Loc.LogTime(line.At, showDate), Loc.UtcText(line.At), BulkImportViewModel.LogText(line).Split('\n'), line.Level != LogLevel.Info));
+            LogEntries.Add(LogEntry.From(lines[i], showDate));
         }
         _shownLog = lines;
         _logHasDates = showDate;

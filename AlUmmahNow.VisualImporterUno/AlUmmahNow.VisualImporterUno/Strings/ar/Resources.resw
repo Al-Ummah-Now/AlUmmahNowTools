@@ -2748,6 +2748,18 @@
   <data name="Import_SumFailed" xml:space="preserve">
     <value>متوقف لخطأ: {0}</value>
   </data>
+  <data name="Import_LogEarlierAttempts" xml:space="preserve">
+    <value>المحاولات السابقة</value>
+  </data>
+  <data name="Import_LogCurrent" xml:space="preserve">
+    <value>المحاولة الحالية</value>
+  </data>
+  <data name="Import_LogHistory" xml:space="preserve">
+    <value>سجل الاستيراد</value>
+  </data>
+  <data name="Import_LogClose" xml:space="preserve">
+    <value>إغلاق</value>
+  </data>
   <data name="Import_LogCopyButton.Text" xml:space="preserve">
     <value>نسخ السجلّ</value>
   </data>

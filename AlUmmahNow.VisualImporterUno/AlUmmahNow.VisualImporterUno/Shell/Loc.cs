@@ -207,8 +207,25 @@ public static class Loc
         var local = at.LocalDateTime;
         var time = Time(local, forDisplay) + " " + ZoneLabel(local, TimeZoneInfo.Local, IsArabic, forDisplay);
         if (!showDate) return time;
+        return Format("When_Date", LogDate(local, forDisplay), time);
+    }
+
+    private static string LogDate(DateTime local, bool forDisplay)
+    {
         var date = local.ToString("d MMM yyyy", CultureInfo.CurrentUICulture);
-        return Format("When_Date", IsArabic ? ArabicDigits(date, forDisplay) : date, time);
+        return IsArabic ? ArabicDigits(date, forDisplay) : date;
+    }
+
+    public static (string Date, string Clock, string Minute, string Period, string Zone, string Offset) LogTimeParts(DateTimeOffset at, bool showDate)
+    {
+        var local = at.LocalDateTime;
+        var (date, time, period, zone, offset) = TimePartsWithZone(local, showDate ? LogDate(local, forDisplay: true) : "");
+        if (!IsArabic) return (date, time, "", period, zone, offset);
+
+        // Uno can swap both sides of the Arabic clock's colon inside a popup. Display them in separate runs.
+        var hour = ArabicNumericRun(local.ToString("%h", CultureInfo.InvariantCulture));
+        var minute = ArabicNumericRun(local.ToString("mm", CultureInfo.InvariantCulture));
+        return (date, hour, minute, period, zone, offset);
     }
 
     /// <summary>The same moment in UTC, with its date, for a time's tooltip: "Nov 22, 2026, 7:05 PM UTC" / «٢٢ نوفمبر ٢٠٢٦، ٧:٠٥ م غرينتش».</summary>
@@ -222,9 +239,11 @@ public static class Loc
     /// <summary>A date and time in the device's zone, digits per language.</summary>
     public static string When(DateTime local) => When(local, Time(local));
 
-    public static (string Date, string Time, string Period, string Zone, string Offset) WhenPartsWithZone(DateTime local)
+    public static (string Date, string Time, string Period, string Zone, string Offset) WhenPartsWithZone(DateTime local) =>
+        TimePartsWithZone(local, When(local, "").TrimEnd());
+
+    private static (string Date, string Time, string Period, string Zone, string Offset) TimePartsWithZone(DateTime local, string date)
     {
-        var date = When(local, "").TrimEnd();
         if (!IsArabic) return (date, Time(local), "", ZoneLabel(local), "");
 
         var clock = local.ToString("h:mm", CultureInfo.InvariantCulture);

@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Linq;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
@@ -41,7 +42,7 @@ public sealed partial class ImportView : Page
     }
 
     /// <summary>
-    /// Screenshots of the dialogs and the channel suggestions (<c>TOOLS_DEMO_IMPORT_DIALOG=log|remove|remove-all|channel|suggest|suggest-searching|suggest-none</c>)
+    /// Screenshots of the dialogs and the channel suggestions (<c>TOOLS_DEMO_IMPORT_DIALOG=log|log-history|remove|remove-all|channel|suggest|suggest-searching|suggest-none</c>)
     /// and of the queue (<c>TOOLS_DEMO_IMPORT_SCROLL=end</c>: the queue card at the top, so no line is cut under the
     /// header), demo only.
     /// </summary>
@@ -85,7 +86,11 @@ public sealed partial class ImportView : Page
         var tag = new Border { Tag = row };
         switch (dialog)
         {
-            case "log" when row is not null: ViewModel.ToggleLog(row); break;
+            case "log" when row is not null: ViewModel.Logs.Toggle(row); break;
+            case "log-history" when row is not null:
+                ViewModel.Logs.Toggle(row);
+                await ShowLogHistoryAsync(row);
+                break;
             case "remove" when row is not null: Remove_Click(tag, new RoutedEventArgs()); break;
             case "remove-all": RemoveAll_Click(this, new RoutedEventArgs()); break;
             case "channel": NewChannel_Click(this, new RoutedEventArgs()); break;
@@ -484,7 +489,138 @@ public sealed partial class ImportView : Page
     /// <summary>Opens or closes the file's log under its row.</summary>
     private void Log_Click(object sender, RoutedEventArgs e)
     {
-        if (RowOf(sender) is { } row) ViewModel.ToggleLog(row);
+        if (RowOf(sender) is { } row) ViewModel.Logs.Toggle(row);
+    }
+
+    private void LogScroll_Loaded(object sender, RoutedEventArgs e)
+    {
+        if (sender is not ScrollViewer { Tag: QueueRow row, Content: ItemsControl entries } scroll) return;
+        AutomationProperties.SetName(scroll, Loc.Get("Import_LogCurrent"));
+        const double endTolerance = 2;
+        var following = true;
+        var scheduled = false;
+        var extent = scroll.ScrollableHeight;
+        var offset = scroll.VerticalOffset;
+        scroll.ViewChanged += ViewChanged;
+        scroll.SizeChanged += LayoutChanged;
+        entries.SizeChanged += LayoutChanged;
+        row.PropertyChanged += RowChanged;
+        scroll.Unloaded += Unloaded;
+        FollowEnd();
+
+        void ViewChanged(object? sender, ScrollViewerViewChangedEventArgs args)
+        {
+            var height = scroll.ScrollableHeight;
+            var position = scroll.VerticalOffset;
+            // Layout can change the end without moving the reader. A scroll within the same
+            // extent changes whether to follow. Scrolling back to the end starts following again.
+            if (Math.Abs(height - extent) < endTolerance && Math.Abs(position - offset) > 0.01)
+                following = height - position <= endTolerance;
+            extent = height;
+            offset = position;
+        }
+
+        void LayoutChanged(object sender, SizeChangedEventArgs args) => FollowEnd();
+
+        void RowChanged(object? sender, PropertyChangedEventArgs args)
+        {
+            if (args.PropertyName != nameof(QueueRow.ShowLog) || !row.ShowLog) return;
+            following = true;
+            FollowEnd();
+        }
+
+        void FollowEnd()
+        {
+            if (scheduled || !following || !row.ShowLog) return;
+            scheduled = scroll.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                scheduled = false;
+                if (!scroll.IsLoaded || !row.ShowLog || !following) return;
+                scroll.UpdateLayout();
+                extent = scroll.ScrollableHeight;
+                offset = scroll.VerticalOffset;
+                if (extent - offset > 0.01) scroll.ChangeView(null, extent, null, true);
+            });
+        }
+
+        void Unloaded(object sender, RoutedEventArgs args)
+        {
+            scroll.ViewChanged -= ViewChanged;
+            scroll.SizeChanged -= LayoutChanged;
+            entries.SizeChanged -= LayoutChanged;
+            row.PropertyChanged -= RowChanged;
+            scroll.Unloaded -= Unloaded;
+        }
+    }
+
+    private async void EarlierAttempts_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) await ShowLogHistoryAsync(row);
+    }
+
+    private async System.Threading.Tasks.Task ShowLogHistoryAsync(QueueRow row)
+    {
+        var history = ViewModel.Logs.History(row);
+        if (history.Count == 0 || XamlRoot is not { } root) return;
+
+        var entries = new ItemsControl
+        {
+            ItemsSource = history,
+            ItemTemplate = (DataTemplate)Resources["QueueLogEntryTemplate"],
+        };
+        var file = new TextBlock
+        {
+            Text = row.FileName,
+            Style = (Style)Application.Current.Resources["ToolsMuted"],
+            FlowDirection = FlowDirection.LeftToRight,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var scroll = new ScrollViewer
+        {
+            Content = entries,
+            HorizontalScrollMode = ScrollMode.Disabled,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            IsTabStop = true,
+        };
+        AutomationProperties.SetName(scroll, Loc.Get("Import_LogHistory"));
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(file);
+        panel.Children.Add(scroll);
+
+        void Fit()
+        {
+            panel.Width = Math.Clamp(root.Size.Width - 96, 180, 600);
+            scroll.MaxHeight = Math.Clamp(root.Size.Height - 210, 100, 460);
+        }
+        void Resize(XamlRoot sender, XamlRootChangedEventArgs args) => Fit();
+
+        Fit();
+        root.Changed += Resize;
+        try
+        {
+            await AppDialogs.ShowAsync(at =>
+            {
+                var dialog = new ContentDialog
+                {
+                    Title = Loc.Get("Import_LogHistory"),
+                    CloseButtonText = Loc.Get("Import_LogClose"),
+                    DefaultButton = ContentDialogButton.Close,
+                    Content = panel,
+                    FlowDirection = FlowDirection,
+                    XamlRoot = at,
+                };
+                dialog.Resources["ContentDialogMaxWidth"] = 680.0;
+                if (Loc.IsArabic && ShellState.TextFontFor("ar") is { } font) dialog.FontFamily = font;
+                DialogLook.Apply(dialog);
+                return dialog;
+            }, AlUmmahNow.ToolsCore.DialogKind.Question, root);
+        }
+        finally
+        {
+            root.Changed -= Resize;
+        }
     }
 
     /// <summary>A log entry's time beside its lines, or above them where they would be squeezed.</summary>
@@ -504,7 +640,7 @@ public sealed partial class ImportView : Page
     {
         if (RowOf(sender) is not { } row) return;
         var package = new DataPackage();
-        package.SetText(ViewModel.LogTextFor(row));
+        package.SetText(ViewModel.Logs.CopyText(row));
         Clipboard.SetContent(package);
         row.LogCopied = true;
     }
@@ -513,7 +649,7 @@ public sealed partial class ImportView : Page
     private async void SendLog_Click(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is not { } row) return;
-        var reference = await ViewModel.SendDiagnosticLogAsync(row);
+        var reference = await ViewModel.Logs.SendDiagnosticAsync(row);
         if (string.IsNullOrEmpty(reference)) return;
         try
         {

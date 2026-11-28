@@ -60,7 +60,8 @@ public sealed class ImportWorkspace : IDisposable
         {
             // Screenshots show a queue in every state; nothing runs and nothing is sent
             Queue.Add(DemoImport.QueueItems(Environment));
-            if (DemoImport.State == "upload-conflict") DemoImport.SettleUploadConflict(Queue.Items.Single());
+            if (DemoImport.State is "upload-conflict" or "log-attempts")
+                DemoImport.SettleUploadConflict(Queue.Items.Single());
             else
             {
                 DemoImport.Settle(Queue);
@@ -407,7 +408,7 @@ internal static class DemoImport
             Video(folder, "fiqh-of-fasting-14.mp4", 1_110_183_936, "فقه الصيام، الدرس الرابع عشر: تفسير آيات الصيام", Array.Empty<string>(), false, true),
             Video(folder, "fiqh-of-fasting-15.mp4", 1_046_478_848, "فقه الصيام، الدرس الخامس عشر: مراجعة", Array.Empty<string>(), false, true),
         };
-        if (State == "upload-conflict")
+        if (State is "upload-conflict" or "log-attempts")
         {
             yield return QueueItem.For(files[3], "batch_demo", ChannelId, start.AddDays(-1), serverEncodes: true);
             yield break;
@@ -432,6 +433,29 @@ internal static class DemoImport
         upload.Retryable = true;
         item.Log[0] = item.Log[0] with { At = item.CreatedAt };
         item.Log.Add(new LogLine(item.CreatedAt.AddMinutes(1), LogLevel.Info, "Upload started", "started", ["Upload"]));
+        if (State == "log-attempts")
+        {
+            var uploadStart = Now.AddMinutes(-18);
+            var previous = uploadStart.AddDays(-1);
+            item.Log.AddRange([
+                new LogLine(previous, LogLevel.Warning, reason, "attempt_failed", ["Upload", "1", code, "20", reason]),
+                new LogLine(previous.AddSeconds(20), LogLevel.Info, "Attempt 2", "attempt", ["Upload", "2"]),
+                new LogLine(previous.AddMinutes(1), LogLevel.Warning, reason, "attempt_failed", ["Upload", "2", code, "40", reason]),
+                new LogLine(uploadStart, LogLevel.Info, "Attempt 3", "attempt", ["Upload", "3"]),
+                new LogLine(uploadStart.AddMinutes(1), LogLevel.Info, "Upload reopened", "upload_reopened", ["v5Tg9KdQ2m"]),
+                new LogLine(uploadStart.AddMinutes(2), LogLevel.Info, "Checking sent bytes", "sent_check", ["209715200"]),
+                new LogLine(uploadStart.AddMinutes(3), LogLevel.Info, "The share is responding again", "share_back", ["209715200"]),
+                new LogLine(uploadStart.AddMinutes(4), LogLevel.Info, "Checking the prefix again", "hash_resumed", ["104857600"]),
+                new LogLine(uploadStart.AddMinutes(6), LogLevel.Warning, "Session ended", "session_ended"),
+                new LogLine(uploadStart.AddMinutes(7), LogLevel.Info, "Upload reopened", "upload_reopened", ["v5Tg9KdQ2m"]),
+                new LogLine(uploadStart.AddMinutes(8), LogLevel.Info, "Checking sent bytes", "sent_check", ["314572800"]),
+                new LogLine(uploadStart.AddMinutes(9), LogLevel.Info, "The share is responding again", "share_back", ["314572800"]),
+                new LogLine(uploadStart.AddMinutes(10), LogLevel.Info, "Checking the prefix again", "hash_resumed", ["262144000"]),
+                new LogLine(uploadStart.AddMinutes(12), LogLevel.Warning, "Session ended", "session_ended"),
+                new LogLine(uploadStart.AddMinutes(13), LogLevel.Info, "Upload reopened", "upload_reopened", ["v5Tg9KdQ2m"]),
+                new LogLine(uploadStart.AddMinutes(14), LogLevel.Info, "Checking sent bytes", "sent_check", ["419430400"]),
+            ]);
+        }
         item.Log.Add(new LogLine(Now, LogLevel.Error, reason, "failed", ["Upload", "3", code, "ERR-7K2M-Q9XD", reason]));
     }
 
