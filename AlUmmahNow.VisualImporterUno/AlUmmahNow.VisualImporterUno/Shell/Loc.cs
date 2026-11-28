@@ -212,15 +212,35 @@ public static class Loc
     }
 
     /// <summary>A date and time in the device's zone, digits per language.</summary>
-    public static string When(DateTime local)
+    public static string When(DateTime local) => When(local, Time(local));
+
+    public static (string Date, string Time, string Zone) WhenPartsWithZone(DateTime local)
+    {
+        var time = Time(local);
+        var date = When(local, "").TrimEnd();
+        if (!IsArabic) return (date, time, ZoneLabel(local));
+
+        // Keep the clock in its own left-to-right element so Skia cannot split it at the colon.
+        var clock = Convert(local.ToString("h:mm", CultureInfo.InvariantCulture));
+#if HAS_UNO
+        // Skia reverses the Arabic clock as a single run, including the colon.
+        clock = new string(clock.Reverse().ToArray());
+#endif
+        var period = local.ToString("tt", CultureInfo.CurrentUICulture);
+        return (date, "\u202D" + clock + "\u202C", period + " " + ZoneLabel(local));
+    }
+
+    public static string ExactVersion(string? version) =>
+        string.IsNullOrEmpty(version) || version.StartsWith('v') ? version ?? string.Empty : "v" + version;
+
+    private static string When(DateTime local, string time)
     {
         var today = DateTime.Today;
-        var time = local.ToString("t", CultureInfo.CurrentUICulture);
-        var text = local.Date == today ? Format("When_Today", time)
+        var date = local.ToString(local.Year == today.Year ? "d MMM" : "d MMM yyyy", CultureInfo.CurrentUICulture);
+        return local.Date == today ? Format("When_Today", time)
             : local.Date == today.AddDays(-1) ? Format("When_Yesterday", time)
             : local.Date == today.AddDays(1) ? Format("When_Tomorrow", time)
-            : Format("When_Date", local.ToString(local.Year == today.Year ? "d MMM" : "d MMM yyyy", CultureInfo.CurrentUICulture), time);
-        return IsArabic ? ToArabicDigits(text) : text;
+            : Format("When_Date", IsArabic ? ToArabicDigits(date) : date, time);
     }
 
     /// <summary>A file size: "1.4 GB" / «١٫٤ غيغابايت».</summary>

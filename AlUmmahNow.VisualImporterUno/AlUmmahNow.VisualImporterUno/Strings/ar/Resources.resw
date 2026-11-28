@@ -4127,7 +4127,7 @@
     <value>جارٍ البحث…</value>
   </data>
   <data name="Update_SettingsUpToDate" xml:space="preserve">
-    <value>لديك أحدث إصدار</value>
+    <value>لديك أحدث إصدار {0}</value>
   </data>
   <data name="Update_SettingsFound" xml:space="preserve">
     <value>يتوفّر الإصدار {0}.</value>
@@ -4235,16 +4235,16 @@
     <value>الإصدار الحالي</value>
   </data>
   <data name="Update_SettingsAvailable" xml:space="preserve">
-    <value>يتوفر إصدار جديد</value>
+    <value>يتوفر إصدار جديد {0}</value>
   </data>
   <data name="Update_SettingsUpdateNow" xml:space="preserve">
     <value>التحديث الآن</value>
   </data>
   <data name="Update_SettingsReady" xml:space="preserve">
-    <value>التحديث جاهز للتثبيت</value>
+    <value>التحديث {0} جاهز</value>
   </data>
   <data name="Update_SettingsBusy" xml:space="preserve">
-    <value>أكمل عمليات الاستيراد أو أوقفها مؤقتًا أولًا</value>
+    <value>التحديث {0} جاهز. أكمل عمليات الاستيراد أو أوقفها مؤقتًا أولًا.</value>
   </data>
   <data name="Update_SettingsPauseRestart" xml:space="preserve">
     <value>إيقاف الكل مؤقتًا وإعادة التشغيل</value>
@@ -4269,5 +4269,11 @@
   </data>
   <data name="Update_SettingsOff" xml:space="preserve">
     <value>متوقفة</value>
+  </data>
+  <data name="Update_SettingsDownloading" xml:space="preserve">
+    <value>جار تنزيل التحديث {0} بنسبة {1}</value>
+  </data>
+  <data name="Update_AvailableLabel" xml:space="preserve">
+    <value>يتوفر إصدار جديد</value>
   </data>
 </root>
