@@ -224,7 +224,7 @@ public sealed class UploadStep : IImportStep
         if (offset == size)
         {
             if (await AlreadyUploadedAsync(item, context, ct).ConfigureAwait(false)) return;
-            throw new TusException(503, "The server is still confirming the finished upload");
+            throw new TusException(503, "The server is still confirming the finished upload", code: "upload_completed");
         }
         item.UploadOffset = offset;
         item.UploadPatchPending = false;
@@ -276,7 +276,7 @@ public sealed class UploadStep : IImportStep
             if (offset == size && reconciled)
             {
                 if (await AlreadyUploadedAsync(item, context, ct).ConfigureAwait(false)) return;
-                throw new TusException(503, "The server is still confirming the finished upload");
+                throw new TusException(503, "The server is still confirming the finished upload", code: "upload_completed");
             }
             if (offset > highWater)
             {
