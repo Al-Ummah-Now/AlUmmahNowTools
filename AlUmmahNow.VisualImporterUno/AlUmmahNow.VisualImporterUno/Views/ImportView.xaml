@@ -12,6 +12,13 @@
     <Page.Resources>
         <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
         <converters:StringToVisibilityConverter x:Key="StringToVisibility"/>
+        <Style x:Key="LogViewportStyle" TargetType="Grid">
+            <Setter Property="Background" Value="{ThemeResource FanousBackgroundBrush}" />
+        </Style>
+        <Style x:Key="LogScrollCueStyle" TargetType="FontIcon">
+            <Setter Property="Foreground" Value="{ThemeResource FanousTextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="14" />
+        </Style>
         <DataTemplate x:Key="QueueLogEntryTemplate" x:DataType="vm:LogEntry">
             <Grid ColumnSpacing="12" RowSpacing="2" Padding="0,4" SizeChanged="LogEntry_SizeChanged">
                 <Grid.ColumnDefinitions>
@@ -401,10 +408,12 @@
                                             <Border Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind ShowLog, Mode=OneWay}" Margin="0,4,0,0">
                                                 <StackPanel Spacing="10">
                                                     <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" />
-                                                    <ScrollViewer MaxHeight="224" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
-                                                                  VerticalScrollBarVisibility="Auto" IsTabStop="True" Tag="{x:Bind}" Loaded="LogScroll_Loaded">
-                                                        <ItemsControl ItemsSource="{x:Bind LogEntries}" ItemTemplate="{StaticResource QueueLogEntryTemplate}" />
-                                                    </ScrollViewer>
+                                                    <Grid Style="{StaticResource LogViewportStyle}" Margin="0,4,0,0">
+                                                        <ScrollViewer MaxHeight="224" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                                                                      VerticalScrollBarVisibility="Auto" IsTabStop="True" Tag="{x:Bind}" Loaded="LogScroll_Loaded">
+                                                            <ItemsControl ItemsSource="{x:Bind LogEntries}" ItemTemplate="{StaticResource QueueLogEntryTemplate}" />
+                                                        </ScrollViewer>
+                                                    </Grid>
                                                     <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="0,4" Tag="{x:Bind}" Click="EarlierAttempts_Click"
                                                                      Visibility="{x:Bind HasEarlierAttempts, Mode=OneWay}"
                                                                      AutomationProperties.Name="{x:Bind EarlierAttemptsLabel, Mode=OneWay}">
