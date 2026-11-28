@@ -4052,7 +4052,7 @@
     <value>إغلاق لهذا الإصدار</value>
   </data>
   <data name="Update_Downloading" xml:space="preserve">
-    <value>جارٍ تنزيل التحديث… {0}</value>
+    <value>جار تنزيل التحديث… {0}</value>
   </data>
   <data name="Update_Ready" xml:space="preserve">
     <value>التحديث جاهز، ويُثبَّت عند إغلاق التطبيق.</value>

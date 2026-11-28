@@ -76,16 +76,20 @@ namespace AlUmmahNow.VisualImporterUno.Views
             UpdatesVersion.Text = Loc.ExactVersion(updates.InstalledVersion);
             if (updates.LastChecked is { } at)
             {
-                var (date, time, zone) = Loc.WhenPartsWithZone(at.LocalDateTime);
+                var (date, time, period, zone, offset) = Loc.WhenPartsWithZone(at.LocalDateTime);
                 UpdatesLastChecked.Text = Loc.Format("Update_SettingsLastChecked", date);
                 UpdatesCheckTime.Text = time;
+                UpdatesCheckPeriod.Text = period;
                 UpdatesCheckZone.Text = zone;
+                UpdatesCheckOffset.Text = offset;
             }
             else
             {
                 UpdatesLastChecked.Text = Loc.Get("Update_SettingsNeverChecked");
-                UpdatesCheckTime.Text = UpdatesCheckZone.Text = string.Empty;
+                UpdatesCheckTime.Text = UpdatesCheckPeriod.Text = UpdatesCheckZone.Text = UpdatesCheckOffset.Text = string.Empty;
             }
+            UpdatesCheckPeriod.Visibility = Visible(UpdatesCheckPeriod.Text.Length > 0);
+            UpdatesCheckOffset.Visibility = Visible(UpdatesCheckOffset.Text.Length > 0);
             UpdatesAuto.Visibility = UpdatesAutoHint.Visibility = Visible(updates.CanSelfUpdate);
             UpdatesAuto.Header = Loc.Get("Update_SettingsAuto");
             UpdatesAuto.OnContent = Loc.Get("Update_SettingsOn");

@@ -154,7 +154,7 @@ public static class Loc
     /// <summary>A time of day in the device's zone: "2:05 PM" / «٢:٠٥ م».</summary>
     public static string Time(DateTime local)
     {
-        var text = local.ToString("t", CultureInfo.CurrentUICulture);
+        var text = local.ToString("t", CultureInfo.CurrentUICulture).Replace('\u202F', '\u00A0');
         return IsArabic ? ToArabicDigits(text) : text;
     }
 
@@ -174,9 +174,14 @@ public static class Loc
         if (IsUtc(zone)) return arabic ? "غرينتش" : "UTC";
         var name = arabic ? "غرينتش" : "GMT";
         if (offset == TimeSpan.Zero) return name;
-        var hours = Math.Abs(offset.Hours).ToString(CultureInfo.InvariantCulture);
-        var number = offset.Minutes == 0 ? hours : hours + ":" + Math.Abs(offset.Minutes).ToString("00", CultureInfo.InvariantCulture);
+        var number = OffsetNumber(offset);
         return name + (offset < TimeSpan.Zero ? "-" : "+") + (arabic ? ToArabicDigits(number) : number);
+    }
+
+    private static string OffsetNumber(TimeSpan offset)
+    {
+        var hours = Math.Abs(offset.Hours).ToString(CultureInfo.InvariantCulture);
+        return offset.Minutes == 0 ? hours : hours + ":" + Math.Abs(offset.Minutes).ToString("00", CultureInfo.InvariantCulture);
     }
 
     // The zones Intl names in English (en-US short names); every other zone shows its offset
@@ -214,20 +219,27 @@ public static class Loc
     /// <summary>A date and time in the device's zone, digits per language.</summary>
     public static string When(DateTime local) => When(local, Time(local));
 
-    public static (string Date, string Time, string Zone) WhenPartsWithZone(DateTime local)
+    public static (string Date, string Time, string Period, string Zone, string Offset) WhenPartsWithZone(DateTime local)
     {
-        var time = Time(local);
         var date = When(local, "").TrimEnd();
-        if (!IsArabic) return (date, time, ZoneLabel(local));
+        if (!IsArabic) return (date, Time(local), "", ZoneLabel(local), "");
 
-        // Keep the clock in its own left-to-right element so Skia cannot split it at the colon.
-        var clock = Convert(local.ToString("h:mm", CultureInfo.InvariantCulture));
-#if HAS_UNO
-        // Skia reverses the Arabic clock as a single run, including the colon.
-        clock = new string(clock.Reverse().ToArray());
-#endif
+        var clock = local.ToString("h:mm", CultureInfo.InvariantCulture);
         var period = local.ToString("tt", CultureInfo.CurrentUICulture);
-        return (date, "\u202D" + clock + "\u202C", period + " " + ZoneLabel(local));
+        var offset = TimeZoneInfo.Local.GetUtcOffset(local);
+        // In the RTL row the signed offset follows the zone name. Put the sign nearest the name.
+        var zoneOffset = offset == TimeSpan.Zero ? "" : ArabicNumericRun(OffsetNumber(offset) + (offset < TimeSpan.Zero ? "−" : "+"));
+        return (date, ArabicNumericRun(clock), period, ZoneLabel(local, TimeZoneInfo.Utc, arabic: true), zoneOffset);
+    }
+
+    private static string ArabicNumericRun(string text)
+    {
+        var digits = Convert(text);
+#if HAS_UNO
+        // Skia reverses the Arabic digits as one run, including punctuation.
+        digits = new string(digits.Reverse().ToArray());
+#endif
+        return "\u202D" + digits + "\u202C";
     }
 
     public static string ExactVersion(string? version) =>
