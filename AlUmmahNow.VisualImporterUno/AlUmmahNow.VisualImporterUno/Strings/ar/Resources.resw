@@ -2755,7 +2755,7 @@
     <value>المحاولة الحالية</value>
   </data>
   <data name="Import_LogHistory" xml:space="preserve">
-    <value>سجل الاستيراد</value>
+    <value>سجلّ الاستيراد</value>
   </data>
   <data name="Import_LogClose" xml:space="preserve">
     <value>إغلاق</value>

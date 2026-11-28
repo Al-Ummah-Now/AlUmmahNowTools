@@ -4,6 +4,7 @@ using AlUmmahNow.VisualImporterUno.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
@@ -496,6 +497,7 @@ public sealed partial class ImportView : Page
     {
         if (sender is not ScrollViewer { Tag: QueueRow row, Content: ItemsControl entries } scroll) return;
         AutomationProperties.SetName(scroll, Loc.Get("Import_LogCurrent"));
+        if (VisualTreeHelper.GetParent(scroll) is Grid viewport) AddLogEdgeFades(viewport, scroll, entries);
         const double endTolerance = 2;
         var following = true;
         var scheduled = false;
@@ -553,6 +555,82 @@ public sealed partial class ImportView : Page
         }
     }
 
+    // Match the viewport's themed surface at the clip edge. The overlays leave scrolling and text selection to the viewer.
+    private static void AddLogEdgeFades(Grid viewport, ScrollViewer scroll, FrameworkElement entries, Style? cueStyle = null)
+    {
+        // The same viewport can be loaded again when returning to the page.
+        if (viewport.Children.Count != 1) return;
+        const double fadeHeight = 16;
+        var topBrush = FadeBrush(0.2);
+        var bottomBrush = FadeBrush(0.8);
+        var top = Edge(VerticalAlignment.Top, topBrush, "\uE70E");
+        var bottom = Edge(VerticalAlignment.Bottom, bottomBrush, "\uE70D");
+        viewport.Children.Add(top);
+        viewport.Children.Add(bottom);
+
+        var scheduled = false;
+        viewport.RegisterPropertyChangedCallback(Panel.BackgroundProperty, (_, _) => UpdateColors());
+        viewport.ActualThemeChanged += ThemeChanged;
+        scroll.ViewChanged += ViewChanged;
+        scroll.SizeChanged += SizeChanged;
+        entries.SizeChanged += SizeChanged;
+        UpdateColors();
+        UpdateEdges();
+
+        Border Edge(VerticalAlignment alignment, Brush brush, string glyph) => new()
+        {
+            Height = fadeHeight,
+            VerticalAlignment = alignment,
+            Background = brush,
+            IsHitTestVisible = false,
+            Child = cueStyle is null ? null : new FontIcon { Glyph = glyph, Style = cueStyle },
+        };
+
+        static LinearGradientBrush FadeBrush(double transition) => new()
+        {
+            StartPoint = new Windows.Foundation.Point(0, 0),
+            EndPoint = new Windows.Foundation.Point(0, 1),
+            GradientStops =
+            {
+                new GradientStop { Offset = 0 },
+                new GradientStop { Offset = transition },
+                new GradientStop { Offset = 1 },
+            },
+        };
+
+        void UpdateColors()
+        {
+            if (viewport.Background is not SolidColorBrush surface) return;
+            var color = surface.Color;
+            var transparent = Windows.UI.Color.FromArgb(0, color.R, color.G, color.B);
+            topBrush.GradientStops[0].Color = topBrush.GradientStops[1].Color = color;
+            topBrush.GradientStops[2].Color = transparent;
+            bottomBrush.GradientStops[0].Color = transparent;
+            bottomBrush.GradientStops[1].Color = bottomBrush.GradientStops[2].Color = color;
+        }
+
+        void UpdateEdges()
+        {
+            var distance = scroll.ScrollableHeight;
+            var offset = scroll.VerticalOffset;
+            top.Visibility = offset > 0.5 ? Visibility.Visible : Visibility.Collapsed;
+            bottom.Visibility = distance - offset > 0.5 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        void ViewChanged(object? sender, ScrollViewerViewChangedEventArgs args) => UpdateEdges();
+        void ThemeChanged(FrameworkElement sender, object args) => UpdateColors();
+
+        void SizeChanged(object sender, SizeChangedEventArgs args)
+        {
+            if (scheduled) return;
+            scheduled = scroll.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                scheduled = false;
+                if (scroll.IsLoaded) UpdateEdges();
+            });
+        }
+    }
+
     private async void EarlierAttempts_Click(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { } row) await ShowLogHistoryAsync(row);
@@ -585,9 +663,19 @@ public sealed partial class ImportView : Page
             IsTabStop = true,
         };
         AutomationProperties.SetName(scroll, Loc.Get("Import_LogHistory"));
-        var panel = new StackPanel { Spacing = 8 };
+        var viewport = new Grid
+        {
+            Style = (Style)Resources["LogViewportStyle"],
+            Padding = new Thickness(8, 0, 4, 0),
+            CornerRadius = new CornerRadius(4),
+        };
+        viewport.Children.Add(scroll);
+        // The edge cue stays visible while the native scrollbar is idle.
+        var cueStyle = (Style)Resources["LogScrollCueStyle"];
+        scroll.Loaded += (_, _) => AddLogEdgeFades(viewport, scroll, entries, cueStyle);
+        var panel = new StackPanel { Spacing = 12 };
         panel.Children.Add(file);
-        panel.Children.Add(scroll);
+        panel.Children.Add(viewport);
 
         void Fit()
         {
