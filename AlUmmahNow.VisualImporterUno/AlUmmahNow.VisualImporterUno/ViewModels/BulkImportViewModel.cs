@@ -381,8 +381,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         ReviewRows.Clear();
         UnfinishedRows.Clear();
         UnfinishedShown = false;
-        // A file already in the queue is not offered again
-        var queued = _workspace.Queue.Items.Select(i => i.Video.Path).ToHashSet(StringComparer.Ordinal);
+        // An active entry already has this file. A finished entry can stay in the queue while the file is added again.
+        var queued = _workspace.Queue.Items.Where(i => i.Phase != ItemPhase.Done).Select(i => i.Video.Path).ToHashSet(StringComparer.Ordinal);
         var skipped = 0;
         foreach (var video in result.Videos)
         {
@@ -558,8 +558,13 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The file's log as plain text for a bug report: the file, then one line per entry.</summary>
-    public string LogTextFor(QueueRow row) =>
-        row.FileName + "\n" + string.Join("\n", _workspace.Queue.LogLines(row.Id).Select(l => $"{Loc.TimeWithZone(l.At.LocalDateTime)}  {LogText(l).Replace("\n", " — ")}"));
+    public string LogTextFor(QueueRow row) => FormatLog(row.FileName, _workspace.Queue.LogLines(row.Id));
+
+    internal static string FormatLog(string fileName, IReadOnlyList<LogLine> lines)
+    {
+        var showDate = Loc.LogSpansDays(lines);
+        return fileName + "\n" + string.Join("\n", lines.Select(l => $"{Loc.LogTime(l.At, showDate, forDisplay: false)}  {LogText(l).Replace("\n", " — ")}"));
+    }
 
     /// <summary>Scrubs and uploads this file's diagnostic log on demand; returns the reference on success.</summary>
     public async Task<string?> SendDiagnosticLogAsync(QueueRow row)
@@ -567,7 +572,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         if (row.SendingLog) return null;
         var item = _workspace.Queue.Items.FirstOrDefault(i => i.Id == row.Id);
         if (item is null) return null;
-        var lines = _workspace.Queue.LogLines(row.Id);
+        var lines = _workspace.Queue.LogLines(item);
         if (lines.Count == 0)
         {
             row.DiagnosticStatus = Loc.Get("Import_LogSendEmpty");
@@ -666,6 +671,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     internal static string ErrorText(string? code, string? raw)
     {
         if (code is null) return raw ?? "";
+        if (code == "upload_refused" && raw == "PATCH failed with 409") code = "upload_offset_conflict";
         var text = Loc.Get("ImportError_" + code);
         if (string.IsNullOrEmpty(text) || text == "ImportError_" + code) text = Loc.Get("ImportError_unexpected");
         return code is "server" or "upload_refused" or "unexpected" ? Loc.WithDetail(text, raw) : text;
@@ -1048,14 +1054,20 @@ public sealed partial class QueueRow : ObservableObject
     /// <summary>The log under the row while it is open: one entry per event, each line of it on its own.</summary>
     public ObservableCollection<LogEntry> LogEntries { get; } = new();
 
+    private IReadOnlyList<LogLine> _shownLog = [];
+    private bool _logHasDates;
+
     internal void SetLog(IReadOnlyList<LogLine> lines)
     {
-        if (LogEntries.Count == lines.Count) return;
+        var showDate = Loc.LogSpansDays(lines);
+        if (showDate != _logHasDates || !_shownLog.SequenceEqual(lines.Take(_shownLog.Count))) LogEntries.Clear();
         for (var i = LogEntries.Count; i < lines.Count; i++)
         {
             var line = lines[i];
-            LogEntries.Add(new LogEntry(Loc.TimeWithZone(line.At.LocalDateTime), Loc.UtcText(line.At), BulkImportViewModel.LogText(line).Split('\n'), line.Level != LogLevel.Info));
+            LogEntries.Add(new LogEntry(Loc.LogTime(line.At, showDate), Loc.UtcText(line.At), BulkImportViewModel.LogText(line).Split('\n'), line.Level != LogLevel.Info));
         }
+        _shownLog = lines;
+        _logHasDates = showDate;
     }
 
     internal void Update(QueueItem item, string? channel)

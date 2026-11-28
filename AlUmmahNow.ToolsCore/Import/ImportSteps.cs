@@ -246,17 +246,7 @@ public sealed class UploadStep : IImportStep
                 if (sent.Sha256 != item.Sha256) throw await DifferentAsync(item, context, ct).ConfigureAwait(false);
             }
             token = await Token(ct).ConfigureAwait(false);
-            try
-            {
-                offset = await _tus.PatchAsync(url, token, part, offset, ct).ConfigureAwait(false);
-            }
-            catch (TusException conflict) when (conflict.Status == 409)
-            {
-                // The server holds a different offset (a chunk landed but its answer was lost): continue from its offset
-                var confirmed = await _tus.OffsetAsync(url, token, ct).ConfigureAwait(false);
-                if (confirmed <= offset) throw;
-                offset = confirmed;
-            }
+            offset = await _tus.PatchAsync(url, token, part, offset, ct).ConfigureAwait(false);
             // Also when only the answer was lost
             if (offset == sent.Offset) (item.SentTo, item.SentSha256) = (offset, sent.Sha256);
             if (offset < 0 || offset > size) throw new TusException(502, "The server returned an invalid upload offset");

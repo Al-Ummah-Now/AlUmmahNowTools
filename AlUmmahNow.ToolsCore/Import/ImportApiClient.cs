@@ -304,7 +304,7 @@ public sealed class ImportApiException : Exception
     /// The server's sentence for a person, in the language the app asked for (<c>X-App-Locale</c>; admin-api's error
     /// envelope), or null when it sent none. <see cref="Exception.Message"/> keeps the old English <c>error</c>.
     /// </summary>
-    public string? ServerMessage => (Body as JsonObject)?["message"] is JsonValue v && v.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
+    public string? ServerMessage => ImportApiClient.ErrorField(Body, "message");
 
     /// <summary>A feature switched off on the Features page (<c>404 feature_off</c>): the action is not offered, nothing to show.</summary>
     public bool IsFeatureOff => Status == 404 && Code == "feature_off";
@@ -584,6 +584,10 @@ public partial class ImportApiClient
     private static string? TextOf(JsonNode? json, string key) =>
         (json as JsonObject)?[key] is JsonValue v && v.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text) ? text : null;
 
+    // The current envelope carries top-level fields. Also accept a structured error object.
+    internal static string? ErrorField(JsonNode? json, string key) =>
+        TextOf((json as JsonObject)?["error"], key) ?? TextOf(json, key);
+
     /// <summary>The item of a 409 already_imported, or null when the answer has none the app can read.</summary>
     private static ImportItemRecord? ItemOf(JsonNode? json)
     {
@@ -636,8 +640,8 @@ public partial class ImportApiClient
             // Any body may come with an error (a proxy's page, plain text): only an object's own text is read
             var code = ImportApiException.IsMissingRouteAnswer(response.StatusCode, response.Content.Headers.ContentType?.MediaType, text)
                 ? ImportApiException.RouteMissing
-                : TextOf(json, "code") ?? "http_" + (int)response.StatusCode;
-            var message = TextOf(json, "error") ?? response.ReasonPhrase ?? "Request failed";
+                : ErrorField(json, "code") ?? "http_" + (int)response.StatusCode;
+            var message = TextOf(json, "error") ?? TextOf((json as JsonObject)?["error"], "message") ?? response.ReasonPhrase ?? "Request failed";
             if (response.StatusCode == HttpStatusCode.Conflict && code == "already_imported" && ItemOf(json) is { } item) throw new AlreadyImportedException(item);
             var retryAfter = response.Headers.RetryAfter?.Delta;
             throw new ImportApiException((int)response.StatusCode, code, message, retryAfter, body: json);

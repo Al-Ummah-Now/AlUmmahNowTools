@@ -18,16 +18,65 @@ public sealed class ImportLinesTests
 {
     private static void WithCulture(string cultureName, Action test)
     {
+        _ = ImportResources.Value;
         var original = CultureInfo.CurrentUICulture;
+        var originalOverride = Uno.WinRTFeatureConfiguration.ResourceLoader.UsePrimaryLanguageOverride;
         try
         {
+            Uno.WinRTFeatureConfiguration.ResourceLoader.UsePrimaryLanguageOverride = false;
             CultureInfo.CurrentUICulture = new CultureInfo(cultureName);
             test();
         }
         finally
         {
             CultureInfo.CurrentUICulture = original;
+            Uno.WinRTFeatureConfiguration.ResourceLoader.UsePrimaryLanguageOverride = originalOverride;
         }
+    }
+
+    [Theory]
+    [InlineData("en-US", "27 Nov 2026", "28 Nov 2026")]
+    [InlineData("ar", "27 نوفمبر 2026", "28 نوفمبر 2026")]
+    public void The_open_and_copied_log_include_local_dates_when_the_lines_span_days(string culture, string previous, string today)
+    {
+        WithCulture(culture, () =>
+        {
+            DateTimeOffset Local(int day, int hour, int minute) => new(new DateTime(2026, 11, day, hour, minute, 0, DateTimeKind.Local));
+            var first = new LogLine(Local(27, 23, 58), LogLevel.Info, "one");
+            var next = new LogLine(Local(28, 0, 1), LogLevel.Info, "two");
+            var later = new LogLine(Local(28, 0, 2), LogLevel.Info, "three");
+            var row = new QueueRow("id", "video.mp4", "Video");
+            row.SetLog([first]);
+            row.LogEntries[0].Time.Should().Be(Loc.TimeWithZone(first.At.LocalDateTime));
+            row.SetLog([first, next]);
+            row.LogEntries[0].Time.Should().Contain(Loc.IsArabic ? Loc.ToArabicDigits(previous) : previous);
+            row.LogEntries[1].Time.Should().Contain(Loc.IsArabic ? Loc.ToArabicDigits(today) : today);
+            var copied = BulkImportViewModel.FormatLog(row.FileName, [first, next]).Split('\n');
+            copied[1].Should().StartWith(Loc.IsArabic ? "٢٧ نوفمبر ٢٠٢٦" : previous);
+            copied[2].Should().StartWith(Loc.IsArabic ? "٢٨ نوفمبر ٢٠٢٦" : today);
+
+            // A capped log replaces old lines without changing its count.
+            row.SetLog([next, later]);
+            row.LogEntries[0].Time.Should().Be(Loc.TimeWithZone(next.At.LocalDateTime));
+            row.LogEntries[1].Lines.Should().Equal("three");
+            row.SetLog([]);
+            row.LogEntries.Should().BeEmpty();
+        });
+    }
+
+    [Theory]
+    [InlineData("en-US", "server", "Try again")]
+    [InlineData("ar", "الخادم", "أعد المحاولة")]
+    public void Upload_conflicts_explain_how_to_retry_in_the_apps_language(string culture, string server, string retry)
+    {
+        WithCulture(culture, () =>
+        {
+            foreach (var code in new[] { "upload_offset_conflict", "upload_already_complete", "upload_refused" })
+            {
+                BulkImportViewModel.ErrorText(code, "PATCH failed with 409").Should().Contain(server).And.Contain(retry)
+                    .And.NotContain("PATCH failed with 409");
+            }
+        });
     }
 
     private const string Share = @"\\nas\media\a.mp4";
@@ -108,29 +157,19 @@ public sealed class ImportLinesTests
     public void A_no_video_row_and_its_summary_use_neutral_localized_text(
         string language, string status, string summary, string note, string log) => WithCulture(language, () =>
     {
-        _ = ImportResources.Value;
-        var original = Uno.WinRTFeatureConfiguration.ResourceLoader.UsePrimaryLanguageOverride;
-        try
-        {
-            Uno.WinRTFeatureConfiguration.ResourceLoader.UsePrimaryLanguageOverride = false;
-            var item = new QueueItem { NoVideo = true, ServerEncodes = true };
-            var row = new QueueRow(item.Id, "sound.mp4", "Sound");
-            row.Update(item, null);
-            row.IsNoVideo.Should().BeTrue();
-            row.IsFailed.Should().BeFalse();
-            row.HasDetail.Should().BeFalse();
-            row.Status.Should().Be(status);
-            row.Note.Replace(' ', ' ').Should().Be(note);
-            row.ShowNote.Should().BeTrue();
-            row.ShowProblemNote.Should().BeFalse();
-            row.RemoveFirst.Should().BeTrue();
-            BulkImportViewModel.Summary([item]).Replace(' ', ' ').Should().Be(summary);
-            BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UtcNow, LogLevel.Info, "", "no_video")).Should().Be(log);
-        }
-        finally
-        {
-            Uno.WinRTFeatureConfiguration.ResourceLoader.UsePrimaryLanguageOverride = original;
-        }
+        var item = new QueueItem { NoVideo = true, ServerEncodes = true };
+        var row = new QueueRow(item.Id, "sound.mp4", "Sound");
+        row.Update(item, null);
+        row.IsNoVideo.Should().BeTrue();
+        row.IsFailed.Should().BeFalse();
+        row.HasDetail.Should().BeFalse();
+        row.Status.Should().Be(status);
+        row.Note.Replace(' ', ' ').Should().Be(note);
+        row.ShowNote.Should().BeTrue();
+        row.ShowProblemNote.Should().BeFalse();
+        row.RemoveFirst.Should().BeTrue();
+        BulkImportViewModel.Summary([item]).Replace(' ', ' ').Should().Be(summary);
+        BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UtcNow, LogLevel.Info, "", "no_video")).Should().Be(log);
     });
 
     [ModuleInitializer]

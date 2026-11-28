@@ -373,7 +373,7 @@
                                                                         <RowDefinition Height="Auto" />
                                                                         <RowDefinition Height="Auto" />
                                                                     </Grid.RowDefinitions>
-                                                                    <TextBlock Text="{x:Bind Time}" Style="{StaticResource ToolsMuted}" ToolTipService.ToolTip="{x:Bind Utc}" />
+                                                                    <TextBlock Text="{x:Bind Time}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind Utc}" />
                                                                     <ItemsControl Grid.Column="1" ItemsSource="{x:Bind Shown}">
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate x:DataType="vm:ShownLine">

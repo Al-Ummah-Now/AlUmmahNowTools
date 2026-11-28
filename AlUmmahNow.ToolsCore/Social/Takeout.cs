@@ -297,19 +297,14 @@ public sealed class TakeoutUploader
         }
         var chunk = upload.ChunkSize > 0 ? upload.ChunkSize : DefaultChunk;
         var offset = await _tus.OffsetAsync(url, token, ct).ConfigureAwait(false);
+        if (offset < 0 || offset > file.Size) throw new TusException(502, "The server returned an invalid upload offset");
         await using var stream = Import.Sources.SourceAccess.Default.Open(path, file.Size, null, null);
         while (offset < file.Size)
         {
             ct.ThrowIfCancellationRequested();
             token = await _token(ct).ConfigureAwait(false) ?? token;
-            try
-            {
-                offset = await _tus.PatchAsync(url, token, stream, offset, (int)Math.Min(chunk, file.Size - offset), ct).ConfigureAwait(false);
-            }
-            catch (TusException conflict) when (conflict.Status == 409)
-            {
-                offset = await _tus.OffsetAsync(url, token, ct).ConfigureAwait(false);
-            }
+            offset = await _tus.PatchAsync(url, token, stream, offset, (int)Math.Min(chunk, file.Size - offset), ct).ConfigureAwait(false);
+            if (offset < 0 || offset > file.Size) throw new TusException(502, "The server returned an invalid upload offset");
             progress?.Report(file.Size == 0 ? 1 : (double)offset / file.Size);
         }
     }

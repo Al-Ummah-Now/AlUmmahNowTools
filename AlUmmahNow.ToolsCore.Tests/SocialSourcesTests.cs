@@ -226,10 +226,12 @@ public class SourcesApiTests
         Assert.Equal("{\"enabled\":false}", sent);
     }
 
-    [Fact]
-    public async Task Turning_on_a_source_whose_connection_is_gone_is_refused_with_its_code()
+    [Theory]
+    [InlineData("{\"success\":false,\"code\":\"not_connected\",\"error\":\"Connection is gone\"}")]
+    [InlineData("{\"error\":{\"code\":\"not_connected\",\"message\":\"Connection is gone\"}}")]
+    public async Task Turning_on_a_source_whose_connection_is_gone_is_refused_with_its_code(string body)
     {
-        var (api, _) = Client(_ => FakeHandler.Json(HttpStatusCode.Conflict, "{\"success\":false,\"code\":\"not_connected\",\"error\":\"The owner's connection to this account is gone\"}"));
+        var (api, _) = Client(_ => FakeHandler.Json(HttpStatusCode.Conflict, body));
         var error = await Assert.ThrowsAsync<ImportApiException>(() => api.UpdateSourceAsync("isrc_0123456789abcdef0123456789abcdef", enabled: true));
         Assert.Equal(409, error.Status);
         Assert.Equal("not_connected", error.Code);
