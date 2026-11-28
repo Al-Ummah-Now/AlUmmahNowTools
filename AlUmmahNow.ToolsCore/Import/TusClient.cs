@@ -256,7 +256,7 @@ public class TusClient
         }
         if (!response.IsSuccessStatusCode) throw Failure(response, "PATCH");
         if (Offset(response) is not { } next || next <= offset)
-            throw new TusException(502, "PATCH did not confirm any bytes, retrying from the server's offset");
+            throw new TusException(502, "PATCH did not confirm any bytes, retrying from the server's offset", code: "offset_mismatch");
         return (next, false);
     }
 
