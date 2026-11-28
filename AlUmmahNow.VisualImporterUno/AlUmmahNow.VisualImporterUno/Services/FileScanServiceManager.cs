@@ -57,6 +57,15 @@ namespace AlUmmahNow.VisualImporterUno.Services
         /// </summary>
         public bool IsServiceManaged => _isServiceManaged;
 
+        public int? ManagedProcessId
+        {
+            get
+            {
+                lock (_lockObject)
+                    return _serviceProcess is { HasExited: false } process ? process.Id : null;
+            }
+        }
+
         /// <summary>
         /// Gets the service URL
         /// </summary>
