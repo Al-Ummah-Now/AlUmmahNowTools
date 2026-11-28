@@ -5,7 +5,10 @@ using System.Text.Json;
 
 namespace AlUmmahNow.ToolsCore.Updates;
 
+public enum UpdateFailure { Offline, Server, Verification, Storage }
+
 /// <summary>What the bar, the forced screen and Settings → Updates show (wiki AUN-APP-UPDATES §5.3, §12).</summary>
+
 public enum UpdateStage
 {
     /// <summary>Nothing to show</summary>
@@ -123,6 +126,8 @@ public sealed class UpdateService : IDisposable
     private int _restarting;
     private readonly Func<Task<bool>>? _quit;
     private bool _autoInstallDefault = true;
+    private long? _lastManualCheck;
+    private volatile bool _stagedByRequest;
     /// <summary>The release the last answer offers to install, whether or not its notice was closed</summary>
     private string? _offeredTag;
 
@@ -155,6 +160,12 @@ public sealed class UpdateService : IDisposable
     }
 
     public UpdateView View => _view;
+    public UpdateView SettingsView { get; private set; } = UpdateView.None;
+    public UpdateFailure? Failure { get; private set; }
+    public bool IsChecking { get; private set; }
+    public bool CheckedSuccessfully { get; private set; }
+
+    public Task<bool> CheckNowAsync(CancellationToken cancel = default) => CheckAsync(userAsked: true, cancel, rateLimit: true);
     public event Action<UpdateView>? Changed;
 
     /// <summary>
@@ -168,20 +179,24 @@ public sealed class UpdateService : IDisposable
         {
             _core.AutoInstall = value;
             SaveState();
+            if (!value && !_stagedByRequest && _lastPrompt is { Kind: "Notice" } prompt && SettingsView.Stage == UpdateStage.Ready)
+                Publish(ViewFor(UpdateStage.Available, prompt));
         }
     }
 
     public bool CanSelfUpdate => _hasRootKey && _installer.CanSelfUpdate;
 
-    /// <summary>The server's appUpdates switch at the last check; null before the first one. Settings → Updates shows only while it is on.</summary>
+    /// <summary>The server’s appUpdates switch at the last check, or null before the first check.</summary>
     public bool? Enabled { get; private set; }
     public DateTimeOffset? LastChecked => _core.LastCheckMs is { } ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
     public string InstalledVersion => _installedVersion;
 
     /// <summary>Shows a fixed state without checking anything: demo runs and screenshots only (TOOLS_DEMO_UPDATE).</summary>
-    public void Preview(UpdateView view)
+    public void Preview(UpdateView view, UpdateFailure? failure = null)
     {
         Enabled = true;
+        CheckedSuccessfully = true;
+        Failure = failure;
         Publish(view);
     }
 
@@ -195,11 +210,21 @@ public sealed class UpdateService : IDisposable
     private string Source => CanSelfUpdate ? "direct" : "managed";
 
     /// <summary>One check. Returns false when the server couldn't be reached (Check now shows "Couldn't check…").</summary>
-    public async Task<bool> CheckAsync(bool userAsked, CancellationToken cancel = default)
+    public async Task<bool> CheckAsync(bool userAsked, CancellationToken cancel = default, bool rateLimit = false)
     {
         if (!await _gate.WaitAsync(0, cancel).ConfigureAwait(false)) return true;
         try
         {
+            if (userAsked && rateLimit)
+            {
+                var now = _clock.GetTimestamp();
+                if (Failure is null && _lastManualCheck is { } previous && _clock.GetElapsedTime(previous, now) < TimeSpan.FromSeconds(30))
+                    return CheckedSuccessfully;
+                _lastManualCheck = now;
+            }
+            Failure = null;
+            IsChecking = true;
+            Changed?.Invoke(_view);
             CorePrompt prompt;
             try
             {
@@ -219,9 +244,11 @@ public sealed class UpdateService : IDisposable
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
             {
+                Failure = FailureFor(ex);
                 Reschedule(TimeSpan.FromHours(1));
                 return false;
             }
+            CheckedSuccessfully = true;
             _lastPrompt = prompt;
             Reschedule(TimeSpan.FromHours(Math.Clamp(prompt.CheckHours, 1u, 48u)));
             SaveState();
@@ -230,7 +257,9 @@ public sealed class UpdateService : IDisposable
         }
         finally
         {
+            IsChecking = false;
             _gate.Release();
+            Changed?.Invoke(_view);
         }
     }
 
@@ -254,11 +283,15 @@ public sealed class UpdateService : IDisposable
         if (_staged is { } staged)
         {
             // Still offered, and still trusted after whatever key list this answer brought (a revoked key, a yanked version)
-            if (_offeredTag != staged.Tag || !CanSelfUpdate) Unstage();
+            if (_offeredTag != staged.Tag || !CanSelfUpdate || (!AutoInstall && !_stagedByRequest && p.Kind != "Forced")) Unstage();
             else if (await StillGoodAsync(cancel).ConfigureAwait(false))
             {
                 // Closed for this version: it still installs as the app closes, without the bar
-                if (p.Kind == "None") Publish(UpdateView.None);
+                if (p.Kind == "None")
+                {
+                    SettingsView = new UpdateView(UpdateStage.Ready, staged.Version, SettingsView.NotesEn, SettingsView.NotesAr);
+                    Publish(UpdateView.None, preserveSettings: true);
+                }
                 else Publish(new UpdateView(UpdateStage.Ready, staged.Version, p.NotesEn, p.NotesAr, p.MessageEn, p.MessageAr, Required: p.Kind == "Forced"));
                 return;
             }
@@ -309,12 +342,30 @@ public sealed class UpdateService : IDisposable
     /// <summary>The bar's Update button (or the forced screen's): install, or open the download page.</summary>
     public async Task<string?> UpdateNowAsync(CancellationToken cancel = default)
     {
-        var p = _lastPrompt;
-        if (p is null) return null;
-        if (p.Action == "none") return null;
-        if (!Installs(p)) return DownloadPage;
-        await DownloadAndStageAsync(p, cancel).ConfigureAwait(false);
-        return null;
+        if (!await _gate.WaitAsync(0, cancel).ConfigureAwait(false)) return null;
+        try
+        {
+            var p = _lastPrompt;
+            if (p is null || p.Action == "none") return null;
+            if (!Installs(p)) return DownloadPage;
+            if (_staged is { } staged)
+            {
+                if (SettingsView.Stage == UpdateStage.Available && await StillGoodAsync(cancel).ConfigureAwait(false))
+                {
+                    _stagedByRequest = true;
+                    Publish(new UpdateView(UpdateStage.Ready, staged.Version, p.NotesEn, p.NotesAr));
+                }
+                return null;
+            }
+            Failure = null;
+            await DownloadAndStageAsync(p, cancel, requested: true).ConfigureAwait(false);
+            return null;
+        }
+        finally
+        {
+            _gate.Release();
+            Changed?.Invoke(_view);
+        }
     }
 
     /// <summary>Another copy of the app runs from the same install: the staged update waits until it has closed.</summary>
@@ -326,7 +377,7 @@ public sealed class UpdateService : IDisposable
     /// </summary>
     public async Task<bool> RestartNowAsync(CancellationToken cancel = default)
     {
-        if (_view.Stage != UpdateStage.Ready || _busy() || _otherCopy()) return false;
+        if (SettingsView.Stage != UpdateStage.Ready || _busy() || _otherCopy()) return false;
         if (Interlocked.CompareExchange(ref _restarting, 1, 0) != 0) return false;
         if (!TryBeginApply())
         {
@@ -385,7 +436,7 @@ public sealed class UpdateService : IDisposable
         if (!_view.CanClose || _view.Version is null) return;
         _core.Dismiss(_view.Version);
         SaveState();
-        Publish(UpdateView.None);
+        Publish(UpdateView.None, preserveSettings: true);
     }
 
     /// <summary>Restart now was pressed, and the app is to be open again when all is done.</summary>
@@ -403,6 +454,7 @@ public sealed class UpdateService : IDisposable
         {
             // A copy that started during the check counts: the update is staged again at the next start
             if (!StillGoodAsync(CancellationToken.None, report: false).GetAwaiter().GetResult() || _otherCopy()) return false;
+            if (!AutoInstall && !_stagedByRequest && _lastPrompt?.Kind != "Forced" && _restarting != 1) return false;
             if (_restarting == 1) _installer.ApplyAndRestart();
             else _installer.ApplyOnExit();
             // Not when that threw: the updater did not start
@@ -430,6 +482,7 @@ public sealed class UpdateService : IDisposable
         }
         catch (UpdateVerificationException ex)
         {
+            Failure = UpdateFailure.Verification;
             Unstage();
             if (report) await ReportFailureAsync(staged.Tag, ex.Reason, cancel).ConfigureAwait(false);
             return false;
@@ -452,11 +505,13 @@ public sealed class UpdateService : IDisposable
         }
         catch (UpdateVerificationException ex)
         {
+            Failure = UpdateFailure.Verification;
             await ReportFailureAsync(p.Tag, ex.Reason, cancel).ConfigureAwait(false);
             return null;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
+            Failure = FailureFor(ex);
             return null;
         }
     }
@@ -477,7 +532,7 @@ public sealed class UpdateService : IDisposable
         return (release, new Staged(release.Version, tag, manifest, signature));
     }
 
-    private async Task DownloadAndStageAsync(CorePrompt p, CancellationToken cancel)
+    private async Task DownloadAndStageAsync(CorePrompt p, CancellationToken cancel, bool requested = false)
     {
         if (p.ManifestUrl is null || p.Tag is null || p.Version is null) return;
         var required = p.Kind == "Forced";
@@ -490,6 +545,11 @@ public sealed class UpdateService : IDisposable
             if (release.Version != p.Version) throw new UpdateVerificationException("wrong_tag");
             var artifact = release.Artifacts.FirstOrDefault(a => a.App == "tools" && a.Platform == _platform && a.Kind == "velopack-full" && (a.Arch is null || a.Arch == _arch || a.Arch == "universal"))
                 ?? throw new UpdateVerificationException("bad_manifest");
+            if (!requested && !required && !AutoInstall)
+            {
+                Publish(ViewFor(UpdateStage.Available, p));
+                return;
+            }
             Directory.CreateDirectory(_downloadDir);
             var fileName = $"tools-{release.Version}-{_arch}.nupkg";
             if (fileName.IndexOfAny(new[] { '/', '\\', '\0' }) >= 0 || fileName.Contains("..", StringComparison.Ordinal) || Path.GetFileName(fileName) != fileName)
@@ -506,17 +566,26 @@ public sealed class UpdateService : IDisposable
                 // The installer couldn't take a verified package (disk, permissions): not a refusal, and never a stuck bar
                 throw new IOException("the installer could not take the update", ex);
             }
+            if (!requested && !required && !AutoInstall)
+            {
+                Unstage();
+                Publish(ViewFor(UpdateStage.Available, p));
+                return;
+            }
+            _stagedByRequest = requested;
             _staged = proof;
             Publish(new UpdateView(UpdateStage.Ready, release.Version, release.NotesEn, release.NotesAr, p.MessageEn, p.MessageAr, Required: required));
             return;
         }
         catch (UpdateVerificationException ex)
         {
+            Failure = UpdateFailure.Verification;
             reason = ex.Reason;
             Unstage();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
+            Failure = FailureFor(ex);
             // Network trouble is not a verification failure: try again at the next check (the forced screen stays, to retry)
             Publish(required ? ViewFor(UpdateStage.Forced, p) : UpdateView.None);
             return;
@@ -548,7 +617,7 @@ public sealed class UpdateService : IDisposable
                 current = (next.IsAbsoluteUri ? next : new Uri(new Uri(current), next)).ToString();
                 continue;
             }
-            if (response.StatusCode != HttpStatusCode.OK) throw new HttpRequestException($"HTTP {(int)response.StatusCode}");
+            if (response.StatusCode != HttpStatusCode.OK) throw new HttpRequestException($"HTTP {(int)response.StatusCode}", null, response.StatusCode);
             var total = response.Content.Headers.ContentLength;
             if (total > max) throw new UpdateVerificationException("hash");
             await using var body = await response.Content.ReadAsStreamAsync(cancel).ConfigureAwait(false);
@@ -621,8 +690,18 @@ public sealed class UpdateService : IDisposable
         }
     }
 
-    private void Publish(UpdateView view)
+    private static UpdateFailure FailureFor(Exception exception) => exception switch
     {
+        HttpRequestException { StatusCode: null, HttpRequestError: not HttpRequestError.Unknown } http
+            when http.HttpRequestError is HttpRequestError.NameResolutionError or HttpRequestError.ConnectionError => UpdateFailure.Offline,
+        TaskCanceledException => UpdateFailure.Offline,
+        IOException => UpdateFailure.Storage,
+        _ => UpdateFailure.Server,
+    };
+
+    private void Publish(UpdateView view, bool preserveSettings = false)
+    {
+        if (!preserveSettings) SettingsView = view;
         _view = view;
         Changed?.Invoke(view);
     }

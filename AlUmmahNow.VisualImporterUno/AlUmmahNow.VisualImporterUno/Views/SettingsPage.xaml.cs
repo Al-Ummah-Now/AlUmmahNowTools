@@ -18,7 +18,8 @@ namespace AlUmmahNow.VisualImporterUno.Views
         {
             ViewModel = App.GetService<SettingsViewModel>();
             InitializeComponent();
-            ShowUpdates();
+            Loaded += (_, _) => ConnectUpdates();
+            Unloaded += (_, _) => DisconnectUpdates();
             ShowDiagnostics();
             DemoDialogs.OnLoaded(this, "reset", ResetAsync);
         }
@@ -35,39 +36,134 @@ namespace AlUmmahNow.VisualImporterUno.Views
                 ShellState.Current.SetSendDiagnosticLogs(DiagnosticsAuto.IsOn);
         }
 
-        /// <summary>Settings → Updates (wiki AUN-APP-UPDATES §5.3): version, last check, install automatically, Check now.</summary>
-        private void ShowUpdates()
+        private UpdateService? _updates;
+        private AlUmmahNow.ToolsCore.Import.ImportQueue? _queue;
+        private bool _rendering;
+        private bool _restarting;
+
+        private void ConnectUpdates()
         {
-            if (AppUpdates.Service is not { Enabled: true } updates) return;
-            UpdatesCard.Visibility = Visibility.Visible;
+            if (_updates is not null || AppUpdates.Service is not { } updates) return;
+            _updates = updates;
+            _updates.Changed += UpdateChanged;
+            _queue = ImportWorkspace.IfStarted?.Queue;
+            if (_queue is not null) _queue.Changed += QueueChanged;
+            RenderUpdates();
+        }
+
+        private void DisconnectUpdates()
+        {
+            if (_updates is not null) _updates.Changed -= UpdateChanged;
+            if (_queue is not null) _queue.Changed -= QueueChanged;
+            _updates = null;
+            _queue = null;
+        }
+
+        private void UpdateChanged(UpdateView _) => DispatcherQueue.TryEnqueue(RenderUpdates);
+        private void QueueChanged(string? _) => DispatcherQueue.TryEnqueue(RenderUpdates);
+
+        private void RenderUpdates()
+        {
+            if (_updates is not { } updates) return;
+            var view = updates.SettingsView;
+            var busy = AppUpdates.IsBusy();
+            var downloading = view.Stage == UpdateStage.Downloading;
+            var ready = view.Stage == UpdateStage.Ready;
+            var available = view.Stage == UpdateStage.Available;
+            _rendering = true;
             UpdatesTitle.Text = Loc.Get("Update_SettingsTitle");
-            UpdatesVersion.Text = Loc.Format("Update_SettingsVersion", Loc.Version(updates.InstalledVersion));
-            UpdatesLastChecked.Text = updates.LastChecked is { } at ? Loc.Format("Update_SettingsLastChecked", Loc.When(at.LocalDateTime)) : Loc.Get("Update_SettingsNeverChecked");
-            UpdatesAuto.Visibility = UpdatesAutoHint.Visibility = updates.CanSelfUpdate ? Visibility.Visible : Visibility.Collapsed;
+            UpdatesVersionLabel.Text = Loc.Get("Update_SettingsVersionLabel");
+            UpdatesVersion.Text = Loc.IsArabic ? Loc.Version(updates.InstalledVersion) : "v" + updates.InstalledVersion;
+            UpdatesLastChecked.Text = updates.LastChecked is { } at
+                ? Loc.Format("Update_SettingsLastChecked", Loc.When(at.LocalDateTime) + " " + Loc.ZoneLabel(at.LocalDateTime))
+                : Loc.Get("Update_SettingsNeverChecked");
+            UpdatesAuto.Visibility = UpdatesAutoHint.Visibility = Visible(updates.CanSelfUpdate);
             UpdatesAuto.Header = Loc.Get("Update_SettingsAuto");
+            UpdatesAuto.OnContent = Loc.Get("Update_SettingsOn");
+            UpdatesAuto.OffContent = Loc.Get("Update_SettingsOff");
             UpdatesAuto.IsOn = updates.AutoInstall;
             UpdatesAutoHint.Text = Loc.Get("Update_SettingsAutoHint");
-            UpdatesCheckNow.Content = Loc.Get("Update_SettingsCheckNow");
+            UpdatesCheckNow.Content = Loc.Get(updates.Failure is null ? "Update_SettingsCheckNow" : "Update_SettingsRetry");
+            UpdatesCheckNow.IsEnabled = !updates.IsChecking && !downloading && !_restarting;
+            UpdatesStatus.Text = updates.Failure is { } failure ? Loc.Get(failure switch
+            {
+                UpdateFailure.Offline => "Update_SettingsOffline",
+                UpdateFailure.Verification => "Update_SettingsVerification",
+                UpdateFailure.Storage => "Update_SettingsStorage",
+                _ => "Update_SettingsServer",
+            }) : view.Stage switch
+            {
+                UpdateStage.Downloading => Loc.Format("Update_Downloading", Loc.Percent((view.Progress ?? 0) * 100)),
+                _ when updates.IsChecking => Loc.Get("Update_SettingsChecking"),
+                UpdateStage.Available => Loc.Get("Update_SettingsAvailable"),
+                UpdateStage.Ready when busy => Loc.Get("Update_SettingsBusy"),
+                UpdateStage.Ready when updates.OtherCopyRunning => Loc.Get("Update_ReadyOtherCopy"),
+                UpdateStage.Ready => Loc.Get("Update_SettingsReady"),
+                UpdateStage.RequiredSoon => Loc.Get("Update_RequiredSoon"),
+                _ => updates.CheckedSuccessfully ? Loc.Get("Update_SettingsUpToDate") : string.Empty,
+            };
+            UpdatesOfferVersion.Text = available || ready || downloading ? Loc.Version(view.Version) : updates.CheckedSuccessfully && updates.Failure is null && view.Stage == UpdateStage.Hidden && !updates.IsChecking ? UpdatesVersion.Text : string.Empty;
+            UpdatesOfferVersion.Visibility = Visible(UpdatesOfferVersion.Text.Length > 0);
+            UpdatesAction.Content = Loc.Get(ready ? "Update_RestartNow" : view.DownloadOnly ? "Update_Download" : "Update_SettingsUpdateNow");
+            UpdatesAction.Visibility = Visible(!updates.IsChecking && (available || ready));
+            UpdatesAction.IsEnabled = !_restarting && (!ready || (!busy && !updates.OtherCopyRunning));
+            UpdatesPauseRestart.Content = Loc.Get("Update_SettingsPauseRestart");
+            UpdatesPauseRestart.Visibility = Visible(ready && busy);
+            UpdatesPauseRestart.IsEnabled = !_restarting && !updates.IsChecking && !updates.OtherCopyRunning;
+            UpdatesNotes.Content = Loc.Get("Update_WhatsNew");
+            UpdatesNotes.Visibility = Visible(available && (Loc.IsArabic ? view.NotesAr : view.NotesEn) is { Length: > 0 });
+            _rendering = false;
         }
+
+        private static Visibility Visible(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
 
         private void UpdatesAuto_Toggled(object sender, RoutedEventArgs e)
         {
-            if (AppUpdates.Service is { } updates && updates.AutoInstall != UpdatesAuto.IsOn) updates.AutoInstall = UpdatesAuto.IsOn;
+            if (!_rendering && _updates is { } updates && updates.AutoInstall != UpdatesAuto.IsOn)
+                updates.AutoInstall = UpdatesAuto.IsOn;
         }
 
         private async void UpdatesCheckNow_Click(object sender, RoutedEventArgs e)
         {
-            if (AppUpdates.Service is not { } updates) return;
-            UpdatesCheckNow.IsEnabled = false;
-            UpdatesStatus.Text = Loc.Get("Update_SettingsChecking");
-            var reached = await updates.CheckAsync(userAsked: true);
-            UpdatesCheckNow.IsEnabled = true;
-            UpdatesStatus.Text = !reached
-                ? Loc.Get("Update_SettingsCheckFailed")
-                // Too old with nothing to update to: not "the latest version"
-                : updates.View.Stage == UpdateStage.RequiredSoon ? Loc.Get("Update_RequiredSoon")
-                : updates.View is { Stage: not UpdateStage.Hidden, Version: { } v } ? Loc.Format("Update_SettingsFound", Loc.Version(v)) : Loc.Get("Update_SettingsUpToDate");
-            UpdatesLastChecked.Text = updates.LastChecked is { } at ? Loc.Format("Update_SettingsLastChecked", Loc.When(at.LocalDateTime)) : Loc.Get("Update_SettingsNeverChecked");
+            if (_updates is { } updates) await updates.CheckNowAsync();
+        }
+
+        private async void UpdatesAction_Click(object sender, RoutedEventArgs e)
+        {
+            if (_updates is not { } updates) return;
+            if (updates.SettingsView.Stage == UpdateStage.Ready) await RestartAsync(pause: false);
+            else if (await updates.UpdateNowAsync() is { } url)
+                await Windows.System.Launcher.LaunchUriAsync(new Uri(url));
+        }
+
+        private async void UpdatesPauseRestart_Click(object sender, RoutedEventArgs e) => await RestartAsync(pause: true);
+
+        private async System.Threading.Tasks.Task RestartAsync(bool pause)
+        {
+            if (_updates is not { } updates || _restarting) return;
+            _restarting = true;
+            RenderUpdates();
+            try
+            {
+                if (pause && ImportWorkspace.IfStarted is { } workspace)
+                {
+                    workspace.Queue.PauseAll();
+                    var until = System.Diagnostics.Stopwatch.StartNew();
+                    while (AppUpdates.IsBusy() && until.Elapsed < AlUmmahNow.ToolsCore.Import.ImportQueue.StepStopGrace)
+                        await System.Threading.Tasks.Task.Delay(100);
+                }
+                await updates.RestartNowAsync();
+            }
+            finally
+            {
+                _restarting = false;
+                RenderUpdates();
+            }
+        }
+
+        private async void UpdatesNotes_Click(object sender, RoutedEventArgs e)
+        {
+            if (_updates is { } updates) await UpdateBar.ShowNotesAsync(updates.SettingsView, XamlRoot);
         }
 
         private async void TestConnectionButton_Click(object sender, RoutedEventArgs e) => await ViewModel.TestConnectionAsync();

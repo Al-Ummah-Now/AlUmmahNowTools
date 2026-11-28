@@ -126,6 +126,60 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task Manual_check_publishes_checking_then_up_to_date_and_limits_repeat_requests()
+    {
+        var (service, core, _, http) = Make();
+        core.Prompt = core.Prompt with { Kind = "None", Action = "none" };
+        var checking = new List<bool>();
+        service.Changed += _ => checking.Add(service.IsChecking);
+        Assert.True(await service.CheckNowAsync());
+        Assert.True(await service.CheckNowAsync());
+        Assert.Single(http.Calls);
+        Assert.True(checking[0]);
+        Assert.False(checking[^1]);
+        Assert.True(service.CheckedSuccessfully);
+        Assert.NotNull(service.LastChecked);
+        Assert.Equal(UpdateStage.Hidden, service.SettingsView.Stage);
+    }
+
+    [Fact]
+    public async Task Manual_check_reports_server_errors_and_can_retry()
+    {
+        var (service, core, _, http) = Make();
+        http.Routes["config"] = () => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+        Assert.False(await service.CheckNowAsync());
+        Assert.Equal(UpdateFailure.Server, service.Failure);
+        Assert.Null(service.LastChecked);
+
+        http.Routes.Remove("config");
+        core.Refuse = "bad_signature";
+        await service.CheckNowAsync();
+        Assert.Equal(UpdateFailure.Verification, service.Failure);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Automatic_updates_off_requires_explicit_download_and_keeps_forced_screen(bool forced)
+    {
+        var (service, core, installer, http) = Make(busy: true);
+        service.AutoInstall = false;
+        if (forced) core.Prompt = core.Prompt with { Kind = "Forced" };
+
+        await service.CheckNowAsync();
+        Assert.Equal(forced ? UpdateStage.Forced : UpdateStage.Available, service.SettingsView.Stage);
+        Assert.DoesNotContain(PackageUrl, http.Calls);
+        Assert.Null(installer.Staged);
+        Assert.False(service.OnExit());
+
+        await service.UpdateNowAsync();
+        Assert.Equal(UpdateStage.Ready, service.SettingsView.Stage);
+        Assert.Equal(forced, service.SettingsView.Required);
+        Assert.False(await service.RestartNowAsync());
+        Assert.Equal(0, installer.Restarts);
+    }
+
+    [Fact]
     public async Task Waits_while_another_copy_runs_from_the_same_install()
     {
         var other = true;
