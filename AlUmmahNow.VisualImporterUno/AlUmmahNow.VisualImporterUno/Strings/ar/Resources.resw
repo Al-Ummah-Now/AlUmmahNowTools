@@ -4109,25 +4109,25 @@
     <value>الإصدار {0}</value>
   </data>
   <data name="Update_SettingsLastChecked" xml:space="preserve">
-    <value>آخر بحث: {0}</value>
+    <value>آخر تحقق {0}</value>
   </data>
   <data name="Update_SettingsNeverChecked" xml:space="preserve">
     <value>لم يُبحث بعد</value>
   </data>
   <data name="Update_SettingsAuto" xml:space="preserve">
-    <value>تثبيت التحديثات تلقائيًا</value>
+    <value>التحديثات التلقائية</value>
   </data>
   <data name="Update_SettingsAutoHint" xml:space="preserve">
-    <value>تُنزَّل التحديثات في الخلفية وتُثبَّت عند إغلاق الأدوات. لا تُعاد الأدوات للتشغيل أثناء عملها.</value>
+    <value>تُنزّل التحديثات في الخلفية وتُثبّت عند إغلاق التطبيق. عند إيقاف هذا الخيار تختار متى تُنزّلها. تظل التحديثات الإلزامية سارية.</value>
   </data>
   <data name="Update_SettingsCheckNow" xml:space="preserve">
-    <value>البحث الآن</value>
+    <value>التحقق من التحديثات</value>
   </data>
   <data name="Update_SettingsChecking" xml:space="preserve">
     <value>جارٍ البحث…</value>
   </data>
   <data name="Update_SettingsUpToDate" xml:space="preserve">
-    <value>لديك أحدث إصدار.</value>
+    <value>لديك أحدث إصدار</value>
   </data>
   <data name="Update_SettingsFound" xml:space="preserve">
     <value>يتوفّر الإصدار {0}.</value>
@@ -4230,5 +4230,44 @@
   </data>
   <data name="Import_LogSendFailed" xml:space="preserve">
     <value>تعذّر إرسال السجل التشخيصي</value>
+  </data>
+  <data name="Update_SettingsVersionLabel" xml:space="preserve">
+    <value>الإصدار الحالي</value>
+  </data>
+  <data name="Update_SettingsAvailable" xml:space="preserve">
+    <value>يتوفر إصدار جديد</value>
+  </data>
+  <data name="Update_SettingsUpdateNow" xml:space="preserve">
+    <value>التحديث الآن</value>
+  </data>
+  <data name="Update_SettingsReady" xml:space="preserve">
+    <value>التحديث جاهز للتثبيت</value>
+  </data>
+  <data name="Update_SettingsBusy" xml:space="preserve">
+    <value>أكمل عمليات الاستيراد أو أوقفها مؤقتًا أولًا</value>
+  </data>
+  <data name="Update_SettingsPauseRestart" xml:space="preserve">
+    <value>إيقاف الكل مؤقتًا وإعادة التشغيل</value>
+  </data>
+  <data name="Update_SettingsRetry" xml:space="preserve">
+    <value>إعادة المحاولة</value>
+  </data>
+  <data name="Update_SettingsOffline" xml:space="preserve">
+    <value>تعذّر الاتصال بخادم التحديثات. تحقق من اتصالك بالإنترنت.</value>
+  </data>
+  <data name="Update_SettingsServer" xml:space="preserve">
+    <value>أعاد خادم التحديثات خطأً.</value>
+  </data>
+  <data name="Update_SettingsVerification" xml:space="preserve">
+    <value>تعذّر التحقق من توقيع التحديث أو سلامة ملفاته.</value>
+  </data>
+  <data name="Update_SettingsStorage" xml:space="preserve">
+    <value>تعذّر حفظ التحديث. تحقق من مساحة القرص والأذونات.</value>
+  </data>
+  <data name="Update_SettingsOn" xml:space="preserve">
+    <value>مفعّلة</value>
+  </data>
+  <data name="Update_SettingsOff" xml:space="preserve">
+    <value>متوقفة</value>
   </data>
 </root>

@@ -16,6 +16,7 @@ public static class AppUpdates
 
     /// <summary>An import step is running: never restart for an update then.</summary>
     public static bool IsBusy() =>
+        Environment.GetEnvironmentVariable("TOOLS_DEMO_UPDATE") == "ready-busy" ||
         ImportWorkspace.IfStarted is { } workspace && workspace.Queue.Items.Any(i => i.CurrentStep?.Status == StepStatus.Running);
 
     /// <summary>This build's version (2026.11.22[.N]); "0.0.0" for a development build without one.</summary>
@@ -31,7 +32,7 @@ public static class AppUpdates
     public static void Start(ShellState state, IUpdateInstaller installer)
     {
         var demo = Environment.GetEnvironmentVariable("TOOLS_DEMO_UPDATE");
-        var core = demo is { Length: > 0 } ? (IUpdateCore)new DemoUpdateCore() : CoreUpdateChecker.Load(InstalledVersion, UpdateService.DefaultStatePath);
+        var core = demo is { Length: > 0 } ? (IUpdateCore)new DemoUpdateCore { AutoInstall = demo != "auto-off" } : CoreUpdateChecker.Load(InstalledVersion, UpdateService.DefaultStatePath);
         Service = new UpdateService(
 #if UPDATE_TEST
             new UpdateTestHandler(),
@@ -54,7 +55,7 @@ public static class AppUpdates
 #if UPDATE_TEST
         UpdateTestHandler.Watch(Service);
 #endif
-        if (demo is { Length: > 0 }) Service.Preview(DemoView(demo));
+        if (demo is { Length: > 0 }) Service.Preview(DemoView(demo), demo == "error" ? UpdateFailure.Verification : null);
         else Service.Start();
     }
 
@@ -81,12 +82,12 @@ public static class AppUpdates
         const string notesAr = "تُستأنف عمليات الاستيراد أسرع بعد إعادة التشغيل.\nتعرض قائمة المجلدات حجم كل ملف.";
         return state switch
         {
-            "available" => new UpdateView(UpdateStage.Available, "2026.11.23", notesEn, notesAr),
+            "available" or "auto-off" => new UpdateView(UpdateStage.Available, "2026.11.23", notesEn, notesAr),
             "download" => new UpdateView(UpdateStage.Available, "2026.11.23", notesEn, notesAr, DownloadOnly: true),
             // A build with no root key (wiki §5.5): the version, no notes, the fixed page
             "notice" => new UpdateView(UpdateStage.Available, "2026.11.23", DownloadOnly: true),
             "downloading" => new UpdateView(UpdateStage.Downloading, "2026.11.23", notesEn, notesAr, Progress: 0.42),
-            "ready" or "ready-other" => new UpdateView(UpdateStage.Ready, "2026.11.23", notesEn, notesAr),
+            "ready" or "ready-other" or "ready-busy" => new UpdateView(UpdateStage.Ready, "2026.11.23", notesEn, notesAr),
             "required-soon" => new UpdateView(UpdateStage.RequiredSoon),
             "forced" => new UpdateView(UpdateStage.Forced, "2026.11.23", notesEn, notesAr, "Sign-in changed. This version can no longer reach the server.", "تغيّر تسجيل الدخول. لم يعد هذا الإصدار يصل إلى الخادم.", Required: true),
             "forced-notice" => new UpdateView(UpdateStage.Forced, "2026.11.23", DownloadOnly: true, Required: true),

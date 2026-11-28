@@ -32,7 +32,7 @@ public sealed partial class UpdateBar : UserControl
         AutomationProperties.SetName(_close, Loc.Get("Update_Close"));
         AutomationProperties.SetLiveSetting(_text, AutomationLiveSetting.Polite);
         _close.Click += (_, _) => _service.Dismiss();
-        _whatsNew.Click += async (_, _) => await ShowNotesAsync();
+        _whatsNew.Click += async (_, _) => await ShowNotesAsync(_service.View, XamlRoot);
         _action.Click += async (_, _) => await OnActionAsync();
 
         var row = new Grid { ColumnSpacing = 12, Padding = new Thickness(16, 8, 8, 8) };
@@ -126,22 +126,21 @@ public sealed partial class UpdateBar : UserControl
             await Windows.System.Launcher.LaunchUriAsync(uri);
     }
 
-    private async Task ShowNotesAsync()
+    internal static async Task ShowNotesAsync(UpdateView v, XamlRoot root)
     {
-        var v = _service.View;
-        ContentDialog Build(XamlRoot root)
+        ContentDialog Build(XamlRoot dialogRoot)
         {
             var dialog = new ContentDialog
             {
-                XamlRoot = root,
-                Title = Loc.Format("Update_NotesTitle", Loc.Version(v.Version)),
-                Content = new ScrollViewer { MaxHeight = 360, Content = new TextBlock { Text = (Loc.IsArabic ? v.NotesAr : v.NotesEn) ?? string.Empty, TextWrapping = TextWrapping.Wrap } },
+                XamlRoot = dialogRoot,
+                Title = Loc.Get("Update_WhatsNew"),
+                Content = new ScrollViewer { MaxHeight = 360, Content = new TextBlock { Text = string.Join("\n", ((Loc.IsArabic ? v.NotesAr : v.NotesEn) ?? string.Empty).Split('\n').Select(Loc.PopupLine)), TextWrapping = TextWrapping.Wrap } },
                 CloseButtonText = Loc.Get("Update_NotesClose"),
                 FlowDirection = Loc.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             };
             DialogLook.Apply(dialog);
             return dialog;
         }
-        await AppDialogs.ShowAsync(Build, AlUmmahNow.ToolsCore.DialogKind.Question, XamlRoot);
+        await AppDialogs.ShowAsync(Build, AlUmmahNow.ToolsCore.DialogKind.Question, root);
     }
 }
