@@ -44,6 +44,8 @@ public sealed class ImportWorkspace : IDisposable
             new EncodeStep(Api, Environment.VideosApi, Media, new CoreRenditionPackager(), EncodeStep.DefaultWorkRoot, "Al Ummah Now Tools " + Release, ReportEncodeFailure),
             new UploadStep(Api, new TusClient(), Environment.VideosApi, token, media: Media),
             new AttachStep(Api),
+            new ExistingSidecarStep(Api, ImportStepKind.ExistingThumbnail),
+            new ExistingSidecarStep(Api, ImportStepKind.ExistingCaption),
             new TranscribeStep(Api, Transcriber, Media, new QuranIndexSource(Api), TranscribeStep.DefaultWorkRoot, ReportTranscribeFailure),
             new CheckStep(Api),
             new TranslateStep(Api),

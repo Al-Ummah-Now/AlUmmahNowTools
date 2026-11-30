@@ -708,6 +708,7 @@ public sealed class EncodeStep : IImportStep
 
     public async Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct)
     {
+        if (item.AlreadyImported) return StepResult.AlreadyUploaded;
         // The choice this run was started for: one made meanwhile starts it again (ImportQueue)
         var server = item.EncodeRun ?? item.ServerEncodes;
         // Left to the server after all, or of another file that was in this one's place
@@ -738,7 +739,7 @@ public sealed class EncodeStep : IImportStep
             // Confirm the source has video before any request for this item.
             if (item.ServerItemId is null || item.TusSessionId is null)
             {
-                if (!await UploadStep.OpenAsync(_api, _tusEndpoint, item, context, ct).ConfigureAwait(false)) return StepResult.SkipRest;
+                if (!await UploadStep.OpenAsync(_api, _tusEndpoint, item, context, ct).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
             }
             var delivery = await _api.GetDeliveryAsync(item.ServerItemId!, ct).ConfigureAwait(false);
             if (!delivery.TakesRenditions)

@@ -184,6 +184,26 @@ public sealed class ImportLinesTests
         BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UtcNow, LogLevel.Info, "", "no_video")).Should().Be(log);
     });
 
+    [Fact]
+    public void An_already_uploaded_row_names_added_parts_and_counts_separately() => WithCulture("en", () =>
+    {
+        var item = new QueueItem { AlreadyImported = true };
+        var row = new QueueRow(item.Id, "lesson.mp4", "Lesson");
+        row.Update(item, null);
+        row.Status.Should().Be("Already uploaded — nothing new");
+        item.Steps.AddRange([
+            new StepState { Kind = ImportStepKind.ExistingThumbnail, Status = StepStatus.Done, SidecarOutcome = "added" },
+            new StepState { Kind = ImportStepKind.ExistingCaption, Status = StepStatus.Done, CaptionLanguage = "ar", SidecarOutcome = "added" },
+            new StepState { Kind = ImportStepKind.ExistingCaption, Status = StepStatus.Done, CaptionLanguage = "en", SidecarOutcome = "added" },
+            new StepState { Kind = ImportStepKind.ExistingCaption, Status = StepStatus.Done, CaptionLanguage = "fr", SidecarOutcome = "differs" },
+        ]);
+        row.Update(item, null);
+        row.Status.Should().Be("Already uploaded — added thumbnail, captions ar, en");
+        row.ShowNote.Should().BeTrue();
+        row.Note.Replace('\u00A0', ' ').Should().Be("Existing captions for fr were kept. The local file differs.");
+        BulkImportViewModel.Summary([item, new QueueItem()]).Replace('\u00A0', ' ').Should().Be("1 finished · 1 already uploaded");
+    });
+
     [ModuleInitializer]
     internal static void ConfigureHeadlessAppData()
     {

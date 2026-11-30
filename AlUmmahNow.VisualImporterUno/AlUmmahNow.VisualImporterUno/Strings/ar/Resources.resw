@@ -2347,7 +2347,31 @@
     <value>رُفع</value>
   </data>
   <data name="ImportPhase_AlreadyImported" xml:space="preserve">
-    <value>موجود في هذه القناة أصلًا، فلم يُرفع</value>
+    <value>رُفع سابقًا — لا إضافات جديدة</value>
+  </data>
+  <data name="ImportPhase_AlreadyAdded" xml:space="preserve">
+    <value>رُفع سابقًا — أُضيفت {0}</value>
+  </data>
+  <data name="ImportStep_ExistingThumbnail" xml:space="preserve">
+    <value>الصورة المصغّرة</value>
+  </data>
+  <data name="ImportStep_ExistingCaption" xml:space="preserve">
+    <value>الترجمات</value>
+  </data>
+  <data name="ImportStep_ExistingCaptionLanguage" xml:space="preserve">
+    <value>ترجمات {0}</value>
+  </data>
+  <data name="ImportPhase_Running_ExistingThumbnail" xml:space="preserve">
+    <value>جار إضافة الصورة المصغّرة…</value>
+  </data>
+  <data name="ImportPhase_Running_ExistingCaption" xml:space="preserve">
+    <value>جار إضافة الترجمات…</value>
+  </data>
+  <data name="ImportRow_ExistingCaptionDiffers" xml:space="preserve">
+    <value>أُبقيت ترجمات {0} الموجودة. الملف المحلي مختلف.</value>
+  </data>
+  <data name="Import_SumExisting" xml:space="preserve">
+    <value>رُفع سابقًا: {0}</value>
   </data>
   <data name="ImportPhase_Uploading" xml:space="preserve">
     <value>جار الرفع، {0}</value>

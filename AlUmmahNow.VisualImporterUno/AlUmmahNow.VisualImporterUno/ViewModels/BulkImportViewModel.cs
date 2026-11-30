@@ -598,7 +598,10 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             // Each count stays whole on a narrow window ("1 processing on the server"): lines break between counts only
             if (n > 0) parts.Add(Loc.Plural(key, n).Replace(' ', '\u00A0'));
         }
-        Add(ItemPhase.Done, "Import_SumDone");
+        var uploaded = items.Count(i => i.Phase == ItemPhase.Done && !i.AlreadyImported);
+        var existing = items.Count(i => i.Phase == ItemPhase.Done && i.AlreadyImported);
+        if (uploaded > 0) parts.Add(Loc.Plural("Import_SumDone", uploaded).Replace(' ', '\u00A0'));
+        if (existing > 0) parts.Add(Loc.Plural("Import_SumExisting", existing).Replace(' ', '\u00A0'));
         Add(ItemPhase.Running, "Import_SumRunning");
         Add(ItemPhase.ServerWorking, "Import_SumServer");
         Add(ItemPhase.Waiting, "Import_SumWaiting");
@@ -1070,10 +1073,13 @@ public sealed partial class QueueRow : ObservableObject
         CanLeaveToServer = item.CanLeaveToServer;
         // There is nothing to try with until another file is in its place: removing it is what can be done
         RemoveFirst = item.NeedsOtherFile;
+        var stepName = step?.CaptionLanguage is { } language
+            ? Loc.Format("ImportStep_ExistingCaptionLanguage", language)
+            : kind is { } current ? BulkImportViewModel.StepName(current.ToString()) : "";
         Status = phase switch
         {
             ItemPhase.NoVideo => Loc.Get("ImportPhase_NoVideo"),
-            ItemPhase.Done => item.AlreadyImported ? Loc.Get("ImportPhase_AlreadyImported") : Loc.Get("ImportPhase_Done"),
+            ItemPhase.Done => item.AlreadyImported ? ExistingStatus(item) : Loc.Get("ImportPhase_Done"),
             ItemPhase.Running when item.Wait == StepWait.Share => Loc.Get("ImportPhase_WaitingShare"),
             ItemPhase.Running when item.Wait == StepWait.Cloud => Loc.Get("ImportPhase_WaitingCloud"),
             ItemPhase.Running when item.Wait == StepWait.Space => Loc.Get("ImportPhase_WaitingSpace"),
@@ -1087,8 +1093,8 @@ public sealed partial class QueueRow : ObservableObject
             ItemPhase.Running => Loc.Get("ImportPhase_Running_" + step!.Kind),
             ItemPhase.RetryWaiting => Loc.Format("ImportPhase_RetryAt", Loc.TimeWithZone(step!.NextAttemptAt!.Value.LocalDateTime)),
             ItemPhase.Paused => Loc.Get("ImportPhase_Paused"),
-            ItemPhase.Failed => Loc.Format("ImportPhase_Failed", BulkImportViewModel.StepName(step!.Kind.ToString())),
-            _ => Loc.Format("ImportPhase_Waiting", BulkImportViewModel.StepName(kind!.Value.ToString())),
+            ItemPhase.Failed => Loc.Format("ImportPhase_Failed", stepName),
+            _ => Loc.Format("ImportPhase_Waiting", stepName),
         };
         StatusTip = phase == ItemPhase.RetryWaiting ? Loc.UtcText(step!.NextAttemptAt!.Value) : null;
         Detail = phase is ItemPhase.Failed or ItemPhase.RetryWaiting ? Loc.KeepLastWords(BulkImportViewModel.ErrorText(step!.LastErrorCode, step.LastError, step.ReadError)) : "";
@@ -1101,6 +1107,16 @@ public sealed partial class QueueRow : ObservableObject
                 : item.ServerItemId is null ? "ImportRow_NoVideo" : "ImportLog_no_video_found";
             Note = Loc.KeepLastWords(Loc.Get(noteKey));
             ShowNote = true;
+            ShowProblemNote = false;
+            TranscriptNote = "";
+            ShowTranscriptNote = false;
+            return;
+        }
+        if (item.AlreadyImported)
+        {
+            var differs = item.Steps.Where(s => s.SidecarOutcome == "differs").Select(s => s.CaptionLanguage).OfType<string>().ToArray();
+            Note = Loc.KeepLastWords(string.Join("\n", differs.Select(l => Loc.Format("ImportRow_ExistingCaptionDiffers", l))));
+            ShowNote = Note.Length > 0;
             ShowProblemNote = false;
             TranscriptNote = "";
             ShowTranscriptNote = false;
@@ -1119,5 +1135,18 @@ public sealed partial class QueueRow : ObservableObject
         var problem = verdict.Length > 0 && item.Verdict is not { Used: true };
         ShowProblemNote = Note.Length > 0 && problem;
         ShowNote = Note.Length > 0 && !problem;
+    }
+
+    private static string ExistingStatus(QueueItem item)
+    {
+        var added = item.Steps.Where(s => s.SidecarOutcome == "added").ToArray();
+        var parts = new List<string>();
+        if (added.Any(s => s.Kind == ImportStepKind.ExistingThumbnail)) parts.Add(Loc.Get("ImportPart_thumbnail"));
+        var languages = added.Select(s => s.CaptionLanguage).OfType<string>().ToArray();
+        var divider = Loc.IsArabic ? "، " : ", ";
+        if (languages.Length > 0) parts.Add(Loc.Format("ImportStep_ExistingCaptionLanguage", string.Join(divider, languages)));
+        return parts.Count == 0
+            ? Loc.Get("ImportPhase_AlreadyImported")
+            : Loc.Format("ImportPhase_AlreadyAdded", string.Join(divider, parts));
     }
 }

@@ -495,6 +495,16 @@ public partial class ImportApiClient
         return result?["jobId"]?.GetValue<string>();
     }
 
+    public virtual async Task<string> AttachExistingSidecarAsync(string itemId, string operationId, CaptionSidecar? caption, ThumbnailSidecar? thumbnail, CancellationToken ct)
+    {
+        object body = thumbnail is not null
+            ? new { operationId, thumbnail }
+            : new { operationId, captions = new[] { caption } };
+        var result = await SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/existing-sidecar", body, ct).ConfigureAwait(false);
+        var outcome = result?["outcome"]?.GetValue<string>();
+        return outcome is "added" or "unchanged" or "differs" or "kept" ? outcome : throw Unreadable();
+    }
+
     public virtual Task MarkFailedAsync(string itemId, string error, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/failed", new { error }, ct);
 

@@ -84,6 +84,7 @@ public sealed class UploadStep : IImportStep
 
     public async Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct)
     {
+        if (item.AlreadyImported) return StepResult.AlreadyUploaded;
         if (item.Sha256 is null || item.FingerprintHash is null) throw new StepFailedException("not_hashed", "The file has not been checked yet", retryable: false);
         await _source.CheckUnchangedAsync(item.Video, context, ct).ConfigureAwait(false);
         // Hashed by a version that did not check
@@ -92,7 +93,7 @@ public sealed class UploadStep : IImportStep
         if (item.StartOver) await DropAsync(item, context, ct).ConfigureAwait(false);
         if (item.ServerItemId is null || item.TusSessionId is null || item.UploadCreatePending)
         {
-            if (!await OpenAsync(_api, _tusEndpoint, item, context, ct).ConfigureAwait(false)) return StepResult.SkipRest;
+            if (!await OpenAsync(_api, _tusEndpoint, item, context, ct).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
         }
 
         // The renditions' share of the step's progress, by bytes
@@ -117,7 +118,7 @@ public sealed class UploadStep : IImportStep
                 if (reopened) throw;
                 reopened = true;
                 context.Log(LogLevel.Warning, "session_ended", "The upload session ended; opening it again");
-                if (!await OpenAsync(_api, _tusEndpoint, item, context, ct, recovering: true).ConfigureAwait(false)) return StepResult.SkipRest;
+                if (!await OpenAsync(_api, _tusEndpoint, item, context, ct, recovering: true).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
             }
         }
 
