@@ -1,1 +1,2 @@
 The folder scanner is included with the app on Windows, macOS, and Linux.
+Updated the Windows windowing component to address freezes while resizing the importer.

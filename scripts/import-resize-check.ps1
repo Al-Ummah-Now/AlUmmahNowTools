@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory)][string] $Executable,
     [string] $Fixture,
+    [int] $ExpectedRows,
     [ValidateSet('queue', 'review')][string] $Mode = 'queue'
 )
 
@@ -16,7 +17,8 @@ public static class ResizeCheck
 {
     public const int DeadlineMs = 400;
     const uint WmNull = 0, WmNcHitTest = 0x84, HtRight = 11;
-    const uint MouseDown = 2, MouseUp = 4;
+    const uint MouseDown = 2, MouseUp = 4, MouseMoveAbsolute = 0x8001;
+    const uint GetDragFullWindows = 0x26, SetDragFullWindows = 0x25;
     const uint InMoveSize = 2;
     const uint AsyncPosition = 0x4014; // SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER
 
@@ -38,10 +40,34 @@ public static class ResizeCheck
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
-    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool GetParameter(uint action, uint param, out int value, uint flags);
+    [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool SetParameter(uint action, uint param, IntPtr value, uint flags);
     [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
 
     public static void UsePhysicalCoordinates() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
+
+    public static bool FullWindowDrag()
+    {
+        int value;
+        if (!GetParameter(GetDragFullWindows, 0, out value, 0))
+            throw new InvalidOperationException("Could not read the live resize setting.");
+        return value != 0;
+    }
+
+    public static void FullWindowDrag(bool enabled)
+    {
+        if (!SetParameter(SetDragFullWindows, enabled ? 1u : 0u, IntPtr.Zero, 0))
+            throw new InvalidOperationException("Could not set the live resize setting.");
+    }
+
+    static void MoveMouse(int x, int y)
+    {
+        // Use injected mouse input for both movement and clicks so the Win32 modal loop sees each move.
+        uint absoluteX = (uint)((x * 65536L + 32768) / GetSystemMetrics(0));
+        uint absoluteY = (uint)((y * 65536L + 32768) / GetSystemMetrics(1));
+        mouse_event(MouseMoveAbsolute, absoluteX, absoluteY, 0, UIntPtr.Zero);
+    }
 
     static GuiInfo ThreadInfo(IntPtr hwnd)
     {
@@ -106,7 +132,7 @@ public static class ResizeCheck
         if (x < rect.Right - 16)
             throw new InvalidOperationException("The right edge did not hit-test as a resize handle.");
 
-        SetCursorPos(x, y);
+        MoveMouse(x, y);
         Thread.Sleep(40);
         mouse_event(MouseDown, 0, 0, 0, UIntPtr.Zero);
         long slowest = 0;
@@ -118,7 +144,8 @@ public static class ResizeCheck
                 int distance = delta * step / 12;
                 int target = rect.Right + distance;
                 var frame = Stopwatch.StartNew();
-                SetCursorPos(x + distance, y);
+                MoveMouse(x + distance, y);
+                Message(hwnd, WmNull, 0);
                 WaitFor(hwnd, () => Math.Abs(Bounds(hwnd).Right - target) <= 3, "resizing to right=" + target);
                 Message(hwnd, WmNull, 0);
                 slowest = Math.Max(slowest, frame.ElapsedMilliseconds);
@@ -146,14 +173,25 @@ $env:TOOLS_DEMO_LANG = 'en'
 $env:TOOLS_DEMO_UPDATE = 'none'
 $env:TOOLS_DEMO_IMPORT_FIXTURE = $Fixture
 if ($Fixture) {
-    if ($Mode -eq 'review') { $env:TOOLS_DEMO_IMPORT = 'fixture-review' }
-    else { $env:TOOLS_DEMO_IMPORT_SCROLL = 'end' }
+    if ($Mode -eq 'review') {
+        $env:TOOLS_DEMO_IMPORT = 'fixture-review'
+        $env:TOOLS_DEMO_IMPORT_SCROLL = 'review'
+    } else {
+        $env:TOOLS_DEMO_IMPORT_SCROLL = 'end'
+    }
 }
 
-$stdout = Join-Path $env:RUNNER_TEMP "resize-$Mode.stdout"
-$stderr = Join-Path $env:RUNNER_TEMP "resize-$Mode.stderr"
-$app = Start-Process -FilePath $Executable -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+$logDir = Join-Path ([IO.Path]::GetTempPath()) ("import-resize-" + [Guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory $logDir | Out-Null
+$stdout = Join-Path $logDir 'stdout'
+$stderr = Join-Path $logDir 'stderr'
+$initialDragSetting = [ResizeCheck]::FullWindowDrag()
+Write-Host "Windows full window drag was enabled: $initialDragSetting"
+$app = $null
 try {
+    if (!$initialDragSetting) { [ResizeCheck]::FullWindowDrag($true) }
+    if (![ResizeCheck]::FullWindowDrag()) { throw 'Full window drag must be enabled for this check.' }
+    $app = Start-Process -FilePath $Executable -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
     $startup = [Diagnostics.Stopwatch]::StartNew()
     do {
         if ($app.HasExited) { throw "App exited during startup with code $($app.ExitCode)." }
@@ -165,6 +203,9 @@ try {
         Start-Sleep -Milliseconds 200
     } while ($true)
 
+    if ($ExpectedRows -gt 0 -and !(Select-String -LiteralPath $stdout -Pattern "import UI first layout:.*\b$Mode=$ExpectedRows\b" -Quiet)) {
+        throw "Expected $ExpectedRows $Mode rows in the synthetic import."
+    }
     Start-Sleep -Seconds 2
     [ResizeCheck]::UsePhysicalCoordinates()
     $screen = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
@@ -190,6 +231,11 @@ try {
         Write-Host ('Importer CPU {0:F0}ms over {1:F0}ms elapsed ({2:P0} of one logical core).' -f $cpuMs, $wallMs, ($cpuMs / $wallMs))
     }
 } finally {
-    if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
-    Get-Content -LiteralPath $stdout, $stderr -Tail 35
+    if (!$initialDragSetting) { [ResizeCheck]::FullWindowDrag($false) }
+    if ($app) {
+        if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+        [void] $app.WaitForExit(5000)
+        Get-Content -LiteralPath $stdout, $stderr -Tail 35
+    }
+    Remove-Item -LiteralPath $logDir -Recurse
 }

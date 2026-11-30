@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Logging;
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
@@ -193,6 +194,14 @@ namespace AlUmmahNow.VisualImporterUno.Services
                 _isServiceManaged = true;
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
+                if (OperatingSystem.IsWindows())
+                {
+                    try { process.PriorityClass = ProcessPriorityClass.BelowNormal; }
+                    catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+                    {
+                        _logger.LogDebug(ex, "Could not lower the background scanner's priority.");
+                    }
+                }
                 _logger.LogInformation("Started scanner process {ProcessId} on port {Port}", process.Id, uri.Port);
                 return process;
             }
