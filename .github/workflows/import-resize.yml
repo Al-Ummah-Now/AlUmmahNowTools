@@ -36,7 +36,7 @@ jobs:
         run: |
           $exe = Resolve-Path AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/bin/Release/net9.0-desktop/AlUmmahNow.VisualImporterUno.exe
           foreach ($mode in 'queue', 'review') {
-            powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-resize-check.ps1 -Executable "$exe" -Fixture "$env:RUNNER_TEMP/import-fixture" -Mode $mode
+            powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-resize-check.ps1 -Executable "$exe" -Fixture "$env:RUNNER_TEMP/import-fixture" -Mode $mode -ExpectedRows 1200
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
   compare-releases:

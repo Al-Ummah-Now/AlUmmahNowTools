@@ -47,7 +47,7 @@ public sealed partial class ImportView : Page
                 {
                     UpdateLayout();
                     using var process = System.Diagnostics.Process.GetCurrentProcess();
-                    Console.WriteLine($"import UI first layout: {clock.Elapsed.TotalMilliseconds:F0} ms, RSS {process.WorkingSet64 / 1048576d:F1} MiB, managed {GC.GetTotalMemory(false) / 1048576d:F1} MiB");
+                    Console.WriteLine($"import UI first layout: {clock.Elapsed.TotalMilliseconds:F0} ms, RSS {process.WorkingSet64 / 1048576d:F1} MiB, managed {GC.GetTotalMemory(false) / 1048576d:F1} MiB, queue={ViewModel.QueueRows.Count}, review={ViewModel.ReviewRows.Count}");
                 });
             }
             SetChannelValueDirection();
@@ -131,9 +131,15 @@ public sealed partial class ImportView : Page
         }
         // Frames of the switch turned off (TOOLS_DEMO_ENCODE=off), with what it changed in the queue
         if (Environment.GetEnvironmentVariable("TOOLS_DEMO_ENCODE") == "off") ViewModel.ChooseEncode(false);
-        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") is "encode" or "parallel" or "row5")
+        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") is "encode" or "parallel" or "row5" or "review")
         {
-            FrameworkElement part = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") switch { "parallel" => ParallelGrid, "row5" => QueueCard, _ => EncodeCard };
+            FrameworkElement part = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") switch
+            {
+                "parallel" => ParallelGrid,
+                "row5" => QueueCard,
+                "review" => ReviewCard,
+                _ => EncodeCard,
+            };
             // The fifth row, the one that is encoded, whatever the rows above it wrap to
             var down = part == QueueCard ? 620 : part == ParallelGrid ? -120 : 0;
             PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);

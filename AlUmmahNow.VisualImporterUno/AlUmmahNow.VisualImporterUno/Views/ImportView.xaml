@@ -225,7 +225,7 @@
             </Border>
 
             <!-- 3. What the scan found -->
-            <Border Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasReview, Mode=OneWay}">
+            <Border x:Name="ReviewCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasReview, Mode=OneWay}">
                 <StackPanel Spacing="12">
                     <TextBlock x:Uid="Import_FoundTitle" Text="Videos found" Style="{StaticResource ToolsCardTitle}" />
                     <TextBlock Text="{x:Bind ViewModel.ReviewSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
