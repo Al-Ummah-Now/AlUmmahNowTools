@@ -2556,14 +2556,20 @@
   <data name="ImportNote_CaptionLanguageTwice" xml:space="preserve">
     <value>ملفّا ترجمة باللغة نفسها، وتُرك هذا:</value>
   </data>
+  <data name="ImportNote_CaptionUsed" xml:space="preserve">
+    <value>ملف الترجمة المستخدم</value>
+  </data>
+  <data name="ImportNote_CaptionLeftOut" xml:space="preserve">
+    <value>ملف ترجمة مختلف تم تخطّيه</value>
+  </data>
+  <data name="ImportNote_CaptionUnreadable" xml:space="preserve">
+    <value>تعذّرت مقارنة ملف الترجمة</value>
+  </data>
   <data name="ImportNote_MetadataUnreadable" xml:space="preserve">
     <value>تعذّرت قراءة ملف بيانات فتُرك:</value>
   </data>
   <data name="ImportNote_CsvUnreadable" xml:space="preserve">
     <value>تعذّرت قراءة جدول البيانات فتُرك:</value>
-  </data>
-  <data name="ImportNote_TooLarge" xml:space="preserve">
-    <value>أكبر من ٥ غيغابايت، فلا يمكن رفعه:</value>
   </data>
   <data name="ImportPart_captions" xml:space="preserve">
     <value>ترجمات: {0}</value>

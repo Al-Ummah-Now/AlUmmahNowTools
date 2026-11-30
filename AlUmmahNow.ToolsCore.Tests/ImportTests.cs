@@ -127,10 +127,54 @@ public class FolderScannerTests
         Assert.Equal("ar", Assert.Single(withBatch.Videos[0].Captions).Language);
         var b = withBatch.Videos[1];
         Assert.Equal("en", Assert.Single(b.Captions).Language);
-        Assert.Equal(ScanNoteCode.CaptionLanguageTwice, Assert.Single(b.Notes).Code);
+        Assert.EndsWith("b.en.vtt", Assert.Single(b.Captions).Path);
+        Assert.Empty(b.Notes);
 
         var without = FolderScanner.Scan(dir, false, batchLanguage: null);
         Assert.Contains(without.Videos[1].Notes, n => n.Code == ScanNoteCode.CaptionLanguageUnknown && n.Detail == "b.vtt");
+    }
+
+    [Theory]
+    [InlineData("talk.vtt", "\uFEFFWEBVTT\r\n\r\nNOTE Exported captions\r\n\r\n7\r\n00:00.000 --> 00:05.000\r\n مرحبًا \r\n", false)]
+    [InlineData("talk.srt", "1\n00:00:00,000 --> 00:00:05,000\nمرحبًا\n", false)]
+    [InlineData("talk.sbv", "0:00:00.000,0:00:05.000\nمرحبًا\n", false)]
+    [InlineData("talk.vtt", "WEBVTT\n\n00:00.000 --> 00:05.000\nأهلًا\n", true)]
+    [InlineData("talk.ar.srt", "1\n00:00:01,000 --> 00:00:05,000\nمرحبًا\n", true)]
+    [InlineData("talk.vtt", "WEBVTT\n\n00:00.000 --> 00:05.000 align:start\nمرحبًا\n", true)]
+    public void Prefers_the_tagged_caption_and_warns_only_when_cues_differ(string other, string content, bool conflict)
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "talk.mp4", 10);
+        // For two explicitly tagged tracks, the sorted path breaks the tie.
+        var primary = other == "talk.ar.srt" ? other : "talk.ar.vtt";
+        var webVtt = "WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nمرحبًا\n";
+        Temp.Write(dir, "talk.ar.vtt", webVtt);
+        Temp.Write(dir, other, content);
+        Temp.Write(dir, "talk.en.vtt", webVtt);
+
+        var video = Assert.Single(FolderScanner.Scan(dir, false, "ar").Videos);
+        Assert.Equal(primary, Path.GetFileName(Assert.Single(video.Captions, c => c.Language == "ar").Path));
+        Assert.Single(video.Captions, c => c.Language == "en");
+        if (conflict)
+        {
+            var warning = Assert.Single(video.Notes);
+            Assert.Equal(ScanNoteCode.CaptionLanguageTwice, warning.Code);
+            Assert.Equal(primary, warning.UsedFile);
+            Assert.Equal(primary == other ? "talk.ar.vtt" : other, warning.Detail);
+        }
+        else Assert.Empty(video.Notes);
+    }
+
+    [Fact]
+    public void Scans_a_sparse_original_larger_than_five_gibibytes()
+    {
+        var dir = Temp.Folder();
+        const long bytes = 16L * 1024 * 1024 * 1024;
+        using (var file = File.Create(Path.Combine(dir, "lecture.mp4"))) file.SetLength(bytes);
+
+        var video = Assert.Single(FolderScanner.Scan(dir, false, "ar").Videos);
+        Assert.Equal(bytes, video.Size);
+        Assert.Empty(video.Notes);
     }
 
     [Theory]
@@ -759,6 +803,72 @@ public class UploadStepTests
         new TusClient(server),
         new Uri("https://videos.api.example"),
         _ => Task.FromResult<string?>("tok"));
+
+    [Fact]
+    public async Task Resumes_a_sparse_upload_beyond_five_gibibytes_from_the_saved_queue()
+    {
+        const long offset = (5L << 30) + 1024;
+        const long length = offset + 512;
+        var dir = Temp.Folder();
+        var path = Path.Combine(dir, "large.mp4");
+        using (var file = File.Create(path))
+        {
+            file.SetLength(length);
+            file.Position = offset;
+            file.WriteByte(23);
+        }
+        var item = QueueItem.For(Assert.Single(FolderScanner.Scan(dir, false, null).Videos), "b1", "ch1", DateTimeOffset.UtcNow);
+        (item.Sha256, item.FingerprintHash) = await FileHasher.HashAsync(path, null, default);
+        item.ServerItemId = "item-1";
+        item.VideoId = "vid-1";
+        item.TusSessionId = "session";
+        item.UploadUrl = "https://videos.api.example/api/videos/tus/one";
+        item.UploadOffset = offset;
+        item.ChunkSize = 1024;
+        item.VideoChecked = item.VideoProbed = true;
+
+        var state = Path.Combine(dir, "queue.json");
+        using (var queue = new ImportQueue(state, [])) queue.Add([item]);
+        using var reopened = new ImportQueue(state, []);
+        item = Assert.Single(reopened.Items);
+        Assert.Equal(offset, item.UploadOffset);
+
+        var server = new LargeUploadServer(offset, length);
+        var step = new UploadStep(new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("tok"), server),
+            new TusClient(server), new Uri("https://videos.api.example"), _ => Task.FromResult<string?>("tok"));
+        var context = new RecordingContext();
+        Assert.Equal(StepResult.Done, await step.RunAsync(item, context, default));
+        Assert.True(server.Completed);
+        Assert.Equal(length, item.UploadOffset);
+        Assert.Equal(1, context.LastProgress);
+    }
+
+    private sealed class LargeUploadServer(long offset, long length) : HttpMessageHandler
+    {
+        public bool Completed { get; private set; }
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.Method == HttpMethod.Head)
+            {
+                var response = new HttpResponseMessage(HttpStatusCode.OK);
+                response.Headers.Add("Upload-Offset", offset.ToString());
+                return response;
+            }
+            if (request.Method == HttpMethod.Patch)
+            {
+                Assert.Equal(offset.ToString(), Assert.Single(request.Headers.GetValues("Upload-Offset")));
+                var bytes = await request.Content!.ReadAsByteArrayAsync(ct);
+                Assert.Equal(length - offset, bytes.Length);
+                Assert.Equal(23, bytes[0]);
+                var response = new HttpResponseMessage(HttpStatusCode.NoContent);
+                response.Headers.Add("Upload-Offset", length.ToString());
+                return response;
+            }
+            Assert.EndsWith("/uploaded", request.RequestUri!.AbsolutePath);
+            Completed = true;
+            return FakeHandler.Json(HttpStatusCode.OK, "{\"success\":true,\"result\":{\"id\":\"item-1\",\"batchId\":\"b1\",\"videoId\":\"vid-1\",\"state\":\"uploaded\"}}");
+        }
+    }
 
     [Fact]
     public async Task Sends_the_whole_file_in_the_servers_chunks_then_marks_it_uploaded()
