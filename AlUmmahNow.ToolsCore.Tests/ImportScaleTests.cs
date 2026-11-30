@@ -53,6 +53,8 @@ public class ImportScaleTests
     {
         var path = Path.Combine(Temp.Folder(), "queue.json");
         var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bothStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = 0;
         var queued = Enumerable.Range(0, 12).Select(index =>
         {
             var video = new ScannedVideo($"test-{index}.mp4", 1, 0, "video/mp4", [], null, null, null, new ImportMetadata(), []);
@@ -62,6 +64,7 @@ public class ImportScaleTests
         }).ToArray();
         var uploads = new ScriptedStep(ImportStepKind.Upload, async (_, _, ct) =>
         {
+            if (Interlocked.Increment(ref started) == 2) bothStarted.SetResult();
             await release.Task.WaitAsync(ct);
             return StepResult.Done;
         });
@@ -69,13 +72,15 @@ public class ImportScaleTests
         queue.SetParallel(ImportStepKind.Upload, 2);
         queue.Add(queued);
         Assert.Equal(2, queue.Pump());
+        await bothStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(0, queue.Pump());
+        Assert.Equal(2, Volatile.Read(ref started));
         Assert.All(queued.Take(2), item => Assert.Equal(ItemPhase.Running, item.Phase));
         Assert.All(queued.Skip(2), item => Assert.Equal(ItemPhase.Waiting, item.Phase));
         release.SetResult();
         queue.Start();
         await Temp.WaitUntil(() => queued.All(item => item.Phase == ItemPhase.Done));
-        Assert.Equal(2, uploads.MostAtOnce);
+        Assert.Equal(queued.Length, Volatile.Read(ref started));
     }
 
     [Fact]
