@@ -137,6 +137,7 @@ public sealed class QueueItem
     public List<StepState> Steps { get; set; } = new();
     public DateTimeOffset CreatedAt { get; set; }
 
+    public ExistingPlaceholderTitle? AcceptedTitleTarget { get; set; }
     public string? Sha256 { get; set; }
     public string? FingerprintHash { get; set; }
     public string? ServerItemId { get; set; }

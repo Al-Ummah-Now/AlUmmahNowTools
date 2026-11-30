@@ -236,6 +236,8 @@
                         <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Command="{x:Bind ViewModel.SelectNoneCommand}">
                             <TextBlock x:Uid="Import_SelectNone" Text="Select none" />
                         </HyperlinkButton>
+                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Command="{x:Bind ViewModel.AcceptAllTitlesCommand}"
+                                         Content="{x:Bind ViewModel.AcceptAllTitlesLabel}" />
                     </StackPanel>
                     <ItemsRepeater ItemsSource="{x:Bind ViewModel.ReviewRows}"
                                    ElementPrepared="ReviewElementPrepared" ElementClearing="ReviewElementClearing">
@@ -259,6 +261,19 @@
                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
                                             <TextBlock Text="{x:Bind Sidecars}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                                             <TextBlock Text="{x:Bind Notes}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap" Visibility="{x:Bind HasNotes}" />
+                                            <shell:RightToLeftText Text="{x:Bind TitleStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}"
+                                                                   Visibility="{x:Bind HasTitleStatus, Mode=OneWay}" />
+                                            <Button Content="{x:Bind RetryTitleLabel}" Command="{x:Bind RetryTitleCommand}"
+                                                    Visibility="{x:Bind TitleFailed, Mode=OneWay}" />
+                                            <StackPanel Spacing="6" Margin="0,4,0,0" Visibility="{x:Bind HasTitleSuggestion, Mode=OneWay}">
+                                                <shell:RightToLeftText Text="{x:Bind LivePlaceholderTitle, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}"
+                                                                       Visibility="{x:Bind HasLivePlaceholderTitle, Mode=OneWay}" />
+                                                <TextBox Header="{x:Bind ArabicTitleLabel}" Text="{x:Bind SuggestedTitleAr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         FlowDirection="RightToLeft" MaxLength="160" />
+                                                <TextBox Header="{x:Bind EnglishTitleLabel}" Text="{x:Bind SuggestedTitleEn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         FlowDirection="LeftToRight" MaxLength="160" />
+                                                <Button Content="{x:Bind AcceptTitleLabel}" Command="{x:Bind AcceptTitleCommand}" HorizontalAlignment="Left" />
+                                            </StackPanel>
                                         </StackPanel>
                                         <TextBlock Grid.Column="3" Text="{x:Bind Size}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
                                     </Grid>

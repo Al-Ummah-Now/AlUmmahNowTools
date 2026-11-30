@@ -171,6 +171,19 @@ public sealed class UploadStep : IImportStep
         }
         catch (AlreadyImportedException already)
         {
+            if (item.AcceptedTitleTarget is { Title: { } expected, Snapshot: { } snapshot } target && target.ItemId == already.Item.Id
+                && v.Metadata is { TitleEn: { } en, TitleAr: { } ar })
+            {
+                try
+                {
+                    await api.UpdatePlaceholderTitleAsync(already.Item.Id, expected, snapshot, new TitleSuggestion(ar, en), ct).ConfigureAwait(false);
+                    context.Log(LogLevel.Info, "title_suggest_updated", "Accepted title applied to the video");
+                }
+                catch (ImportApiException ex) when (ex.Code == "title_changed")
+                {
+                    context.Log(LogLevel.Info, "title_suggest_changed", "The live title changed. The accepted title was not applied.");
+                }
+            }
             item.AlreadyImported = true;
             item.ServerItemId = already.Item.Id;
             item.VideoId = already.Item.VideoId;

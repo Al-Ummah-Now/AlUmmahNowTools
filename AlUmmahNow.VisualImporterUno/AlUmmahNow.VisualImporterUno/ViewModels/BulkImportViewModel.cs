@@ -49,7 +49,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             SelectedChannel = DemoImport.Channels[0];
             FolderPath = DemoImport.Folder;
             CaptionLanguageIndex = 1;
-            ShowScan(DemoImport.State == "fixture-review" && DemoImport.Fixture is { } fixture
+            ShowScan(DemoImport.State is "fixture-review" or "title-suggestions" && DemoImport.Fixture is { } fixture
                 ? FolderScanner.Scan(fixture, true, "en") : DemoImport.Scan());
             UnfinishedShown = DemoImport.State == "unfinished-open";
         }
@@ -359,7 +359,10 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         if (!UnfinishedRows.Remove(row)) return;
         UnfinishedCount = UnfinishedRows.Count;
-        ReviewRows.Add(CreateReviewRow(row.Video));
+        var review = CreateReviewRow(row.Video);
+        ReviewRows.Add(review);
+        if (_titleRun is null) StartTitleSuggestions();
+        else _ = RetryTitleAsync(review);
         SumReview();
         // There is one now
         ScanMessage = string.Join("\n", ScanMessage.Split('\n').Where(l => l != Loc.Get("Import_NoVideos")));
@@ -367,7 +370,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private ReviewRow CreateReviewRow(ScannedVideo video)
     {
-        var row = new ReviewRow(video);
+        var row = new ReviewRow(video) { RequestTitleRetry = RetryTitleAsync };
         row.PropertyChanged += ReviewRowChanged;
         return row;
     }
@@ -386,6 +389,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         // An active entry already has this file. A finished entry can stay in the queue while the file is added again.
         var queued = _workspace.Queue.Items.Where(i => i.Phase != ItemPhase.Done).Select(i => i.Video.Path).ToHashSet(StringComparer.Ordinal);
         ReviewRows.Replace(result.Videos.Where(video => !queued.Contains(video.Path)).Select(CreateReviewRow));
+        StartTitleSuggestions();
         var skipped = result.Videos.Count - ReviewRows.Count;
         UnfinishedRows.Replace(result.Unfinished.Where(video => !queued.Contains(video.Path)).Select(video => new UnfinishedRow(video)));
         UnfinishedCount = UnfinishedRows.Count;
@@ -441,6 +445,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         var channel = SelectedChannel!;
         var chosen = ReviewRows.Where(r => r.IsSelected).ToList();
+        var reviewed = chosen.Select(row => row.ForQueue(channel.Id)).ToArray();
         IsAdding = true;
         AddToQueueCommand.NotifyCanExecuteChanged();
         try
@@ -452,9 +457,14 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             _channelNames[channel.Id] = channel.LocalizedName;
             var now = DateTimeOffset.UtcNow;
             var serverEncodes = !EncodeHereShown;
-            await Task.Run(() => _workspace.Queue.Add(chosen.Select((row, index) =>
-                QueueItem.For(row.Video, batch.Id, channel.Id, now.AddMilliseconds(index), serverEncodes, transcribe, translate))));
+            await Task.Run(() => _workspace.Queue.Add(reviewed.Select((row, index) =>
+            {
+                var item = QueueItem.For(row.Video, batch.Id, channel.Id, now.AddMilliseconds(index), serverEncodes, transcribe, translate);
+                item.AcceptedTitleTarget = row.Target;
+                return item;
+            })));
             var added = chosen.ToHashSet();
+            foreach (var row in added) row.LeftReview = true;
             ReviewRows.Replace(ReviewRows.Where(row => !added.Contains(row)));
             SumReview();
             ScanMessage = Loc.WithDetail(Loc.Plural("Import_Added", chosen.Count), channel.LocalizedName);
@@ -774,6 +784,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         return line.Code switch
         {
             // A file name, hash, id or reference goes on its own line: Uno only reverses the Arabic runs of a mixed line
+            "title_suggest_updated" or "title_suggest_changed" => Loc.Get("ImportLog_" + line.Code),
             "added" or "sha" or "upload_opened" or "upload_reopened" or "uploaded" or "already_imported" => Loc.WithDetail(Loc.Get("ImportLog_" + line.Code), Arg(0)),
             "upload_restarted" => Loc.RightToLeftLine(Loc.Get("ImportLog_upload_restarted")),
             "paused" or "resumed" or "finished" or "session_ended" or "video_unchecked" or "video_undecided" or "no_video" or "no_video_found" => Loc.Get("ImportLog_" + line.Code),
@@ -957,6 +968,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         _attached = true;
         _workspace.Queue.Changed += OnQueueChanged;
         SyncQueue();
+        StartTitleSuggestions();
     }
 
     /// <summary>Stops following the queue when the page goes away; the queue itself carries on.</summary>
@@ -964,6 +976,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         if (!_attached) return;
         _attached = false;
+        StopTitleSuggestions();
         ChannelSearch.Cancel();
         _workspace.Queue.Changed -= OnQueueChanged;
         Logs.Close();
