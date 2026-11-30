@@ -40,14 +40,20 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
   compare-releases:
-    name: Resize released build ${{ matrix.version }}
-    runs-on: windows-latest
+    name: Resize released build ${{ matrix.version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
     timeout-minutes: 12
     continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
-        version: [2026.11.29.3, 2026.11.30.3]
+        include:
+          - { version: 2026.11.29.3, os: windows-latest }
+          - { version: 2026.11.30.3, os: windows-latest }
+          - { version: 2026.11.30.3, os: windows-11-arm }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Download the original Windows portable build
