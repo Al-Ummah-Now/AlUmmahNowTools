@@ -208,7 +208,10 @@ public sealed class UpdateServiceTests : IDisposable
     {
         var path = Path.Combine(_dir, "updates.json");
         using (var first = CoreUpdateChecker.Load("2026.11.22", path))
+        {
+            first.ApplyAnswer("""{"enabled":true,"status":"required","minimumVersion":"2026.11.23","action":"none"}""", null);
             File.WriteAllText(path, first.StateJson());
+        }
         using var core = CoreUpdateChecker.Load("2026.11.22", path);
         var http = new FakeHttp();
         http.Routes["config"] = () => Json(System.Text.Json.JsonSerializer.Serialize(new
@@ -227,6 +230,7 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.False(service.IsUpToDate);
         Assert.Null(service.LastChecked);
         Assert.Contains("\"serial\":1", core.StateJson());
+        Assert.Equal(UpdateStage.RequiredSoon, service.SettingsView.Stage);
 
         http.Routes["config"] = () => Json(CurrentAnswer);
         Assert.True(await service.CheckNowAsync());
