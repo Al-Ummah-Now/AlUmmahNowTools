@@ -16,7 +16,7 @@ using System.Threading;
 public static class ResizeCheck
 {
     public const int DeadlineMs = 400;
-    const uint WmNull = 0, WmNcHitTest = 0x84, HtRight = 11;
+    const uint WmNull = 0, WmNcHitTest = 0x84, HtRight = 11, HtBottomRight = 17;
     const uint MouseDown = 2, MouseUp = 4, MouseMoveAbsolute = 0x8001;
     const uint GetDragFullWindows = 0x26, SetDragFullWindows = 0x25;
     const uint InMoveSize = 2;
@@ -119,19 +119,26 @@ public static class ResizeCheck
         return clock.ElapsedMilliseconds;
     }
 
-    public static long Drag(IntPtr hwnd, int delta)
+    static Rect FindResizeHandle(IntPtr hwnd, Rect rect, bool corner)
+    {
+        int middle = (rect.Bottom + rect.Top) / 2;
+        int yStart = corner ? rect.Bottom - 1 : middle;
+        int yEnd = corner ? rect.Bottom - 16 : middle;
+        for (int y = yStart; y >= yEnd; y--)
+            for (int x = rect.Right - 1; x >= rect.Right - 16; x--)
+            {
+                long hit = Message(hwnd, WmNcHitTest, (y << 16) | (x & 0xffff)).ToInt64();
+                if (hit == (corner ? HtBottomRight : HtRight))
+                    return new Rect { Left = x, Top = y };
+            }
+        throw new InvalidOperationException("Could not hit-test a native resize handle.");
+    }
+
+    public static long Drag(IntPtr hwnd, int widthDelta, int heightDelta, bool allowMinimumSize)
     {
         var rect = Bounds(hwnd);
-        int y = (rect.Bottom + rect.Top) / 2;
-        int x = rect.Right - 1;
-        for (; x >= rect.Right - 16; x--)
-        {
-            if (Message(hwnd, WmNcHitTest, (y << 16) | (x & 0xffff)).ToInt64() == HtRight)
-                break;
-        }
-        if (x < rect.Right - 16)
-            throw new InvalidOperationException("The right edge did not hit-test as a resize handle.");
-
+        var handle = FindResizeHandle(hwnd, rect, heightDelta != 0);
+        int x = handle.Left, y = handle.Top;
         MoveMouse(x, y);
         Thread.Sleep(40);
         mouse_event(MouseDown, 0, 0, 0, UIntPtr.Zero);
@@ -141,12 +148,19 @@ public static class ResizeCheck
             WaitFor(hwnd, () => (ThreadInfo(hwnd).Flags & InMoveSize) != 0, "entering native resize");
             for (int step = 1; step <= 12; step++)
             {
-                int distance = delta * step / 12;
-                int target = rect.Right + distance;
+                int dx = widthDelta * step / 12, dy = heightDelta * step / 12;
                 var frame = Stopwatch.StartNew();
-                MoveMouse(x + distance, y);
+                MoveMouse(x + dx, y + dy);
                 Message(hwnd, WmNull, 0);
-                WaitFor(hwnd, () => Math.Abs(Bounds(hwnd).Right - target) <= 3, "resizing to right=" + target);
+                if (!allowMinimumSize)
+                {
+                    WaitFor(hwnd, () =>
+                    {
+                        var current = Bounds(hwnd);
+                        return Math.Abs(current.Right - rect.Right - dx) <= 3
+                            && Math.Abs(current.Bottom - rect.Bottom - dy) <= 3;
+                    }, "following the resize drag");
+                }
                 Message(hwnd, WmNull, 0);
                 slowest = Math.Max(slowest, frame.ElapsedMilliseconds);
                 if (slowest > DeadlineMs)
@@ -220,9 +234,14 @@ try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     try {
         foreach ($delta in @((535 - $width), ($width - 535), (535 - $width), ($width - 535))) {
-            $slowest = [ResizeCheck]::Drag($hwnd, $delta)
+            $slowest = [ResizeCheck]::Drag($hwnd, $delta, 0, $false)
             Write-Host "Completed drag by ${delta}px; slowest step ${slowest}ms; mouse capture released."
         }
+        # Windows may clamp the edge to a minimum size. Check release and responsiveness, then
+        # restore the starting dimensions to prove the window still handles a subsequent resize.
+        $slowest = [ResizeCheck]::Drag($hwnd, (5 - $width), (25 - $height), $true)
+        Write-Host "Completed drag into the minimum size; slowest step ${slowest}ms; mouse capture released."
+        [ResizeCheck]::Position($hwnd, $width, $height)
     } finally {
         $timer.Stop()
         $app.Refresh()
