@@ -7,6 +7,8 @@ on:
       - 'AlUmmahNow.VisualImporterUno/**'
       - 'AlUmmahNow.FileScanService/**'
       - 'AlUmmahNow.ToolsCore/**'
+      - 'AlUmmahNow.ToolsCore.Tests/**'
+      - 'benchmarks/ImportScale/**'
       - 'AlUmmahNow.Data/**'
       - 'AlUmmahNow.DataImporter/**'
       - 'AlUmmahNow.Importer/**'
@@ -53,4 +55,10 @@ jobs:
           arch -arm64 dotnet test AlUmmahNow.Tests/AlUmmahNow.Tests.csproj \
             --configuration Release --filter 'FullyQualifiedName~FileScanServiceStartupTests' \
             -p:RuntimeIdentifier= -p:SelfContained=false -p:PublishSingleFile=false \
+            --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none
+
+      - name: Test the large-folder import queue
+        run: |
+          arch -arm64 dotnet test AlUmmahNow.ToolsCore.Tests/AlUmmahNow.ToolsCore.Tests.csproj \
+            --configuration Release --filter 'FullyQualifiedName~ImportScaleTests' \
             --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none

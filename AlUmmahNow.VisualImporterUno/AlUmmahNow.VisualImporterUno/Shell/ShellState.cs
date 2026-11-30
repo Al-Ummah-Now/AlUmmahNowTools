@@ -92,6 +92,13 @@ public sealed class ShellState
         Save();
     }
 
+    public void SetNavigationCollapsed(bool collapsed)
+    {
+        if (Preferences.NavigationCollapsed == collapsed) return;
+        Preferences.NavigationCollapsed = collapsed;
+        Save();
+    }
+
     public void SetTheme(ToolsTheme theme)
     {
         Preferences.Theme = theme;
@@ -194,6 +201,7 @@ public sealed class ShellDemo
         var prefs = new ToolsPreferences
         {
             Language = Environment.GetEnvironmentVariable("TOOLS_DEMO_LANG") == "ar" ? "ar" : "en",
+            NavigationCollapsed = Environment.GetEnvironmentVariable("TOOLS_DEMO_NAV") == "collapsed",
             Theme = Environment.GetEnvironmentVariable("TOOLS_DEMO_THEME") == "light" ? ToolsTheme.Light : ToolsTheme.Dark,
             Environment = Enum.TryParse<ToolsEnvironmentKind>(Environment.GetEnvironmentVariable("TOOLS_DEMO_ENV"), true, out var e) ? e : ToolsEnvironmentKind.Production,
         };

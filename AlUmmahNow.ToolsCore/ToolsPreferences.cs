@@ -29,6 +29,8 @@ public sealed class ToolsPreferences
     /// <summary>Opt-in: attach scrubbed item diagnostic logs to failed error reports (stored in R2, 30-day expiry).</summary>
     public bool SendDiagnosticLogs { get; set; } = false;
 
+    public bool NavigationCollapsed { get; set; }
+
     [JsonIgnore] public bool IsRightToLeft => Language == "ar";
 
     /// <summary>The theme to show: the saved choice, else the device's</summary>

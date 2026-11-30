@@ -60,15 +60,13 @@ public class InstanceLockTests
     }
 
     [Fact]
-    public void A_saved_queue_does_not_share_its_temporary_file()
+    public void A_checkpoint_is_readable_while_the_queue_is_open()
     {
         var path = Path.Combine(Temp.Folder(), "queue.json");
-        // What another process's save would take away, and this one could not write
-        Directory.CreateDirectory(path + ".tmp");
         using var queue = new ImportQueue(path, ImportQueueTests.All());
         queue.SetParallel(ImportStepKind.Hash, 3);
-        Assert.True(File.Exists(path));
-        Assert.Single(Directory.GetFiles(Path.GetDirectoryName(path)!));
+        using var reader = new ImportQueue(path, []);
+        Assert.Equal(3, reader.Settings.ParallelFor(ImportStepKind.Hash));
     }
 }
 

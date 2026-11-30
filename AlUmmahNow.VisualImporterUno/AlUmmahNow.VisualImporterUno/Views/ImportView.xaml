@@ -168,8 +168,8 @@
                         <HyperlinkButton x:Name="UnfinishedButton" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Margin="-8,0,0,0" Click="Unfinished_Click">
                             <TextBlock Text="{x:Bind ViewModel.UnfinishedToggle, Mode=OneWay}" />
                         </HyperlinkButton>
-                        <ItemsControl ItemsSource="{x:Bind ViewModel.UnfinishedRows}" Visibility="{x:Bind ViewModel.UnfinishedShown, Mode=OneWay}">
-                            <ItemsControl.ItemTemplate>
+                        <ItemsRepeater ItemsSource="{x:Bind ViewModel.UnfinishedRows}" Visibility="{x:Bind ViewModel.UnfinishedShown, Mode=OneWay}">
+                            <ItemsRepeater.ItemTemplate>
                                 <DataTemplate x:DataType="vm:UnfinishedRow">
                                     <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,0,0,1" Padding="0,8">
                                         <Grid ColumnSpacing="12">
@@ -188,8 +188,8 @@
                                         </Grid>
                                     </Border>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                            </ItemsRepeater.ItemTemplate>
+                        </ItemsRepeater>
                     </StackPanel>
                 </StackPanel>
             </Border>
@@ -237,18 +237,22 @@
                             <TextBlock x:Uid="Import_SelectNone" Text="Select none" />
                         </HyperlinkButton>
                     </StackPanel>
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.ReviewRows}">
-                        <ItemsControl.ItemTemplate>
+                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.ReviewRows}"
+                                   ElementPrepared="ReviewElementPrepared" ElementClearing="ReviewElementClearing">
+                        <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:ReviewRow">
                                 <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,0,0,1" Padding="0,10">
                                     <Grid ColumnSpacing="12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="Auto" />
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind Title}" />
-                                        <StackPanel Grid.Column="1" Spacing="3">
+                                        <Image Grid.Column="1" Width="72" Height="44" Stretch="UniformToFill"
+                                               VerticalAlignment="Top" Visibility="Collapsed" />
+                                        <StackPanel Grid.Column="2" Spacing="3">
                                             <shell:RightToLeftText Text="{x:Bind Title}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                             <shell:RightToLeftText Visibility="{x:Bind HasOtherTitle}" Text="{x:Bind OtherTitle}" TextStyle="{StaticResource ToolsBody}" />
                                             <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
@@ -256,12 +260,12 @@
                                             <TextBlock Text="{x:Bind Sidecars}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                                             <TextBlock Text="{x:Bind Notes}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap" Visibility="{x:Bind HasNotes}" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="{x:Bind Size}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
+                                        <TextBlock Grid.Column="3" Text="{x:Bind Size}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
                     <!-- Speech to text: on this computer, Quran as verse references, translated by the server (TA-13) -->
                     <Border Style="{StaticResource ToolsInsetCard}">
                         <StackPanel Spacing="8">
@@ -343,8 +347,8 @@
                         </shell:WrapRow>
                     </Grid>
 
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.QueueRows}">
-                        <ItemsControl.ItemTemplate>
+                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.QueueRows}">
+                        <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:QueueRow">
                                 <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,0,0,1" Padding="0,10">
                                     <Grid ColumnSpacing="12">
@@ -444,8 +448,8 @@
                                     </Grid>
                                 </Border>
                             </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
 
                     <!-- How much runs at once -->
                     <Border Style="{StaticResource ToolsInsetCard}">

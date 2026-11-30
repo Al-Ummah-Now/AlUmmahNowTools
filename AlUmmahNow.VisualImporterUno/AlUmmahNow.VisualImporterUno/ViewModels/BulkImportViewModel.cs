@@ -32,7 +32,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     public BulkImportViewModel()
     {
         _workspace = ImportWorkspace.Current;
-        Logs = new ImportQueueLogs(_workspace.Queue, _workspace.Api, QueueRows);
+        QueueRows = new VirtualQueueRows(CreateQueueRow);
+        Logs = new ImportQueueLogs(_workspace.Queue, _workspace.Api);
         _dispatcher = App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread();
         ChannelSearch = new ChannelSearch(FindChannelsAsync, c => c.LocalizedName, Loc.Get("Import_ChannelNone"), TimeSpan.FromMilliseconds(300), ex => ChannelError = ex is null ? "" : ErrorText(ex));
         foreach (var c in DemoImport.Channels.Where(_ => _workspace.IsDemo)) _channelNames[c.Id] = c.LocalizedName;
@@ -48,7 +49,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             SelectedChannel = DemoImport.Channels[0];
             FolderPath = DemoImport.Folder;
             CaptionLanguageIndex = 1;
-            ShowScan(DemoImport.Scan());
+            ShowScan(DemoImport.State == "fixture-review" && DemoImport.Fixture is { } fixture
+                ? FolderScanner.Scan(fixture, true, "en") : DemoImport.Scan());
             UnfinishedShown = DemoImport.State == "unfinished-open";
         }
         _ = CheckEncodingAsync();
@@ -281,7 +283,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(HasReview), nameof(ShowEmptyReview))]
     private int _reviewCount;
 
-    public ObservableCollection<ReviewRow> ReviewRows { get; } = new();
+    public BatchRows<ReviewRow> ReviewRows { get; } = new();
 
     public bool HasReview => ReviewCount > 0;
 
@@ -336,7 +338,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     internal static string CleanFolder(string path) => path.Trim().Trim('"').Trim();
 
     /// <summary>What the scan left out: unfinished downloads.</summary>
-    public ObservableCollection<UnfinishedRow> UnfinishedRows { get; } = new();
+    public BatchRows<UnfinishedRow> UnfinishedRows { get; } = new();
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasUnfinished), nameof(UnfinishedText))]
@@ -357,17 +359,17 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         if (!UnfinishedRows.Remove(row)) return;
         UnfinishedCount = UnfinishedRows.Count;
-        AddReviewRow(row.Video);
+        ReviewRows.Add(CreateReviewRow(row.Video));
         SumReview();
         // There is one now
         ScanMessage = string.Join("\n", ScanMessage.Split('\n').Where(l => l != Loc.Get("Import_NoVideos")));
     }
 
-    private void AddReviewRow(ScannedVideo video)
+    private ReviewRow CreateReviewRow(ScannedVideo video)
     {
         var row = new ReviewRow(video);
-        row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(ReviewRow.IsSelected)) CountSelected(); };
-        ReviewRows.Add(row);
+        row.PropertyChanged += ReviewRowChanged;
+        return row;
     }
 
     private void SumReview()
@@ -380,22 +382,12 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private void ShowScan(ScanResult result)
     {
-        ReviewRows.Clear();
-        UnfinishedRows.Clear();
         UnfinishedShown = false;
         // An active entry already has this file. A finished entry can stay in the queue while the file is added again.
         var queued = _workspace.Queue.Items.Where(i => i.Phase != ItemPhase.Done).Select(i => i.Video.Path).ToHashSet(StringComparer.Ordinal);
-        var skipped = 0;
-        foreach (var video in result.Videos)
-        {
-            if (queued.Contains(video.Path))
-            {
-                skipped++;
-                continue;
-            }
-            AddReviewRow(video);
-        }
-        foreach (var download in result.Unfinished.Where(v => !queued.Contains(v.Path))) UnfinishedRows.Add(new UnfinishedRow(download));
+        ReviewRows.Replace(result.Videos.Where(video => !queued.Contains(video.Path)).Select(CreateReviewRow));
+        var skipped = result.Videos.Count - ReviewRows.Count;
+        UnfinishedRows.Replace(result.Unfinished.Where(video => !queued.Contains(video.Path)).Select(video => new UnfinishedRow(video)));
         UnfinishedCount = UnfinishedRows.Count;
         SumReview();
         var lines = new List<string>();
@@ -405,22 +397,40 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         ScanMessage = string.Join("\n", lines);
     }
 
-    private void CountSelected()
+    private bool _updatingSelection;
+
+    private void ReviewRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        SelectedCount = ReviewRows.Count(r => r.IsSelected);
-        AddButtonText = Loc.Plural("Import_AddToQueue", SelectedCount);
+        if (!_updatingSelection && args.PropertyName == nameof(ReviewRow.IsSelected) && sender is ReviewRow row)
+            SetSelectedCount(SelectedCount + (row.IsSelected ? 1 : -1));
+    }
+
+    private void CountSelected() => SetSelectedCount(ReviewRows.Count(row => row.IsSelected));
+
+    private void SetSelectedCount(int count)
+    {
+        SelectedCount = count;
+        AddButtonText = Loc.Plural("Import_AddToQueue", count);
     }
 
     [RelayCommand]
-    private void SelectAll()
-    {
-        foreach (var r in ReviewRows) r.IsSelected = true;
-    }
+    private void SelectAll() => SetSelection(true);
 
     [RelayCommand]
-    private void SelectNone()
+    private void SelectNone() => SetSelection(false);
+
+    private void SetSelection(bool selected)
     {
-        foreach (var r in ReviewRows) r.IsSelected = false;
+        _updatingSelection = true;
+        try
+        {
+            foreach (var row in ReviewRows) row.IsSelected = selected;
+        }
+        finally
+        {
+            _updatingSelection = false;
+        }
+        SetSelectedCount(selected ? ReviewRows.Count : 0);
     }
 
     private bool CanAdd() => SelectedChannel is not null && SelectedCount > 0 && !IsAdding;
@@ -441,10 +451,12 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             var batch = await _workspace.Api.CreateBatchAsync(channel.Id, string.IsNullOrWhiteSpace(name) ? null : name);
             _channelNames[channel.Id] = channel.LocalizedName;
             var now = DateTimeOffset.UtcNow;
-            _workspace.Queue.Add(chosen.Select((r, i) => QueueItem.For(r.Video, batch.Id, channel.Id, now.AddMilliseconds(i), !EncodeHereShown, transcribe, translate)));
-            foreach (var r in chosen) ReviewRows.Remove(r);
-            ReviewCount = ReviewRows.Count;
-            CountSelected();
+            var serverEncodes = !EncodeHereShown;
+            await Task.Run(() => _workspace.Queue.Add(chosen.Select((row, index) =>
+                QueueItem.For(row.Video, batch.Id, channel.Id, now.AddMilliseconds(index), serverEncodes, transcribe, translate))));
+            var added = chosen.ToHashSet();
+            ReviewRows.Replace(ReviewRows.Where(row => !added.Contains(row)));
+            SumReview();
             ScanMessage = Loc.WithDetail(Loc.Plural("Import_Added", chosen.Count), channel.LocalizedName);
         }
         catch (Exception ex)
@@ -460,7 +472,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     // ---------------------------------------------------------------- Queue
 
-    public ObservableCollection<QueueRow> QueueRows { get; } = new();
+    public VirtualQueueRows QueueRows { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasQueue))]
@@ -514,16 +526,16 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void PauseAll() => _workspace.Queue.PauseAll();
+    private Task PauseAllAsync() => Task.Run(_workspace.Queue.PauseAll);
 
     [RelayCommand]
-    private void ResumeAll() => _workspace.Queue.ResumeAll();
+    private Task ResumeAllAsync() => Task.Run(_workspace.Queue.ResumeAll);
 
     [RelayCommand]
-    private void ClearFinished()
+    private async Task ClearFinishedAsync()
     {
         EncodeChanged = "";
-        _workspace.Queue.ClearDone();
+        await Task.Run(_workspace.Queue.ClearDone);
     }
 
     public void Pause(QueueRow row) => _workspace.Queue.Pause(row.Id);
@@ -543,74 +555,171 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Removes these files (after the dialog).</summary>
-    public void RemoveAll(IReadOnlyCollection<string> files)
+    public async Task RemoveAllAsync(IReadOnlyCollection<string> files)
     {
         EncodeChanged = "";
-        _workspace.Queue.RemoveAll(files);
+        await Task.Run(() => _workspace.Queue.RemoveAll(files));
     }
 
     /// <summary>Now, not once the page has followed.</summary>
-    public bool QueueIsEmpty => _workspace.Queue.Items.Count == 0;
+    public bool QueueIsEmpty => _workspace.Queue.Count == 0;
+
+    private readonly object _queueChanges = new();
+    private readonly HashSet<string> _changedIds = new();
+    private bool _rebuildQueue;
+    private bool _syncScheduled;
 
     private void OnQueueChanged(string? id)
     {
-        if (_disposed) return;
-        if (_dispatcher is null || _dispatcher.HasThreadAccess) SyncQueue();
-        else _dispatcher.TryEnqueue(DispatcherQueuePriority.Low, SyncQueue);
+        if (_dispatcher is null)
+        {
+            if (_attached && !_disposed) SyncQueue(id is null ? null : [id]);
+            return;
+        }
+
+        lock (_queueChanges)
+        {
+            if (id is null)
+            {
+                _rebuildQueue = true;
+                _changedIds.Clear();
+            }
+            else if (!_rebuildQueue) _changedIds.Add(id);
+            if (_syncScheduled) return;
+            _syncScheduled = true;
+        }
+
+        _ = DispatchQueueChangesAsync();
     }
 
-    private void SyncQueue()
+    private async Task DispatchQueueChangesAsync()
     {
-        if (_disposed) return;
-        var items = _workspace.Queue.Items;
-        var byId = QueueRows.ToDictionary(r => r.Id);
-        for (var i = QueueRows.Count - 1; i >= 0; i--)
+        await Task.Delay(100).ConfigureAwait(false);
+        if (_dispatcher!.TryEnqueue(DispatcherQueuePriority.Low, ApplyQueueChanges)) return;
+        lock (_queueChanges) _syncScheduled = false;
+    }
+
+    private void ApplyQueueChanges()
+    {
+        string[]? ids;
+        lock (_queueChanges)
         {
-            if (items.All(it => it.Id != QueueRows[i].Id)) QueueRows.RemoveAt(i);
+            ids = _rebuildQueue ? null : _changedIds.ToArray();
+            _changedIds.Clear();
+            _rebuildQueue = _syncScheduled = false;
         }
-        for (var i = 0; i < items.Count; i++)
+        if (_attached && !_disposed) SyncQueue(ids);
+    }
+
+    private QueueRow CreateQueueRow(QueueItem item)
+    {
+        var row = new QueueRow(item.Id, item.Video.FileName, TitleFor(item.Video.Metadata));
+        UpdateQueueRow(item, row);
+        return row;
+    }
+
+    private void UpdateQueueRow(QueueItem item, QueueRow row)
+    {
+        row.Update(item, _channelNames.GetValueOrDefault(item.ChannelId));
+        if (row.ShowLog) Logs.Refresh(row);
+    }
+
+    private readonly Dictionary<string, QueueStatus> _queueStatuses = new();
+    private readonly QueueTotals _queueTotals = new();
+
+    private void SyncQueue(IReadOnlyList<string>? changed = null)
+    {
+        var queue = _workspace.Queue;
+        if (changed is null)
         {
-            var item = items[i];
-            if (!byId.TryGetValue(item.Id, out var row))
-            {
-                row = new QueueRow(item.Id, item.Video.FileName, TitleFor(item.Video.Metadata));
-                QueueRows.Insert(Math.Min(i, QueueRows.Count), row);
-            }
-            row.Update(item, _channelNames.TryGetValue(item.ChannelId, out var name) ? name : null);
-            if (row.ShowLog) Logs.Refresh(row);
+            var items = queue.Items;
+            _queueStatuses.Clear();
+            _queueTotals.Clear();
+            foreach (var item in items) Update(item);
+            if (Logs.OpenRow is { } open && !_queueStatuses.ContainsKey(open.Id)) Logs.Close();
+            QueueRows.Replace(items);
         }
-        QueueCount = QueueRows.Count;
-        CanPauseAll = _workspace.Queue.CanPauseAll;
-        CanResumeAll = _workspace.Queue.CanResumeAll;
-        HasFinished = items.Any(i => i.Phase == ItemPhase.Done);
-        QueueSummary = Summary(items);
-        if (items.All(i => i.Phase is ItemPhase.Done or ItemPhase.NoVideo)) EncodeChanged = "";
+        else
+        {
+            foreach (var id in changed)
+                if (queue.Find(id) is { } item) Update(item);
+        }
+
+        QueueCount = _queueStatuses.Count;
+        CanPauseAll = _queueTotals.Pausable > 0;
+        CanResumeAll = _queueTotals.Count(ItemPhase.Paused) > 0;
+        HasFinished = _queueTotals.Count(ItemPhase.Done) > 0;
+        QueueSummary = _queueTotals.Summary();
+        if (_queueTotals.Count(ItemPhase.Done) + _queueTotals.Count(ItemPhase.NoVideo) == QueueCount) EncodeChanged = "";
         OnPropertyChanged(nameof(ShowEmptyReview));
+
+        void Update(QueueItem item)
+        {
+            var status = QueueStatus.Of(item);
+            if (!_queueStatuses.TryGetValue(item.Id, out var old))
+                _queueTotals.Add(status, 1);
+            else if (status != old)
+            {
+                _queueTotals.Add(old, -1);
+                _queueTotals.Add(status, 1);
+            }
+            _queueStatuses[item.Id] = status;
+            if (QueueRows.Realized(item.Id) is { } row) UpdateQueueRow(item, row);
+        }
     }
 
     internal static string Summary(IReadOnlyList<QueueItem> items)
     {
-        if (items.Count == 0) return "";
-        var parts = new List<string>();
-        void Add(ItemPhase phase, string key)
+        var totals = new QueueTotals();
+        foreach (var item in items) totals.Add(QueueStatus.Of(item), 1);
+        return totals.Summary();
+    }
+
+    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable)
+    {
+        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable);
+    }
+
+    private sealed class QueueTotals
+    {
+        private readonly int[] _phases = new int[Enum.GetValues<ItemPhase>().Length];
+        private int _existing;
+        public int Pausable { get; private set; }
+        public int Count(ItemPhase phase) => _phases[(int)phase];
+
+        public void Add(QueueStatus status, int direction)
         {
-            var n = items.Count(i => i.Phase == phase);
-            // Each count stays whole on a narrow window ("1 processing on the server"): lines break between counts only
-            if (n > 0) parts.Add(Loc.Plural(key, n).Replace(' ', '\u00A0'));
+            _phases[(int)status.Phase] += direction;
+            if (status is { Phase: ItemPhase.Done, Existing: true }) _existing += direction;
+            if (status.Pausable) Pausable += direction;
         }
-        var uploaded = items.Count(i => i.Phase == ItemPhase.Done && !i.AlreadyImported);
-        var existing = items.Count(i => i.Phase == ItemPhase.Done && i.AlreadyImported);
-        if (uploaded > 0) parts.Add(Loc.Plural("Import_SumDone", uploaded).Replace(' ', '\u00A0'));
-        if (existing > 0) parts.Add(Loc.Plural("Import_SumExisting", existing).Replace(' ', '\u00A0'));
-        Add(ItemPhase.Running, "Import_SumRunning");
-        Add(ItemPhase.ServerWorking, "Import_SumServer");
-        Add(ItemPhase.Waiting, "Import_SumWaiting");
-        Add(ItemPhase.RetryWaiting, "Import_SumRetrying");
-        Add(ItemPhase.Paused, "Import_SumPaused");
-        Add(ItemPhase.Failed, "Import_SumFailed");
-        Add(ItemPhase.NoVideo, "Import_SumNoVideo");
-        // A separator stays with the count before it, so no line starts with «·»
-        return Loc.KeepLastWords(string.Join(Loc.IsArabic ? "، " : "\u00A0· ", parts));
+
+        public void Clear()
+        {
+            Array.Clear(_phases);
+            _existing = Pausable = 0;
+        }
+
+        public string Summary()
+        {
+            var parts = new List<string>();
+            void Add(int count, string key)
+            {
+                if (count > 0) parts.Add(Loc.Plural(key, count).Replace(' ', '\u00A0'));
+            }
+
+            Add(Count(ItemPhase.Done) - _existing, "Import_SumDone");
+            Add(_existing, "Import_SumExisting");
+            Add(Count(ItemPhase.Running), "Import_SumRunning");
+            Add(Count(ItemPhase.ServerWorking), "Import_SumServer");
+            Add(Count(ItemPhase.Waiting), "Import_SumWaiting");
+            Add(Count(ItemPhase.RetryWaiting), "Import_SumRetrying");
+            Add(Count(ItemPhase.Paused), "Import_SumPaused");
+            Add(Count(ItemPhase.Failed), "Import_SumFailed");
+            Add(Count(ItemPhase.NoVideo), "Import_SumNoVideo");
+            // A separator stays with the count before it, so no line starts with «·».
+            return Loc.KeepLastWords(string.Join(Loc.IsArabic ? "، " : "\u00A0· ", parts));
+        }
     }
 
     // ---------------------------------------------------------------- Words
@@ -855,6 +964,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         _attached = false;
         ChannelSearch.Cancel();
         _workspace.Queue.Changed -= OnQueueChanged;
+        Logs.Close();
     }
 
     public void Dispose()
@@ -1035,10 +1145,10 @@ public sealed partial class QueueRow : ObservableObject
     private IReadOnlyList<LogLine> _shownLog = [];
     private bool _logHasDates;
 
-    internal void SetLog(IReadOnlyList<LogLine> history)
+    internal void SetLog(IReadOnlyList<LogLine> history, int archivedAttempts = 0)
     {
         var (start, earlier) = LogAttempts.Current(history);
-        EarlierAttempts = earlier;
+        EarlierAttempts = archivedAttempts + earlier;
         var lines = start == 0 ? history : history.Skip(start).ToArray();
         var showDate = Loc.LogSpansDays(lines);
         if (showDate != _logHasDates || !_shownLog.SequenceEqual(lines.Take(_shownLog.Count))) LogEntries.Clear();
@@ -1056,6 +1166,7 @@ public sealed partial class QueueRow : ObservableObject
         var step = item.CurrentStep;
         var phase = item.Phase;
         var kind = step?.Kind;
+        var retryAt = step?.NextAttemptAt;
         // Left to the server while it was being encoded here: that stops, and the upload is next
         if (phase == ItemPhase.Running && kind == ImportStepKind.Encode && item.ServerEncodes) (phase, kind) = (ItemPhase.Waiting, ImportStepKind.Upload);
         IsDone = phase == ItemPhase.Done;
@@ -1084,20 +1195,21 @@ public sealed partial class QueueRow : ObservableObject
             ItemPhase.Running when item.Wait == StepWait.Cloud => Loc.Get("ImportPhase_WaitingCloud"),
             ItemPhase.Running when item.Wait == StepWait.Space => Loc.Get("ImportPhase_WaitingSpace"),
             ItemPhase.Running when item.Copying => Loc.Format("ImportPhase_Copying", Loc.Percent(item.Progress * 100)),
-            ItemPhase.Running when step!.Kind == ImportStepKind.Upload => Loc.Format("ImportPhase_Uploading", Loc.Percent(item.Progress * 100)),
-            ItemPhase.Running when step!.Kind == ImportStepKind.Encode => Loc.Format("ImportPhase_Encoding", Loc.Percent(item.Progress * 100)),
-            ItemPhase.Running when step!.Kind == ImportStepKind.Transcribe => Loc.Format("ImportPhase_Transcribing", Loc.Percent(item.Progress * 100)),
-            ItemPhase.ServerWorking when step!.Kind == ImportStepKind.Transcribe => Loc.Get("ImportPhase_WaitingQuranIndex"),
-            ItemPhase.ServerWorking when step!.Kind == ImportStepKind.Translate => Loc.Get("ImportPhase_WaitingDraft"),
+            ItemPhase.Running when kind == ImportStepKind.Upload => Loc.Format("ImportPhase_Uploading", Loc.Percent(item.Progress * 100)),
+            ItemPhase.Running when kind == ImportStepKind.Encode => Loc.Format("ImportPhase_Encoding", Loc.Percent(item.Progress * 100)),
+            ItemPhase.Running when kind == ImportStepKind.Transcribe => Loc.Format("ImportPhase_Transcribing", Loc.Percent(item.Progress * 100)),
+            ItemPhase.ServerWorking when kind == ImportStepKind.Transcribe => Loc.Get("ImportPhase_WaitingQuranIndex"),
+            ItemPhase.ServerWorking when kind == ImportStepKind.Translate => Loc.Get("ImportPhase_WaitingDraft"),
             ItemPhase.ServerWorking => Loc.Get("ImportPhase_ServerWorking"),
-            ItemPhase.Running => Loc.Get("ImportPhase_Running_" + step!.Kind),
-            ItemPhase.RetryWaiting => Loc.Format("ImportPhase_RetryAt", Loc.TimeWithZone(step!.NextAttemptAt!.Value.LocalDateTime)),
+            ItemPhase.Running when kind is not null => Loc.Get("ImportPhase_Running_" + kind),
+            ItemPhase.RetryWaiting when retryAt is { } at => Loc.Format("ImportPhase_RetryAt", Loc.TimeWithZone(at.LocalDateTime)),
             ItemPhase.Paused => Loc.Get("ImportPhase_Paused"),
             ItemPhase.Failed => Loc.Format("ImportPhase_Failed", stepName),
             _ => Loc.Format("ImportPhase_Waiting", stepName),
         };
-        StatusTip = phase == ItemPhase.RetryWaiting ? Loc.UtcText(step!.NextAttemptAt!.Value) : null;
-        Detail = phase is ItemPhase.Failed or ItemPhase.RetryWaiting ? Loc.KeepLastWords(BulkImportViewModel.ErrorText(step!.LastErrorCode, step.LastError, step.ReadError)) : "";
+        StatusTip = phase == ItemPhase.RetryWaiting && retryAt is { } due ? Loc.UtcText(due) : null;
+        Detail = phase is ItemPhase.Failed or ItemPhase.RetryWaiting && step is not null
+            ? Loc.KeepLastWords(BulkImportViewModel.ErrorText(step.LastErrorCode, step.LastError, step.ReadError)) : "";
         // Another file is in its place: what is said of the one before no longer holds
         if (!IsNoVideo && item.NeedsOtherFile && item.CanRetry) Detail = Loc.KeepLastWords(Loc.Get("Import_FileChangedNow"));
         HasDetail = Detail.Length > 0;

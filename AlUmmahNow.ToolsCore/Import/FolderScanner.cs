@@ -132,7 +132,7 @@ public static class FolderScanner
         {
             ct.ThrowIfCancellationRequested();
             var downloads = UnfinishedDownloads.IsIn(dir, root);
-            ScanOne(source, dir, Show, batchLanguage, downloads ? unfinished : videos, unfinished, notes);
+            ScanOne(source, dir, Show, batchLanguage, downloads, videos, unfinished, notes, ct);
         }
         return new ScanResult(videos, notes) { Unfinished = unfinished };
     }
@@ -149,8 +149,7 @@ public static class FolderScanner
 
     private static IEnumerable<string> VisibleFiles(string dir) =>
         Directory.EnumerateFiles(dir, "*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = Skipped })
-            .Where(f => !Path.GetFileName(f).StartsWith('.'))
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+            .Where(f => !Path.GetFileName(f).StartsWith('.'));
 
     private static IReadOnlyList<string> ThumbnailFiles(string dir)
     {
@@ -180,13 +179,30 @@ public static class FolderScanner
 
     private static string Why(Exception ex) => ex is FormatException ? ex.Message : ImportQueue.Describe(ex);
 
-    private static void ScanOne(SourceAccess source, string dir, Func<string, string> show, string? batchLanguage, List<ScannedVideo> videos, List<ScannedVideo> unfinished, List<ScanNote> notes)
+    private static void ScanOne(SourceAccess source, string dir, Func<string, string> show, string? batchLanguage,
+        bool downloadFolder, List<ScannedVideo> videos, List<ScannedVideo> unfinished, List<ScanNote> notes, CancellationToken ct)
     {
-        var files = VisibleFiles(dir).ToList();
+        var candidates = new List<(string Path, string Base)>();
+        var downloadMarkers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? metadataCsv = null, firstCsv = null;
+        var csvCount = 0;
+        foreach (var file in VisibleFiles(dir))
+        {
+            ct.ThrowIfCancellationRequested();
+            var name = Path.GetFileName(file);
+            UnfinishedDownloads.IndexSibling(name, downloadMarkers);
+            if (UnfinishedDownloads.VideoName(name) is { } videoName && (IsVideo(videoName) || !Path.HasExtension(videoName)))
+                candidates.Add((file, Path.GetFileNameWithoutExtension(name)));
+            else if (Path.GetExtension(name).Equals(".csv", StringComparison.OrdinalIgnoreCase))
+            {
+                csvCount++;
+                firstCsv ??= file;
+                if (name.Equals("metadata.csv", StringComparison.OrdinalIgnoreCase)) metadataCsv ??= file;
+            }
+        }
 
         MetadataCsv? csv = null;
-        var csvs = files.Where(f => Path.GetExtension(f).Equals(".csv", StringComparison.OrdinalIgnoreCase)).ToList();
-        var csvPath = csvs.FirstOrDefault(f => Path.GetFileName(f).Equals("metadata.csv", StringComparison.OrdinalIgnoreCase)) ?? (csvs.Count == 1 ? csvs[0] : null);
+        var csvPath = metadataCsv ?? (csvCount == 1 ? firstCsv : null);
         if (csvPath is not null)
         {
             try
@@ -199,40 +215,66 @@ public static class FolderScanner
             }
         }
 
-        var names = files.Select(f => Path.GetFileName(f)!).ToList();
-        var downloads = files.Where(f => UnfinishedDownloads.Is(Path.GetFileName(f), names)).ToHashSet();
-        var videoFiles = files.Where(f => downloads.Contains(f) ? UnfinishedDownloads.VideoName(Path.GetFileName(f)) is { } name && (IsVideo(name) || !Path.HasExtension(name)) : IsVideo(f)).ToList();
-        var bases = videoFiles.ToDictionary(v => v, v => Path.GetFileNameWithoutExtension(v));
-        var sidecars = videoFiles.ToDictionary(v => v, _ => new List<(string Path, string Remainder, bool ThumbnailOnly)>());
-        foreach (var file in files)
+        var videoFiles = candidates.OrderBy(v => v.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(v => (v.Path, v.Base, Download: UnfinishedDownloads.IsIndexed(Path.GetFileName(v.Path), downloadMarkers)))
+            .Where(v => v.Download || IsVideo(v.Path)).ToArray();
+        var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var videoPaths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var video in videoFiles)
         {
-            if (!bases.ContainsKey(file)) AddSidecar(file, thumbnailOnly: false);
+            // In the same-stem case, the first video in scan order gets the sidecars, as before.
+            owners.TryAdd(video.Base, video.Path);
+            videoPaths.Add(video.Path);
         }
-        if (videoFiles.Count > 0)
+
+        var sidecars = new Dictionary<string, List<(string Path, string Remainder, bool ThumbnailOnly)>>();
+        if (videoFiles.Length > 0)
         {
-            foreach (var file in ThumbnailFiles(dir)) AddSidecar(file, thumbnailOnly: true);
+            foreach (var file in VisibleFiles(dir))
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!videoPaths.Contains(file)) AddSidecar(file, thumbnailOnly: false);
+            }
+            foreach (var file in ThumbnailFiles(dir))
+            {
+                ct.ThrowIfCancellationRequested();
+                AddSidecar(file, thumbnailOnly: true);
+            }
         }
 
         void AddSidecar(string file, bool thumbnailOnly)
         {
             var name = Path.GetFileName(file);
-            // The video whose name is the longest prefix: "talk.part2.ar.srt" belongs to "talk.part2.mp4", not "talk.mp4"
-            var owner = videoFiles
-                .Where(v => name.Length > bases[v].Length + 1 && name.StartsWith(bases[v] + ".", StringComparison.OrdinalIgnoreCase))
-                .OrderByDescending(v => bases[v].Length)
-                .FirstOrDefault();
-            if (owner is not null) sidecars[owner].Add((file, name[(bases[owner].Length + 1)..], thumbnailOnly));
+            var extension = Path.GetExtension(name);
+            if (!ImageTypes.ContainsKey(extension) && !extension.Equals(".json", StringComparison.OrdinalIgnoreCase)
+                && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) && !CaptionTypes.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                return;
+            // Try the longest stem first: talk.part2.ar.srt belongs to talk.part2.mp4 ahead of talk.mp4.
+            var dot = name.LastIndexOf('.', name.Length - 2);
+            while (dot >= 0)
+            {
+                if (owners.TryGetValue(name[..dot], out var owner))
+                {
+                    if (!sidecars.TryGetValue(owner, out var entries)) sidecars[owner] = entries = new();
+                    entries.Add((file, name[(dot + 1)..], thumbnailOnly));
+                    return;
+                }
+                dot = dot == 0 ? -1 : name.LastIndexOf('.', dot - 1);
+            }
         }
 
-        foreach (var video in videoFiles)
+        foreach (var (video, videoBase, download) in videoFiles)
         {
+            ct.ThrowIfCancellationRequested();
             var info = new FileInfo(video);
             var own = new List<ScanNote>();
             string? metadataPath = null, infoPath = null, chaptersPath = null, thumbnailPath = null;
             ImportMetadata? fromJson = null;
             YtDlpInfo? fromInfo = null;
             var captionFiles = new List<(string Path, string? Language)>();
-            foreach (var (path, rest, thumbnailOnly) in sidecars[video])
+            foreach (var (path, rest, thumbnailOnly) in sidecars.Remove(video, out var entries)
+                ? entries.OrderBy(entry => entry.ThumbnailOnly).ThenBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase)
+                : Enumerable.Empty<(string, string, bool)>())
             {
                 // "ar.srt" → ".srt" and "ar"; "jpg" → ".jpg" and ""
                 var dot = rest.LastIndexOf('.');
@@ -282,7 +324,7 @@ public static class FolderScanner
                 }
             }
 
-            var metadata = new ImportMetadata { FallbackTitle = Path.GetFileNameWithoutExtension(video) }
+            var metadata = new ImportMetadata { FallbackTitle = videoBase }
                 .Merge(csv?.For(info.Name))
                 .Merge(fromInfo?.Metadata)
                 .Merge(fromJson);
@@ -304,7 +346,7 @@ public static class FolderScanner
             }
             if (info.Length > MaxUploadBytes) own.Add(new ScanNote(ScanNoteCode.TooLarge, info.Name));
 
-            var isDownload = downloads.Contains(video) || ReferenceEquals(videos, unfinished);
+            var isDownload = download || downloadFolder;
             if (isDownload) own.Add(new ScanNote(ScanNoteCode.UnfinishedDownload, info.Name));
 
             metadataPath ??= infoPath;
@@ -344,15 +386,17 @@ public static class ChapterFile
 
     public static string FromJson(string json)
     {
-        JsonElement root;
+        JsonDocument document;
         try
         {
-            root = JsonDocument.Parse(json).RootElement;
+            document = JsonDocument.Parse(json);
         }
         catch (JsonException ex)
         {
             throw new FormatException(ex.Message, ex);
         }
+        using var parsed = document;
+        var root = parsed.RootElement;
         if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("chapters", out var inner)) root = inner;
         if (root.ValueKind != JsonValueKind.Array) throw new FormatException("The chapters file is not a list");
         var lines = new List<string>();

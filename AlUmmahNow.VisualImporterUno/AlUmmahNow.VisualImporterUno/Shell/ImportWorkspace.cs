@@ -61,6 +61,12 @@ public sealed class ImportWorkspace : IDisposable
         if (IsDemo)
         {
             // Screenshots show a queue in every state; nothing runs and nothing is sent
+            if (DemoImport.State != "fixture-review" && DemoImport.Fixture is { } fixture)
+            {
+                var videos = FolderScanner.Scan(fixture, true, "en").Videos;
+                Queue.Add(videos.Select((video, index) => QueueItem.For(video, "fixture", DemoImport.ChannelId, DemoImport.Now.AddMilliseconds(index))));
+                return;
+            }
             Queue.Add(DemoImport.QueueItems(Environment));
             if (DemoImport.State is "upload-conflict" or "log-attempts")
                 DemoImport.SettleUploadConflict(Queue.Items.Single());
@@ -320,6 +326,8 @@ internal static class DemoImport
     public static bool Empty => System.Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT") == "empty";
 
     public static string State => System.Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT") ?? "";
+
+    public static string? Fixture => System.Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_FIXTURE") is { Length: > 0 } path ? path : null;
 
     public const string ChannelId = "ch_demo_fiqh";
 

@@ -109,8 +109,8 @@ public class QueueSessionTests
     public async Task A_queue_saved_before_this_goes_on_for_whoever_signs_in()
     {
         var path = Path.Combine(Temp.Folder(), "queue.json");
-        using (var before = new ImportQueue(path, ImportQueueTests.All())) before.Add([Item("a.mp4")]);
-        Assert.Contains("a.mp4", File.ReadAllText(path));
+        var legacy = new { Settings = new QueueSettings(), Items = new[] { Item("a.mp4") } };
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(legacy, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)));
         var upload = Upload();
         using var queue = new ImportQueue(path, ImportQueueTests.All(upload));
         queue.StartFor("one");

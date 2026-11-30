@@ -1,1 +1,2 @@
-Fixed a macOS hang that could stop the folder scanner from starting or restarting. The scanner now reads its settings at startup without setting up file watchers for them.
+Large folders scan faster, and the import queue stays responsive while uploads run.
+Collapse the navigation to icons to make more room.

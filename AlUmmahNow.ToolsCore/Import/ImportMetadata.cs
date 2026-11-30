@@ -82,15 +82,17 @@ public static class MetadataJson
     /// <exception cref="FormatException">The file is not a JSON object.</exception>
     public static ImportMetadata Parse(string json)
     {
-        JsonElement root;
+        JsonDocument document;
         try
         {
-            root = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }).RootElement;
+            document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
         }
         catch (JsonException ex)
         {
             throw new FormatException(ex.Message, ex);
         }
+        using var parsed = document;
+        var root = parsed.RootElement;
         if (root.ValueKind != JsonValueKind.Object) throw new FormatException("The metadata file is not a JSON object");
 
         string? Str(params string[] names)
