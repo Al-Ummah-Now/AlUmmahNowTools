@@ -21,6 +21,8 @@ public static partial class CaptionTitles
     private static partial Regex LabelledId();
     [GeneratedRegex(@"^[A-Za-z0-9_-]{11}\z")]
     private static partial Regex BareId();
+    [GeneratedRegex(@"^[A-Z]?[a-z]{2,}(?:(?:[-_][A-Z]?[a-z]{2,})+|[0-9]{1,4})\z")]
+    private static partial Regex WordlikeId();
     [GeneratedRegex(@"[0-9_-]|[a-z].*[A-Z]|[A-Z].*[A-Z].*[a-z]")]
     private static partial Regex IdStructure();
 
@@ -29,7 +31,7 @@ public static partial class CaptionTitles
         var title = value?.Trim() ?? "";
         var id = title.StartsWith('#') ? title[1..] : title;
         return Generic().IsMatch(title) || LabelledId().IsMatch(title)
-            || (BareId().IsMatch(id) && (id != title || IdStructure().IsMatch(id)));
+            || (BareId().IsMatch(id) && (id != title || (!WordlikeId().IsMatch(id) && IdStructure().IsMatch(id))));
     }
 
     public static bool IsPlaceholder(ImportMetadata metadata) =>
