@@ -260,7 +260,7 @@ public sealed class UpdateService : IDisposable
                 Failure = UpdateFailure.Verification;
                 _lastPrompt = null;
                 if (_staged is not null) Unstage();
-                Publish(UpdateView.None);
+                Publish(_core.OfflinePromptKind() == "RequiredBar" ? new UpdateView(UpdateStage.RequiredSoon) : UpdateView.None);
                 Reschedule(TimeSpan.FromHours(1));
                 return false;
             }
