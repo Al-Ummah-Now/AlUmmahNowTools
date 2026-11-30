@@ -4108,6 +4108,12 @@
   <data name="Update_SettingsChecking" xml:space="preserve">
     <value>جارٍ التحقق من التحديثات…</value>
   </data>
+  <data name="Update_SettingsDisabled" xml:space="preserve">
+    <value>التحقق من التحديثات معطّل على هذا الخادم.</value>
+  </data>
+  <data name="Update_SettingsNoOffer" xml:space="preserve">
+    <value>لا يتوفر تحديث لهذا التثبيت حاليًا.</value>
+  </data>
   <data name="Update_SettingsUpToDate" xml:space="preserve">
     <value>لديك أحدث إصدار {0}</value>
   </data>

@@ -106,6 +106,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
             UpdatesCheckNow.IsEnabled = !updates.IsChecking && !downloading && !_restarting;
             var status = updates.Failure is { } failure ? Loc.Get(failure switch
             {
+                UpdateFailure.Disabled => "Update_SettingsDisabled",
                 UpdateFailure.Offline => "Update_SettingsOffline",
                 UpdateFailure.Verification => "Update_SettingsVerification",
                 UpdateFailure.Storage => "Update_SettingsStorage",
@@ -114,12 +115,14 @@ namespace AlUmmahNow.VisualImporterUno.Views
             {
                 UpdateStage.Downloading => Loc.Get("Update_SettingsDownloading").Replace("{1}", Loc.Percent((view.Progress ?? 0) * 100)),
                 _ when updates.IsChecking => Loc.Get("Update_SettingsChecking"),
-                UpdateStage.Available => Loc.Get("Update_SettingsAvailable"),
+                UpdateStage.Available or UpdateStage.Forced => Loc.Get("Update_SettingsAvailable"),
                 UpdateStage.Ready when busy => Loc.Get("Update_SettingsBusy"),
                 UpdateStage.Ready when updates.OtherCopyRunning => Loc.Get("Update_ReadyOtherCopy"),
                 UpdateStage.Ready => Loc.Get("Update_SettingsReady"),
                 UpdateStage.RequiredSoon => Loc.Get("Update_RequiredSoon"),
-                _ => updates.CheckedSuccessfully ? Loc.Get("Update_SettingsUpToDate") : string.Empty,
+                _ when updates.IsUpToDate => Loc.Get("Update_SettingsUpToDate"),
+                _ when updates.CheckedSuccessfully => Loc.Get("Update_SettingsNoOffer"),
+                _ => string.Empty,
             };
             var parts = status.Split("{0}", 2, StringSplitOptions.TrimEntries);
             var hasVersion = parts.Length == 2;

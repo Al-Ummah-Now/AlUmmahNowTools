@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AlUmmahNow.Core;
 
 namespace AlUmmahNow.ToolsCore.Updates;
@@ -33,9 +34,11 @@ public static class ToolsUpdateKeys
 public sealed class CoreUpdateChecker : IUpdateCore, IDisposable
 {
     private readonly UpdateChecker _checker;
+    private readonly string? _installedVersion;
 
     public CoreUpdateChecker(string installedVersion, string? stateJson)
     {
+        _installedVersion = installedVersion;
         try
         {
             _checker = new UpdateChecker(UpdateService.Repo, ToolsUpdateKeys.RootKeys, installedVersion, false, stateJson, ToolsUpdateKeys.BundledKeyList, ToolsUpdateKeys.BundledKeyListSig);
@@ -66,6 +69,7 @@ public sealed class CoreUpdateChecker : IUpdateCore, IDisposable
 
     public CorePrompt ApplyAnswer(string updateJson, bool? deviceHasUpdate)
     {
+        VerifyAnswerKeyList(updateJson);
         try
         {
             var p = _checker.ApplyAnswer(updateJson, deviceHasUpdate);
@@ -74,6 +78,29 @@ public sealed class CoreUpdateChecker : IUpdateCore, IDisposable
         catch (AunException ex)
         {
             throw new InvalidOperationException("unreadable app-config answer", ex);
+        }
+    }
+
+    private void VerifyAnswerKeyList(string updateJson)
+    {
+        if (_installedVersion is null || ToolsUpdateKeys.RootKeys.Length == 0) return;
+        using var answer = JsonDocument.Parse(updateJson);
+        var update = answer.RootElement.TryGetProperty("update", out var wrapped) ? wrapped : answer.RootElement;
+        if (!update.TryGetProperty("keys", out var keys) || keys.ValueKind == JsonValueKind.Null) return;
+        if (keys.ValueKind != JsonValueKind.Object ||
+            !keys.TryGetProperty("list", out var list) || list.ValueKind != JsonValueKind.String ||
+            !keys.TryGetProperty("sig", out var sig) || sig.ValueKind != JsonValueKind.String)
+            throw new UpdateVerificationException("bad_key_list");
+        try
+        {
+            // Core's ApplyAnswer keeps using the previous keys if the server sends a bad list. Validate
+            // the supplied list with Core first so Settings can show the verification error.
+            using var validator = new UpdateChecker(UpdateService.Repo, ToolsUpdateKeys.RootKeys, _installedVersion, false,
+                null, list.GetString(), sig.GetString());
+        }
+        catch (AunException.InvalidInput)
+        {
+            throw new UpdateVerificationException("bad_key_list");
         }
     }
 

@@ -1,1 +1,2 @@
+Update settings now show when checks are disabled or fail, with an option to retry.
 Fixed a Windows freeze when dragging the importer window to a very small size.
