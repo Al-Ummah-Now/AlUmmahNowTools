@@ -205,7 +205,8 @@ namespace AlUmmahNow.FileScanService
             Action<IConfigurationBuilder>? configureAdditionalConfig = null,
             bool registerBackgroundWorkers = true)
         {
-            var builder = WebApplication.CreateBuilder(args);
+            // Read settings at startup. On macOS, starting a watcher can block in the filesystem-wide sync call.
+            var builder = WebApplication.CreateBuilder(["--hostBuilder:reloadConfigOnChange=false", .. args]);
             configureAdditionalConfig?.Invoke(builder.Configuration);
 
             // Resolve a loopback-only port before clearing Kestrel endpoint configuration so that
@@ -672,7 +673,7 @@ namespace AlUmmahNow.FileScanService
         {
             var configuration = new ConfigurationBuilder()
                 .SetBasePath(Directory.GetCurrentDirectory())
-                .AddJsonFile("appsettings.json", optional: true, reloadOnChange: true)
+                .AddJsonFile("appsettings.json", optional: true)
                 .AddUserSecrets<Program>()
                 .Build();
 

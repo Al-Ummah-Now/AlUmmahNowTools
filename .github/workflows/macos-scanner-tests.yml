@@ -1,0 +1,56 @@
+name: macOS Scanner Tests
+
+on:
+  pull_request:
+    branches: [ master, main, develop ]
+    paths:
+      - 'AlUmmahNow.VisualImporterUno/**'
+      - 'AlUmmahNow.FileScanService/**'
+      - 'AlUmmahNow.ToolsCore/**'
+      - 'AlUmmahNow.Data/**'
+      - 'AlUmmahNow.DataImporter/**'
+      - 'AlUmmahNow.Importer/**'
+      - 'AlUmmahNow.Tests/FileScanService/**'
+      - 'AlUmmahNow.Tests/AlUmmahNow.Tests.csproj'
+      - 'Directory.*'
+      - 'global.json'
+      - 'nuget.config'
+      - 'scripts/fetch-core.sh'
+      - '.github/workflows/macos-scanner-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-scanner-tests-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  scanner:
+    name: Desktop scanner recovery (macOS arm64)
+    runs-on: macos-15
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Fetch AlUmmahNow.Core
+        run: scripts/fetch-core.sh
+
+      - name: Test scanner recovery
+        run: |
+          arch -arm64 dotnet test AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno.Tests/AlUmmahNow.VisualImporterUno.Tests.csproj \
+            --configuration Release --filter 'FullyQualifiedName~ScannerRecovery' \
+            --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none
+
+      - name: Test scanner service startup
+        run: |
+          arch -arm64 dotnet test AlUmmahNow.Tests/AlUmmahNow.Tests.csproj \
+            --configuration Release --filter 'FullyQualifiedName~FileScanServiceStartupTests' \
+            -p:RuntimeIdentifier= -p:SelfContained=false -p:PublishSingleFile=false \
+            --blame-hang --blame-hang-timeout 2m --blame-hang-dump-type none

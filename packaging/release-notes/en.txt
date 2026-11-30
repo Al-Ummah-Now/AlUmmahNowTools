@@ -1,3 +1,1 @@
-Running an import again over a folder you already uploaded now adds what's missing: a thumbnail the video doesn't have yet, and caption languages it doesn't have yet. Videos are recognised by their content and never uploaded twice.
-
-A thumbnail you set by hand is never replaced, and existing captions are never changed. When a local caption file differs from the one on the site, the row says so. Each addition can be retried on its own, and the summary counts these videos separately from new uploads.
+Fixed a macOS hang that could stop the folder scanner from starting or restarting. The scanner now reads its settings at startup without setting up file watchers for them.

@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -203,6 +204,17 @@ public sealed class FileScanServiceStartupTests : IDisposable
     }
 
     public void Dispose() => _db.Dispose();
+
+    [Fact]
+    public async Task RealStartupPath_LoadsAppSettingsWithoutFileWatchers()
+    {
+        var (builder, _) = FileScanProgram.CreateSignalRBuilder([], registerBackgroundWorkers: false);
+        await using var app = builder.Build();
+
+        var appSettings = builder.Configuration.Sources.OfType<JsonConfigurationSource>()
+            .Single(source => source.Path == "appsettings.json");
+        Assert.False(appSettings.ReloadOnChange);
+    }
 
     [Fact]
     public async Task RealStartupPath_WithWildcardKestrelAndAspNetUrls_BindsLoopbackOnlyOnResolvedPort()

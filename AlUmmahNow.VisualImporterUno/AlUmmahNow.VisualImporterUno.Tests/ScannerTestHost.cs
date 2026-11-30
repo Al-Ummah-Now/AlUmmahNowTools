@@ -27,7 +27,8 @@ public sealed class ScannerTestHost
 
     internal static WebApplication Build(ScannerTestState state, string url = "http://127.0.0.1:0")
     {
-        var builder = WebApplication.CreateBuilder();
+        // CreateBuilder starts JSON file watchers before we can replace the configuration.
+        var builder = WebApplication.CreateBuilder(["--hostBuilder:reloadConfigOnChange=false"]);
         builder.Configuration.Sources.Clear();
         builder.Configuration.AddInMemoryCollection();
         builder.WebHost.UseUrls(url);
