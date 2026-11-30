@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
+using System.ComponentModel;
 using System.Net;
 using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -49,6 +51,32 @@ internal static class Temp
         File.WriteAllBytes(path, data);
         return path;
     }
+
+    public static FileStream Sparse(string path, long size)
+    {
+        var file = File.Create(path);
+        try
+        {
+            // NTFS needs an explicit sparse attribute before SetLength can leave a hole.
+            const uint SetSparse = 0x000900C4;
+            if (OperatingSystem.IsWindows() &&
+                !DeviceIoControl(file.SafeFileHandle, SetSparse, IntPtr.Zero, 0, IntPtr.Zero, 0, out _, IntPtr.Zero))
+                throw new Win32Exception(Marshal.GetLastPInvokeError());
+
+            file.SetLength(size);
+            return file;
+        }
+        catch
+        {
+            file.Dispose();
+            throw;
+        }
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file, uint controlCode,
+        IntPtr input, uint inputSize, IntPtr output, uint outputSize, out uint returned, IntPtr overlapped);
 
     public static async Task WaitUntil(Func<bool> condition, int ms = 5000)
     {
@@ -170,7 +198,7 @@ public class FolderScannerTests
     {
         var dir = Temp.Folder();
         const long bytes = 16L * 1024 * 1024 * 1024;
-        using (var file = File.Create(Path.Combine(dir, "lecture.mp4"))) file.SetLength(bytes);
+        using var file = Temp.Sparse(Path.Combine(dir, "lecture.mp4"), bytes);
 
         var video = Assert.Single(FolderScanner.Scan(dir, false, "ar").Videos);
         Assert.Equal(bytes, video.Size);
@@ -811,9 +839,8 @@ public class UploadStepTests
         const long length = offset + 512;
         var dir = Temp.Folder();
         var path = Path.Combine(dir, "large.mp4");
-        using (var file = File.Create(path))
+        using (var file = Temp.Sparse(path, length))
         {
-            file.SetLength(length);
             file.Position = offset;
             file.WriteByte(23);
         }
