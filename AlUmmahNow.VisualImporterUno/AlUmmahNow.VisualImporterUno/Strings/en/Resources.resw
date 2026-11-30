@@ -3855,4 +3855,18 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Nav_Collapse" xml:space="preserve"><value>Collapse navigation</value></data>
   <data name="Nav_Expand" xml:space="preserve"><value>Expand navigation</value></data>
+  <data name="ImportTitle_AcceptAll" xml:space="preserve"><value>Accept all suggestions</value></data>
+  <data name="ImportTitle_Accept" xml:space="preserve"><value>Accept title</value></data>
+  <data name="ImportTitle_Retry" xml:space="preserve"><value>Retry</value></data>
+  <data name="ImportTitle_Arabic" xml:space="preserve"><value>Arabic title</value></data>
+  <data name="ImportTitle_English" xml:space="preserve"><value>English title</value></data>
+  <data name="ImportTitle_Loading" xml:space="preserve"><value>Checking for a title suggestion…</value></data>
+  <data name="ImportTitle_LiveTitleKept" xml:space="preserve"><value>The uploaded video already has a title.</value></data>
+  <data name="ImportTitle_NoCaptions" xml:space="preserve"><value>No captions are available for a title suggestion.</value></data>
+  <data name="ImportTitle_Failed" xml:space="preserve"><value>Could not suggest a title.</value></data>
+  <data name="ImportTitle_Ready" xml:space="preserve"><value>Suggested title from captions</value></data>
+  <data name="ImportTitle_Update" xml:space="preserve"><value>Suggested title update for this uploaded video</value></data>
+  <data name="ImportTitle_Accepted" xml:space="preserve"><value>Title accepted for this import.</value></data>
+  <data name="ImportLog_title_suggest_updated" xml:space="preserve"><value>Accepted title saved to the uploaded video.</value></data>
+  <data name="ImportLog_title_suggest_changed" xml:space="preserve"><value>The uploaded title changed during review. The accepted title was skipped.</value></data>
 </root>

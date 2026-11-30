@@ -452,6 +452,25 @@ public partial class ImportApiClient
         return first ?? throw Unreadable();
     }
 
+    public virtual async Task<TitleSuggestion> SuggestTitleAsync(string excerpt, string? videoId, string? channelId, CancellationToken ct)
+    {
+        var result = await SendAsync(HttpMethod.Post, "/api/admin/import/title-suggestion", new { excerpt, videoId, channelId }, ct).ConfigureAwait(false);
+        return result?.Deserialize<TitleSuggestion>(Json) ?? throw new ImportApiException(502, "invalid_title", "A title suggestion was not returned");
+    }
+
+    public virtual async Task<ExistingPlaceholderTitle?> FindPlaceholderTitleAsync(string channelId, string sha256, CancellationToken ct)
+    {
+        var path = $"/api/admin/import/placeholder-title?channelId={Uri.EscapeDataString(channelId)}&sha256={Uri.EscapeDataString(sha256)}";
+        var result = await SendAsync(HttpMethod.Get, path, null, ct).ConfigureAwait(false);
+        return result?.Deserialize<ExistingPlaceholderTitle>(Json);
+    }
+
+    public virtual async Task UpdatePlaceholderTitleAsync(string itemId, string expected, string snapshot, TitleSuggestion suggestion, CancellationToken ct)
+    {
+        var id = SafePathSegment(itemId, nameof(itemId));
+        await SendAsync(HttpMethod.Post, $"/api/admin/import/items/{id}/placeholder-title", new { expected, snapshot, suggestion.Ar, suggestion.En }, ct).ConfigureAwait(false);
+    }
+
     public virtual async Task<ImportBatch> CreateBatchAsync(string channelId, string? name, CancellationToken ct = default)
     {
         var result = await SendAsync(HttpMethod.Post, "/api/admin/import/batches", new { channelId, name }, ct).ConfigureAwait(false);

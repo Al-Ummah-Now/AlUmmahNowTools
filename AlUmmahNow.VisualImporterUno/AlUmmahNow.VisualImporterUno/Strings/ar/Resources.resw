@@ -4296,4 +4296,18 @@
   </data>
   <data name="Nav_Collapse" xml:space="preserve"><value>طي قائمة التنقل</value></data>
   <data name="Nav_Expand" xml:space="preserve"><value>توسيع قائمة التنقل</value></data>
+  <data name="ImportTitle_AcceptAll" xml:space="preserve"><value>قبول جميع الاقتراحات</value></data>
+  <data name="ImportTitle_Accept" xml:space="preserve"><value>قبول العنوان</value></data>
+  <data name="ImportTitle_Retry" xml:space="preserve"><value>إعادة المحاولة</value></data>
+  <data name="ImportTitle_Arabic" xml:space="preserve"><value>العنوان بالعربية</value></data>
+  <data name="ImportTitle_English" xml:space="preserve"><value>العنوان بالإنجليزية</value></data>
+  <data name="ImportTitle_Loading" xml:space="preserve"><value>جارٍ التحقق من توفر عنوان مقترح…</value></data>
+  <data name="ImportTitle_LiveTitleKept" xml:space="preserve"><value>للمرئي المرفوع عنوان بالفعل.</value></data>
+  <data name="ImportTitle_NoCaptions" xml:space="preserve"><value>لا تتوفر ترجمات نصية لاقتراح عنوان.</value></data>
+  <data name="ImportTitle_Failed" xml:space="preserve"><value>تعذّر اقتراح عنوان.</value></data>
+  <data name="ImportTitle_Ready" xml:space="preserve"><value>عنوان مقترح من الترجمات النصية</value></data>
+  <data name="ImportTitle_Update" xml:space="preserve"><value>تحديث مقترح لعنوان المرئي المرفوع</value></data>
+  <data name="ImportTitle_Accepted" xml:space="preserve"><value>قُبل العنوان لهذا الاستيراد.</value></data>
+  <data name="ImportLog_title_suggest_updated" xml:space="preserve"><value>حُفظ العنوان المقبول في المرئي المرفوع.</value></data>
+  <data name="ImportLog_title_suggest_changed" xml:space="preserve"><value>تغيّر عنوان المرئي المرفوع أثناء المراجعة، فتُرك كما هو.</value></data>
 </root>

@@ -44,6 +44,11 @@ public sealed record ScannedVideo(
     IReadOnlyList<ScanNote> Notes)
 {
     public string FileName => System.IO.Path.GetFileName(Path);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasPlaceholderTitle => CaptionTitles.IsPlaceholder(Metadata);
+
+    /// <summary>Captions usable for title review whose language is still unknown to the uploader.</summary>
+    public IReadOnlyList<string> UnlabelledCaptionPaths { get; init; } = Array.Empty<string>();
 
     /// <summary>Chapter lines from yt-dlp metadata, used when the video has no chapter sidecar.</summary>
     public string? InfoChapters { get; init; }
@@ -327,7 +332,8 @@ public static class FolderScanner
                 .Merge(csv?.For(info.Name))
                 .Merge(fromInfo?.Metadata)
                 .Merge(fromJson);
-            var captions = SelectCaptions(source, captionFiles, metadata.Language ?? ImportMetadata.LanguageCode(batchLanguage), show, own, ct);
+            var inferredLanguage = metadata.Language ?? ImportMetadata.LanguageCode(batchLanguage);
+            var captions = SelectCaptions(source, captionFiles, inferredLanguage, show, own, ct);
 
             var isDownload = download || downloadFolder;
             if (isDownload) own.Add(new ScanNote(ScanNoteCode.UnfinishedDownload, info.Name));
@@ -345,6 +351,9 @@ public static class FolderScanner
                 metadata,
                 own)
             {
+                UnlabelledCaptionPaths = inferredLanguage is null
+                    ? captionFiles.Where(caption => caption.Language is null).Select(caption => show(caption.Path)).ToArray()
+                    : Array.Empty<string>(),
                 InfoChapters = chaptersPath is null ? fromInfo?.Chapters : null,
             });
         }

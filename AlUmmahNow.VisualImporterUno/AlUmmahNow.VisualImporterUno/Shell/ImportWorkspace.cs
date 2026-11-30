@@ -61,7 +61,7 @@ public sealed class ImportWorkspace : IDisposable
         if (IsDemo)
         {
             // Screenshots show a queue in every state; nothing runs and nothing is sent
-            if (DemoImport.State != "fixture-review" && DemoImport.Fixture is { } fixture)
+            if (DemoImport.State is not ("fixture-review" or "title-suggestions") && DemoImport.Fixture is { } fixture)
             {
                 var videos = FolderScanner.Scan(fixture, true, "en").Videos;
                 Queue.Add(videos.Select((video, index) => QueueItem.For(video, "fixture", DemoImport.ChannelId, DemoImport.Now.AddMilliseconds(index))));
