@@ -180,11 +180,12 @@ public sealed class EncodeChoiceTests : IDisposable
         {
             Assert.Equal(0, again.SetServerEncodes(false));
         }
-        var saved = File.ReadAllText(_path);
+        var legacyPath = Path.Combine(Temp.Folder(), "queue.json");
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        var saved = System.Text.Json.JsonSerializer.Serialize(new { Settings = _queue.Settings, Items = new[] { item } }, options);
         Assert.Contains("\"uploadOpened\":true", saved);
-        saved = saved.Replace("\"uploadOpened\":true", "\"uploadOpened\":false");
-        File.WriteAllText(_path, saved);
-        using var older = Open();
+        File.WriteAllText(legacyPath, saved.Replace("\"uploadOpened\":true", "\"uploadOpened\":false"));
+        using var older = new ImportQueue(legacyPath, []);
         Assert.Equal(0, older.SetServerEncodes(false));
     }
 

@@ -19,7 +19,7 @@ public sealed class ImportQueueLogsTests
             var firstRow = new QueueRow(first.Id, first.Video.FileName, "One");
             var secondRow = new QueueRow(second.Id, second.Video.FileName, "Two");
             var api = new DiagnosticApi();
-            var logs = new ImportQueueLogs(queue, api, [firstRow, secondRow]);
+            var logs = new ImportQueueLogs(queue, api);
             AddLine(first, "started", "First start", "Upload");
             AddLine(first, "example", "Old event");
             AddLine(first, "attempt", "Automatic retry", "Upload", "2");

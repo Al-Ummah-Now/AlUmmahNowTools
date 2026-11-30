@@ -1368,32 +1368,31 @@ public class ImportQueueTests
             Assert.DoesNotContain("Old entry's event", DiagnosticLog.Build(added, "v1", lines: queue.LogLines(added)).Content);
         }
 
-        Assert.DoesNotContain(initial.Id, File.ReadAllText(path));
         using var restarted = new ImportQueue(path, []);
+        Assert.Null(restarted.Find(initial.Id));
         Assert.Empty(restarted.LogLines(initial.Id));
         Assert.Equal(new[] { "added", "paused" }, restarted.LogLines(live.Id).Select(l => l.Code));
         Assert.Equal(when.Now, Assert.Single(restarted.LogLines(newId)).At);
     }
 
     [Fact]
-    public async Task Startup_prunes_the_history_before_a_reused_entry_was_added_again()
+    public void Startup_prunes_the_history_before_a_reused_entry_was_added_again()
     {
         var path = QueuePath();
         var when = new ManualImportTime();
         var item = QueueItem.For(Video(), "b1", "ch1", when.Now);
-        using (var original = new ImportQueue(path, [], time: when))
-        {
-            original.Add([item]);
-            original.Pause(item.Id);
-            when.Now = when.Now.AddDays(1);
-            item.Log.Add(new LogLine(when.Now, LogLevel.Info, "Added again", "added"));
-            item.Log.Add(new LogLine(when.Now.AddMinutes(1), LogLevel.Info, "Resumed", "resumed"));
-        }
+        item.Log.Add(new LogLine(when.Now, LogLevel.Info, "Added", "added"));
+        item.Log.Add(new LogLine(when.Now, LogLevel.Info, "Paused", "paused"));
+        when.Now = when.Now.AddDays(1);
+        item.Log.Add(new LogLine(when.Now, LogLevel.Info, "Added again", "added"));
+        item.Log.Add(new LogLine(when.Now.AddMinutes(1), LogLevel.Info, "Resumed", "resumed"));
+        var options = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new { Settings = new QueueSettings(), Items = new[] { item } }, options));
 
-        using var restarted = new ImportQueue(path, []);
-        Assert.Equal(new[] { "added", "resumed" }, restarted.LogLines(item.Id).Select(l => l.Code));
-        restarted.Start();
-        Assert.DoesNotContain("\"code\":\"paused\"", await File.ReadAllTextAsync(path));
+        using var migrated = new ImportQueue(path, []);
+        Assert.Equal(new[] { "added", "resumed" }, migrated.LogLines(item.Id).Select(l => l.Code));
+        using var reopened = new ImportQueue(path, []);
+        Assert.Equal(new[] { "added", "resumed" }, reopened.LogLines(item.Id).Select(l => l.Code));
     }
 
     [Fact]

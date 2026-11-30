@@ -31,6 +31,8 @@ public class PreferencesTests
         Assert.Equal(("en", (ToolsTheme?)null, ToolsEnvironmentKind.Production), (p.Language, p.Theme, p.Environment));
         Assert.Equal(ToolsTheme.Light, p.EffectiveTheme(deviceIsDark: false));
         Assert.Equal(ToolsTheme.Dark, p.EffectiveTheme(deviceIsDark: true));
+        Assert.False(p.NavigationCollapsed);
+        p.NavigationCollapsed = true;
         p.Language = "ar";
         p.Theme = ToolsTheme.Light;
         p.Environment = ToolsEnvironmentKind.Qa;
@@ -39,6 +41,7 @@ public class PreferencesTests
         Assert.Equal(("ar", (ToolsTheme?)ToolsTheme.Light, ToolsEnvironmentKind.Qa), (again.Language, again.Theme, again.Environment));
         Assert.Equal(ToolsTheme.Light, again.EffectiveTheme(deviceIsDark: true));
         Assert.True(again.IsRightToLeft);
+        Assert.True(again.NavigationCollapsed);
     }
 
     [Fact]

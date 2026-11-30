@@ -4282,4 +4282,6 @@
   <data name="Problem_ScannerOperation" xml:space="preserve">
     <value>تعذّر على فاحص المجلدات إكمال العملية</value>
   </data>
+  <data name="Nav_Collapse" xml:space="preserve"><value>طي قائمة التنقل</value></data>
+  <data name="Nav_Expand" xml:space="preserve"><value>توسيع قائمة التنقل</value></data>
 </root>

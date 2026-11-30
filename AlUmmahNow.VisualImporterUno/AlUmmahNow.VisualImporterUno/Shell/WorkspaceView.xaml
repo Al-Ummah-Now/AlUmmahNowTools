@@ -11,15 +11,13 @@
         </Grid.RowDefinitions>
 
         <NavigationView x:Name="NavView"
-                        PaneDisplayMode="Auto"
-                        CompactModeThresholdWidth="560"
-                        ExpandedModeThresholdWidth="1000"
+                        PaneDisplayMode="Left"
+                        CompactPaneLength="56"
                         OpenPaneLength="240"
-                        IsPaneToggleButtonVisible="False"
+                        IsPaneToggleButtonVisible="True"
                         IsBackButtonVisible="Collapsed"
                         IsSettingsVisible="False"
                         AlwaysShowHeader="False"
-                        DisplayModeChanged="NavView_DisplayModeChanged"
                         SelectionChanged="NavView_SelectionChanged">
 
             <NavigationView.MenuItems>

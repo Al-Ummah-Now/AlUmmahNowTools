@@ -38,6 +38,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
 
         private UpdateService? _updates;
         private AlUmmahNow.ToolsCore.Import.ImportQueue? _queue;
+        private int _queueBusy;
         private bool _rendering;
         private bool _restarting;
 
@@ -47,6 +48,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
             _updates = updates;
             _updates.Changed += UpdateChanged;
             _queue = ImportWorkspace.IfStarted?.Queue;
+            _queueBusy = AppUpdates.IsBusy() ? 1 : 0;
             if (_queue is not null) _queue.Changed += QueueChanged;
             RenderUpdates();
         }
@@ -60,7 +62,11 @@ namespace AlUmmahNow.VisualImporterUno.Views
         }
 
         private void UpdateChanged(UpdateView _) => DispatcherQueue.TryEnqueue(RenderUpdates);
-        private void QueueChanged(string? _) => DispatcherQueue.TryEnqueue(RenderUpdates);
+        private void QueueChanged(string? _)
+        {
+            var busy = AppUpdates.IsBusy() ? 1 : 0;
+            if (System.Threading.Interlocked.Exchange(ref _queueBusy, busy) != busy) DispatcherQueue.TryEnqueue(RenderUpdates);
+        }
 
         private void RenderUpdates()
         {

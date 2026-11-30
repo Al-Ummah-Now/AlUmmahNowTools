@@ -3841,4 +3841,6 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Problem_ScannerOperation" xml:space="preserve">
     <value>Couldn’t complete a folder scanner action</value>
   </data>
+  <data name="Nav_Collapse" xml:space="preserve"><value>Collapse navigation</value></data>
+  <data name="Nav_Expand" xml:space="preserve"><value>Expand navigation</value></data>
 </root>

@@ -62,6 +62,19 @@ internal static class UnfinishedDownloads
                 || (IsVideo(other) && Path.GetFileNameWithoutExtension(other).Equals(title, StringComparison.OrdinalIgnoreCase))));
     }
 
+    /// <summary>Index the titles a neighboring file can mark as an unfinished format.</summary>
+    internal static void IndexSibling(string name, HashSet<string> titles)
+    {
+        if (IsVideo(name)) titles.Add(Path.GetFileNameWithoutExtension(name));
+        if (!Ends(name, ".part") && !Ends(name, ".ytdl") && !Merging.IsMatch(name)) return;
+        for (var dot = name.IndexOf('.'); dot >= 0; dot = name.IndexOf('.', dot + 1))
+            titles.Add(name[..dot]);
+    }
+
+    internal static bool IsIndexed(string name, HashSet<string> titles) =>
+        Merging.IsMatch(name) || Endings.Any(e => Ends(name, e))
+            || (Format.Match(name) is { Success: true } format && titles.Contains(format.Groups["title"].Value));
+
     /// <summary>The video it would become (<c>lesson.mp4</c> of <c>lesson.mp4.part</c>); null: it is none.</summary>
     public static string? VideoName(string name)
     {

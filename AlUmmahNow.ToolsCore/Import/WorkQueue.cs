@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.Channels;
 using AlUmmahNow.ToolsCore.Import.Sources;
 
 namespace AlUmmahNow.ToolsCore.Import;
@@ -190,6 +191,7 @@ public sealed class QueueItem
     /// <summary>When the first translation of the file's own captions was asked for (the day's wait counts from it)</summary>
     public DateTimeOffset? TranslateSince { get; set; }
     public List<LogLine> Log { get; set; } = new();
+    public int EarlierLogAttempts { get; set; }
 
     /// <summary>Progress of the running step, 0–1 (not saved)</summary>
     [JsonIgnore] public double Progress { get; internal set; }
@@ -437,21 +439,33 @@ public sealed class QueueSettings
 /// </summary>
 public sealed class ImportQueue : IDisposable
 {
-    public const int MaxLogLines = 500;
+    public const int MaxLogLines = 128;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = false };
 
     private readonly object _gate = new();
-    private readonly string _path;
+    private readonly QueueStore _store;
     private readonly Dictionary<ImportStepKind, IImportStep> _steps;
     private readonly IImportFailureSink? _sink;
     private readonly TimeProvider _time;
     private readonly Func<int, TimeSpan> _backoff;
     private readonly List<QueueItem> _items = new();
+    private readonly Dictionary<string, (QueueItem Item, long Sequence)> _byId = new();
+    private readonly QueueSchedule _schedule = new();
+    private readonly Dictionary<ImportStepKind, int> _busy = new();
+    private long _sequence;
+    private readonly HashSet<QueueItem> _dirty = new();
+    private readonly HashSet<string> _removed = new();
+    private readonly Dictionary<string, List<LogLine>> _archive = new();
+    private bool _headerDirty;
     private readonly Dictionary<string, CancellationTokenSource> _running = new();
     private readonly HashSet<(string Channel, string Sha256)> _runningUploads = new();
     private readonly List<Task> _stepTasks = new();
-    private readonly SemaphoreSlim _wake = new(0);
+    private readonly Channel<byte> _wake = Channel.CreateBounded<byte>(new BoundedChannelOptions(1)
+    {
+        FullMode = BoundedChannelFullMode.DropWrite,
+        SingleReader = true,
+    });
     private CancellationTokenSource? _loop;
     private Task? _loopTask;
     private QueueSettings _settings = new();
@@ -462,18 +476,17 @@ public sealed class ImportQueue : IDisposable
     private readonly object _cleanGate = new();
     private Task _cleaning = Task.CompletedTask;
     private bool _stopped;
-    private bool _prunedLogs;
 
     public ImportQueue(string path, IEnumerable<IImportStep> steps, IImportFailureSink? sink = null, TimeProvider? time = null, Func<int, TimeSpan>? backoff = null, WorkFolders? work = null)
     {
         _work = work ?? WorkFolders.Default;
         _sweeps = work is not null;
-        _path = path;
+        _store = new QueueStore(path + ".db");
         _steps = steps.ToDictionary(s => s.Kind);
         _sink = sink;
         _time = time ?? TimeProvider.System;
         _backoff = backoff ?? DefaultBackoff;
-        Load();
+        Load(path);
     }
 
     /// <summary>Something changed; the item's id, or null for the whole queue.</summary>
@@ -485,6 +498,40 @@ public sealed class ImportQueue : IDisposable
     public IReadOnlyList<QueueItem> Items
     {
         get { lock (_gate) return _items.ToList(); }
+    }
+
+    public int Count
+    {
+        get { lock (_gate) return _items.Count; }
+    }
+
+    public bool HasRunningSteps
+    {
+        get { lock (_gate) return _running.Count > 0; }
+    }
+
+    public QueueItem? Find(string id)
+    {
+        lock (_gate) return _byId.TryGetValue(id, out var entry) ? entry.Item : null;
+    }
+
+    private bool Contains(QueueItem item) => _byId.TryGetValue(item.Id, out var entry) && ReferenceEquals(entry.Item, item);
+
+    private void AddEntry(QueueItem item)
+    {
+        _items.Add(item);
+        _byId.Add(item.Id, (item, ++_sequence));
+    }
+
+    private void Forget(QueueItem item)
+    {
+        _byId.Remove(item.Id);
+        _schedule.Remove(item.Id);
+        _dirty.Remove(item);
+        _archive.Remove(item.Id);
+        _removed.Add(item.Id);
+        item.Log.Clear();
+        item.EarlierLogAttempts = 0;
     }
 
     /// <summary>
@@ -543,9 +590,11 @@ public sealed class ImportQueue : IDisposable
         {
             _settings.Parallel[kind] = count;
             _settings.Parallel[kind] = _settings.ParallelFor(kind);
+            _headerDirty = true;
             SaveLocked();
         }
         Notify(null);
+        Wake();
     }
 
     public void Add(IEnumerable<QueueItem> items)
@@ -555,16 +604,18 @@ public sealed class ImportQueue : IDisposable
             var held = HeldLocked;
             foreach (var item in items)
             {
-                if (_items.Any(i => i.Id == item.Id)) continue;
+                if (_byId.ContainsKey(item.Id) || _running.ContainsKey(item.Id)) continue;
                 item.Log.Clear();
+                item.EarlierLogAttempts = 0;
                 AppendLog(item, LogLevel.Info, "added", $"Added: {item.Video.FileName}", item.Video.FileName);
                 // Nothing starts while all is paused
                 if (held && item.Pausable) PauseLocked(item);
-                _items.Add(item);
+                AddEntry(item);
             }
             SaveLocked();
         }
         Notify(null);
+        Wake();
     }
 
     /// <summary>Pauses the file: a running step stops (an upload keeps its offset) and nothing starts until Resume.</summary>
@@ -591,6 +642,7 @@ public sealed class ImportQueue : IDisposable
             if (pausable.Count == 0 && (_allPaused || _items.All(i => i.Phase != ItemPhase.Paused))) return;
             foreach (var item in pausable) PauseLocked(item);
             _allPaused = true;
+            _headerDirty = true;
             SaveLocked();
         }
         Notify(null);
@@ -605,10 +657,11 @@ public sealed class ImportQueue : IDisposable
             foreach (var item in _items) resumed |= ResumeLocked(item);
             if (!resumed && !_allPaused) return;
             _allPaused = false;
+            _headerDirty = true;
             SaveLocked();
         }
         Notify(null);
-        _wake.Release();
+        Wake();
     }
 
     /// <summary>
@@ -625,6 +678,7 @@ public sealed class ImportQueue : IDisposable
             {
                 if (!item.Choose(server)) continue;
                 changed++;
+                _dirty.Add(item);
                 // The step itself says when it leaves the file to the server
                 if (!server) AppendLog(item, LogLevel.Info, "encode_here_chosen", "Encode on this computer was chosen");
                 var encode = item.EncodeStep!;
@@ -646,7 +700,7 @@ public sealed class ImportQueue : IDisposable
         }
         if (changed == 0) return 0;
         Notify(id);
-        _wake.Release();
+        Wake();
         return changed;
     }
 
@@ -800,7 +854,7 @@ public sealed class ImportQueue : IDisposable
             _items.RemoveAll(items.Contains);
             foreach (var item in items)
             {
-                item.Log.Clear();
+                Forget(item);
                 // A running step lets go of its files first (RunStepAsync)
                 if (_running.TryGetValue(item.Id, out var cts)) Cancel(cts);
                 else idle.Add(item);
@@ -840,7 +894,7 @@ public sealed class ImportQueue : IDisposable
         {
             done = _items.Where(i => i.Phase == ItemPhase.Done).ToList();
             _items.RemoveAll(i => i.Phase == ItemPhase.Done);
-            foreach (var item in done) item.Log.Clear();
+            foreach (var item in done) Forget(item);
             if (done.Count > 0) SaveLocked();
         }
         if (done.Count > 0) Notify(null);
@@ -852,23 +906,30 @@ public sealed class ImportQueue : IDisposable
     /// <summary>The file's log lines, oldest first.</summary>
     public IReadOnlyList<LogLine> LogLines(string id)
     {
-        lock (_gate) return _items.FirstOrDefault(i => i.Id == id)?.Log.ToList() ?? new List<LogLine>();
+        lock (_gate) return Find(id) is { } item ? HistoryLocked(item) : [];
     }
 
     /// <summary>A snapshot for a specific entry, if it is still in the queue.</summary>
     public IReadOnlyList<LogLine> LogLines(QueueItem item)
     {
-        lock (_gate) return _items.Contains(item) ? item.Log.ToList() : [];
+        lock (_gate) return Contains(item) ? HistoryLocked(item) : [];
     }
 
     /// <summary>The file's log as English text, oldest first, for support.</summary>
-    public string LogText(string id)
+    public string LogText(string id) =>
+        string.Join(Environment.NewLine, LogLines(id).Select(l => $"{l.At:yyyy-MM-dd HH:mm:ss}Z  {l.Level,-7}  {l.Text}"));
+
+    public (IReadOnlyList<LogLine> Lines, int EarlierAttempts) RecentLog(string id)
     {
-        lock (_gate)
-        {
-            var item = _items.FirstOrDefault(i => i.Id == id);
-            return item is null ? "" : string.Join(Environment.NewLine, item.Log.Select(l => $"{l.At:yyyy-MM-dd HH:mm:ss}Z  {l.Level,-7}  {l.Text}"));
-        }
+        lock (_gate) return Find(id) is { } item ? (item.Log.ToArray(), item.EarlierLogAttempts) : ([], 0);
+    }
+
+    private List<LogLine> HistoryLocked(QueueItem item)
+    {
+        var lines = _store.ReadArchive(item.Id);
+        if (_archive.TryGetValue(item.Id, out var pending)) lines.AddRange(pending);
+        lines.AddRange(item.Log);
+        return lines;
     }
 
     public void Start()
@@ -876,7 +937,7 @@ public sealed class ImportQueue : IDisposable
         lock (_gate)
         {
             if (_loop is not null) return;
-            if (_prunedLogs) SaveLocked();
+            SaveLocked();
             _stopped = false;
             _loop = new CancellationTokenSource();
             var ct = _loop.Token;
@@ -908,6 +969,7 @@ public sealed class ImportQueue : IDisposable
             if (_account != account)
             {
                 _account = account;
+                _headerDirty = true;
                 SaveLocked();
             }
         }
@@ -980,64 +1042,61 @@ public sealed class ImportQueue : IDisposable
     public void Dispose()
     {
         StopAsync().GetAwaiter().GetResult();
-        _wake.Dispose();
+        lock (_gate) _store.Dispose();
     }
+
+    private static ImportStepKind ParallelKind(ImportStepKind kind) =>
+        kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? ImportStepKind.Attach : kind;
+
+    private static (string Channel, string Sha256)? UploadKey(QueueItem item, ImportStepKind kind) =>
+        kind is ImportStepKind.Encode or ImportStepKind.Upload && item.Sha256 is { } sha ? (item.ChannelId, sha) : null;
 
     /// <summary>Starts every step that may run now; answers how many started (the loop calls it, and so can tests).</summary>
     internal int Pump()
     {
-        static ImportStepKind ParallelKind(ImportStepKind kind) =>
-            kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? ImportStepKind.Attach : kind;
-
         var started = new List<(QueueItem Item, StepState Step, CancellationTokenSource Cts, (string, string)? UploadKey)>();
         lock (_gate)
         {
             if (_stopped) return 0;
-            var now = _time.GetUtcNow();
-            var busy = Enum.GetValues<ImportStepKind>().ToDictionary(k => k, k => _items.Count(i => i.CurrentStep is { Status: StepStatus.Running } s && ParallelKind(s.Kind) == k));
-            foreach (var item in _items.OrderBy(i => i.CreatedAt))
+            _schedule.MakeReady(_time.GetUtcNow());
+            while (_schedule.Next(_steps.Keys, (item, kind) =>
             {
-                if (item.Paused || item.NoVideo || _running.ContainsKey(item.Id)) continue;
-                var step = item.CurrentStep;
-                if (step is null || step.Status != StepStatus.Pending) continue;
-                if (step.NextAttemptAt is { } at && at > now) continue;
+                var parallel = ParallelKind(kind);
+                return _busy.GetValueOrDefault(parallel) < _settings.ParallelFor(parallel)
+                    && (UploadKey(item, kind) is not { } key || !_runningUploads.Contains(key));
+            }) is { } item)
+            {
+                var step = item.CurrentStep!;
+                var uploadKey = UploadKey(item, step.Kind);
+                if (uploadKey is { } key) _runningUploads.Add(key);
                 var parallel = ParallelKind(step.Kind);
-                if (busy[parallel] >= _settings.ParallelFor(parallel)) continue;
-                if (!_steps.ContainsKey(step.Kind)) continue;
-                // Admin API reuses the upload for the same content in the same channel, including across batches.
-                (string, string)? uploadKey = null;
-                if (step.Kind is ImportStepKind.Encode or ImportStepKind.Upload && item.Sha256 is { } sha)
-                {
-                    uploadKey = (item.ChannelId, sha);
-                    if (!_runningUploads.Add(uploadKey.Value)) continue;
-                }
-                busy[parallel]++;
+                _busy[parallel] = _busy.GetValueOrDefault(parallel) + 1;
                 step.Status = StepStatus.Running;
                 step.Attempts++;
                 step.NextAttemptAt = null;
                 item.Progress = 0;
                 if (step.Kind == ImportStepKind.Encode) item.EncodeRun = item.ServerEncodes;
-                if (step.WaitingOnServer) { }
-                else if (step.Attempts == 1) AppendLog(item, LogLevel.Info, "started", $"{step.Kind}: started", step.Kind.ToString());
-                else AppendLog(item, LogLevel.Info, "attempt", $"{step.Kind}: attempt {step.Attempts}", step.Kind.ToString(), step.Attempts.ToString(System.Globalization.CultureInfo.InvariantCulture));
-                // Of its own, not linked to the loop's: StopAsync cancels each, and nothing starts after it. Letting go of a linked one
-                // waits for a cancellation in flight, which may be waiting for the lock this is under
+                if (!step.WaitingOnServer)
+                {
+                    if (step.Attempts == 1) AppendLog(item, LogLevel.Info, "started", $"{step.Kind}: started", step.Kind.ToString());
+                    else AppendLog(item, LogLevel.Info, "attempt", $"{step.Kind}: attempt {step.Attempts}", step.Kind.ToString(), step.Attempts.ToString(CultureInfo.InvariantCulture));
+                }
+
                 var cts = new CancellationTokenSource();
                 _running[item.Id] = cts;
+                _dirty.Add(item);
                 started.Add((item, step, cts, uploadKey));
             }
-            if (started.Count > 0) SaveLocked();
-        }
-        foreach (var (item, step, cts, uploadKey) in started)
-        {
-            Notify(item.Id);
-            var task = Task.Run(() => RunStepAsync(item, step, cts, uploadKey));
-            lock (_gate)
+            if (started.Count > 0)
             {
+                SaveLocked();
                 _stepTasks.RemoveAll(t => t.IsCompleted);
-                _stepTasks.Add(task);
+                // Register the work under the lock so shutdown always waits for it.
+                foreach (var (item, step, cts, uploadKey) in started)
+                    _stepTasks.Add(Task.Run(() => RunStepAsync(item, step, cts, uploadKey)));
             }
         }
+        foreach (var (item, _, _, _) in started) Notify(item.Id);
         return started.Count;
     }
 
@@ -1053,20 +1112,27 @@ public sealed class ImportQueue : IDisposable
         WorkFiles.Sweep(_work.Renditions, unfinished);
     }
 
+    private void Wake() => _wake.Writer.TryWrite(0);
+
     private async Task LoopAsync(CancellationToken ct)
     {
         Sweep();
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var tick = timer.WaitForNextTickAsync(ct).AsTask();
+        var signal = _wake.Reader.WaitToReadAsync(ct).AsTask();
         while (!ct.IsCancellationRequested)
         {
             Pump();
             LookAtFiles(ct);
-            try
+            if (await Task.WhenAny(tick, signal).ConfigureAwait(false) == signal)
             {
-                await _wake.WaitAsync(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
+                _wake.Reader.TryRead(out _);
+                signal = _wake.Reader.WaitToReadAsync(ct).AsTask();
             }
-            catch (OperationCanceledException)
+            else
             {
-                return;
+                await tick.ConfigureAwait(false);
+                tick = timer.WaitForNextTickAsync(ct).AsTask();
             }
         }
     }
@@ -1095,11 +1161,11 @@ public sealed class ImportQueue : IDisposable
                 step.Status = StepStatus.Pending;
                 step.Attempts = Math.Max(0, step.Attempts - 1);
                 step.WaitingOnServer = wasWaiting;
-                if (_items.Contains(item)) AppendLog(item, LogLevel.Info, "stopped", $"{step.Kind}: stopped", step.Kind.ToString());
+                if (Contains(item)) AppendLog(item, LogLevel.Info, "stopped", $"{step.Kind}: stopped", step.Kind.ToString());
                 Finish(item);
             }
             Notify(item.Id);
-            _wake.Release();
+            Wake();
             return;
         }
         catch (Exception ex)
@@ -1111,11 +1177,11 @@ public sealed class ImportQueue : IDisposable
         IReadOnlyList<LogLine>? logSnapshot = null;
         lock (_gate)
         {
-            if (!_items.Contains(item))
+            if (!Contains(item))
             {
                 // The file was removed while this attempt ended. There is no longer a log or failure to report.
                 Finish(item);
-                _wake.Release();
+                Wake();
                 return;
             }
             if (failure is null && result == StepResult.NoVideo)
@@ -1188,13 +1254,13 @@ public sealed class ImportQueue : IDisposable
                     if (!step.CanTryAgain) item.Paused = false;
                     reference = StepFailedException.Answers(failure) ? "" : ErrorReport.NewRef();
                     AppendLog(item, LogLevel.Error, "failed", $"{step.Kind}: failed after {step.Attempts} attempt(s): {message}" + (reference.Length > 0 ? $" (reference {reference})" : ""), [step.Kind.ToString(), attempts, code, reference, message, .. read]);
-                    logSnapshot = item.Log.ToList();
+                    logSnapshot = HistoryLocked(item);
                 }
             }
             Finish(item);
         }
         Notify(item.Id);
-        _wake.Release();
+        Wake();
 
         if (reference is not null && _sink is not null)
         {
@@ -1206,7 +1272,7 @@ public sealed class ImportQueue : IDisposable
             {
                 lock (_gate)
                 {
-                    if (_items.Contains(item))
+                    if (Contains(item))
                         AppendLog(item, LogLevel.Warning, "report_failed", $"The failure could not be reported to the server: {Describe(ex)}", ErrorCode(ex), Describe(ex));
                 }
             }
@@ -1219,11 +1285,13 @@ public sealed class ImportQueue : IDisposable
             if (step.Kind == ImportStepKind.Upload && (i.UploadUrl is not null || i.Renditions is { Sent: true } or { StagingId: not null })) i.UploadOpened = true;
             // Not let go of: it has no timer and no handle, and its cancellation may still be running
             _running.Remove(i.Id);
+            _busy[ParallelKind(step.Kind)]--;
             if (uploadKey is { } key) _runningUploads.Remove(key);
             i.Wait = StepWait.None;
             i.Copying = false;
             // Removed while it ran: its files are free now
-            if (!_items.Contains(i)) DeleteWork(new[] { i });
+            if (!Contains(i)) DeleteWork(new[] { i });
+            else _dirty.Add(i);
             SaveLocked();
         }
     }
@@ -1284,14 +1352,18 @@ public sealed class ImportQueue : IDisposable
         bool changed;
         lock (_gate)
         {
-            var item = _items.FirstOrDefault(i => i.Id == id);
+            var item = Find(id);
             changed = item is not null && change(item);
-            if (changed) SaveLocked();
+            if (changed)
+            {
+                _dirty.Add(item!);
+                SaveLocked();
+            }
         }
         if (changed)
         {
             Notify(id);
-            _wake.Release();
+            Wake();
         }
     }
 
@@ -1300,74 +1372,101 @@ public sealed class ImportQueue : IDisposable
     private void AppendLog(QueueItem item, LogLevel level, string code, string text, params string[] args)
     {
         item.Log.Add(new LogLine(_time.GetUtcNow(), level, text, code, args.Length == 0 ? null : args));
-        if (item.Log.Count > MaxLogLines) item.Log.RemoveRange(0, item.Log.Count - MaxLogLines);
+        ArchiveEarlierLog(item);
+        _dirty.Add(item);
+    }
+
+    private void ArchiveEarlierLog(QueueItem item)
+    {
+        var (start, earlier) = LogAttempts.Current(item.Log);
+        var count = Math.Max(start, item.Log.Count - MaxLogLines);
+        if (count == 0) return;
+        if (!_archive.TryGetValue(item.Id, out var pending)) _archive[item.Id] = pending = [];
+        pending.AddRange(item.Log.Take(count));
+        item.Log.RemoveRange(0, count);
+        item.EarlierLogAttempts += earlier;
     }
 
     private const int VideoProbeVersion = 1;
 
     private sealed record Saved(QueueSettings Settings, List<QueueItem> Items, bool AllPaused = false, string? Account = null, int VideoProbeVersion = 0);
 
-    private void Load()
+    private void Load(string legacyPath)
     {
-        if (!File.Exists(_path)) return;
+        if (_store.ReadHeader() is { } header)
+        {
+            (_settings, _allPaused, _account) = (header.Settings, header.AllPaused, header.Account);
+            foreach (var item in _store.ReadItems()) Restore(item, header.VideoProbeVersion, migrate: false);
+            return;
+        }
+        _headerDirty = true;
+        if (!File.Exists(legacyPath)) return;
         try
         {
-            var saved = JsonSerializer.Deserialize<Saved>(File.ReadAllText(_path), Json);
-            if (saved is null) return;
-            _settings = saved.Settings ?? new QueueSettings();
-            _allPaused = saved.AllPaused;
-            _account = saved.Account;
-            foreach (var item in saved.Items ?? new List<QueueItem>())
-            {
-                // Logs live inside their queue item. An older caller could add the same object again
-                // with its previous log still attached. A second "added" starts a new entry's history.
-                var lastAdded = item.Log.FindLastIndex(line => line.Code == "added");
-                var currentLife = lastAdded > item.Log.FindIndex(line => line.Code == "added") ? lastAdded : 0;
-                var discard = Math.Max(currentLife, item.Log.Count - MaxLogLines);
-                if (discard > 0)
-                {
-                    item.Log.RemoveRange(0, discard);
-                    _prunedLogs = true;
-                }
-                // A step that was running when the app closed starts again (an upload from its saved offset)
-                foreach (var step in item.Steps.Where(s => s.Status == StepStatus.Running))
-                {
-                    step.Status = StepStatus.Pending;
-                    // The app closed while the paused step was stopping: that was no attempt
-                    if (item.Paused) step.Attempts = Math.Max(0, step.Attempts - 1);
-                }
-                item.AddMissingSteps();
-                // Older queues also saved these flags for checks that did not get an answer.
-                if (saved.VideoProbeVersion < VideoProbeVersion) item.VideoChecked = item.VideoProbed = false;
-                if (item.CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "no_video" } noVideo)
-                {
-                    SkipNoVideo(item, noVideo);
-                    var at = item.Log.FindLastIndex(line => line.Code == "failed" && line.Args is { Length: > 2 } args && args[2] == "no_video");
-                    var (code, message) = item.ServerItemId is null
-                        ? ("no_video", NoVideoMessage)
-                        : ("no_video_found", "No video track found");
-                    if (at >= 0) item.Log[at] = new LogLine(item.Log[at].At, LogLevel.Info, message, code);
-                    else AppendLog(item, LogLevel.Info, code, message);
-                }
-                // Saved by a version that did not note it, or the app ended in the middle of the upload
-                if (item.UploadUrl is not null && item.EncodeStep is { Status: StepStatus.Done or StepStatus.Skipped }) item.UploadOpened = true;
-                if (item.Phase != ItemPhase.Paused) item.Paused = false;
-                _items.Add(item);
-            }
+            using var stream = File.OpenRead(legacyPath);
+            if (JsonSerializer.Deserialize<Saved>(stream, Json) is not { } saved) return;
+            (_settings, _allPaused, _account) = (saved.Settings ?? new QueueSettings(), saved.AllPaused, saved.Account);
+            foreach (var item in saved.Items ?? []) Restore(item, saved.VideoProbeVersion, migrate: true);
+            SaveLocked();
         }
         catch (Exception ex) when (ex is JsonException or IOException)
         {
-            // An unreadable queue is kept beside the new one for support, never silently lost
-            File.Copy(_path, _path + ".unreadable-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss"), overwrite: true);
+            // Keep the legacy queue available for recovery if its contents could not be read.
+            File.Copy(legacyPath, legacyPath + ".unreadable-" + DateTime.UtcNow.ToString("yyyyMMddHHmmss"), overwrite: true);
+        }
+
+        void Restore(QueueItem item, int probeVersion, bool migrate)
+        {
+            if (migrate)
+            {
+                // An older caller could add the same object again with its previous log still attached.
+                var lastAdded = item.Log.FindLastIndex(line => line.Code == "added");
+                if (lastAdded > item.Log.FindIndex(line => line.Code == "added")) item.Log.RemoveRange(0, lastAdded);
+            }
+            // A step that was running when the app closed starts again (an upload from its saved offset)
+            foreach (var step in item.Steps.Where(s => s.Status == StepStatus.Running))
+            {
+                step.Status = StepStatus.Pending;
+                // The app closed while the paused step was stopping: that was no attempt
+                if (item.Paused) step.Attempts = Math.Max(0, step.Attempts - 1);
+            }
+            item.AddMissingSteps();
+            // Older queues also saved these flags for checks that did not get an answer.
+            if (probeVersion < VideoProbeVersion) item.VideoChecked = item.VideoProbed = false;
+            if (item.CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "no_video" } noVideo)
+            {
+                SkipNoVideo(item, noVideo);
+                var at = item.Log.FindLastIndex(line => line.Code == "failed" && line.Args is { Length: > 2 } args && args[2] == "no_video");
+                var (code, message) = item.ServerItemId is null
+                    ? ("no_video", NoVideoMessage)
+                    : ("no_video_found", "No video track found");
+                if (at >= 0) item.Log[at] = new LogLine(item.Log[at].At, LogLevel.Info, message, code);
+                else AppendLog(item, LogLevel.Info, code, message);
+            }
+            // Saved by a version that did not note it, or the app ended in the middle of the upload
+            if (item.UploadUrl is not null && item.EncodeStep is { Status: StepStatus.Done or StepStatus.Skipped }) item.UploadOpened = true;
+            if (item.Phase != ItemPhase.Paused) item.Paused = false;
+            ArchiveEarlierLog(item);
+            AddEntry(item);
+            _schedule.Update(item, _sequence, running: false);
+            if (migrate || _archive.ContainsKey(item.Id)) _dirty.Add(item);
         }
     }
 
     private void SaveLocked()
     {
-        // Pause all ends with the last file it paused (resumed, finished or removed)
-        _allPaused = HeldLocked;
-        AtomicFile.Write(_path, JsonSerializer.Serialize(new Saved(_settings, _items, _allPaused, _account, VideoProbeVersion), Json));
-        _prunedLogs = false;
+        var held = HeldLocked;
+        if (_allPaused != held) _headerDirty = true;
+        _allPaused = held;
+        if (!_headerDirty && _dirty.Count == 0 && _removed.Count == 0) return;
+        var header = _headerDirty ? new QueueStore.Header(_settings, _allPaused, _account, VideoProbeVersion) : null;
+        _store.Save(header, _dirty, _removed, _archive);
+        foreach (var item in _dirty)
+            _schedule.Update(item, _byId[item.Id].Sequence, _running.ContainsKey(item.Id));
+        _dirty.Clear();
+        _removed.Clear();
+        _archive.Clear();
+        _headerDirty = false;
     }
 
     private sealed class Context : IStepContext
@@ -1386,8 +1485,9 @@ public sealed class ImportQueue : IDisposable
         {
             lock (_queue._gate)
             {
-                if (!_queue._items.Contains(_item)) return;
+                if (!_queue.Contains(_item)) return;
                 _queue.AppendLog(_item, level, code, text, args);
+                if (_queue._archive.TryGetValue(_item.Id, out var pending) && pending.Count >= MaxLogLines) Save();
             }
             _queue.Notify(_item.Id);
         }
@@ -1403,7 +1503,12 @@ public sealed class ImportQueue : IDisposable
 
         public void Save()
         {
-            lock (_queue._gate) _queue.SaveLocked();
+            lock (_queue._gate)
+            {
+                if (!_queue.Contains(_item)) return;
+                _queue._dirty.Add(_item);
+                _queue.SaveLocked();
+            }
         }
 
         public void Waiting(StepWait wait)

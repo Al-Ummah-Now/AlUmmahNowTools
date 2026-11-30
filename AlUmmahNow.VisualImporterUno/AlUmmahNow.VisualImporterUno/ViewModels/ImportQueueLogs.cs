@@ -4,22 +4,33 @@ using AlUmmahNow.VisualImporterUno.Shell;
 namespace AlUmmahNow.VisualImporterUno.ViewModels;
 
 /// <summary>The open inline log and the actions that use the full retained history of a file.</summary>
-internal sealed class ImportQueueLogs(ImportQueue queue, ImportApiClient api, IReadOnlyList<QueueRow> rows)
+internal sealed class ImportQueueLogs(ImportQueue queue, ImportApiClient api)
 {
+    public QueueRow? OpenRow { get; private set; }
+
     public void Toggle(QueueRow row)
     {
-        if (row.ShowLog)
-        {
-            row.ShowLog = false;
-            return;
-        }
-
-        if (rows.FirstOrDefault(other => other.ShowLog) is { } open) open.ShowLog = false;
+        var wasOpen = ReferenceEquals(OpenRow, row);
+        Close();
+        if (wasOpen) return;
+        OpenRow = row;
         Refresh(row);
         row.ShowLog = true;
     }
 
-    public void Refresh(QueueRow row) => row.SetLog(queue.LogLines(row.Id));
+    public void Close()
+    {
+        if (OpenRow is not { } row) return;
+        row.ShowLog = false;
+        row.SetLog([]);
+        OpenRow = null;
+    }
+
+    public void Refresh(QueueRow row)
+    {
+        var (lines, earlier) = queue.RecentLog(row.Id);
+        row.SetLog(lines, earlier);
+    }
 
     public IReadOnlyList<LogEntry> History(QueueRow row)
     {
@@ -41,7 +52,7 @@ internal sealed class ImportQueueLogs(ImportQueue queue, ImportApiClient api, IR
     public async Task<string?> SendDiagnosticAsync(QueueRow row)
     {
         if (row.SendingLog) return null;
-        var item = queue.Items.FirstOrDefault(i => i.Id == row.Id);
+        var item = queue.Find(row.Id);
         if (item is null) return null;
         var lines = queue.LogLines(item);
         if (lines.Count == 0)

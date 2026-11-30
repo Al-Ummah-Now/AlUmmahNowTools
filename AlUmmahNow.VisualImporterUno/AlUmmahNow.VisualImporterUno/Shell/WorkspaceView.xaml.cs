@@ -1,6 +1,8 @@
 using AlUmmahNow.VisualImporterUno.Views;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Linq;
@@ -38,10 +40,21 @@ namespace AlUmmahNow.VisualImporterUno.Shell
 
         private ViewState _currentView = ViewState.Dashboard;
         private bool _isClosing;
+        private bool _settingPane;
+        private long? _paneChanged;
 
         public WorkspaceView(string? startPage = null)
         {
             InitializeComponent();
+            ApplyPane(ShellState.Current.Preferences.NavigationCollapsed);
+            NavView.Loaded += (_, _) =>
+            {
+                // NavigationView may close its pane while it applies the template and initial selection.
+                ApplyPane(ShellState.Current.Preferences.NavigationCollapsed);
+                _paneChanged ??= NavView.RegisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty, PaneChanged);
+            };
+            foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
+                AutomationProperties.SetName(item, item.Content?.ToString() ?? "");
             // Social sources are managed by super admins only (wiki TOOLS-ADMIN TA-13): nobody else sees the page in the menu
             SocialSourcesItem.Visibility = ShellState.Current?.Session.Profile?.Can(ViewModels.SocialSourcesViewModel.Permission) == true ? Visibility.Visible : Visibility.Collapsed;
             var start = Pages.FirstOrDefault(p => string.Equals(p.Key, startPage, StringComparison.OrdinalIgnoreCase));
@@ -102,13 +115,49 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             }
         }
 
-        private void NavView_DisplayModeChanged(NavigationView sender, NavigationViewDisplayModeChangedEventArgs args)
+        private void PaneChanged(DependencyObject sender, DependencyProperty property)
         {
-            // The menu button only earns its place when the pane is folded; a wide window keeps the pane open
-            sender.IsPaneToggleButtonVisible = args.DisplayMode != NavigationViewDisplayMode.Expanded;
-            // Folded away, the menu button sits at the start of the top row; the title steps past it
-            PageHeader.Margin = args.DisplayMode == NavigationViewDisplayMode.Minimal ? new Thickness(64, 12, 16, 8) : new Thickness(24, 20, 24, 12);
-            PageSubtitle.Visibility = args.DisplayMode == NavigationViewDisplayMode.Minimal ? Visibility.Collapsed : Visibility.Visible;
+            if (_settingPane || _isClosing) return;
+            var collapsed = !NavView.IsPaneOpen;
+            ApplyPane(collapsed);
+            ShellState.Current.SetNavigationCollapsed(collapsed);
+        }
+
+        private void ApplyPane(bool collapsed)
+        {
+            _settingPane = true;
+            try
+            {
+                NavView.PaneDisplayMode = collapsed ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left;
+                NavView.IsPaneOpen = !collapsed;
+            }
+            finally
+            {
+                _settingPane = false;
+            }
+            foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
+            {
+                ToolTipService.SetToolTip(item, collapsed && item.Content is string label
+                    ? new ToolTip { Content = Loc.PopupLine(label), FlowDirection = FlowDirection.LeftToRight }
+                    : null);
+            }
+            LabelPaneToggle();
+        }
+
+        private void LabelPaneToggle()
+        {
+            if (PaneToggle(NavView) is not { } toggle) return;
+            var label = Loc.Get(NavView.IsPaneOpen ? "Nav_Collapse" : "Nav_Expand");
+            AutomationProperties.SetName(toggle, label);
+            ToolTipService.SetToolTip(toggle, Loc.PopupLine(label));
+
+            static Button? PaneToggle(DependencyObject element)
+            {
+                if (element is Button { Name: "TogglePaneButton" } button) return button;
+                for (var index = 0; index < VisualTreeHelper.GetChildrenCount(element); index++)
+                    if (PaneToggle(VisualTreeHelper.GetChild(element, index)) is { } found) return found;
+                return null;
+            }
         }
 
         private void ContentFrame_NavigationFailed(object sender, NavigationFailedEventArgs e)
@@ -146,6 +195,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         public void Dispose()
         {
             _isClosing = true;
+            if (_paneChanged is { } callback) NavView.UnregisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty, callback);
         }
     }
 }

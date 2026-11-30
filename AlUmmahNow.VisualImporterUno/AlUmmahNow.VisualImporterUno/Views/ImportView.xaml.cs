@@ -5,11 +5,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -34,12 +37,73 @@ public sealed partial class ImportView : Page
         AutomationProperties.SetName(RemoveAllButton, Loc.Get("Import_RemoveAllConfirm"));
         Loaded += (_, _) =>
         {
+            var fixture = ImportWorkspace.Current.IsDemo && Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_FIXTURE") is { Length: > 0 };
+            var clock = fixture ? System.Diagnostics.Stopwatch.StartNew() : null;
             ViewModel.Attach();
+            if (clock is not null)
+            {
+                Console.WriteLine($"import UI attach: {clock.Elapsed.TotalMilliseconds:F0} ms");
+                DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                {
+                    UpdateLayout();
+                    using var process = System.Diagnostics.Process.GetCurrentProcess();
+                    Console.WriteLine($"import UI first layout: {clock.Elapsed.TotalMilliseconds:F0} ms, RSS {process.WorkingSet64 / 1048576d:F1} MiB, managed {GC.GetTotalMemory(false) / 1048576d:F1} MiB");
+                });
+            }
             SetChannelValueDirection();
             KeepLastWords(PageContent);
             OpenDemoDialog();
         };
         Unloaded += (_, _) => ViewModel.Detach();
+    }
+
+    private readonly SemaphoreSlim _thumbnailReads = new(2);
+
+    private async void ReviewElementPrepared(ItemsRepeater sender, ItemsRepeaterElementPreparedEventArgs args)
+    {
+        if (args.Element is not FrameworkElement { DataContext: ReviewRow row } element
+            || row.Video.ThumbnailPath is not { } path || FindChild<Image>(element) is not { } image) return;
+
+        var load = new CancellationTokenSource();
+        image.Tag = load;
+        try
+        {
+            await _thumbnailReads.WaitAsync(load.Token);
+            try
+            {
+                await using var file = await Task.Run(() => File.OpenRead(path), load.Token);
+                if (file.Length > AttachStep.MaxThumbnailBytes || load.IsCancellationRequested) return;
+                using var stream = file.AsRandomAccessStream();
+                // Decode for the small preview, at the window's display density.
+                var preview = new BitmapImage { DecodePixelWidth = (int)Math.Ceiling(image.Width * (XamlRoot?.RasterizationScale ?? 1)) };
+                await preview.SetSourceAsync(stream);
+                if (load.IsCancellationRequested) return;
+                image.Source = preview;
+                image.Visibility = Visibility.Visible;
+            }
+            finally
+            {
+                _thumbnailReads.Release();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or OperationCanceledException or System.Runtime.InteropServices.COMException)
+        {
+            // Removing or changing a local preview does not affect the import.
+        }
+        finally
+        {
+            if (ReferenceEquals(image.Tag, load)) image.Tag = null;
+            load.Dispose();
+        }
+    }
+
+    private void ReviewElementClearing(ItemsRepeater sender, ItemsRepeaterElementClearingEventArgs args)
+    {
+        if (FindChild<Image>(args.Element) is not { } image) return;
+        if (image.Tag is CancellationTokenSource load) load.Cancel();
+        image.Tag = null;
+        image.Source = null;
+        image.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>
@@ -477,7 +541,7 @@ public sealed partial class ImportView : Page
         {
             var (remove, files) = ViewModel.RemoveAllRequest();
             if (files.Count == 0 || !await ConfirmDialog.AskAsync(remove, XamlRoot)) return;
-            ViewModel.RemoveAll(files);
+            await ViewModel.RemoveAllAsync(files);
             // The button went with the queue: the keyboard goes on from the folder
             if (ViewModel.QueueIsEmpty) BrowseButton.Focus(FocusState.Programmatic);
         }

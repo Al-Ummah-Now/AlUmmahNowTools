@@ -17,7 +17,9 @@ public static class AppUpdates
     /// <summary>An import step is running: never restart for an update then.</summary>
     public static bool IsBusy() =>
         Environment.GetEnvironmentVariable("TOOLS_DEMO_UPDATE") == "ready-busy" ||
-        ImportWorkspace.IfStarted is { } workspace && workspace.Queue.Items.Any(i => i.CurrentStep?.Status == StepStatus.Running);
+        ImportWorkspace.IfStarted is { } workspace && (workspace.IsDemo
+            ? workspace.Queue.Items.Any(i => i.CurrentStep?.Status == StepStatus.Running)
+            : workspace.Queue.HasRunningSteps);
 
     /// <summary>This build's version (2026.11.22[.N]); "0.0.0" for a development build without one.</summary>
     public static string InstalledVersion =>
