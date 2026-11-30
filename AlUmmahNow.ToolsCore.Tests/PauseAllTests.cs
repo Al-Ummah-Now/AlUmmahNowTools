@@ -56,7 +56,15 @@ public class PauseAllTests
             _kind = kind;
             Step = new ScriptedStep(kind, (_, context, ct) => Run(context, ct));
             Queue = Open(Step);
-            var item = QueueItem.For(Video(), "b1", "ch1", Clock.Now);
+            var video = Video();
+            if (kind == ImportStepKind.ExistingThumbnail) video = video with { ThumbnailPath = "a.jpg" };
+            if (kind == ImportStepKind.ExistingCaption) video = video with { Captions = [new CaptionFile("en", "a.en.vtt")] };
+            var item = QueueItem.For(video, "b1", "ch1", Clock.Now);
+            if (kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption)
+            {
+                item.AlreadyImported = true;
+                item.AttachToExisting();
+            }
             Id = item.Id;
             Queue.Add(new[] { item });
         }
@@ -82,7 +90,7 @@ public class PauseAllTests
             switch (state)
             {
                 case PauseAllTests.State.Queued:
-                    await Until(() => Item.CurrentStep!.Kind == _kind || Item.Steps.Where(s => s.Kind < _kind).All(s => s.Status == StepStatus.Done) || Step.Runs > 0, hold: true);
+                    await Until(() => Item.CurrentStep?.Kind == _kind || Step.Runs > 0, hold: true);
                     break;
                 case PauseAllTests.State.Running:
                     Run = async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return StepResult.Done; };
@@ -116,7 +124,7 @@ public class PauseAllTests
         /// <summary>Up to just before the step: the step's own slot is held by not pumping once the steps before it are done.</summary>
         private async Task Until(Func<bool> done, bool hold) => await Temp.WaitUntil(() =>
         {
-            if (hold && Item.Steps.Where(s => s.Kind < _kind).All(s => s.Status == StepStatus.Done)) return true;
+            if (hold && Item.CurrentStep?.Kind == _kind) return true;
             Queue.Pump();
             return done();
         });
@@ -186,7 +194,8 @@ public class PauseAllTests
         Assert.False(rig.Item.Paused);
         Assert.NotEqual(ItemPhase.Paused, rig.Item.Phase);
         Assert.Single(rig.Queue.LogLines(rig.Id), l => l.Code == "resumed");
-        Assert.All(rig.Item.Steps.Where(s => s.Kind < kind), s => Assert.Equal(StepStatus.Done, s.Status));
+        Assert.All(rig.Item.Steps.Where(s => s.Kind < kind),
+            s => Assert.Equal(rig.Item.AlreadyImported ? StepStatus.Skipped : StepStatus.Done, s.Status));
         await rig.Until(() => rig.Item.Phase == ItemPhase.Done);
         Assert.Equal(runs + 1, rig.Step.Runs);
     }
@@ -267,7 +276,8 @@ public class PauseAllTests
         AssertPaused(third);
         rig.Clock.Now += TimeSpan.FromMinutes(1);
         await rig.Until(() => rig.Item.Phase == ItemPhase.Done);
-        Assert.All(new[] { other, third }, i => Assert.All(i.Steps, s => Assert.Equal(StepStatus.Pending, s.Status)));
+        Assert.All(new[] { other, third }, i => Assert.All(i.Steps, s =>
+            Assert.Equal(s.Kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? StepStatus.Skipped : StepStatus.Pending, s.Status)));
 
         // The last paused file resumed on its own ends Pause all: files added then just run
         rig.Queue.Resume(other.Id);

@@ -334,7 +334,7 @@ public class EncodeStepTests
         var (item, server, api, work) = Setup();
         server.Inner.AlreadyImportedSha = item.Sha256;
         var media = new FakeMedia();
-        Assert.Equal(StepResult.SkipRest, await Step(api, work, media).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal(StepResult.AlreadyUploaded, await Step(api, work, media).RunAsync(item, new RecordingContext(), default));
         Assert.Equal(0, media.Encodes);
     }
 

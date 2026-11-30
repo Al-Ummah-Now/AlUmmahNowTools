@@ -418,6 +418,7 @@ internal sealed class FakeServer : HttpMessageHandler
     public int DeleteFailures;
     /// <summary>Answer 503 to this many sidecar calls first</summary>
     public int SidecarFailures;
+    public Func<string, (HttpStatusCode Status, string Outcome)>? ExistingSidecar;
     public JsonNode? LastItemBody;
     public JsonNode? LastSidecars;
 
@@ -456,6 +457,15 @@ internal sealed class FakeServer : HttpMessageHandler
             LastSidecars = JsonNode.Parse(body);
             if (SidecarFailures-- > 0) return Json(HttpStatusCode.ServiceUnavailable, "{\"success\":false,\"code\":\"internal_error\",\"error\":\"down\"}");
             return Json(HttpStatusCode.Accepted, "{\"success\":true,\"result\":{\"jobId\":\"job-9\"}}");
+        }
+        if (path.EndsWith("/existing-sidecar") && ExistingSidecar is not null)
+        {
+            var input = JsonNode.Parse(body)!;
+            var part = input["captions"]?[0]?["language"]?.GetValue<string>() ?? "thumbnail";
+            var (status, outcome) = ExistingSidecar(part);
+            return status == HttpStatusCode.OK
+                ? Json(status, JsonSerializer.Serialize(new { success = true, result = new { outcome } }))
+                : Json(status, """{"success":false,"code":"internal_error","error":"Storage unavailable"}""");
         }
         if (path.EndsWith("/failed") || path.EndsWith("/errors")) return Json(HttpStatusCode.OK, "{\"success\":true,\"result\":{}}");
 
@@ -965,14 +975,64 @@ public class UploadStepTests
     }
 
     [Fact]
-    public async Task A_file_the_channel_already_has_is_not_uploaded_and_skips_the_rest()
+    public async Task A_file_the_channel_already_has_is_not_uploaded_again()
     {
         var server = new FakeServer { AlreadyImportedSha = new string('a', 64) };
         var (item, _) = Item(100, new string('a', 64));
-        Assert.Equal(StepResult.SkipRest, await Step(server).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal(StepResult.AlreadyUploaded, await Step(server).RunAsync(item, new RecordingContext(), default));
         Assert.True(item.AlreadyImported);
         Assert.Equal("vid-old", item.VideoId);
         Assert.Empty(server.Uploads);
+    }
+
+    [Fact]
+    public async Task A_second_folder_run_attaches_missing_sidecars_and_retries_only_the_failed_language_after_reopening()
+    {
+        var server = new FakeServer { AlreadyImportedSha = new string('a', 64) };
+        var unavailable = true;
+        server.ExistingSidecar = part => part switch
+        {
+            "ar" when unavailable => (HttpStatusCode.ServiceUnavailable, ""),
+            "en" => (HttpStatusCode.OK, "differs"),
+            _ => (HttpStatusCode.OK, "added"),
+        };
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
+        var steps = new IImportStep[] { Step(server), new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail), new ExistingSidecarStep(api, ImportStepKind.ExistingCaption) };
+        var (item, path) = Item(100, server.AlreadyImportedSha);
+        var dir = Path.GetDirectoryName(path)!;
+        var name = Path.GetFileNameWithoutExtension(path);
+        Temp.Write(dir, Path.Combine(".thumbs", name + ".jpg"), "image");
+        Temp.Write(dir, name + ".ar.vtt", "WEBVTT\n");
+        Temp.Write(dir, name + ".en.vtt", "WEBVTT\n");
+        item.Video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+        foreach (var step in item.Steps.Where(s => s.Kind is ImportStepKind.Hash or ImportStepKind.Encode)) step.Status = StepStatus.Skipped;
+        var state = Path.Combine(dir, "queue.json");
+        using (var queue = new ImportQueue(state, steps))
+        {
+            queue.Settings.MaxAttempts = 1;
+            queue.Add([item]);
+            await RunUntil(queue, () => item.Phase == ItemPhase.Failed);
+            Assert.True(item.CanRetry);
+            Assert.Equal("ar", item.CurrentStep!.CaptionLanguage);
+            Assert.Equal("differs", item.Steps.Single(s => s.CaptionLanguage == "en").SidecarOutcome);
+        }
+
+        unavailable = false;
+        using var resumed = new ImportQueue(state, steps);
+        item = Assert.Single(resumed.Items);
+        resumed.Retry(item.Id);
+        await RunUntil(resumed, () => item.Phase == ItemPhase.Done);
+        Assert.True(item.AlreadyImported);
+        Assert.Equal(2, item.Steps.Count(s => s.SidecarOutcome == "added"));
+        Assert.Equal(4, server.Calls.Count(c => c.Path == "/api/admin/import/items/item-old/existing-sidecar"));
+        Assert.Empty(server.Uploads);
+        Assert.DoesNotContain(server.Calls, c => c.Path.Contains("/tus", StringComparison.Ordinal));
+
+        static Task RunUntil(ImportQueue queue, Func<bool> done) => Temp.WaitUntil(() =>
+        {
+            queue.Pump();
+            return done();
+        });
     }
 
     [Fact]

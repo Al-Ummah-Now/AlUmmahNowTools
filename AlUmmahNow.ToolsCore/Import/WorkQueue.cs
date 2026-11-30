@@ -20,6 +20,8 @@ public enum ImportStepKind
     Check,
     /// <summary>Asks the server to translate the transcript into the other site language (TA-13, TA-20)</summary>
     Translate,
+    ExistingThumbnail,
+    ExistingCaption,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -36,6 +38,8 @@ public enum StepStatus
 
 public sealed class StepState
 {
+    public string? CaptionLanguage { get; set; }
+    public string? SidecarOutcome { get; set; }
     public ImportStepKind Kind { get; set; }
     public StepStatus Status { get; set; }
     public int Attempts { get; set; }
@@ -202,7 +206,11 @@ public sealed class QueueItem
     /// <summary>The hash of what is being sent (not saved: after a restart what was sent is read again)</summary>
     [JsonIgnore] internal SentSoFar? Sending { get; set; }
 
-    [JsonIgnore] public StepState? CurrentStep => Steps.FirstOrDefault(s => s.Status is StepStatus.Pending or StepStatus.Running or StepStatus.Failed);
+    [JsonIgnore] public StepState? CurrentStep => AlreadyImported
+        ? Steps.FirstOrDefault(s => s.Status == StepStatus.Running)
+            ?? Steps.Where(s => s.Status == StepStatus.Pending).OrderBy(s => s.NextAttemptAt).FirstOrDefault()
+            ?? Steps.FirstOrDefault(s => s.Status == StepStatus.Failed)
+        : Steps.FirstOrDefault(s => s.Status is StepStatus.Pending or StepStatus.Running or StepStatus.Failed);
     [JsonIgnore] public DateTimeOffset? NextAttemptAt => CurrentStep?.NextAttemptAt;
 
     [JsonIgnore]
@@ -234,7 +242,7 @@ public sealed class QueueItem
     /// the file is not refused for good.
     /// </summary>
     [JsonIgnore]
-    internal bool EncodeOpen => !UploadOpened && Phase != ItemPhase.NoVideo
+    internal bool EncodeOpen => !AlreadyImported && !UploadOpened && Phase != ItemPhase.NoVideo
         && Steps.FirstOrDefault(s => s.Kind == ImportStepKind.Upload) is { Status: StepStatus.Pending }
         && CurrentStep is not { Status: StepStatus.Failed, CanTryAgain: false };
 
@@ -272,7 +280,7 @@ public sealed class QueueItem
 
     /// <summary>Its upload began and did not finish: removing the file stops it.</summary>
     [JsonIgnore]
-    public bool UploadUnfinished => Phase != ItemPhase.NoVideo && Steps.FirstOrDefault(s => s.Kind == ImportStepKind.Upload) is { Status: not (StepStatus.Done or StepStatus.Skipped) } upload
+    public bool UploadUnfinished => !AlreadyImported && Phase != ItemPhase.NoVideo && Steps.FirstOrDefault(s => s.Kind == ImportStepKind.Upload) is { Status: not (StepStatus.Done or StepStatus.Skipped) } upload
         && (upload.Status == StepStatus.Running || UploadUrl is not null);
 
     public static QueueItem For(ScannedVideo video, string batchId, string channelId, DateTimeOffset now, bool serverEncodes = false, TranscribeChoice? transcribe = null, bool translate = false) => new()
@@ -286,8 +294,22 @@ public sealed class QueueItem
         SpokenLanguage = transcribe?.Language,
         SpeechModel = transcribe?.Model,
         Translates = translate,
-        Steps = Enum.GetValues<ImportStepKind>().Select(k => new StepState { Kind = k }).ToList(),
+        Steps = Enum.GetValues<ImportStepKind>().Select(k => new StepState
+        {
+            Kind = k,
+            Status = k is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? StepStatus.Skipped : StepStatus.Pending,
+        }).ToList(),
     };
+
+    internal void AttachToExisting()
+    {
+        foreach (var step in Steps.Where(s => s.Status == StepStatus.Pending)) step.Status = StepStatus.Skipped;
+        var thumbnail = Steps.Single(s => s.Kind == ImportStepKind.ExistingThumbnail);
+        if (Video.ThumbnailPath is not null) thumbnail.Status = StepStatus.Pending;
+        if (Video.Captions.Count == 0) return;
+        Steps = Steps.Where(s => s.Kind != ImportStepKind.ExistingCaption).Concat(Video.Captions.Select(c =>
+            new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = c.Language })).ToList();
+    }
 
     /// <summary>
     /// A file saved by an older app has fewer steps: the missing ones are put in their places, as nothing to do
@@ -298,7 +320,8 @@ public sealed class QueueItem
         var kinds = Enum.GetValues<ImportStepKind>();
         if (Steps.Count == kinds.Length && Steps.Select(s => s.Kind).SequenceEqual(kinds)) return;
         var saved = Steps.GroupBy(s => s.Kind).ToDictionary(g => g.Key, g => g.First());
-        Steps = kinds.Select(k => saved.TryGetValue(k, out var s) ? s : new StepState { Kind = k, Status = StepStatus.Skipped }).ToList();
+        var captions = Steps.Where(s => s.Kind == ImportStepKind.ExistingCaption).Skip(1).ToList();
+        Steps = kinds.Select(k => saved.TryGetValue(k, out var s) ? s : new StepState { Kind = k, Status = StepStatus.Skipped }).Concat(captions).ToList();
     }
 }
 
@@ -313,6 +336,7 @@ public enum StepResult
     Skipped,
     /// <summary>Done, and the steps after it have nothing to do either (the file was already imported)</summary>
     SkipRest,
+    AlreadyUploaded,
     /// <summary>
     /// Not finished: the server is still working. The step runs again after the delay the step asked for
     /// (<see cref="IStepContext.Later"/>), without counting an attempt and without holding a slot meanwhile.
@@ -962,19 +986,23 @@ public sealed class ImportQueue : IDisposable
     /// <summary>Starts every step that may run now; answers how many started (the loop calls it, and so can tests).</summary>
     internal int Pump()
     {
+        static ImportStepKind ParallelKind(ImportStepKind kind) =>
+            kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? ImportStepKind.Attach : kind;
+
         var started = new List<(QueueItem Item, StepState Step, CancellationTokenSource Cts, (string, string)? UploadKey)>();
         lock (_gate)
         {
             if (_stopped) return 0;
             var now = _time.GetUtcNow();
-            var busy = Enum.GetValues<ImportStepKind>().ToDictionary(k => k, k => _items.Count(i => i.CurrentStep is { Status: StepStatus.Running } s && s.Kind == k));
+            var busy = Enum.GetValues<ImportStepKind>().ToDictionary(k => k, k => _items.Count(i => i.CurrentStep is { Status: StepStatus.Running } s && ParallelKind(s.Kind) == k));
             foreach (var item in _items.OrderBy(i => i.CreatedAt))
             {
                 if (item.Paused || item.NoVideo || _running.ContainsKey(item.Id)) continue;
                 var step = item.CurrentStep;
                 if (step is null || step.Status != StepStatus.Pending) continue;
                 if (step.NextAttemptAt is { } at && at > now) continue;
-                if (busy[step.Kind] >= _settings.ParallelFor(step.Kind)) continue;
+                var parallel = ParallelKind(step.Kind);
+                if (busy[parallel] >= _settings.ParallelFor(parallel)) continue;
                 if (!_steps.ContainsKey(step.Kind)) continue;
                 // Admin API reuses the upload for the same content in the same channel, including across batches.
                 (string, string)? uploadKey = null;
@@ -983,7 +1011,7 @@ public sealed class ImportQueue : IDisposable
                     uploadKey = (item.ChannelId, sha);
                     if (!_runningUploads.Add(uploadKey.Value)) continue;
                 }
-                busy[step.Kind]++;
+                busy[parallel]++;
                 step.Status = StepStatus.Running;
                 step.Attempts++;
                 step.NextAttemptAt = null;
@@ -1095,7 +1123,7 @@ public sealed class ImportQueue : IDisposable
                 SkipNoVideo(item, step);
                 AppendLog(item, LogLevel.Info, "no_video", NoVideoMessage);
             }
-            else if (failure is null && step.Kind == ImportStepKind.Encode && result != StepResult.SkipRest && item.EncodeRun != item.ServerEncodes)
+            else if (failure is null && step.Kind == ImportStepKind.Encode && result is not (StepResult.SkipRest or StepResult.AlreadyUploaded) && item.EncodeRun != item.ServerEncodes)
             {
                 // Who encodes it was changed as this ended: it runs again for that, and gives up what this run made
                 step.Status = StepStatus.Pending;
@@ -1126,6 +1154,7 @@ public sealed class ImportQueue : IDisposable
                 {
                     foreach (var later in item.Steps.Where(s => s.Status == StepStatus.Pending)) later.Status = StepStatus.Skipped;
                 }
+                if (result == StepResult.AlreadyUploaded) item.AttachToExisting();
                 if (item.CurrentStep is null)
                 {
                     item.Paused = false;

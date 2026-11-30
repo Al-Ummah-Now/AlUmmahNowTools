@@ -2032,7 +2032,31 @@ Try again.</value>
     <value>Uploaded</value>
   </data>
   <data name="ImportPhase_AlreadyImported" xml:space="preserve">
-    <value>Already in this channel; nothing uploaded</value>
+    <value>Already uploaded — nothing new</value>
+  </data>
+  <data name="ImportPhase_AlreadyAdded" xml:space="preserve">
+    <value>Already uploaded — added {0}</value>
+  </data>
+  <data name="ImportStep_ExistingThumbnail" xml:space="preserve">
+    <value>thumbnail</value>
+  </data>
+  <data name="ImportStep_ExistingCaption" xml:space="preserve">
+    <value>captions</value>
+  </data>
+  <data name="ImportStep_ExistingCaptionLanguage" xml:space="preserve">
+    <value>captions {0}</value>
+  </data>
+  <data name="ImportPhase_Running_ExistingThumbnail" xml:space="preserve">
+    <value>Adding thumbnail…</value>
+  </data>
+  <data name="ImportPhase_Running_ExistingCaption" xml:space="preserve">
+    <value>Adding captions…</value>
+  </data>
+  <data name="ImportRow_ExistingCaptionDiffers" xml:space="preserve">
+    <value>Existing captions for {0} were kept. The local file differs.</value>
+  </data>
+  <data name="Import_SumExisting" xml:space="preserve">
+    <value>{0} already uploaded</value>
   </data>
   <data name="ImportPhase_Uploading" xml:space="preserve">
     <value>Uploading, {0}</value>
