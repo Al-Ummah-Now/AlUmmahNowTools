@@ -45,8 +45,16 @@ public class RemoveAllTests
         var items = names.Select(Item).ToList();
         queue.Add(items);
         queue.Pause(items[7].Id);
-        await Until(queue, () => upload.Running == 2 && items[2].CurrentStep!.Kind == ImportStepKind.Upload);
-        await Temp.WaitUntil(() => items[3].Phase == ItemPhase.Failed && items[4].Phase == ItemPhase.RetryWaiting && items[5].Phase == ItemPhase.ServerWorking && items[6].Phase == ItemPhase.Done);
+        // Other files may still need a Pump when the two upload slots are filled.
+        await Until(queue, () =>
+        {
+            lock (sink.Failed)
+                return upload.Running == 2 && items[0].UploadOffset == 4096 && items[1].UploadOffset == 4096
+                    && items[2].CurrentStep is { Kind: ImportStepKind.Upload, Status: StepStatus.Pending }
+                    && items[3].Phase == ItemPhase.Failed && items[4].Phase == ItemPhase.RetryWaiting
+                    && items[5].Phase == ItemPhase.ServerWorking && items[6].Phase == ItemPhase.Done
+                    && sink.Failed.Any(failure => failure.Item == items[3].Id);
+        });
         Assert.Equal(2, queue.Items.Count(i => i.UploadUnfinished));
         var runs = upload.Runs;
 
@@ -54,7 +62,7 @@ public class RemoveAllTests
         Assert.Empty(queue.Items);
         Assert.False(queue.AllPaused);
         Assert.Equal(0, queue.Pump());
-        await Temp.WaitUntil(() => upload.Running == 0);
+        await Temp.WaitUntil(() => !queue.HasRunningSteps && upload.Running == 0);
         // Pressed twice
         Assert.Equal(0, queue.RemoveAll());
         Assert.Equal(0, queue.Pump());
