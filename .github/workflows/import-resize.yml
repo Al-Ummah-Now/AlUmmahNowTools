@@ -39,34 +39,3 @@ jobs:
             powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-resize-check.ps1 -Executable "$exe" -Fixture "$env:RUNNER_TEMP/import-fixture" -Mode $mode -ExpectedRows 1200
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
-  compare-releases:
-    name: Resize released build ${{ matrix.version }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: pwsh
-    timeout-minutes: 12
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { version: 2026.11.29.3, os: windows-latest }
-          - { version: 2026.11.30.3, os: windows-latest }
-          - { version: 2026.11.30.3, os: windows-11-arm }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Download the original Windows portable build
-        env:
-          RELEASE_VERSION: ${{ matrix.version }}
-        run: |
-          $version = $env:RELEASE_VERSION
-          $file = "AlUmmahNow-Tools-Windows-${version}-x64-portable-unsigned.zip"
-          Invoke-WebRequest "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v$version/$file" -OutFile "$env:RUNNER_TEMP/$file"
-          Expand-Archive "$env:RUNNER_TEMP/$file" "$env:RUNNER_TEMP/importer"
-      - name: Drag the released window
-        run: |
-          $exe = Get-ChildItem "$env:RUNNER_TEMP/importer" -Recurse -Filter AlUmmahNow.VisualImporterUno.exe | Select-Object -First 1
-          if (!$exe) { throw 'The portable archive did not contain the importer.' }
-          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-resize-check.ps1 -Executable $exe.FullName
-          exit $LASTEXITCODE
