@@ -1,0 +1,66 @@
+name: Import window resize
+on:
+  pull_request:
+    paths:
+      - .github/workflows/import-resize.yml
+      - scripts/import-resize-check.ps1
+      - AlUmmahNow.VisualImporterUno/**
+      - AlUmmahNow.ToolsCore/**
+      - benchmarks/ImportScale/**
+      - Directory.Packages.props
+      - global.json
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: import-resize-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  resize:
+    name: Resize the importer on Windows
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 9.0.x
+      - name: Fetch AlUmmahNow.Core
+        shell: bash
+        run: scripts/fetch-core.sh
+      - name: Build the desktop app
+        run: dotnet build AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno.csproj -f net9.0-desktop -c Release
+      - name: Generate 1,200 synthetic videos and sidecars
+        run: dotnet run --project benchmarks/ImportScale -c Release -- fixture "$env:RUNNER_TEMP/import-fixture" 1200
+      - name: Drag the window with a large queue and review
+        run: |
+          $exe = Resolve-Path AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/bin/Release/net9.0-desktop/AlUmmahNow.VisualImporterUno.exe
+          foreach ($mode in 'queue', 'review') {
+            powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-resize-check.ps1 -Executable "$exe" -Fixture "$env:RUNNER_TEMP/import-fixture" -Mode $mode
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+  compare-releases:
+    name: Resize released build ${{ matrix.version }}
+    runs-on: windows-latest
+    timeout-minutes: 12
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [2026.11.29.3, 2026.11.30.3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the original Windows portable build
+        env:
+          RELEASE_VERSION: ${{ matrix.version }}
+        run: |
+          $version = $env:RELEASE_VERSION
+          $file = "AlUmmahNow-Tools-Windows-${version}-x64-portable-unsigned.zip"
+          Invoke-WebRequest "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v$version/$file" -OutFile "$env:RUNNER_TEMP/$file"
+          Expand-Archive "$env:RUNNER_TEMP/$file" "$env:RUNNER_TEMP/importer"
+      - name: Drag the released window
+        run: |
+          $exe = Get-ChildItem "$env:RUNNER_TEMP/importer" -Recurse -Filter AlUmmahNow.VisualImporterUno.exe | Select-Object -First 1
+          if (!$exe) { throw 'The portable archive did not contain the importer.' }
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/import-resize-check.ps1 -Executable $exe.FullName
+          exit $LASTEXITCODE

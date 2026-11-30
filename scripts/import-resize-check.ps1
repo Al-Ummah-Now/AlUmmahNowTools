@@ -1,0 +1,195 @@
+param(
+    [Parameter(Mandatory)][string] $Executable,
+    [string] $Fixture,
+    [ValidateSet('queue', 'review')][string] $Mode = 'queue'
+)
+
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -TypeDefinition @'
+using System;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+public static class ResizeCheck
+{
+    public const int DeadlineMs = 400;
+    const uint WmNull = 0, WmNcHitTest = 0x84, HtRight = 11;
+    const uint MouseDown = 2, MouseUp = 4;
+    const uint InMoveSize = 2;
+    const uint AsyncPosition = 0x4014; // SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Rect { public int Left, Top, Right, Bottom; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct GuiInfo
+    {
+        public int Size;
+        public uint Flags;
+        public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret;
+        public Rect CaretRect;
+    }
+
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, IntPtr processId);
+    [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo info);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern void mouse_event(uint flags, uint x, uint y, uint data, UIntPtr extra);
+
+    public static void UsePhysicalCoordinates() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
+
+    static GuiInfo ThreadInfo(IntPtr hwnd)
+    {
+        var info = new GuiInfo { Size = Marshal.SizeOf(typeof(GuiInfo)) };
+        uint thread = GetWindowThreadProcessId(hwnd, IntPtr.Zero);
+        if (thread == 0 || !GetGUIThreadInfo(thread, ref info))
+            throw new InvalidOperationException("Could not query the window's GUI thread.");
+        return info;
+    }
+
+    static Rect Bounds(IntPtr hwnd)
+    {
+        Rect rect;
+        if (!GetWindowRect(hwnd, out rect))
+            throw new InvalidOperationException("Could not read the window bounds.");
+        return rect;
+    }
+
+    static IntPtr Message(IntPtr hwnd, uint message, int data)
+    {
+        IntPtr result;
+        // Bound cross-thread calls so a stuck window cannot also hang the test.
+        if (SendMessageTimeout(hwnd, message, IntPtr.Zero, new IntPtr(data), 3, DeadlineMs, out result) == IntPtr.Zero)
+            throw new TimeoutException(String.Format("GUI thread did not process message 0x{0:X} within {1} ms.", message, DeadlineMs));
+        return result;
+    }
+
+    public static void Position(IntPtr hwnd, int width, int height)
+    {
+        if (!SetWindowPos(hwnd, IntPtr.Zero, 30, 30, width, height, AsyncPosition))
+            throw new InvalidOperationException("Could not position the test window.");
+        WaitFor(hwnd, () => Bounds(hwnd).Right == 30 + width, "positioning the test window", 5000);
+        Message(hwnd, WmNull, 0);
+    }
+
+    static long WaitFor(IntPtr hwnd, Func<bool> condition, string action, int timeout = DeadlineMs)
+    {
+        var clock = Stopwatch.StartNew();
+        while (!condition())
+        {
+            if (clock.ElapsedMilliseconds >= timeout)
+            {
+                var info = ThreadInfo(hwnd);
+                throw new TimeoutException(String.Format("{0} took over {1} ms; right={2}; GUI flags=0x{3:X}; capture=0x{4:X}; moveSize=0x{5:X}",
+                    action, timeout, Bounds(hwnd).Right, info.Flags, info.Capture.ToInt64(), info.MoveSize.ToInt64()));
+            }
+            Thread.Sleep(5);
+        }
+        return clock.ElapsedMilliseconds;
+    }
+
+    public static long Drag(IntPtr hwnd, int delta)
+    {
+        var rect = Bounds(hwnd);
+        int y = (rect.Bottom + rect.Top) / 2;
+        int x = rect.Right - 1;
+        for (; x >= rect.Right - 16; x--)
+        {
+            if (Message(hwnd, WmNcHitTest, (y << 16) | (x & 0xffff)).ToInt64() == HtRight)
+                break;
+        }
+        if (x < rect.Right - 16)
+            throw new InvalidOperationException("The right edge did not hit-test as a resize handle.");
+
+        SetCursorPos(x, y);
+        Thread.Sleep(40);
+        mouse_event(MouseDown, 0, 0, 0, UIntPtr.Zero);
+        long slowest = 0;
+        try
+        {
+            WaitFor(hwnd, () => (ThreadInfo(hwnd).Flags & InMoveSize) != 0, "entering native resize");
+            for (int step = 1; step <= 12; step++)
+            {
+                int distance = delta * step / 12;
+                int target = rect.Right + distance;
+                var frame = Stopwatch.StartNew();
+                SetCursorPos(x + distance, y);
+                WaitFor(hwnd, () => Math.Abs(Bounds(hwnd).Right - target) <= 3, "resizing to right=" + target);
+                Message(hwnd, WmNull, 0);
+                slowest = Math.Max(slowest, frame.ElapsedMilliseconds);
+                if (slowest > DeadlineMs)
+                    throw new TimeoutException("A resize step took " + slowest + " ms.");
+                Thread.Sleep(20);
+            }
+        }
+        finally { mouse_event(MouseUp, 0, 0, 0, UIntPtr.Zero); }
+
+        WaitFor(hwnd, () =>
+        {
+            var info = ThreadInfo(hwnd);
+            return (info.Flags & InMoveSize) == 0 && info.Capture == IntPtr.Zero;
+        }, "leaving native resize and releasing mouse capture");
+        Message(hwnd, WmNull, 0);
+        return slowest;
+    }
+}
+'@
+
+$env:TOOLS_DEMO = '1'
+$env:TOOLS_DEMO_PAGE = 'Import'
+$env:TOOLS_DEMO_LANG = 'en'
+$env:TOOLS_DEMO_UPDATE = 'none'
+$env:TOOLS_DEMO_IMPORT_FIXTURE = $Fixture
+if ($Fixture) {
+    if ($Mode -eq 'review') { $env:TOOLS_DEMO_IMPORT = 'fixture-review' }
+    else { $env:TOOLS_DEMO_IMPORT_SCROLL = 'end' }
+}
+
+$stdout = Join-Path $env:RUNNER_TEMP "resize-$Mode.stdout"
+$stderr = Join-Path $env:RUNNER_TEMP "resize-$Mode.stderr"
+$app = Start-Process -FilePath $Executable -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+try {
+    $startup = [Diagnostics.Stopwatch]::StartNew()
+    do {
+        if ($app.HasExited) { throw "App exited during startup with code $($app.ExitCode)." }
+        $app.Refresh()
+        $hwnd = $app.MainWindowHandle
+        $ready = !$Fixture -or (Select-String -LiteralPath $stdout -Pattern 'import UI first layout:' -Quiet)
+        if ($hwnd -ne [IntPtr]::Zero -and $ready) { break }
+        if ($startup.Elapsed.TotalSeconds -ge 90) { throw 'Importer did not finish its initial layout.' }
+        Start-Sleep -Milliseconds 200
+    } while ($true)
+
+    Start-Sleep -Seconds 2
+    [ResizeCheck]::UsePhysicalCoordinates()
+    $screen = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $width = [Math]::Min(1130, $screen.Width - 80)
+    $height = [Math]::Min(720, $screen.Height - 80)
+    [ResizeCheck]::Position($hwnd, $width, $height)
+    $shell = New-Object -ComObject WScript.Shell
+    if (!$shell.AppActivate($app.Id)) { throw 'Could not activate the importer.' }
+    Start-Sleep -Milliseconds 500
+
+    $cpu = $app.TotalProcessorTime
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    try {
+        foreach ($delta in @((535 - $width), ($width - 535), (535 - $width), ($width - 535))) {
+            $slowest = [ResizeCheck]::Drag($hwnd, $delta)
+            Write-Host "Completed drag by ${delta}px; slowest step ${slowest}ms; mouse capture released."
+        }
+    } finally {
+        $timer.Stop()
+        $app.Refresh()
+        $cpuMs = ($app.TotalProcessorTime - $cpu).TotalMilliseconds
+        $wallMs = $timer.Elapsed.TotalMilliseconds
+        Write-Host ('Importer CPU {0:F0}ms over {1:F0}ms elapsed ({2:P0} of one logical core).' -f $cpuMs, $wallMs, ($cpuMs / $wallMs))
+    }
+} finally {
+    if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+    Get-Content -LiteralPath $stdout, $stderr -Tail 35
+}
