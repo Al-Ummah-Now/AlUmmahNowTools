@@ -2,10 +2,11 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using AlUmmahNow.Core;
 
 namespace AlUmmahNow.ToolsCore.Updates;
 
-public enum UpdateFailure { Offline, Server, Verification, Storage }
+public enum UpdateFailure { Offline, Server, Verification, Storage, Disabled }
 
 /// <summary>What the bar, the forced screen and Settings → Updates show (wiki AUN-APP-UPDATES §5.3, §12).</summary>
 
@@ -164,6 +165,7 @@ public sealed class UpdateService : IDisposable
     public UpdateFailure? Failure { get; private set; }
     public bool IsChecking { get; private set; }
     public bool CheckedSuccessfully { get; private set; }
+    public bool IsUpToDate { get; private set; }
 
     public Task<bool> CheckNowAsync(CancellationToken cancel = default) => CheckAsync(userAsked: true, cancel, rateLimit: true);
     public event Action<UpdateView>? Changed;
@@ -209,10 +211,10 @@ public sealed class UpdateService : IDisposable
 
     private string Source => CanSelfUpdate ? "direct" : "managed";
 
-    /// <summary>One check. Returns false when the server couldn't be reached (Check now shows "Couldn't check…").</summary>
+    /// <summary>One check. Returns true after an enabled check completes without errors.</summary>
     public async Task<bool> CheckAsync(bool userAsked, CancellationToken cancel = default, bool rateLimit = false)
     {
-        if (!await _gate.WaitAsync(0, cancel).ConfigureAwait(false)) return true;
+        if (!await _gate.WaitAsync(0, cancel).ConfigureAwait(false)) return false;
         try
         {
             if (userAsked && rateLimit)
@@ -223,9 +225,12 @@ public sealed class UpdateService : IDisposable
                 _lastManualCheck = now;
             }
             Failure = null;
+            CheckedSuccessfully = false;
+            IsUpToDate = false;
             IsChecking = true;
             Changed?.Invoke(_view);
             CorePrompt prompt;
+            sbyte? latestComparedToInstalled = null;
             try
             {
                 using var http = new HttpClient(_handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(20) };
@@ -233,14 +238,31 @@ public sealed class UpdateService : IDisposable
                 var json = await http.GetStringAsync(url, cancel).ConfigureAwait(false);
                 using (var answer = JsonDocument.Parse(json))
                 {
-                    Enabled = answer.RootElement.TryGetProperty("update", out var update) && update.TryGetProperty("enabled", out var on) && on.ValueKind == JsonValueKind.True;
+                    if (!answer.RootElement.TryGetProperty("update", out var update) || update.ValueKind != JsonValueKind.Object ||
+                        !update.TryGetProperty("enabled", out var on) || on.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                        throw new JsonException("missing update status");
+
+                    Enabled = on.GetBoolean();
+                    if (Enabled == true && update.TryGetProperty("latestVersion", out var latest) && latest.ValueKind != JsonValueKind.Null)
+                    {
+                        latestComparedToInstalled = AunCoreMethods.CompareAppVersions(latest.GetString()!, _installedVersion)
+                            ?? throw new JsonException("invalid latest version");
+                    }
                     _offeredTag = Enabled == true && update.TryGetProperty("action", out var action) && action.ValueKind == JsonValueKind.String && action.GetString() == "install"
                         && update.TryGetProperty("tag", out var tag) && tag.ValueKind == JsonValueKind.String ? tag.GetString() : null;
                     _autoInstallDefault = !(answer.RootElement.TryGetProperty("config", out var config) && config.ValueKind == JsonValueKind.Object
                         && config.TryGetProperty("updates.autoInstallDefault", out var auto) && auto.ValueKind == JsonValueKind.False);
                 }
                 prompt = Gate(_core.ApplyAnswer(json, null));
-                _core.MarkChecked(_clock.GetUtcNow().ToUnixTimeMilliseconds());
+            }
+            catch (UpdateVerificationException)
+            {
+                Failure = UpdateFailure.Verification;
+                _lastPrompt = null;
+                if (_staged is not null) Unstage();
+                Publish(UpdateView.None);
+                Reschedule(TimeSpan.FromHours(1));
+                return false;
             }
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException or InvalidOperationException)
             {
@@ -248,12 +270,19 @@ public sealed class UpdateService : IDisposable
                 Reschedule(TimeSpan.FromHours(1));
                 return false;
             }
-            CheckedSuccessfully = true;
             _lastPrompt = prompt;
-            Reschedule(TimeSpan.FromHours(Math.Clamp(prompt.CheckHours, 1u, 48u)));
             SaveState();
             await ActOnAsync(prompt, cancel).ConfigureAwait(false);
-            return true;
+            if (Enabled == false) Failure = UpdateFailure.Disabled;
+            CheckedSuccessfully = Failure is null;
+            IsUpToDate = CheckedSuccessfully && latestComparedToInstalled is <= 0;
+            if (CheckedSuccessfully)
+            {
+                _core.MarkChecked(_clock.GetUtcNow().ToUnixTimeMilliseconds());
+                SaveState();
+            }
+            Reschedule(TimeSpan.FromHours(Failure is null or UpdateFailure.Disabled ? Math.Clamp(prompt.CheckHours, 1u, 48u) : 1u));
+            return CheckedSuccessfully;
         }
         finally
         {
@@ -305,7 +334,7 @@ public sealed class UpdateService : IDisposable
         {
             case "Forced":
                 // The whole-window screen needs an update this build can really get (§3.7): verify its manifest first
-                if (Installs(p) && await VerifiedAsync(p, cancel).ConfigureAwait(false) is null)
+                if (Installs(p) && !await VerifyOfferAsync(p, cancel).ConfigureAwait(false))
                 {
                     Publish(ViewFor(UpdateStage.RequiredSoon, p));
                     return;
@@ -319,6 +348,11 @@ public sealed class UpdateService : IDisposable
                 if (Installs(p) && AutoInstall)
                 {
                     await DownloadAndStageAsync(p, cancel).ConfigureAwait(false);
+                    return;
+                }
+                if (Installs(p) && !await VerifyOfferAsync(p, cancel).ConfigureAwait(false))
+                {
+                    Publish(UpdateView.None);
                     return;
                 }
                 Publish(ViewFor(UpdateStage.Available, p));
@@ -495,24 +529,23 @@ public sealed class UpdateService : IDisposable
         _installer.Discard();
     }
 
-    /// <summary>The release the answer names, its signature checked; null when refused (and reported) or unreachable.</summary>
-    private async Task<CoreRelease?> VerifiedAsync(CorePrompt p, CancellationToken cancel)
+    private async Task<bool> VerifyOfferAsync(CorePrompt p, CancellationToken cancel)
     {
-        if (p.ManifestUrl is null || p.Tag is null) return null;
         try
         {
-            return (await FetchReleaseAsync(p.ManifestUrl, p.Tag, cancel).ConfigureAwait(false)).Release;
+            await FetchInstallableReleaseAsync(p, cancel).ConfigureAwait(false);
+            return true;
         }
         catch (UpdateVerificationException ex)
         {
             Failure = UpdateFailure.Verification;
-            await ReportFailureAsync(p.Tag, ex.Reason, cancel).ConfigureAwait(false);
-            return null;
+            if (p.Tag is not null) await ReportFailureAsync(p.Tag, ex.Reason, cancel).ConfigureAwait(false);
+            return false;
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
         {
             Failure = FailureFor(ex);
-            return null;
+            return false;
         }
     }
 
@@ -524,27 +557,27 @@ public sealed class UpdateService : IDisposable
         return release;
     }
 
-    private async Task<(CoreRelease Release, Staged Proof)> FetchReleaseAsync(string manifestUrl, string tag, CancellationToken cancel)
+    private async Task<(CoreRelease Release, Staged Proof, CoreArtifact Artifact)> FetchInstallableReleaseAsync(CorePrompt p, CancellationToken cancel)
     {
-        var manifest = await FetchAsync(manifestUrl, 256 * 1024, null, cancel).ConfigureAwait(false);
-        var signature = Encoding.UTF8.GetString(await FetchAsync(manifestUrl + ".sig", 4096, null, cancel).ConfigureAwait(false));
-        var release = Verify(manifest, signature, tag);
-        return (release, new Staged(release.Version, tag, manifest, signature));
+        if (p.ManifestUrl is null || p.Tag is null || p.Version is null)
+            throw new UpdateVerificationException("bad_manifest");
+        var manifest = await FetchAsync(p.ManifestUrl, 256 * 1024, null, cancel).ConfigureAwait(false);
+        var signature = Encoding.UTF8.GetString(await FetchAsync(p.ManifestUrl + ".sig", 4096, null, cancel).ConfigureAwait(false));
+        var release = Verify(manifest, signature, p.Tag);
+        if (release.Version != p.Version) throw new UpdateVerificationException("wrong_tag");
+        var artifact = release.Artifacts.FirstOrDefault(a => a.App == "tools" && a.Platform == _platform && a.Kind == "velopack-full" && (a.Arch is null || a.Arch == _arch || a.Arch == "universal"))
+            ?? throw new UpdateVerificationException("bad_manifest");
+        return (release, new Staged(release.Version, p.Tag, manifest, signature), artifact);
     }
 
     private async Task DownloadAndStageAsync(CorePrompt p, CancellationToken cancel, bool requested = false)
     {
-        if (p.ManifestUrl is null || p.Tag is null || p.Version is null) return;
         var required = p.Kind == "Forced";
         Publish(new UpdateView(UpdateStage.Downloading, p.Version, p.NotesEn, p.NotesAr, p.MessageEn, p.MessageAr, Progress: 0, Required: required));
         string reason;
         try
         {
-            var (release, proof) = await FetchReleaseAsync(p.ManifestUrl, p.Tag, cancel).ConfigureAwait(false);
-            // The signed manifest names the version, not the answer
-            if (release.Version != p.Version) throw new UpdateVerificationException("wrong_tag");
-            var artifact = release.Artifacts.FirstOrDefault(a => a.App == "tools" && a.Platform == _platform && a.Kind == "velopack-full" && (a.Arch is null || a.Arch == _arch || a.Arch == "universal"))
-                ?? throw new UpdateVerificationException("bad_manifest");
+            var (release, proof, artifact) = await FetchInstallableReleaseAsync(p, cancel).ConfigureAwait(false);
             if (!requested && !required && !AutoInstall)
             {
                 Publish(ViewFor(UpdateStage.Available, p));
@@ -593,7 +626,7 @@ public sealed class UpdateService : IDisposable
         // Fail closed (wiki §5.3 step 6): nothing installed, no link offered, the server is told. Below the minimum the
         // app stays usable behind the bar that can't be closed.
         Publish(required ? ViewFor(UpdateStage.RequiredSoon, p) : UpdateView.None);
-        await ReportFailureAsync(p.Tag, reason, cancel).ConfigureAwait(false);
+        if (p.Tag is not null) await ReportFailureAsync(p.Tag, reason, cancel).ConfigureAwait(false);
     }
 
     /// <summary>GET with redirects followed by hand: every hop must be an allowed host, over HTTPS.</summary>

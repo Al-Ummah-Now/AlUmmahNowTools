@@ -3691,6 +3691,12 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Update_SettingsChecking" xml:space="preserve">
     <value>Checking…</value>
   </data>
+  <data name="Update_SettingsDisabled" xml:space="preserve">
+    <value>Update checks are disabled on this server.</value>
+  </data>
+  <data name="Update_SettingsNoOffer" xml:space="preserve">
+    <value>No update is currently offered for this installation.</value>
+  </data>
   <data name="Update_SettingsUpToDate" xml:space="preserve">
     <value>You’re up to date on {0}</value>
   </data>

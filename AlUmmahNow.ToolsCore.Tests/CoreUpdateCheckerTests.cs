@@ -17,6 +17,24 @@ public sealed class CoreUpdateCheckerTests
         return JsonDocument.Parse(File.ReadAllText(path)).RootElement;
     }
 
+    [Theory]
+    [InlineData("2026.11.30", "2026.11.30.2")]
+    [InlineData("2026.11.30.2", "2026.11.30.10")]
+    [InlineData("2026.11.29.3", "2026.11.30")]
+    public void Date_versions_compare_numerically_and_the_checker_offers_the_newer_tag(string installed, string latest)
+    {
+        Assert.Equal((sbyte)-1, AunCoreMethods.CompareAppVersions(installed, latest));
+        Assert.Equal((sbyte)1, AunCoreMethods.CompareAppVersions(latest, installed));
+        using var checker = new AlUmmahNow.ToolsCore.Updates.CoreUpdateChecker(installed, null);
+        var answer = JsonSerializer.Serialize(new
+        {
+            update = new { enabled = true, status = "recommended", latestVersion = latest, available = true, action = "install", tag = $"v{latest}" },
+        });
+        var prompt = checker.ApplyAnswer(answer, null);
+        Assert.Equal("Notice", prompt.Kind);
+        Assert.Equal($"v{latest}", prompt.Tag);
+    }
+
     [Fact]
     public void The_shared_signed_vector_verifies_and_a_change_is_refused()
     {

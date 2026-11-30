@@ -12,6 +12,8 @@ namespace AlUmmahNow.ToolsCore.Tests;
 /// </summary>
 public sealed class UpdateServiceTests : IDisposable
 {
+    private const string DisabledAnswer = """{"update":{"enabled":false,"status":"ok","latestVersion":null,"action":"none"}}""";
+    private const string CurrentAnswer = """{"update":{"enabled":true,"status":"ok","latestVersion":"2026.11.22","action":"none"}}""";
     private const string Tag = "v2026.11.23";
     private const string ManifestUrl = "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.23/app-release.json";
     private const string PackageUrl = "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.23/full.nupkg";
@@ -104,6 +106,7 @@ public sealed class UpdateServiceTests : IDisposable
         }
     }
 
+    private static HttpResponseMessage Json(string json) => Ok(Encoding.UTF8.GetBytes(json));
     private static HttpResponseMessage Ok(byte[] body) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
     private static HttpResponseMessage Redirect(string to)
     {
@@ -130,6 +133,7 @@ public sealed class UpdateServiceTests : IDisposable
     {
         var (service, core, _, http) = Make();
         core.Prompt = core.Prompt with { Kind = "None", Action = "none" };
+        http.Routes["config"] = () => Json(CurrentAnswer);
         var checking = new List<bool>();
         service.Changed += _ => checking.Add(service.IsChecking);
         Assert.True(await service.CheckNowAsync());
@@ -138,8 +142,95 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.True(checking[0]);
         Assert.False(checking[^1]);
         Assert.True(service.CheckedSuccessfully);
+        Assert.True(service.IsUpToDate);
         Assert.NotNull(service.LastChecked);
         Assert.Equal(UpdateStage.Hidden, service.SettingsView.Stage);
+    }
+
+    [Fact]
+    public async Task A_disabled_feed_clears_up_to_date_keeps_the_last_success_and_can_retry_immediately()
+    {
+        var (service, core, _, http) = Make();
+        core.Prompt = core.Prompt with { Kind = "None", Action = "none" };
+        http.Routes["config"] = () => Json(CurrentAnswer);
+        Assert.True(await service.CheckAsync(userAsked: false));
+        var lastSuccess = service.LastChecked;
+
+        http.Routes["config"] = () => Json(DisabledAnswer);
+        Assert.False(await service.CheckNowAsync());
+        Assert.Equal(UpdateFailure.Disabled, service.Failure);
+        Assert.False(service.CheckedSuccessfully);
+        Assert.False(service.IsUpToDate);
+        Assert.Equal(lastSuccess, service.LastChecked);
+
+        http.Routes["config"] = () => Json(CurrentAnswer);
+        Assert.True(await service.CheckNowAsync());
+        Assert.Null(service.Failure);
+        Assert.True(service.IsUpToDate);
+        Assert.Equal(3, http.Calls.Count);
+    }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"update":{}}""")]
+    [InlineData("""{"update":{"enabled":true,"latestVersion":"bad"}}""")]
+    public async Task An_invalid_answer_is_a_failed_check(string answer)
+    {
+        var (service, _, _, http) = Make();
+        http.Routes["config"] = () => Json(answer);
+        Assert.False(await service.CheckNowAsync());
+        Assert.Equal(UpdateFailure.Server, service.Failure);
+        Assert.False(service.IsUpToDate);
+        Assert.Null(service.LastChecked);
+    }
+
+    [Fact]
+    public async Task Cached_check_time_does_not_skip_the_feed_and_an_empty_index_does_not_prove_the_app_is_current()
+    {
+        var path = Path.Combine(_dir, "updates.json");
+        File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new { lastCheckMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), autoInstall = false }));
+        using var core = CoreUpdateChecker.Load("2026.11.30", path);
+        var http = new FakeHttp();
+        http.Routes["config"] = () => Json("""{"update":{"enabled":true,"status":"ok","latestVersion":null,"action":"none"}}""");
+        using var service = new UpdateService(http, () => new Uri("https://videos.api.example.com"), core, new FakeInstaller(), path, _dir,
+            "2026.11.30", "windows", "x64", () => false, true);
+
+        Assert.NotNull(service.LastChecked);
+        Assert.False(service.IsUpToDate);
+        Assert.True(await service.CheckNowAsync());
+        Assert.Single(http.Calls);
+        Assert.False(service.IsUpToDate);
+        Assert.False(service.AutoInstall);
+    }
+
+    [Fact]
+    public async Task An_invalid_key_list_is_a_verification_error_even_with_trusted_keys_on_disk()
+    {
+        var path = Path.Combine(_dir, "updates.json");
+        using (var first = CoreUpdateChecker.Load("2026.11.22", path))
+            File.WriteAllText(path, first.StateJson());
+        using var core = CoreUpdateChecker.Load("2026.11.22", path);
+        var http = new FakeHttp();
+        http.Routes["config"] = () => Json(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            update = new
+            {
+                enabled = true, status = "ok", latestVersion = "2026.11.22", action = "none",
+                keys = new { list = ToolsUpdateKeys.BundledKeyList + " ", sig = ToolsUpdateKeys.BundledKeyListSig },
+            },
+        }));
+        using var service = new UpdateService(http, () => new Uri("https://videos.api.example.com"), core, new FakeInstaller(), path, _dir,
+            "2026.11.22", "windows", "x64", () => false, true);
+
+        Assert.False(await service.CheckNowAsync());
+        Assert.Equal(UpdateFailure.Verification, service.Failure);
+        Assert.False(service.IsUpToDate);
+        Assert.Null(service.LastChecked);
+        Assert.Contains("\"serial\":1", core.StateJson());
+
+        http.Routes["config"] = () => Json(CurrentAnswer);
+        Assert.True(await service.CheckNowAsync());
+        Assert.True(service.IsUpToDate);
     }
 
     [Fact]
@@ -153,8 +244,11 @@ public sealed class UpdateServiceTests : IDisposable
 
         http.Routes.Remove("config");
         core.Refuse = "bad_signature";
-        await service.CheckNowAsync();
+        Assert.False(await service.CheckNowAsync());
         Assert.Equal(UpdateFailure.Verification, service.Failure);
+        Assert.False(service.CheckedSuccessfully);
+        Assert.False(service.IsUpToDate);
+        Assert.Null(service.LastChecked);
     }
 
     [Theory]
@@ -402,12 +496,18 @@ public sealed class UpdateServiceTests : IDisposable
         Assert.Empty(Directory.Exists(Path.Combine(_dir, "dl")) ? Directory.GetFiles(Path.Combine(_dir, "dl")) : Array.Empty<string>());
     }
 
-    [Fact]
-    public async Task A_refused_manifest_is_reported_with_its_reason()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_refused_manifest_is_reported_with_its_reason(bool autoInstall)
     {
         var (service, core, installer, http) = Make();
+        core.AutoInstall = autoInstall;
         core.Refuse = "bad_signature";
-        await service.CheckAsync(userAsked: false);
+        Assert.False(await service.CheckAsync(userAsked: false));
+        Assert.Equal(UpdateFailure.Verification, service.Failure);
+        Assert.Null(service.LastChecked);
+        Assert.False(service.IsUpToDate);
         Assert.Equal(UpdateStage.Hidden, service.View.Stage);
         Assert.Null(installer.Staged);
         Assert.Contains("\"reason\":\"bad_signature\"", http.Reported);
@@ -670,12 +770,12 @@ public sealed class UpdateServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData("{\"update\":{},\"config\":{\"updates.autoInstallDefault\":false}}", null, false)]
-    [InlineData("{\"update\":{},\"config\":{\"updates.autoInstallDefault\":true}}", null, true)]
-    [InlineData("{\"update\":{},\"config\":{}}", null, true)]
-    [InlineData("{\"update\":{}}", null, true)]
-    [InlineData("{\"update\":{},\"config\":{\"updates.autoInstallDefault\":false}}", true, true)]
-    [InlineData("{\"update\":{},\"config\":{\"updates.autoInstallDefault\":true}}", false, false)]
+    [InlineData("{\"update\":{\"enabled\":true},\"config\":{\"updates.autoInstallDefault\":false}}", null, false)]
+    [InlineData("{\"update\":{\"enabled\":true},\"config\":{\"updates.autoInstallDefault\":true}}", null, true)]
+    [InlineData("{\"update\":{\"enabled\":true},\"config\":{}}", null, true)]
+    [InlineData("{\"update\":{\"enabled\":true}}", null, true)]
+    [InlineData("{\"update\":{\"enabled\":true},\"config\":{\"updates.autoInstallDefault\":false}}", true, true)]
+    [InlineData("{\"update\":{\"enabled\":true},\"config\":{\"updates.autoInstallDefault\":true}}", false, false)]
     public async Task The_admin_default_applies_until_the_user_chooses(string answer, bool? choice, bool installs)
     {
         var (service, core, installer, http) = Make();
