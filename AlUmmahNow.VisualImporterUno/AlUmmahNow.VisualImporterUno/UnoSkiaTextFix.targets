@@ -1,7 +1,7 @@
 <Project>
-  <!-- Uno 6.4.242 passes HarfBuzz's y-up offsets directly to Skia's y-down canvas.
+  <!-- Uno 6.5.237 passes HarfBuzz's y-up offsets directly to Skia's y-down canvas.
        Fix the desktop runtime copy, leaving the NuGet cache and the native WinUI target alone.
-       Upstream source: unoplatform/uno@6.4.242,
+       Upstream source: unoplatform/uno@6.5.237,
        src/Uno.UI/UI/Xaml/Documents/Run.skia.cs (GetGlyphs). -->
   <UsingTask TaskName="FixUnoSkiaTextOffsets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
@@ -18,7 +18,7 @@
       <Using Namespace="Mono.Cecil" />
       <Using Namespace="Mono.Cecil.Cil" />
       <Code Type="Fragment" Language="cs"><![CDATA[
-        const string expectedHash = "cae36ce06d1a962129e1493a902a0c76d34037a4169199c3bc3badf21451b870";
+        const string expectedHash = "7cadc5daf4c747290415aa4c3a941d30ff0ea584fb0302a1ce677e01cf078a1d";
         using (var sha = SHA256.Create())
         using (var input = File.OpenRead(SourcePath))
         {
