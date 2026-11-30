@@ -726,6 +726,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     internal static string NoteText(ScanNote note)
     {
+        if (note is { Code: ScanNoteCode.CaptionLanguageTwice, UsedFile: { } used })
+            return Loc.GetWithDetail("ImportNote_CaptionUsed", used) + "\n" + Loc.GetWithDetail("ImportNote_CaptionLeftOut", note.Detail);
         var text = Loc.Get("ImportNote_" + note.Code);
         // A note that names its file inside the sentence ({0}); the others, and Arabic (a Latin name cannot sit inside an
         // Arabic line in Uno's text), take it on its own line after a colon
@@ -988,7 +990,7 @@ public sealed partial class ReviewRow : ObservableObject
     public ReviewRow(ScannedVideo video)
     {
         Video = video;
-        _isSelected = !video.Notes.Any(n => n.Code == ScanNoteCode.TooLarge);
+        _isSelected = true;
         var parts = new List<string>();
         if (video.Captions.Count > 0)
         {

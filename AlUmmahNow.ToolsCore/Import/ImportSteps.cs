@@ -237,6 +237,8 @@ public sealed class UploadStep : IImportStep
             context.Save();
         }
         await using var file = _source.Open(item.Video.Path, size, item.Video.LastModifiedMs, context);
+        // Show the server's durable progress while rechecking the bytes already sent.
+        if (offset > 0) context.Progress(from + ((1 - from) * (double)offset / size));
         await VerifyRewindAsync(item, file, offset, context, ct).ConfigureAwait(false);
         var highWater = offset;
         var corrections = 0;

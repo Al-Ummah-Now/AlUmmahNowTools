@@ -12,19 +12,21 @@ public enum ScanNoteCode
 {
     /// <summary>A caption file without a language in its name, and no language in the metadata or the batch</summary>
     CaptionLanguageUnknown,
-    /// <summary>Two caption files for one language: the first is kept</summary>
+    /// <summary>Two caption files for one language have different content</summary>
     CaptionLanguageTwice,
     /// <summary>The video's <c>name.json</c> could not be read</summary>
     MetadataUnreadable,
     /// <summary>The folder's CSV could not be read</summary>
     CsvUnreadable,
-    /// <summary>The file is larger than an upload may be (5 GB)</summary>
-    TooLarge,
     /// <summary>Its name is one a downloader gives a file it has not finished</summary>
-    UnfinishedDownload,
+    UnfinishedDownload = 5, // Keep the value stored by earlier app versions.
+    CaptionUnreadable,
 }
 
-public sealed record ScanNote(ScanNoteCode Code, string Detail);
+public sealed record ScanNote(ScanNoteCode Code, string Detail)
+{
+    public string? UsedFile { get; init; }
+}
 
 public sealed record CaptionFile(string Language, string Path);
 
@@ -71,9 +73,6 @@ public sealed record ScanResult(IReadOnlyList<ScannedVideo> Videos, IReadOnlyLis
 /// </summary>
 public static class FolderScanner
 {
-    /// <summary>The TUS proxy's Tus-Max-Size</summary>
-    public const long MaxUploadBytes = 5L * 1024 * 1024 * 1024;
-
     internal static readonly Regex LanguagePattern = new("^[a-z]{2,3}(-[a-z0-9]{2,8})?$", RegexOptions.CultureInvariant);
 
     private static readonly Dictionary<string, string> VideoTypes = new(StringComparer.OrdinalIgnoreCase)
@@ -328,23 +327,7 @@ public static class FolderScanner
                 .Merge(csv?.For(info.Name))
                 .Merge(fromInfo?.Metadata)
                 .Merge(fromJson);
-            var captions = new List<CaptionFile>();
-            foreach (var (path, given) in captionFiles)
-            {
-                var language = given ?? metadata.Language ?? ImportMetadata.LanguageCode(batchLanguage);
-                if (language is null)
-                {
-                    own.Add(new ScanNote(ScanNoteCode.CaptionLanguageUnknown, Path.GetFileName(path)));
-                    continue;
-                }
-                if (captions.Any(c => c.Language == language))
-                {
-                    own.Add(new ScanNote(ScanNoteCode.CaptionLanguageTwice, Path.GetFileName(path)));
-                    continue;
-                }
-                captions.Add(new CaptionFile(language, show(path)));
-            }
-            if (info.Length > MaxUploadBytes) own.Add(new ScanNote(ScanNoteCode.TooLarge, info.Name));
+            var captions = SelectCaptions(source, captionFiles, metadata.Language ?? ImportMetadata.LanguageCode(batchLanguage), show, own, ct);
 
             var isDownload = download || downloadFolder;
             if (isDownload) own.Add(new ScanNote(ScanNoteCode.UnfinishedDownload, info.Name));
@@ -366,6 +349,60 @@ public static class FolderScanner
             });
         }
     }
+    private static List<CaptionFile> SelectCaptions(SourceAccess source, List<(string Path, string? Language)> files,
+        string? inferredLanguage, Func<string, string> show, List<ScanNote> notes, CancellationToken ct)
+    {
+        var captions = new List<CaptionFile>();
+        foreach (var group in files.GroupBy(f => f.Language ?? inferredLanguage))
+        {
+            ct.ThrowIfCancellationRequested();
+            if (group.Key is null)
+            {
+                foreach (var file in group)
+                    notes.Add(new ScanNote(ScanNoteCode.CaptionLanguageUnknown, Path.GetFileName(file.Path)));
+                continue;
+            }
+
+            var ordered = group.OrderBy(f => f.Language is null)
+                .ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.Path, StringComparer.Ordinal).ToArray();
+            var used = ordered[0].Path;
+            captions.Add(new CaptionFile(group.Key, show(used)));
+            if (ordered.Length == 1) continue;
+            var original = ReadCaptionForComparison(source, used, notes);
+            foreach (var (path, _) in ordered.Skip(1))
+            {
+                ct.ThrowIfCancellationRequested();
+                var other = ReadCaptionForComparison(source, path, notes);
+                if (original is not null && other is not null && original != other)
+                    notes.Add(new ScanNote(ScanNoteCode.CaptionLanguageTwice, Path.GetFileName(path)) { UsedFile = Path.GetFileName(used) });
+            }
+        }
+        return captions;
+    }
+
+    private static string? ReadCaptionForComparison(SourceAccess source, string path, List<ScanNote> notes)
+    {
+        try
+        {
+            // Only inspect competing sidecars and bound the read even if a file grows during the scan.
+            using var reader = new StreamReader(path, Encoding.UTF8);
+            var buffer = new char[16 * 1024];
+            var text = new StringBuilder();
+            int read;
+            while ((read = reader.ReadBlock(buffer, 0, buffer.Length)) > 0)
+            {
+                if (text.Length + read > AttachStep.MaxCaptionChars) throw new FormatException("Caption exceeds 2 MB");
+                text.Append(buffer, 0, read);
+            }
+            return CaptionComparison.Normalize(path, text.ToString());
+        }
+        catch (Exception ex) when (Unreadable(source, ex, path))
+        {
+            notes.Add(new ScanNote(ScanNoteCode.CaptionUnreadable, Path.GetFileName(path)));
+            return null;
+        }
+    }
+
 }
 
 /// <summary>Chapters for the attach step: the text file as it is, or a JSON list turned into the same lines.</summary>

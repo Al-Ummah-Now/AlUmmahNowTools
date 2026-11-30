@@ -2241,14 +2241,20 @@ Try again.</value>
   <data name="ImportNote_CaptionLanguageTwice" xml:space="preserve">
     <value>Two caption files have the same language; this one is left out:</value>
   </data>
+  <data name="ImportNote_CaptionUsed" xml:space="preserve">
+    <value>Using caption file</value>
+  </data>
+  <data name="ImportNote_CaptionLeftOut" xml:space="preserve">
+    <value>Different caption file left out</value>
+  </data>
+  <data name="ImportNote_CaptionUnreadable" xml:space="preserve">
+    <value>Couldn’t compare caption file</value>
+  </data>
   <data name="ImportNote_MetadataUnreadable" xml:space="preserve">
     <value>A metadata file couldn’t be read and is left out:</value>
   </data>
   <data name="ImportNote_CsvUnreadable" xml:space="preserve">
     <value>The metadata sheet couldn’t be read and is left out:</value>
-  </data>
-  <data name="ImportNote_TooLarge" xml:space="preserve">
-    <value>Larger than 5 GB, so it can’t be uploaded:</value>
   </data>
   <data name="ImportPart_captions" xml:space="preserve">
     <value>captions: {0}</value>

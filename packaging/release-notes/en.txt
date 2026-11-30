@@ -1,1 +1,2 @@
 Fixed a Windows freeze when dragging the importer window to a very small size.
+Bulk import accepts videos over 5 GB. Matching captions for the same language are kept once, with preference for the file that names the language.
