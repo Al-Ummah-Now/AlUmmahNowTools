@@ -1,2 +1,1 @@
-Large folders scan faster, and the import queue stays responsive while uploads run.
-Collapse the navigation to icons to make more room.
+The folder scanner is included with the app on Windows, macOS, and Linux.
