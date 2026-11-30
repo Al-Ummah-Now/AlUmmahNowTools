@@ -23,7 +23,9 @@ public static class ResizeCheck
     const uint AsyncPosition = 0x4014; // SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOZORDER
 
     [StructLayout(LayoutKind.Sequential)]
-    public struct Rect { public int Left, Top, Right, Bottom; }
+    struct Rect { public int Left, Top, Right, Bottom; }
+
+    struct Point { public int X, Y; }
 
     [StructLayout(LayoutKind.Sequential)]
     struct GuiInfo
@@ -38,7 +40,7 @@ public static class ResizeCheck
     [DllImport("user32.dll")] static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo info);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr hwnd, IntPtr after, int x, int y, int width, int height, uint flags);
-    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
+    [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam, uint flags, uint timeout, out IntPtr result);
     [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr context);
     [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll", EntryPoint = "SystemParametersInfoW")] static extern bool GetParameter(uint action, uint param, out int value, uint flags);
@@ -91,7 +93,15 @@ public static class ResizeCheck
         IntPtr result;
         // Bound cross-thread calls so a stuck window cannot also hang the test.
         if (SendMessageTimeout(hwnd, message, IntPtr.Zero, new IntPtr(data), 3, DeadlineMs, out result) == IntPtr.Zero)
-            throw new TimeoutException(String.Format("GUI thread did not process message 0x{0:X} within {1} ms.", message, DeadlineMs));
+        {
+            int error = Marshal.GetLastWin32Error();
+            var info = new GuiInfo { Size = Marshal.SizeOf(typeof(GuiInfo)) };
+            uint thread = GetWindowThreadProcessId(hwnd, IntPtr.Zero);
+            if (thread != 0) GetGUIThreadInfo(thread, ref info);
+            throw new TimeoutException(String.Format(
+                "GUI thread did not process message 0x{0:X} within {1} ms; Win32 error={2}; flags=0x{3:X}; capture=0x{4:X}.",
+                message, DeadlineMs, error, info.Flags, info.Capture.ToInt64()));
+        }
         return result;
     }
 
@@ -99,7 +109,11 @@ public static class ResizeCheck
     {
         if (!SetWindowPos(hwnd, IntPtr.Zero, 30, 30, width, height, AsyncPosition))
             throw new InvalidOperationException("Could not position the test window.");
-        WaitFor(hwnd, () => Bounds(hwnd).Right == 30 + width, "positioning the test window", 5000);
+        WaitFor(hwnd, () =>
+        {
+            var rect = Bounds(hwnd);
+            return rect.Left == 30 && rect.Top == 30 && rect.Right == 30 + width && rect.Bottom == 30 + height;
+        }, "positioning the test window", 5000);
         Message(hwnd, WmNull, 0);
     }
 
@@ -119,7 +133,7 @@ public static class ResizeCheck
         return clock.ElapsedMilliseconds;
     }
 
-    static Rect FindResizeHandle(IntPtr hwnd, Rect rect, bool corner)
+    static Point FindResizeHandle(IntPtr hwnd, Rect rect, bool corner)
     {
         int middle = (rect.Bottom + rect.Top) / 2;
         int yStart = corner ? rect.Bottom - 1 : middle;
@@ -129,7 +143,7 @@ public static class ResizeCheck
             {
                 long hit = Message(hwnd, WmNcHitTest, (y << 16) | (x & 0xffff)).ToInt64();
                 if (hit == (corner ? HtBottomRight : HtRight))
-                    return new Rect { Left = x, Top = y };
+                    return new Point { X = x, Y = y };
             }
         throw new InvalidOperationException("Could not hit-test a native resize handle.");
     }
@@ -138,7 +152,7 @@ public static class ResizeCheck
     {
         var rect = Bounds(hwnd);
         var handle = FindResizeHandle(hwnd, rect, heightDelta != 0);
-        int x = handle.Left, y = handle.Top;
+        int x = handle.X, y = handle.Y;
         MoveMouse(x, y);
         Thread.Sleep(40);
         mouse_event(MouseDown, 0, 0, 0, UIntPtr.Zero);
@@ -252,7 +266,8 @@ try {
 } finally {
     if (!$initialDragSetting) { [ResizeCheck]::FullWindowDrag($false) }
     if ($app) {
-        if (!$app.HasExited) { Stop-Process -Id $app.Id -Force }
+        if ($app.HasExited) { Write-Host "Importer exited with code $($app.ExitCode)." }
+        else { Stop-Process -Id $app.Id -Force }
         [void] $app.WaitForExit(5000)
         Get-Content -LiteralPath $stdout, $stderr -Tail 35
     }
