@@ -1,11 +1,3 @@
-Interrupted uploads now continue from where they stopped instead of starting again, and a lost connection while an upload is starting no longer creates a second copy of the video. An upload that still fails shows the reason on its row, with a Try again now button. Links, CSV exports and local files are also handled more safely.
+The importer now finds thumbnails kept in a .thumbs folder next to your videos. A thumbnail beside the video still comes first.
 
-In Settings, Updates shows your current version and when Tools last checked. Check for updates on demand, choose whether to download automatically, and pause imports before restarting to install an update.
-
-File logs show the date when an import spans several days. Upload conflicts now show how to retry or resume.
-
-The folder scanner stays quiet when off and reconnects automatically when on.
-
-Interrupted uploads now recover their position automatically and finish when the server has already received the file.
-
-The upload queue shows the current attempt in a compact log, with earlier attempts available separately.
+Videos downloaded with yt-dlp bring their details with them: the title, description, tags, upload date and chapters are read from the .info.json file. Your own .json file or CSV row still overrides them, and a .chapters.txt file takes the place of the downloaded chapters.
