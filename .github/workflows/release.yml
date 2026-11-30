@@ -45,6 +45,7 @@ permissions:
   contents: read
 env:
   APP: AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno.csproj
+  SCANNER: AlUmmahNow.FileScanService/AlUmmahNow.FileScanService.csproj
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
   DOTNET_NOLOGO: '1'
 jobs:
@@ -114,6 +115,10 @@ jobs:
         run: |
           dotnet restore "$APP"
           python3 scripts/nuget-notices.py "$(dirname "$APP")/obj/project.assets.json" packaging/licenses/NUGET-PACKAGES.txt
+          dotnet restore "$SCANNER"
+          python3 scripts/nuget-notices.py "$(dirname "$SCANNER")/obj/project.assets.json" "$RUNNER_TEMP/scanner-nuget.txt"
+          printf '\nFolder scanner\n\n' >> packaging/licenses/NUGET-PACKAGES.txt
+          cat "$RUNNER_TEMP/scanner-nuget.txt" >> packaging/licenses/NUGET-PACKAGES.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: notices
@@ -146,6 +151,10 @@ jobs:
           -p:Version=${{ needs.verify.outputs.numeric }} -p:FileVersion=${{ needs.verify.outputs.numeric }}
           -p:InformationalVersion=$env:NAME -p:ApplicationDisplayVersion=${{ needs.verify.outputs.display }}
           -p:ApplicationVersion=${{ needs.verify.outputs.build }} -o out/publish
+      - name: Publish scanner (win-x64)
+        run: >
+          dotnet publish $env:SCANNER -c Release -r win-x64 --self-contained
+          -p:Version=${{ needs.verify.outputs.numeric }} -p:DebugType=None -o out/publish/scanner
       - name: No update test hooks
         run: node scripts/no-test-hooks.mjs out/publish
       - name: Signing certificate
@@ -164,8 +173,8 @@ jobs:
           $tool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
           "SIGNTOOL=$($tool.FullName)" >> $env:GITHUB_ENV
           "PFX_PATH=$pfx" >> $env:GITHUB_ENV
-          & $tool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD /tr http://timestamp.digicert.com /td SHA256 out/publish/AlUmmahNow.VisualImporterUno.exe
-          if ($LASTEXITCODE -ne 0) { throw "signing the exe failed" }
+          & $tool.FullName sign /fd SHA256 /f $pfx /p $env:PFX_PASSWORD /tr http://timestamp.digicert.com /td SHA256 out/publish/AlUmmahNow.VisualImporterUno.exe out/publish/scanner/AlUmmahNow.FileScanService.exe
+          if ($LASTEXITCODE -ne 0) { throw "signing the executables failed" }
           "signed=true" >> $env:GITHUB_OUTPUT; "suffix=" >> $env:GITHUB_OUTPUT
       - name: Portable zip
         shell: pwsh
@@ -210,6 +219,8 @@ jobs:
           if ($p.ExitCode -ne 0) { Get-Content install.log -Tail 50; throw "install failed: $($p.ExitCode)" }
           $exe = "$env:ProgramFiles\Al Ummah Now Tools\AlUmmahNow.VisualImporterUno.exe"
           if (-not (Test-Path $exe)) { throw "not installed at $exe" }
+          $scanner = Join-Path (Split-Path $exe) 'scanner/AlUmmahNow.FileScanService.exe'
+          if (-not (Test-Path $scanner -PathType Leaf)) { throw "scanner missing from MSI install at $scanner" }
           if (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Al Ummah Now Tools.lnk")) { throw "no Start menu shortcut" }
           if (-not (Test-Path "$env:ProgramFiles\Al Ummah Now Tools\licenses\THIRD-PARTY-NOTICES.md")) { throw "no licences in the install" }
           New-Item -ItemType Directory -Force smoke | Out-Null
@@ -226,6 +237,28 @@ jobs:
           $p = Start-Process msiexec -ArgumentList "/x `"$msi`" /qn" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "uninstall failed: $($p.ExitCode)" }
           if (Test-Path $exe) { throw "uninstall left the app behind" }
+      - name: Check scanner in the portable ZIP, update package and Setup install
+        shell: pwsh
+        run: |
+          $scanner = 'scanner/AlUmmahNow.FileScanService.exe'
+          foreach ($package in (Get-Item dist/*-portable*.zip, dist/*-update.nupkg)) {
+            $entry = if ($package.Extension -eq '.nupkg') { "lib/app/$scanner" } else { $scanner }
+            $zip = [IO.Compression.ZipFile]::OpenRead($package.FullName)
+            try {
+              $file = $zip.GetEntry($entry)
+              if (-not $file -or $file.Length -eq 0) {
+                throw "$entry missing or empty in $($package.Name)"
+              }
+            } finally { $zip.Dispose() }
+          }
+          $setup = (Resolve-Path dist/*-Setup*.exe).Path
+          $p = Start-Process $setup -ArgumentList '--silent' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Setup failed: $($p.ExitCode)" }
+          $installed = Join-Path $env:LOCALAPPDATA "AlUmmahNow.Tools/current/$scanner"
+          if (-not (Test-Path $installed -PathType Leaf)) { throw "scanner missing from Setup install at $installed" }
+          $env:TOOLS_SCANNER_LOG_DIR = Join-Path $env:RUNNER_TEMP 'scanner-logs'
+          & $installed --help
+          if ($LASTEXITCODE -ne 0) { throw "scanner failed to launch: $LASTEXITCODE" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-windows
@@ -320,6 +353,8 @@ jobs:
             -p:ApplicationVersion=${{ needs.verify.outputs.build }} "${sign[@]}" -o out/publish
           app=$(find out/publish -maxdepth 2 -name '*.app' -type d | head -1)
           [ -n "$app" ] || { echo "::error::no .app bundle"; find out/publish -maxdepth 2; exit 1; }
+          dotnet publish "$SCANNER" -c Release -r ${{ matrix.rid }} --self-contained \
+            -p:Version=${{ needs.verify.outputs.numeric }} -p:DebugType=None -o "$app/Contents/MacOS/scanner"
           scripts/mac-bundle.sh "$app"
           # Signed again with what moved; ad hoc without a Developer ID, which Apple silicon needs to run it
           if [ -n "$IDENTITY" ]; then codesign --force --deep --options runtime --timestamp --entitlements packaging/macos/entitlements.plist --sign "$IDENTITY" "$app"
@@ -348,11 +383,13 @@ jobs:
           app=$(find out/bundle -maxdepth 1 -name '*.app' -type d)
           codesign --verify --deep --strict "$app"
           test -x "$app/Contents/MacOS/UpdateMac"
+          unzip -Z1 dist/*-update.nupkg | grep -Fx 'lib/app/Contents/MacOS/scanner/AlUmmahNow.FileScanService'
           echo "APP_BUNDLE=$app" >> "$GITHUB_ENV"
       - name: Launch the packed app
         if: matrix.smoke
         run: |
           exe=$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$APP_BUNDLE/Contents/Info.plist")
+          TOOLS_SCANNER_LOG_DIR="$RUNNER_TEMP/scanner-logs" "$APP_BUNDLE/Contents/MacOS/scanner/AlUmmahNow.FileScanService" --help
           scripts/smoke-launch.sh "$PWD/smoke/macos-packed.png" 120 "$APP_BUNDLE/Contents/MacOS/$exe"
           # Closing the app quits it, and nothing it started stays behind (Tools #78): the window's close, the request the
           # close button, Cmd+Q and Dock > Quit make, and the system's own terminate
@@ -385,6 +422,11 @@ jobs:
             spctl --assess --type open --context context:primary-signature -v "$dmg"
           fi
           rm -f "$RUNNER_TEMP/AuthKey.p8"
+          mount=$(mktemp -d)
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          scanner="$mount/$(basename "$APP_BUNDLE")/Contents/MacOS/scanner/AlUmmahNow.FileScanService"
+          test -f "$scanner" && test -x "$scanner"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-macos-${{ matrix.arch }}
@@ -422,11 +464,18 @@ jobs:
             -p:ApplicationVersion=${{ needs.verify.outputs.build }} -o out/publish
           test -f out/publish/licenses/THIRD-PARTY-NOTICES.md
           node scripts/no-test-hooks.mjs out/publish
+      - name: Publish scanner (linux-x64)
+        run: |
+          dotnet publish "$SCANNER" -c Release -r linux-x64 --self-contained \
+            -p:Version=${{ needs.verify.outputs.numeric }} -p:DebugType=None -o out/publish/scanner
       - name: Packages (.tar.gz, .deb)
         run: |
           mkdir -p dist
           tar -C out/publish -czf "dist/AlUmmahNow-Tools-Linux-$NAME-x64.tar.gz" .
           scripts/build-deb.sh out/publish "$NAME" AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Assets/Icons/icon.png dist
+          member=./scanner/AlUmmahNow.FileScanService
+          tar -xzf "dist/AlUmmahNow-Tools-Linux-$NAME-x64.tar.gz" -C "$RUNNER_TEMP" "$member"
+          test -f "$RUNNER_TEMP/$member" && test -x "$RUNNER_TEMP/$member"
       - name: Install the .deb
         run: |
           sudo apt-get update -o Acquire::Retries=3
@@ -436,6 +485,8 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: |
           test -x /usr/bin/alummahnow-tools
+          scanner=/opt/alummahnow-tools/scanner/AlUmmahNow.FileScanService
+          TOOLS_SCANNER_LOG_DIR="$RUNNER_TEMP/scanner-logs" "$scanner" --help
           test -f /usr/share/applications/net.alummahnow.tools.desktop
           XDG_CONFIG_HOME=$(mktemp -d); XDG_DATA_HOME=$(mktemp -d); XDG_STATE_HOME=$(mktemp -d)
           export XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME

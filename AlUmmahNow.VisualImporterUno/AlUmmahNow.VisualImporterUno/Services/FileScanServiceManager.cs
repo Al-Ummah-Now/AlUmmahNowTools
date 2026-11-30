@@ -173,6 +173,9 @@ namespace AlUmmahNow.VisualImporterUno.Services
                 RedirectStandardInput = true
             };
 
+            if (start.FileName == BundledScannerExecutable())
+                start.WorkingDirectory = Path.GetDirectoryName(start.FileName)!;
+
             foreach (var argument in parts.Skip(1)) start.ArgumentList.Add(argument);
             start.Environment["Kestrel__Endpoints__Http__Url"] = uri.GetLeftPart(UriPartial.Authority);
             start.Environment["TOOLS_SCANNER_MANAGED"] = "1";
@@ -366,26 +369,33 @@ namespace AlUmmahNow.VisualImporterUno.Services
             }
         }
 
-        /// <summary>
-        /// Where the folder scanner can live, most likely first: beside Tools (installed together), then a build of the
-        /// FileScanService project next to this one. Each place is tried with this platform's executable name and the
-        /// framework-dependent .dll.
-        /// </summary>
+        private const string ScannerName = "AlUmmahNow.FileScanService";
+        private static string ScannerExecutableName => OperatingSystem.IsWindows() ? ScannerName + ".exe" : ScannerName;
+
+        private static string BundledScannerExecutable()
+        {
+            // Uno puts managed assemblies in Contents/Resources. The launcher and helper live in Contents/MacOS.
+            var directory = OperatingSystem.IsMacOS()
+                ? Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory
+                : AppContext.BaseDirectory;
+            return Path.Combine(directory, "scanner", ScannerExecutableName);
+        }
+
+        /// <summary>Search the installed scanner, then standalone and development builds.</summary>
         public static IEnumerable<string> ScannerCandidates(string? solutionDirectory)
         {
-            const string name = "AlUmmahNow.FileScanService";
-            var executable = OperatingSystem.IsWindows() ? name + ".exe" : name;
+            yield return BundledScannerExecutable();
             var places = new List<string> { AppContext.BaseDirectory, Directory.GetCurrentDirectory() };
             foreach (var root in new[] { Path.Combine(Directory.GetCurrentDirectory(), ".."), solutionDirectory })
             {
                 if (string.IsNullOrEmpty(root)) continue;
                 foreach (var configuration in new[] { "Release", "Debug" })
-                    places.Add(Path.Combine(root, name, "bin", configuration, "net8.0"));
+                    places.Add(Path.Combine(root, ScannerName, "bin", configuration, "net8.0"));
             }
             foreach (var place in places.Distinct())
             {
-                yield return Path.Combine(place, executable);
-                yield return Path.Combine(place, name + ".dll");
+                yield return Path.Combine(place, ScannerExecutableName);
+                yield return Path.Combine(place, ScannerName + ".dll");
             }
         }
 
