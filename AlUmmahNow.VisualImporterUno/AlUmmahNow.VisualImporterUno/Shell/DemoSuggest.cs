@@ -13,9 +13,16 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// </summary>
 internal static class DemoSuggest
 {
+    private static string? LogPath => Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1"
+        ? Environment.GetEnvironmentVariable("TOOLS_DEMO_SUGGEST_LOG")
+        : null;
+
+    internal static bool OwnsFocus => LogPath is { Length: > 0 };
+
     public static void Start(DependencyObject root, Microsoft.UI.Dispatching.DispatcherQueue dispatcher)
     {
-        if (Environment.GetEnvironmentVariable("TOOLS_DEMO") != "1" || Environment.GetEnvironmentVariable("TOOLS_DEMO_SUGGEST_LOG") is not { Length: > 0 } path) return;
+        if (LogPath is not { Length: > 0 } path) return;
+        var focusRequest = path + ".focus";
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var focused = false;
         var last = "";
@@ -31,11 +38,7 @@ internal static class DemoSuggest
                 if (Find<Expander>(root) is { IsExpanded: false } folded) folded.IsExpanded = true;
                 return;
             }
-            if (File.Exists(path + ".focus"))
-            {
-                File.Delete(path + ".focus");
-                Find<TextBox>(box)?.Focus(FocusState.Keyboard);
-            }
+            var focusRequested = File.Exists(focusRequest);
             // What the page gets from the scanner while the box is in use
             if (File.Exists(path + ".refresh"))
             {
@@ -43,17 +46,21 @@ internal static class DemoSuggest
                 if (root is Frame { Content: Views.WatchManagementPage watched }) watched.ViewModel.RefreshWatchesCommand.Execute(null);
                 if (root is Frame { Content: Views.ApprovalWorkflowPage waiting }) waiting.ViewModel.RefreshApprovalsCommand.Execute(null);
             }
-            if (!focused)
+            if (!focused || focusRequested)
             {
                 if (Find<TextBox>(box) is not { } text) return;
-                focused = text.Focus(FocusState.Keyboard);
-                text.SelectAll();
+                text.Focus(FocusState.Keyboard);
+                focused = ReferenceEquals(FocusManager.GetFocusedElement(box.XamlRoot!), text);
+                if (focused && !focusRequested) text.SelectAll();
             }
             var items = (box.ItemsSource as IEnumerable)?.Cast<object>().ToList() ?? new List<object>();
             var state = $"open={(box.IsSuggestionListOpen ? 1 : 0)}\titems={items.Count}\tfocus={FocusManager.GetFocusedElement(box.XamlRoot!)?.GetType().Name}\ttext={box.Text}\tfirst={items.FirstOrDefault()}\trow={Row(box)}\tunder={Under(box)}\tchosen={Chosen(root)}";
-            if (state == last) return;
-            last = state;
-            File.AppendAllText(path, $"{clock.ElapsedMilliseconds}\t{state.ReplaceLineEndings(" ")}\n");
+            if (state != last)
+            {
+                File.AppendAllText(path, $"{clock.ElapsedMilliseconds}\t{state.ReplaceLineEndings(" ")}\n");
+                last = state;
+            }
+            if (focusRequested && focused) File.Delete(focusRequest);
         };
         timer.Start();
     }

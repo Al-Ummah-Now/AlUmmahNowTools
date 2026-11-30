@@ -148,7 +148,7 @@ public sealed partial class ImportView : Page
         }
         var dialog = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") ?? (DemoImport.State == "remove-all" ? "remove-all" : null);
         // No caret in a frame unless it shows typing: focus rests on a button, without its keyboard ring
-        if (dialog?.StartsWith("suggest", StringComparison.Ordinal) != true) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => BrowseButton.Focus(FocusState.Programmatic));
+        if (!DemoSuggest.OwnsFocus && dialog?.StartsWith("suggest", StringComparison.Ordinal) != true) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => BrowseButton.Focus(FocusState.Programmatic));
         if (dialog is null) return;
         // A dialog needs the window's XamlRoot, which is ready a moment after the page loads
         await System.Threading.Tasks.Task.Delay(1000);

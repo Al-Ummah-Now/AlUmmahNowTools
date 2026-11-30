@@ -53,7 +53,7 @@ public sealed partial class SocialSourcesPage : Page
     private async System.Threading.Tasks.Task OpenDemoAsync()
     {
         if (!ImportWorkspace.Current.IsDemo) return;
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => RefreshButton.Focus(FocusState.Programmatic));
+        if (!DemoSuggest.OwnsFocus) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => RefreshButton.Focus(FocusState.Programmatic));
         var open = Environment.GetEnvironmentVariable("TOOLS_DEMO_SOCIAL");
         SourceRow? Row(string id) => ViewModel.Sources.FirstOrDefault(r => r.Id == id);
         switch (open)
