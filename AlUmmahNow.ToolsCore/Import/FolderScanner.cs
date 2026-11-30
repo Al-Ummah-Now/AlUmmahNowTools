@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Enumeration;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -27,7 +28,7 @@ public sealed record ScanNote(ScanNoteCode Code, string Detail);
 
 public sealed record CaptionFile(string Language, string Path);
 
-/// <summary>A video found in the folder, with the files next to it that belong to it.</summary>
+/// <summary>A video found in the folder, with its sidecar files.</summary>
 public sealed record ScannedVideo(
     string Path,
     long Size,
@@ -41,6 +42,9 @@ public sealed record ScannedVideo(
     IReadOnlyList<ScanNote> Notes)
 {
     public string FileName => System.IO.Path.GetFileName(Path);
+
+    /// <summary>Chapter lines from yt-dlp metadata, used when the video has no chapter sidecar.</summary>
+    public string? InfoChapters { get; init; }
 }
 
 public sealed record ScanResult(IReadOnlyList<ScannedVideo> Videos, IReadOnlyList<ScanNote> Notes)
@@ -55,8 +59,14 @@ public sealed record ScanResult(IReadOnlyList<ScannedVideo> Videos, IReadOnlyLis
 /// <item>captions <c>lesson-01.ar.srt</c>, <c>lesson-01.en.vtt</c>, <c>lesson-01.sbv</c> (a file without a language takes
 /// the video's language from its metadata, else the batch's);</item>
 /// <item>chapters <c>lesson-01.chapters.txt</c> (lines such as <c>0:00 Introduction</c>) or <c>lesson-01.chapters.json</c>;</item>
-/// <item>a thumbnail <c>lesson-01.jpg</c> (or <c>.thumbnail.jpg</c>; jpeg, png, webp);</item>
-/// <item>metadata <c>lesson-01.json</c>, and one CSV per folder with a row per video (<see cref="MetadataCsv"/>).</item>
+/// <item>a thumbnail <c>lesson-01.jpg</c> (with optional <c>.thumbnail</c>, <c>.thumb</c>, or <c>.cover</c>
+/// before the <c>.jpg</c>, <c>.jpeg</c>, <c>.png</c>, or <c>.webp</c> extension).
+/// The same case-insensitive names work in <c>.thumbs</c> when there is no thumbnail beside the video.
+/// That folder is only used to look for thumbnails.</item>
+/// <item>metadata from the folder's CSV (<see cref="MetadataCsv"/>), then yt-dlp's <c>lesson-01.info.json</c>,
+/// then <c>lesson-01.json</c>, with later sources overriding fields they provide. The scanner uses
+/// yt-dlp's title, description, tags, upload date, and language, plus its chapters when there is no
+/// chapter sidecar.</item>
 /// </list>
 /// </summary>
 public static class FolderScanner
@@ -90,6 +100,7 @@ public static class FolderScanner
     };
 
     private static readonly string[] ThumbnailWords = { "", "thumbnail", "thumb", "cover" };
+    private const string ThumbnailsFolder = ".thumbs";
 
     public static bool IsVideo(string path) => VideoTypes.ContainsKey(Path.GetExtension(path));
 
@@ -111,8 +122,11 @@ public static class FolderScanner
         var videos = new List<ScannedVideo>();
         var notes = new List<ScanNote>();
         var unfinished = new List<ScannedVideo>();
+        if (Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)).Equals(ThumbnailsFolder, StringComparison.OrdinalIgnoreCase))
+            return new ScanResult(videos, notes);
+
         var folders = includeSubfolders
-            ? new[] { root }.Concat(Directory.EnumerateDirectories(root, "*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = Skipped }))
+            ? new[] { root }.Concat(VisibleSubfolders(root))
             : new[] { root };
         foreach (var dir in folders)
         {
@@ -123,6 +137,43 @@ public static class FolderScanner
         return new ScanResult(videos, notes) { Unfinished = unfinished };
     }
 
+    private static IEnumerable<string> VisibleSubfolders(string root) =>
+        new FileSystemEnumerable<string>(root, (ref FileSystemEntry entry) => entry.ToFullPath(),
+            new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = Skipped })
+        {
+            ShouldIncludePredicate = VisibleDirectory,
+            ShouldRecursePredicate = VisibleDirectory,
+        };
+
+    private static bool VisibleDirectory(ref FileSystemEntry entry) => entry.IsDirectory && !entry.FileName.StartsWith(".");
+
+    private static IEnumerable<string> VisibleFiles(string dir) =>
+        Directory.EnumerateFiles(dir, "*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = Skipped })
+            .Where(f => !Path.GetFileName(f).StartsWith('.'))
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase);
+
+    private static IReadOnlyList<string> ThumbnailFiles(string dir)
+    {
+        try
+        {
+            // Only the .thumbs directory itself is allowed to be hidden.
+            var options = new EnumerationOptions
+            {
+                IgnoreInaccessible = true,
+                AttributesToSkip = Skipped & ~FileAttributes.Hidden,
+                MatchCasing = MatchCasing.CaseInsensitive,
+            };
+            return Directory.EnumerateDirectories(dir, ThumbnailsFolder, options)
+                .SelectMany(VisibleFiles)
+                .Where(f => ImageTypes.ContainsKey(Path.GetExtension(f)))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Array.Empty<string>();
+        }
+    }
+
     /// <summary>That file alone: a share that drops is the scan's to try again.</summary>
     private static bool Unreadable(SourceAccess source, Exception ex, string path) => ex is FormatException
         || (ex is IOException or UnauthorizedAccessException && ReadFailure.Of(ex, source.IsNetwork(path)).Kind != ReadKind.Network);
@@ -131,10 +182,7 @@ public static class FolderScanner
 
     private static void ScanOne(SourceAccess source, string dir, Func<string, string> show, string? batchLanguage, List<ScannedVideo> videos, List<ScannedVideo> unfinished, List<ScanNote> notes)
     {
-        var files = Directory.EnumerateFiles(dir, "*", new EnumerationOptions { IgnoreInaccessible = true, AttributesToSkip = Skipped })
-            .Where(f => !Path.GetFileName(f).StartsWith('.'))
-            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        var files = VisibleFiles(dir).ToList();
 
         MetadataCsv? csv = null;
         var csvs = files.Where(f => Path.GetExtension(f).Equals(".csv", StringComparison.OrdinalIgnoreCase)).ToList();
@@ -155,38 +203,67 @@ public static class FolderScanner
         var downloads = files.Where(f => UnfinishedDownloads.Is(Path.GetFileName(f), names)).ToHashSet();
         var videoFiles = files.Where(f => downloads.Contains(f) ? UnfinishedDownloads.VideoName(Path.GetFileName(f)) is { } name && (IsVideo(name) || !Path.HasExtension(name)) : IsVideo(f)).ToList();
         var bases = videoFiles.ToDictionary(v => v, v => Path.GetFileNameWithoutExtension(v));
-        var sidecars = videoFiles.ToDictionary(v => v, _ => new List<(string Path, string Remainder)>());
+        var sidecars = videoFiles.ToDictionary(v => v, _ => new List<(string Path, string Remainder, bool ThumbnailOnly)>());
         foreach (var file in files)
         {
-            if (bases.ContainsKey(file)) continue;
+            if (!bases.ContainsKey(file)) AddSidecar(file, thumbnailOnly: false);
+        }
+        if (videoFiles.Count > 0)
+        {
+            foreach (var file in ThumbnailFiles(dir)) AddSidecar(file, thumbnailOnly: true);
+        }
+
+        void AddSidecar(string file, bool thumbnailOnly)
+        {
             var name = Path.GetFileName(file);
             // The video whose name is the longest prefix: "talk.part2.ar.srt" belongs to "talk.part2.mp4", not "talk.mp4"
             var owner = videoFiles
                 .Where(v => name.Length > bases[v].Length + 1 && name.StartsWith(bases[v] + ".", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(v => bases[v].Length)
                 .FirstOrDefault();
-            if (owner is not null) sidecars[owner].Add((file, name[(bases[owner].Length + 1)..]));
+            if (owner is not null) sidecars[owner].Add((file, name[(bases[owner].Length + 1)..], thumbnailOnly));
         }
 
         foreach (var video in videoFiles)
         {
             var info = new FileInfo(video);
             var own = new List<ScanNote>();
-            string? metadataPath = null, chaptersPath = null, thumbnailPath = null;
+            string? metadataPath = null, infoPath = null, chaptersPath = null, thumbnailPath = null;
             ImportMetadata? fromJson = null;
+            YtDlpInfo? fromInfo = null;
             var captionFiles = new List<(string Path, string? Language)>();
-            foreach (var (path, rest) in sidecars[video])
+            foreach (var (path, rest, thumbnailOnly) in sidecars[video])
             {
                 // "ar.srt" → ".srt" and "ar"; "jpg" → ".jpg" and ""
                 var dot = rest.LastIndexOf('.');
                 var ext = "." + rest[(dot + 1)..].ToLowerInvariant();
                 var middle = dot < 0 ? "" : rest[..dot];
-                if (rest.Equals("json", StringComparison.OrdinalIgnoreCase))
+                if (ImageTypes.ContainsKey(ext) && ThumbnailWords.Contains(middle, StringComparer.OrdinalIgnoreCase))
+                {
+                    thumbnailPath ??= path;
+                }
+                else if (thumbnailOnly)
+                {
+                    continue;
+                }
+                else if (rest.Equals("json", StringComparison.OrdinalIgnoreCase))
                 {
                     metadataPath = path;
                     try
                     {
                         fromJson = MetadataJson.Parse(File.ReadAllText(path, Encoding.UTF8));
+                    }
+                    catch (Exception ex) when (Unreadable(source, ex, path))
+                    {
+                        own.Add(new ScanNote(ScanNoteCode.MetadataUnreadable, $"{Path.GetFileName(path)}: {Why(ex)}"));
+                    }
+                }
+                else if (rest.Equals("info.json", StringComparison.OrdinalIgnoreCase))
+                {
+                    infoPath = path;
+                    try
+                    {
+                        fromInfo = YtDlpInfo.Read(path);
                     }
                     catch (Exception ex) when (Unreadable(source, ex, path))
                     {
@@ -203,14 +280,11 @@ public static class FolderScanner
                     if (language is not null && !LanguagePattern.IsMatch(language)) continue;
                     captionFiles.Add((path, language));
                 }
-                else if (ImageTypes.ContainsKey(ext) && ThumbnailWords.Contains(middle.ToLowerInvariant()))
-                {
-                    thumbnailPath ??= path;
-                }
             }
 
             var metadata = new ImportMetadata { FallbackTitle = Path.GetFileNameWithoutExtension(video) }
                 .Merge(csv?.For(info.Name))
+                .Merge(fromInfo?.Metadata)
                 .Merge(fromJson);
             var captions = new List<CaptionFile>();
             foreach (var (path, given) in captionFiles)
@@ -233,6 +307,7 @@ public static class FolderScanner
             var isDownload = downloads.Contains(video) || ReferenceEquals(videos, unfinished);
             if (isDownload) own.Add(new ScanNote(ScanNoteCode.UnfinishedDownload, info.Name));
 
+            metadataPath ??= infoPath;
             (isDownload ? unfinished : videos).Add(new ScannedVideo(
                 show(video),
                 info.Length,
@@ -243,7 +318,10 @@ public static class FolderScanner
                 thumbnailPath is null ? null : show(thumbnailPath),
                 metadataPath is null ? null : show(metadataPath),
                 metadata,
-                own));
+                own)
+            {
+                InfoChapters = chaptersPath is null ? fromInfo?.Chapters : null,
+            });
         }
     }
 }
@@ -315,7 +393,7 @@ public static class ChapterFile
         return total;
     }
 
-    private static string Stamp(double seconds)
+    internal static string Stamp(double seconds)
     {
         var t = TimeSpan.FromSeconds(Math.Floor(seconds));
         return t.TotalHours >= 1

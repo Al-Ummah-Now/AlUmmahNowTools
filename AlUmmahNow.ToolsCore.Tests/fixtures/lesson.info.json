@@ -1,0 +1,24 @@
+{
+  "id": "AbCdEfGhI12",
+  "title": "A lesson on geometric proofs",
+  "description": "A worked example with two different proofs.\nIncludes a diagram.",
+  "uploader": "Example Lessons",
+  "webpage_url": "https://www.example.com/watch?v=AbCdEfGhI12",
+  "upload_date": "20261123",
+  "language": "en",
+  "categories": ["Education"],
+  "tags": ["Geometry", " proof ", "geometry"],
+  "duration": 185,
+  "chapters": [
+    {"start_time": 0, "end_time": 73.5, "title": "Introduction"},
+    {"start_time": 73.5, "end_time": 185, "title": "The second proof"}
+  ],
+  "requested_subtitles": {
+    "en": {"ext": "vtt", "url": "https://www.example.com/captions/en"}
+  },
+  "formats": [
+    {"format_id": "137", "ext": "mp4", "height": 1080, "acodec": "none", "vcodec": "avc1.640028", "url": "https://www.example.com/video"},
+    {"format_id": "140", "ext": "m4a", "acodec": "mp4a.40.2", "vcodec": "none", "url": "https://www.example.com/audio"}
+  ],
+  "_type": "video"
+}

@@ -881,7 +881,7 @@ public sealed partial class ReviewRow : ObservableObject
         {
             parts.Add(Loc.Format("ImportPart_captions", Loc.Languages(video.Captions.Select(c => BulkImportViewModel.LanguageName(c.Language)))));
         }
-        if (video.ChaptersPath is not null) parts.Add(Loc.Get("ImportPart_chapters"));
+        if (video.ChaptersPath is not null || video.InfoChapters is not null) parts.Add(Loc.Get("ImportPart_chapters"));
         if (video.ThumbnailPath is not null) parts.Add(Loc.Get("ImportPart_thumbnail"));
         if (video.MetadataPath is not null) parts.Add(Loc.Get("ImportPart_metadata"));
         Sidecars = Loc.KeepLastWords(parts.Count == 0 ? Loc.Get("Import_NoSidecars") : Loc.Groups(parts));

@@ -34,6 +34,13 @@ internal static class Temp
 
     public static string Sha(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
 
+    public static string YtDlpInfo(string dir)
+    {
+        var path = Path.Combine(dir, "lesson.INFO.JSON");
+        File.Copy(Path.Combine(AppContext.BaseDirectory, "fixtures", "lesson.info.json"), path);
+        return path;
+    }
+
     public static string Bytes(string dir, string name, int length, int seed = 1)
     {
         var path = Path.Combine(dir, name);
@@ -126,6 +133,139 @@ public class FolderScannerTests
         Assert.Contains(without.Videos[1].Notes, n => n.Code == ScanNoteCode.CaptionLanguageUnknown && n.Detail == "b.vtt");
     }
 
+    [Theory]
+    [InlineData(".thumbs", "lesson.jpg")]
+    [InlineData(".THUMBS", "LESSON.THUMBNAIL.JPEG")]
+    [InlineData(".thumbs", "Lesson.Thumb.PNG")]
+    [InlineData(".thumbs", "LESSON.COVER.WEBP")]
+    public void Finds_thumbnails_in_the_thumbs_folder(string folder, string file)
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.MP4", 10);
+        var thumbnail = Temp.Write(dir, Path.Combine(folder, file), "image");
+
+        var video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+
+        Assert.Equal(thumbnail, video.ThumbnailPath);
+    }
+
+    [Fact]
+    public void A_thumbnail_beside_the_video_wins_over_the_thumbs_folder()
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.mp4", 10);
+        var sidecar = Temp.Write(dir, "lesson.cover.webp", "sidecar");
+        Temp.Write(dir, Path.Combine(".thumbs", "lesson.jpg"), "fallback");
+
+        var video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+
+        Assert.Equal(sidecar, video.ThumbnailPath);
+    }
+
+    [Fact]
+    public void Only_thumbnails_are_read_from_the_thumbs_folder_when_scanning_subfolders()
+    {
+        var dir = Temp.Folder();
+        var path = Temp.Bytes(dir, "lesson.mp4", 10);
+        var thumbnail = Temp.Write(dir, Path.Combine(".THUMBS", "lesson.jpg"), "image");
+        Temp.Write(dir, Path.Combine(".THUMBS", "lesson.en.srt"), "caption");
+        Temp.Write(dir, Path.Combine(".THUMBS", "lesson.info.json"), """{"title":"Ignored"}""");
+        Temp.Write(dir, Path.Combine(".THUMBS", "extra.mp4"), "video");
+        Temp.Write(dir, Path.Combine(".THUMBS", "nested", "extra.mp4"), "video");
+        Temp.Write(dir, Path.Combine(".hidden", "extra.mp4"), "video");
+        Temp.Write(dir, ".hidden.mp4", "video");
+
+        var video = Assert.Single(FolderScanner.Scan(dir, true, null).Videos);
+
+        Assert.Equal(path, video.Path);
+        Assert.Equal(thumbnail, video.ThumbnailPath);
+        Assert.Empty(video.Captions);
+        Assert.Null(video.MetadataPath);
+        Assert.Empty(FolderScanner.Scan(Path.Combine(dir, ".THUMBS"), true, null).Videos);
+    }
+
+    [Fact]
+    public void An_unreadable_thumbs_folder_does_not_stop_the_scan()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.mp4", 10);
+        var thumbs = Temp.Folder(Path.Combine(dir, ".thumbs"));
+        Temp.Bytes(thumbs, "lesson.jpg", 10);
+        var mode = File.GetUnixFileMode(thumbs);
+        File.SetUnixFileMode(thumbs, UnixFileMode.None);
+        try
+        {
+            var video = Assert.Single(FolderScanner.Scan(dir, true, null).Videos);
+            Assert.Null(video.ThumbnailPath);
+        }
+        finally
+        {
+            File.SetUnixFileMode(thumbs, mode);
+        }
+    }
+
+    [Fact]
+    public void Reads_yt_dlp_metadata_beside_its_video_subtitles_and_thumbnail()
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.mp4", 10);
+        var metadataPath = Temp.YtDlpInfo(dir);
+        var captionPath = Temp.Write(dir, "lesson.en.vtt", "WEBVTT\n");
+        var thumbnailPath = Temp.Bytes(dir, "lesson.webp", 10);
+
+        var video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+
+        Assert.Empty(video.Notes);
+        Assert.Equal(metadataPath, video.MetadataPath);
+        Assert.Equal("A lesson on geometric proofs", video.Metadata.Title);
+        Assert.Equal("A worked example with two different proofs.\nIncludes a diagram.", video.Metadata.Description);
+        Assert.Equal(new[] { "Geometry", "proof" }, video.Metadata.Tags);
+        Assert.Equal("2026-11-23T00:00:00.000Z", video.Metadata.PublishAt);
+        Assert.Equal("en", video.Metadata.Language);
+        Assert.Null(video.Metadata.Category);
+        Assert.Equal(captionPath, Assert.Single(video.Captions).Path);
+        Assert.Equal(thumbnailPath, video.ThumbnailPath);
+    }
+
+    [Fact]
+    public void Merges_csv_then_yt_dlp_info_then_the_videos_own_json()
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.mp4", 10);
+        Temp.Write(dir, "metadata.csv", "file,title,description,tags,category,language\nlesson,CSV title,CSV description,csv-tag,geometry,fr\n");
+        Temp.YtDlpInfo(dir);
+        var metadataPath = Temp.Write(dir, "lesson.json", """{"title":"Edited title","language":"ar"}""");
+        Temp.Write(dir, "lesson.srt", "caption");
+
+        var video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+
+        Assert.Empty(video.Notes);
+        Assert.Equal(metadataPath, video.MetadataPath);
+        Assert.Equal("Edited title", video.Metadata.Title);
+        Assert.Equal("A worked example with two different proofs.\nIncludes a diagram.", video.Metadata.Description);
+        Assert.Equal(new[] { "Geometry", "proof" }, video.Metadata.Tags);
+        Assert.Equal("geometry", video.Metadata.Category);
+        Assert.Equal("ar", video.Metadata.Language);
+        Assert.Equal("ar", Assert.Single(video.Captions).Language);
+    }
+
+    [Fact]
+    public void An_unparseable_yt_dlp_info_file_is_reported_without_stopping_the_scan()
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.mp4", 10);
+        Temp.Write(dir, "lesson.info.json", """{"title":""");
+        Temp.Write(dir, "lesson.json", """{"title":"Edited title"}""");
+
+        var video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+
+        Assert.Equal("Edited title", video.Metadata.Title);
+        var note = Assert.Single(video.Notes);
+        Assert.Equal(ScanNoteCode.MetadataUnreadable, note.Code);
+        Assert.StartsWith("lesson.info.json: ", note.Detail);
+    }
+
     [Fact]
     public void Subfolders_are_scanned_with_their_own_csv_and_unreadable_files_are_noted_not_thrown()
     {
@@ -148,6 +288,26 @@ public class FolderScannerTests
 
 public class FolderScannerLinkTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Links_to_the_thumbs_folder_or_to_thumbnails_are_ignored(bool linkFolder)
+    {
+        var outside = Temp.Folder();
+        var image = Temp.Bytes(outside, "lesson.jpg", 10);
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.mp4", 10);
+        var thumbs = Path.Combine(dir, ".thumbs");
+        if (linkFolder)
+            Directory.CreateSymbolicLink(thumbs, outside);
+        else
+            File.CreateSymbolicLink(Path.Combine(Temp.Folder(thumbs), "lesson.jpg"), image);
+
+        var video = Assert.Single(FolderScanner.Scan(dir, true, null).Videos);
+
+        Assert.Null(video.ThumbnailPath);
+    }
+
     [Fact]
     public void Links_are_not_followed_as_videos_sidecars_or_folders()
     {
@@ -828,17 +988,48 @@ public class UploadStepTests
 
 public class AttachStepTests
 {
-    [Fact]
-    public async Task Sends_captions_chapters_thumbnail_playlist_and_date_and_leaves_out_what_it_cannot_read()
+    [Theory]
+    [InlineData(null, null, "0:00 Introduction\n1:13 The second proof")]
+    [InlineData("lesson.chapters.txt", "0:00 Edited chapter", "0:00 Edited chapter")]
+    [InlineData("lesson.chapters.json", """[{"start":0,"title":"Edited chapter"}]""", "0:00 Edited chapter")]
+    public async Task Attaches_yt_dlp_chapters_after_reopening_the_queue_unless_a_chapter_sidecar_exists(
+        string? chapterFile, string? chapterContents, string expected)
     {
         var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.mp4", 10);
+        var metadataPath = Temp.YtDlpInfo(dir);
+        if (chapterFile is not null)
+            Temp.Write(dir, chapterFile, chapterContents!);
+        var video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+        var queuePath = Path.Combine(dir, "queue.json");
+        using (var queue = new ImportQueue(queuePath, []))
+            queue.Add([QueueItem.For(video, "b1", "ch1", DateTimeOffset.UtcNow)]);
+        File.Delete(metadataPath);
+        using var reopened = new ImportQueue(queuePath, []);
+        var item = Assert.Single(reopened.Items);
+
+        var payload = await AttachStep.BuildAsync(item.Video, AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default, new RecordingContext(), default);
+
+        Assert.Equal(expected, payload.Chapters);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Sends_captions_chapters_thumbnail_playlist_and_date_and_leaves_out_what_it_cannot_read(bool unfinished)
+    {
+        var root = Temp.Folder();
+        var dir = unfinished ? Temp.Folder(Path.Combine(root, "v.download")) : root;
         Temp.Bytes(dir, "v.mp4", 10);
         Temp.Write(dir, "v.ar.srt", "1\n00:00:00,000 --> 00:00:01,000\nنص\n");
         Temp.Write(dir, "v.en.vtt", "  ");
         Temp.Write(dir, "v.chapters.json", "{ broken");
-        Temp.Bytes(dir, "v.png", 20);
+        var thumbnail = unfinished
+            ? Temp.Bytes(Temp.Folder(Path.Combine(dir, ".thumbs")), "V.THUMB.PNG", 20)
+            : Temp.Bytes(dir, "v.png", 20);
         Temp.Write(dir, "v.json", "{\"playlistId\":\"pl_9\",\"publishAt\":\"2026-12-24 08:00\"}");
-        var video = FolderScanner.Scan(dir, false, null).Videos[0];
+        var scan = FolderScanner.Scan(root, true, null);
+        var video = Assert.Single(unfinished ? scan.Unfinished : scan.Videos);
         var context = new RecordingContext();
 
         var payload = await AttachStep.BuildAsync(video, AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default, context, default);
@@ -846,7 +1037,7 @@ public class AttachStepTests
         Assert.Equal("ar", Assert.Single(payload.Captions!).Language);
         Assert.Null(payload.Chapters);
         Assert.Equal("image/png", payload.Thumbnail!.MimeType);
-        Assert.Equal(Convert.ToBase64String(File.ReadAllBytes(Path.Combine(dir, "v.png"))), payload.Thumbnail.Data);
+        Assert.Equal(Convert.ToBase64String(File.ReadAllBytes(thumbnail)), payload.Thumbnail.Data);
         Assert.Equal("pl_9", payload.PlaylistId);
         Assert.Equal("2026-12-24T08:00:00.000Z", payload.PublishAt);
         Assert.Equal(2, context.Lines.Count(l => l.Level == LogLevel.Warning));

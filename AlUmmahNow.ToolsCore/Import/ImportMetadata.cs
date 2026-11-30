@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace AlUmmahNow.ToolsCore.Import;
 
 /// <summary>
-/// A video's metadata for the import: from its <c>name.json</c>, its row in the folder's CSV, or only its file name.
+/// A video's metadata for the import, merged from its CSV row, <c>name.info.json</c>, and <c>name.json</c>.
 /// </summary>
 public sealed record ImportMetadata
 {

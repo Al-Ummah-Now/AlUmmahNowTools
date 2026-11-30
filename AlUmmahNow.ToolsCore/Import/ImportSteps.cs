@@ -490,7 +490,7 @@ public sealed class AttachStep : IImportStep
             captions.Add(new CaptionSidecar(caption.Language, text));
         }
 
-        string? chapters = null;
+        var chapters = video.InfoChapters;
         if (video.ChaptersPath is not null)
         {
             try

@@ -980,6 +980,7 @@ public class NetworkShareReadingTests
         Temp.Bytes(real, "a.mp4", 10);
         Temp.Write(real, "a.ar.srt", "1");
         Temp.Write(real, "a.json", "{\"title\":\"A\"}");
+        Temp.Write(real, Path.Combine(".thumbs", "A.THUMB.JPG"), "image");
         Temp.Write(real, Path.Combine("sub", "b.mp4"), "x");
         Temp.Write(real, Path.Combine("sub", "b.jpg"), "x");
         var chosen = Path.Combine(Path.GetTempPath(), "y-" + Guid.NewGuid().ToString("N"));
@@ -988,6 +989,7 @@ public class NetworkShareReadingTests
         Assert.Equal(new[] { Path.Combine(chosen, "a.mp4"), Path.Combine(chosen, "sub", "b.mp4") }, result.Videos.Select(v => v.Path));
         Assert.Equal(Path.Combine(chosen, "a.ar.srt"), result.Videos[0].Captions.Single().Path);
         Assert.Equal(Path.Combine(chosen, "a.json"), result.Videos[0].MetadataPath);
+        Assert.Equal(Path.Combine(chosen, ".thumbs", "A.THUMB.JPG"), result.Videos[0].ThumbnailPath);
         Assert.Equal(Path.Combine(chosen, "sub", "b.jpg"), result.Videos[1].ThumbnailPath);
         Assert.Equal("A", result.Videos[0].Metadata.Title);
     }
