@@ -92,7 +92,8 @@ public sealed partial class BulkImportViewModel
             var excerpt = await CaptionTitles.ReadExcerptAsync(video, SourceAccess.Default, ct).ConfigureAwait(false);
             if (excerpt.Length == 0 && existing is null)
             {
-                OnTitleUi(() => row.SetTitleStatus("ImportTitle_NoCaptions"), ct);
+                var hasSidecar = video.Captions.Count > 0 || video.UnlabelledCaptionPaths.Count > 0;
+                OnTitleUi(() => row.SetTitleStatus(hasSidecar ? "ImportTitle_NoSpeech" : "ImportTitle_NoCaptions"), ct);
                 return;
             }
             if (row.LeftReview) return;
@@ -100,9 +101,9 @@ public sealed partial class BulkImportViewModel
             OnTitleUi(() => row.ShowSuggestion(pair, existing, channelId), ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
-        catch (ImportApiException ex) when (ex.Code is "captions_unavailable" or "title_changed")
+        catch (ImportApiException ex)
         {
-            OnTitleUi(() => row.SetTitleStatus(ex.Code == "title_changed" ? "ImportTitle_LiveTitleKept" : "ImportTitle_NoCaptions"), ct);
+            OnTitleUi(() => row.SetTitleError(ex), ct);
         }
         catch (Exception)
         {
@@ -183,6 +184,23 @@ public sealed partial class ReviewRow
         TitleStatus = Loc.RightToLeftLine(Loc.Get(key));
         TitleFailed = failed;
         if (key == "ImportTitle_Loading") HasTitleSuggestion = false;
+    }
+
+    internal void SetTitleError(ImportApiException error)
+    {
+        var key = error.Code switch
+        {
+            "captions_unavailable" => "ImportTitle_NoCaptions",
+            "captions_no_speech" => "ImportTitle_NoSpeech",
+            "invalid_excerpt" => "ImportTitle_InvalidExcerpt",
+            "title_suggestion_unusable" => "ImportTitle_Unusable",
+            "title_changed" => "ImportTitle_LiveTitleKept",
+            "budget_spent" => "ImportTitle_BudgetSpent",
+            "translation_paused" or "feature_off" => "ImportTitle_Paused",
+            "daily_limit" => "ImportTitle_DailyLimit",
+            _ => "ImportTitle_Failed",
+        };
+        SetTitleStatus(key, failed: key == "ImportTitle_Failed" && error.IsRetryable);
     }
 
     internal void ShowSuggestion(TitleSuggestion suggestion, ExistingPlaceholderTitle? target, string? channelId)

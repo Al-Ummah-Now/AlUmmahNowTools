@@ -1,4 +1,5 @@
 using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.VisualImporterUno.Shell;
 using AlUmmahNow.VisualImporterUno.ViewModels;
 using Xunit;
 
@@ -10,6 +11,24 @@ public sealed class ImportTitleSuggestionTests
         new(new ScannedVideo(title + ".mp4", 12, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = title }, []));
 
     private static readonly TitleSuggestion Pair = new("شرح كتاب الزكاة", "Explanation of the Book of Zakah");
+
+    [Theory]
+    [InlineData("captions_unavailable", 409, "NoCaptions", false)]
+    [InlineData("captions_no_speech", 409, "NoSpeech", false)]
+    [InlineData("title_suggestion_unusable", 422, "Unusable", false)]
+    [InlineData("invalid_excerpt", 400, "InvalidExcerpt", false)]
+    [InlineData("daily_limit", 429, "DailyLimit", false)]
+    [InlineData("budget_spent", 503, "BudgetSpent", false)]
+    [InlineData("translation_paused", 503, "Paused", false)]
+    [InlineData("translation_failed", 502, "Failed", true)]
+    public void TitleErrorsHaveAnActionableStatus(string code, int status, string resource, bool retry)
+    {
+        var row = Row("Untitled");
+        row.SetTitleError(new ImportApiException(status, code, "fixture"));
+
+        Assert.Equal(Loc.RightToLeftLine(Loc.Get("ImportTitle_" + resource)), row.TitleStatus);
+        Assert.Equal(retry, row.TitleFailed);
+    }
 
     [Fact]
     public void EditingTheProposalNeedsAnExplicitAccept()

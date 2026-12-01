@@ -3862,7 +3862,13 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportTitle_English" xml:space="preserve"><value>English title</value></data>
   <data name="ImportTitle_Loading" xml:space="preserve"><value>Checking for a title suggestion…</value></data>
   <data name="ImportTitle_LiveTitleKept" xml:space="preserve"><value>The uploaded video already has a title.</value></data>
-  <data name="ImportTitle_NoCaptions" xml:space="preserve"><value>No captions are available for a title suggestion.</value></data>
+  <data name="ImportTitle_NoCaptions" xml:space="preserve"><value>This video has no captions yet.</value></data>
+  <data name="ImportTitle_NoSpeech" xml:space="preserve"><value>The captions don’t contain enough speech to suggest a title.</value></data>
+  <data name="ImportTitle_InvalidExcerpt" xml:space="preserve"><value>The caption excerpt is too long or could not be read.</value></data>
+  <data name="ImportTitle_Unusable" xml:space="preserve"><value>The service couldn’t generate a usable title from these captions.</value></data>
+  <data name="ImportTitle_BudgetSpent" xml:space="preserve"><value>Today’s title suggestion budget has been used.</value></data>
+  <data name="ImportTitle_Paused" xml:space="preserve"><value>Title suggestions are currently paused.</value></data>
+  <data name="ImportTitle_DailyLimit" xml:space="preserve"><value>You’ve reached the daily limit for title suggestions.</value></data>
   <data name="ImportTitle_Failed" xml:space="preserve"><value>Could not suggest a title.</value></data>
   <data name="ImportTitle_Ready" xml:space="preserve"><value>Suggested title from captions</value></data>
   <data name="ImportTitle_Update" xml:space="preserve"><value>Suggested title update for this uploaded video</value></data>
