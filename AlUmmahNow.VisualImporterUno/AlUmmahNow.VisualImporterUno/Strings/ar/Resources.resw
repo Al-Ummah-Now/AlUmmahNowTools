@@ -4303,7 +4303,13 @@
   <data name="ImportTitle_English" xml:space="preserve"><value>العنوان بالإنجليزية</value></data>
   <data name="ImportTitle_Loading" xml:space="preserve"><value>جارٍ التحقق من توفر عنوان مقترح…</value></data>
   <data name="ImportTitle_LiveTitleKept" xml:space="preserve"><value>للمرئي المرفوع عنوان بالفعل.</value></data>
-  <data name="ImportTitle_NoCaptions" xml:space="preserve"><value>لا تتوفر ترجمات نصية لاقتراح عنوان.</value></data>
+  <data name="ImportTitle_NoCaptions" xml:space="preserve"><value>لا توجد ترجمة نصية لهذا المرئي بعد.</value></data>
+  <data name="ImportTitle_NoSpeech" xml:space="preserve"><value>لا تتضمن الترجمات النصية كلامًا كافيًا لاقتراح عنوان.</value></data>
+  <data name="ImportTitle_InvalidExcerpt" xml:space="preserve"><value>مقتطف الترجمات النصية طويل جدًا أو تعذّرت قراءته.</value></data>
+  <data name="ImportTitle_Unusable" xml:space="preserve"><value>تعذّر توليد عنوان مناسب من هذه الترجمات النصية.</value></data>
+  <data name="ImportTitle_BudgetSpent" xml:space="preserve"><value>نفدت ميزانية اقتراح العناوين اليوم.</value></data>
+  <data name="ImportTitle_Paused" xml:space="preserve"><value>اقتراح العناوين متوقف حاليًا.</value></data>
+  <data name="ImportTitle_DailyLimit" xml:space="preserve"><value>بلغت الحد اليومي لاقتراح العناوين.</value></data>
   <data name="ImportTitle_Failed" xml:space="preserve"><value>تعذّر اقتراح عنوان.</value></data>
   <data name="ImportTitle_Ready" xml:space="preserve"><value>عنوان مقترح من الترجمات النصية</value></data>
   <data name="ImportTitle_Update" xml:space="preserve"><value>تحديث مقترح لعنوان المرئي المرفوع</value></data>

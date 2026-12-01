@@ -116,15 +116,17 @@ public static partial class CaptionTitles
         }
         var ordered = cues.OrderBy(cue => cue.Start).ToArray();
         if (ordered.Length == 0) return "";
+        var opening = ordered[0].Start;
+        var openingEnd = opening + 120;
         var end = ordered[^1].Start;
-        double[] starts = end <= 120 ? [0] : [0, .. Enumerable.Range(1, 4).Select(i => 120 + (end - 120) * i / 4)];
+        double[] starts = end <= openingEnd ? [opening] : [opening, .. Enumerable.Range(1, 4).Select(i => openingEnd + (end - openingEnd) * i / 4)];
         var excerpts = new List<string>();
         for (var i = 0; i < starts.Length; i++)
         {
             var start = starts[i];
             var first = Array.FindIndex(ordered, cue => cue.Start >= start);
             if (first < 0) continue;
-            var stop = i == 0 ? 120 : Math.Min(Math.Max(start, ordered[first].Start) + 45, i + 1 < starts.Length ? starts[i + 1] : double.PositiveInfinity);
+            var stop = i == 0 ? openingEnd : Math.Min(Math.Max(start, ordered[first].Start) + 45, i + 1 < starts.Length ? starts[i + 1] : double.PositiveInfinity);
             var limit = starts.Length == 1 ? MaxExcerpt : i == 0 ? 1396 : 400;
             var excerpt = new System.Text.StringBuilder();
             string? last = null;

@@ -8,6 +8,23 @@ namespace AlUmmahNow.ToolsCore.Tests;
 public sealed class TitleSuggestionTests
 {
     [Fact]
+    public void ExcerptKeepsOpeningWhenTheFirstCaptionStartsLate()
+    {
+        var excerpt = CaptionTitles.Excerpt("""
+            1
+            00:02:15,000 --> 00:02:20,000
+            <i>Opening of the Book of Zakah</i>
+
+            2
+            00:10:00,000 --> 00:10:03,000
+            Summary of the obligations
+            """);
+
+        Assert.StartsWith("Opening of the Book of Zakah", excerpt);
+        Assert.Contains("Summary of the obligations", excerpt);
+    }
+
+    [Fact]
     public void PlaceholderRulesMatchSharedFixtures()
     {
         using var cases = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "fixtures", "title-placeholders.json")));
