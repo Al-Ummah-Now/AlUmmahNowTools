@@ -1,1 +1,1 @@
-Videos named only with an ID or a placeholder, such as a YouTube ID or VID_…, get Arabic and English title suggestions from their captions. Review and accept them one by one or all at once.
+Title suggestions now say why they could not be made, such as no captions yet, not enough speech, or the daily limit, and offer Retry when trying again can help. Suggestions for videos whose speech starts late now use the opening topic.
