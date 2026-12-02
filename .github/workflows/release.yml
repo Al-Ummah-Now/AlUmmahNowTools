@@ -531,7 +531,9 @@ jobs:
       - name: Build app-release.json
         run: |
           tag=$TAG; [ "$GITHUB_EVENT_NAME" = push ] || tag=${TAG%.0}
-          node scripts/release-files.mjs dist "$NAME" > artifacts.json
+          node scripts/release-files.mjs dist "$NAME" \
+            --windows-signed "${{ needs.windows.outputs.signed }}" \
+            --macos-signed "${{ needs.macos.outputs.signed }}" > artifacts.json
           node scripts/app-release.mjs build --repo AlUmmahNowTools --tag "$tag" --channel stable \
             --notes-en packaging/release-notes/en.txt --notes-ar packaging/release-notes/ar.txt --artifacts artifacts.json --out app-release.json
           cat app-release.json
