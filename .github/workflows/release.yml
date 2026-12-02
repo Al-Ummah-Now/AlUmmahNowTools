@@ -29,6 +29,7 @@ on:
       - scripts/release-notes.py
       - scripts/smoke-launch.sh
       - scripts/app-release.mjs
+      - scripts/app-release.test.mjs
       - scripts/release-files.mjs
       - scripts/no-test-hooks.mjs
       - scripts/vpk-pack.sh
@@ -111,6 +112,8 @@ jobs:
         run: dotnet test AlUmmahNow.ToolsCore.Tests/AlUmmahNow.ToolsCore.Tests.csproj -c Release
       - name: Test the importer libraries
         run: dotnet test AlUmmahNow.Tests/AlUmmahNow.Tests.csproj -c Release
+      - name: Test release scripts
+        run: node --test scripts/*.test.mjs
       - name: NuGet licence list
         run: |
           dotnet restore "$APP"
