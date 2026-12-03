@@ -63,7 +63,11 @@ public static class ScreenshotRunner
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         await using (var file = File.Create(path)) data.SaveTo(file);
         Serilog.Log.Information("[Shell] Screenshot written to {Path} ({W}x{H})", path, image.Width, image.Height);
-        Environment.Exit(0);
+        // Leave the way the app quits (stop the work, close the window, then end the process off the UI thread). Environment.Exit
+        // here ran on the UI thread with the window, its X11 connection and Skia's GL context still open: tearing those down
+        // under the exit handlers crashed the process now and then (a segmentation fault, exit code 139, in the headless launch check)
+        await AppQuit.QuitNowAsync("screenshot written");
+        ExitBackstop.Arm(TimeSpan.FromSeconds(5));
     }
 
     /// <summary>

@@ -1,12 +1,9 @@
 using System.Globalization;
-using System.IO;
-using System.Runtime.CompilerServices;
 using AlUmmahNow.ToolsCore.Import;
 using AlUmmahNow.VisualImporterUno.Shell;
 using AlUmmahNow.VisualImporterUno.ViewModels;
 using FluentAssertions;
 using Microsoft.UI.Xaml;
-using Windows.ApplicationModel.Resources;
 using Xunit;
 using LogLevel = AlUmmahNow.ToolsCore.Import.LogLevel;
 
@@ -18,19 +15,15 @@ public sealed class ImportLinesTests
 {
     private static void WithCulture(string cultureName, Action test)
     {
-        _ = ImportResources.Value;
         var original = CultureInfo.CurrentUICulture;
-        var originalOverride = Uno.WinRTFeatureConfiguration.ResourceLoader.UsePrimaryLanguageOverride;
         try
         {
-            Uno.WinRTFeatureConfiguration.ResourceLoader.UsePrimaryLanguageOverride = false;
             CultureInfo.CurrentUICulture = new CultureInfo(cultureName);
             test();
         }
         finally
         {
             CultureInfo.CurrentUICulture = original;
-            Uno.WinRTFeatureConfiguration.ResourceLoader.UsePrimaryLanguageOverride = originalOverride;
         }
     }
 
@@ -202,20 +195,6 @@ public sealed class ImportLinesTests
         row.ShowNote.Should().BeTrue();
         row.Note.Replace('\u00A0', ' ').Should().Be("Existing captions for fr were kept. The local file differs.");
         BulkImportViewModel.Summary([item, new QueueItem()]).Replace('\u00A0', ' ').Should().Be("1 finished · 1 already uploaded");
-    });
-
-    [ModuleInitializer]
-    internal static void ConfigureHeadlessAppData()
-    {
-        // ResourceLoader reads language settings before a desktop host exists in the test process.
-        Uno.WinRTFeatureConfiguration.ApplicationData.ApplicationDataPathOverride =
-            Path.Combine(Path.GetTempPath(), "AlUmmahNow.VisualImporterUno.Tests", Guid.NewGuid().ToString("N"));
-    }
-
-    private static readonly Lazy<bool> ImportResources = new(() =>
-    {
-        ResourceLoader.AddLookupAssembly(typeof(Loc).Assembly);
-        return true;
     });
 
     [Fact]
