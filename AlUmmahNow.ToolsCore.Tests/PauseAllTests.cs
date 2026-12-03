@@ -1,3 +1,4 @@
+using System.Threading.Channels;
 using AlUmmahNow.ToolsCore.Import;
 using Xunit;
 
@@ -90,35 +91,6 @@ public class PauseAllTests
             return done();
         });
 
-        // The file can have several steps left. Wait for each queue transition before pumping
-        // the next step, so the assertion does not depend on the total time to finish the file.
-        public async Task FinishFile()
-        {
-            while (Item.CurrentStep is { } step)
-            {
-                var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                void OnChanged(string? id)
-                {
-                    if (id == Id && step.Status is StepStatus.Done or StepStatus.Skipped or StepStatus.Failed
-                        && !Queue.HasRunningSteps)
-                        finished.TrySetResult();
-                }
-
-                Queue.Changed += OnChanged;
-                try
-                {
-                    Assert.Equal(1, Queue.Pump());
-                    await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
-                    Assert.Equal(StepStatus.Done, step.Status);
-                }
-                finally
-                {
-                    Queue.Changed -= OnChanged;
-                }
-            }
-            Assert.Equal(ItemPhase.Done, Item.Phase);
-        }
-
         public async Task Reach(State state)
         {
             switch (state)
@@ -157,6 +129,38 @@ public class PauseAllTests
         }
 
         public void Dispose() => Queue.Dispose();
+    }
+
+    // Each pump starts at most one step per file. Wait for those workers before pumping
+    // again, without a deadline for all the remaining steps together.
+    private static async Task FinishFiles(ImportQueue queue, params QueueItem[] files)
+    {
+        bool Done() => files.All(file => file.Phase == ItemPhase.Done);
+
+        var idle = Channel.CreateBounded<bool>(1);
+        void OnChanged(string? _)
+        {
+            if (!queue.HasRunningSteps) idle.Writer.TryWrite(true);
+        }
+
+        queue.Changed += OnChanged;
+        try
+        {
+            while (true)
+            {
+                var wasRunning = queue.HasRunningSteps;
+                if (!wasRunning && Done()) return;
+
+                var started = queue.Pump();
+                Assert.True(wasRunning || started > 0 || Done(), "No step could start for the unfinished files.");
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                while (queue.HasRunningSteps) await idle.Reader.ReadAsync(timeout.Token);
+            }
+        }
+        finally
+        {
+            queue.Changed -= OnChanged;
+        }
     }
 
     /// <summary>The step has stopped, and the queue has saved that (it saves under its lock).</summary>
@@ -224,7 +228,7 @@ public class PauseAllTests
         Assert.Single(rig.Queue.LogLines(rig.Id), l => l.Code == "resumed");
         Assert.All(rig.Item.Steps.Where(s => s.Kind < kind),
             s => Assert.Equal(rig.Item.AlreadyImported ? StepStatus.Skipped : StepStatus.Done, s.Status));
-        await rig.FinishFile();
+        await FinishFiles(rig.Queue, rig.Item);
         Assert.Equal(runs + 1, rig.Step.Runs);
     }
 
@@ -249,7 +253,7 @@ public class PauseAllTests
         rig.Queue.Resume(rig.Id);
         Assert.NotEqual(ItemPhase.Paused, rig.Item.Phase);
         rig.Clock.Now += TimeSpan.FromMinutes(1);
-        await rig.Until(() => rig.Queue.Items.All(i => i.Phase == ItemPhase.Done));
+        await FinishFiles(rig.Queue, rig.Item, other);
     }
 
     [Theory]
@@ -275,11 +279,7 @@ public class PauseAllTests
         Assert.Equal(0, second.Pump());
 
         second.ResumeAll();
-        await Temp.WaitUntil(() =>
-        {
-            second.Pump();
-            return second.Items.All(i => i.Phase == ItemPhase.Done);
-        });
+        await FinishFiles(second, restored, added);
     }
 
     [Theory]
@@ -303,7 +303,7 @@ public class PauseAllTests
         rig.Queue.Add(new[] { third });
         AssertPaused(third);
         rig.Clock.Now += TimeSpan.FromMinutes(1);
-        await rig.Until(() => rig.Item.Phase == ItemPhase.Done);
+        await FinishFiles(rig.Queue, rig.Item);
         Assert.All(new[] { other, third }, i => Assert.All(i.Steps, s =>
             Assert.Equal(s.Kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? StepStatus.Skipped : StepStatus.Pending, s.Status)));
 
@@ -332,7 +332,7 @@ public class PauseAllTests
             rig.Queue.ResumeAll();
         }
         rig.Clock.Now += TimeSpan.FromMinutes(1);
-        await rig.Until(() => rig.Item.Phase == ItemPhase.Done);
+        await FinishFiles(rig.Queue, rig.Item);
         Assert.Equal(1, rig.Step.MostAtOnce);
     }
 
@@ -356,7 +356,7 @@ public class PauseAllTests
         Assert.Equal(0, rig.Queue.Pump());
         Assert.Equal(1, rig.Step.Runs);
         stopping.SetResult();
-        await rig.Until(() => rig.Item.Phase == ItemPhase.Done);
+        await FinishFiles(rig.Queue, rig.Item);
         Assert.Equal(2, rig.Step.Runs);
     }
 
@@ -429,7 +429,7 @@ public class PauseAllTests
         Assert.Equal(ItemPhase.Failed, rig.Item.Phase);
         rig.Queue.PauseAll();
         rig.Queue.Retry(rig.Id);
-        await rig.Until(() => rig.Item.Phase == ItemPhase.Done);
+        await FinishFiles(rig.Queue, rig.Item);
         AssertPaused(other);
     }
 
