@@ -72,6 +72,7 @@ public sealed class ScannerRecoveryTests
         session.Status = "Completed";
 
         await reconnected.WaitAsync(TimeSpan.FromSeconds(10));
+        await UntilAsync(() => !state.Connections.ContainsKey(original.Key));
         Assert.NotEqual(original.Key, Assert.Single(state.Connections).Key);
         var completed = Assert.Single(await scanner.GetAllSessionsAsync());
         Assert.Equal(session.Id, completed.Id);
