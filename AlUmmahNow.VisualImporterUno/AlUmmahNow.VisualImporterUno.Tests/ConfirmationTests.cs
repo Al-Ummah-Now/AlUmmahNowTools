@@ -103,7 +103,7 @@ public sealed class ConfirmationTests : IDisposable
         var question = _asked.Should().ContainSingle().Subject;
         question.Danger.Should().BeFalse();
         question.TypeNumber.Should().BeNull();
-        question.Title.Should().Be("Approve_ApproveManyTitle", "the tests have no resources; the review frames show the count");
+        question.Title.Should().Be(Loc.Format("Approve_ApproveManyTitle", 24));
         _sent.Should().HaveCount(yes ? 1 : 0);
     }
 
