@@ -27,12 +27,10 @@ public class Program
         // Run returns once the last window is gone, which a close that cannot be cancelled does before the work has stopped: the
         // end is joined, or begun, here (Shell/AppQuit.cs)
         Shell.AppQuit.FinishBeforeExit();
-        // Uno's own
-        // event-loop threads are not background threads, so on Windows and Linux they would keep the process alive with no window
-        // (the launch check measured it): the process ends here, as Main returns
+        // Uno's dispatcher can keep the process alive after the window closes. The exit
+        // path waits for X11's native cleanup before ending the process on Linux.
         Serilog.Log.Information("[Quit] The host stopped; ending the process");
-        Serilog.Log.CloseAndFlush();
-        Environment.Exit(0);
+        Shell.ExitBackstop.ExitProcess();
     }
 }
 #endif
