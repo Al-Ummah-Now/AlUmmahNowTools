@@ -90,6 +90,35 @@ public class PauseAllTests
             return done();
         });
 
+        // The file can have several steps left. Wait for each queue transition before pumping
+        // the next step, so the assertion does not depend on the total time to finish the file.
+        public async Task FinishFile()
+        {
+            while (Item.CurrentStep is { } step)
+            {
+                var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnChanged(string? id)
+                {
+                    if (id == Id && step.Status is StepStatus.Done or StepStatus.Skipped or StepStatus.Failed
+                        && !Queue.HasRunningSteps)
+                        finished.TrySetResult();
+                }
+
+                Queue.Changed += OnChanged;
+                try
+                {
+                    Assert.Equal(1, Queue.Pump());
+                    await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                    Assert.Equal(StepStatus.Done, step.Status);
+                }
+                finally
+                {
+                    Queue.Changed -= OnChanged;
+                }
+            }
+            Assert.Equal(ItemPhase.Done, Item.Phase);
+        }
+
         public async Task Reach(State state)
         {
             switch (state)
@@ -190,11 +219,12 @@ public class PauseAllTests
         rig.Queue.ResumeAll();
         Assert.False(rig.Queue.AllPaused);
         Assert.False(rig.Item.Paused);
-        Assert.NotEqual(ItemPhase.Paused, rig.Item.Phase);
+        Assert.Equal(kind, rig.Item.CurrentStep?.Kind);
+        Assert.Equal(StepStatus.Pending, rig.State.Status);
         Assert.Single(rig.Queue.LogLines(rig.Id), l => l.Code == "resumed");
         Assert.All(rig.Item.Steps.Where(s => s.Kind < kind),
             s => Assert.Equal(rig.Item.AlreadyImported ? StepStatus.Skipped : StepStatus.Done, s.Status));
-        await rig.Until(() => rig.Item.Phase == ItemPhase.Done);
+        await rig.FinishFile();
         Assert.Equal(runs + 1, rig.Step.Runs);
     }
 
