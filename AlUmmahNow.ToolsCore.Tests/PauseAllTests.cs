@@ -52,7 +52,7 @@ public class PauseAllTests
         /// <summary>What the step does when it runs</summary>
         public Func<IStepContext, CancellationToken, Task<StepResult>> Run = (_, _) => Task.FromResult(StepResult.Done);
 
-        public Rig(ImportStepKind kind, PauseAllTests.State? initial = null)
+        public Rig(ImportStepKind kind)
         {
             _kind = kind;
             Step = new ScriptedStep(kind, (_, context, ct) => Run(context, ct));
@@ -66,11 +66,9 @@ public class PauseAllTests
                 item.AlreadyImported = true;
                 item.AttachToExisting();
             }
-            // Queue the target step directly. Pumping through a predecessor can start the
-            // target if that predecessor completes between observing CurrentStep and Pump.
-            if (initial == PauseAllTests.State.Queued)
-                foreach (var earlier in item.Steps.TakeWhile(step => step.Kind != kind).Where(step => step.Status == StepStatus.Pending))
-                    earlier.Status = StepStatus.Done;
+            // Start at the step this fixture will pause. Leave already skipped steps alone.
+            foreach (var earlier in item.Steps.TakeWhile(step => step.Kind != kind).Where(step => step.Status == StepStatus.Pending))
+                earlier.Status = StepStatus.Done;
             Id = item.Id;
             Queue.Add(new[] { item });
         }
@@ -119,11 +117,12 @@ public class PauseAllTests
                     break;
                 case PauseAllTests.State.FailedRetryable:
                     Run = (_, _) => throw new ImportApiException(503, "internal_error", "down");
-                    await Until(() =>
+                    for (var attempt = 1; attempt < Queue.Settings.MaxAttempts; attempt++)
                     {
-                        Clock.Now += TimeSpan.FromSeconds(11);
-                        return Item.Phase == ItemPhase.Failed;
-                    });
+                        await Until(() => !Queue.HasRunningSteps && State.NextAttemptAt is not null);
+                        Clock.Now = State.NextAttemptAt!.Value;
+                    }
+                    await Until(() => Item.Phase == ItemPhase.Failed);
                     break;
             }
         }
@@ -189,7 +188,7 @@ public class PauseAllTests
     [MemberData(nameof(Matrix))]
     public async Task Pause_all_pauses_every_unfinished_file_and_resume_all_goes_on_from_its_step(ImportStepKind kind, State state)
     {
-        using var rig = new Rig(kind, state);
+        using var rig = new Rig(kind);
         await rig.Reach(state);
         Assert.Equal(PhaseOf(state), rig.Item.Phase);
         var before = (rig.State.Attempts, rig.State.NextAttemptAt, rig.State.LastErrorCode);
@@ -236,7 +235,7 @@ public class PauseAllTests
     [MemberData(nameof(Matrix))]
     public async Task One_files_pause_and_resume_do_the_same_and_leave_the_others_alone(ImportStepKind kind, State state)
     {
-        using var rig = new Rig(kind, state);
+        using var rig = new Rig(kind);
         await rig.Reach(state);
         var other = QueueItem.For(Video("b.mp4"), "b1", "ch1", rig.Clock.Now);
         rig.Queue.Add(new[] { other });
@@ -260,7 +259,7 @@ public class PauseAllTests
     [MemberData(nameof(Matrix))]
     public async Task Pause_all_survives_a_restart_in_every_state(ImportStepKind kind, State state)
     {
-        using var rig = new Rig(kind, state);
+        using var rig = new Rig(kind);
         await rig.Reach(state);
         rig.Queue.PauseAll();
         await Stopped(rig);
@@ -286,7 +285,7 @@ public class PauseAllTests
     [MemberData(nameof(Matrix))]
     public async Task Resuming_one_file_while_all_is_paused_runs_that_file_only(ImportStepKind kind, State state)
     {
-        using var rig = new Rig(kind, state);
+        using var rig = new Rig(kind);
         await rig.Reach(state);
         var other = QueueItem.For(Video("b.mp4"), "b1", "ch1", rig.Clock.Now);
         rig.Queue.Add(new[] { other });
@@ -323,7 +322,7 @@ public class PauseAllTests
     [MemberData(nameof(Matrix))]
     public async Task Pause_then_resume_before_the_step_has_stopped_runs_it_once_more_and_never_twice_at_once(ImportStepKind kind, State state)
     {
-        using var rig = new Rig(kind, state);
+        using var rig = new Rig(kind);
         await rig.Reach(state);
         rig.Run = async (_, ct) => { await Task.Yield(); return StepResult.Done; };
         for (var i = 0; i < 5; i++)
