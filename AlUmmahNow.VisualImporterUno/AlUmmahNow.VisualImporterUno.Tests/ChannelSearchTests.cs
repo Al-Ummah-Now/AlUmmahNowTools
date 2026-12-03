@@ -1,4 +1,5 @@
 using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.VisualImporterUno.Shell;
 using AlUmmahNow.VisualImporterUno.ViewModels;
 using FluentAssertions;
 using Xunit;
@@ -61,7 +62,7 @@ public sealed class ChannelSearchTests
         _rows.Clear();
         await Search("ab", "two");
         _rows.Select(rows => rows.Single()).Should().SatisfyRespectively(
-            searching => { searching.Channel.Should().BeNull(); searching.Title.Should().Be("Channel_Searching"); },
+            searching => { searching.Channel.Should().BeNull(); searching.Title.Should().Be(Loc.Get("Channel_Searching")); },
             found => found.Title.Should().Be("two"));
     }
 

@@ -169,7 +169,7 @@ public sealed class ApprovalsDecideListedTests : IDisposable
         // What was decided leaves the list, also when it cannot be loaded again
         page.FilteredApprovals.Should().HaveCount(550).And.OnlyContain(a => a.Status == ApprovalStatus.Pending);
         page.FilteredApprovals.Select(a => a.Id).Should().BeEquivalentTo(scanner.Files.Where(f => f.Status == ApprovalStatus.Pending).Select(f => f.Id));
-        page.StatusMessage.Should().Contain("Approve_RejectedMany").And.Contain(comesBack ? "Approve_RejectManyFailed" : "Approve_RestUnknown").And.Contain("scanner gone");
+        page.StatusMessage.Should().Contain(Loc.Format("Approve_RejectedMany", 500)).And.Contain(comesBack ? Loc.Format("Approve_RejectManyFailed", 550) : Loc.Get("Approve_RestUnknown")).And.Contain("scanner gone");
     }
 
     [Fact]
@@ -181,7 +181,7 @@ public sealed class ApprovalsDecideListedTests : IDisposable
         page.PriorityFilter = High;
         await RunAsync(page, approve: true);
         page.FilteredApprovals.Should().HaveCount(500);
-        page.StatusMessage.Should().Contain("Approve_ApprovedMany").And.Contain("Approve_ApproveManyFailed");
+        page.StatusMessage.Should().Contain(Loc.Format("Approve_ApprovedMany", 550)).And.Contain(Loc.Format("Approve_ApproveManyFailed", 500));
         page.ActivityLog[0].Type.Should().Be(LogType.Error);
     }
 
@@ -197,7 +197,7 @@ public sealed class ApprovalsDecideListedTests : IDisposable
         page.PriorityFilter = High;
         await RunAsync(page, approve: true);
         scanner.Notifications.Verify(n => n.ShowApprovalProcessedAsync(string.Empty, true, 1050), Times.Exactly(whole ? 1 : 0));
-        scanner.Notifications.Verify(n => n.ShowErrorAsync("Approve_ApproveFailed", It.Is<string>(t => t.Contains("Approve_ApprovedMany") && t.Contains("Approve_ApproveManyFailed"))), Times.Exactly(whole ? 0 : 1));
+        scanner.Notifications.Verify(n => n.ShowErrorAsync(Loc.Get("Approve_ApproveFailed"), It.Is<string>(t => t.Contains(Loc.Format("Approve_ApprovedMany", 550)) && t.Contains(Loc.Format("Approve_ApproveManyFailed", 500)))), Times.Exactly(whole ? 0 : 1));
         scanner.Notifications.VerifyNoOtherCalls();
     }
 
@@ -212,7 +212,7 @@ public sealed class ApprovalsDecideListedTests : IDisposable
         await RunAsync(page, approve: true);
         file.Status.Should().Be(ApprovalStatus.Rejected);
         page.FilteredApprovals.Should().BeEmpty();
-        page.StatusMessage.Should().Be("Approve_DecidedAlready");
+        page.StatusMessage.Should().Be(Loc.Get("Approve_DecidedAlready"));
     }
 
     [Theory]
