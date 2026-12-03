@@ -231,6 +231,8 @@ internal sealed class AppQuit
 /// </summary>
 internal static class ExitBackstop
 {
+    private static readonly object ExitGate = new();
+
     /// <summary>The last resort: the process is still here <paramref name="after"/> the quit stopped and saved everything.</summary>
     public static void Arm(TimeSpan? after = null)
     {
@@ -246,12 +248,59 @@ internal static class ExitBackstop
         var thread = new Thread(() =>
         {
             Thread.Sleep(wait);
-            try { log(); Log.CloseAndFlush(); }
+            try { log(); }
             catch (Exception) { }
-            Environment.Exit(0);
+            ExitProcess();
         })
         { IsBackground = true, Name = "quit-exit" };
         thread.Start();
+    }
+
+    internal static void ExitProcess()
+    {
+        lock (ExitGate)
+        {
+            var exitCode = 0;
+            if (OperatingSystem.IsLinux())
+            {
+                try
+                {
+                    // Uno returns from its X11 host when the last window leaves its registry.
+                    // The native event threads still have to synchronize and destroy the windows.
+                    var waiting = System.Diagnostics.Stopwatch.StartNew();
+                    while (HasX11EventThreads())
+                    {
+                        if (waiting.Elapsed >= TimeSpan.FromSeconds(5))
+                            throw new TimeoutException("Uno's X11 event threads did not stop");
+                        Thread.Sleep(25);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+                {
+                    Log.Error(ex, "[Quit] Could not finish X11 shutdown");
+                    exitCode = 1;
+                }
+            }
+            try { Log.CloseAndFlush(); }
+            finally { Environment.Exit(exitCode); }
+        }
+    }
+
+    private static bool HasX11EventThreads()
+    {
+        foreach (var thread in Directory.EnumerateDirectories("/proc/self/task"))
+        {
+            try
+            {
+                if (File.ReadAllText(Path.Combine(thread, "comm")).StartsWith("Uno XEvents ", StringComparison.Ordinal))
+                    return true;
+            }
+            catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // The thread ended between enumeration and the read.
+            }
+        }
+        return false;
     }
 }
 
