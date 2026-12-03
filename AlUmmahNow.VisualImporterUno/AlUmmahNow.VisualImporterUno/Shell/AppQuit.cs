@@ -295,9 +295,9 @@ internal static class ExitBackstop
                 if (File.ReadAllText(Path.Combine(thread, "comm")).StartsWith("Uno XEvents ", StringComparison.Ordinal))
                     return true;
             }
-            catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                // The thread ended between enumeration and the read.
+                // A task can disappear after its comm file is opened, not just before.
             }
         }
         return false;
