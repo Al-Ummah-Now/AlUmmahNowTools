@@ -3,6 +3,7 @@
     x:Class="AlUmmahNow.VisualImporterUno.Views.SettingsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell"
     xmlns:converters="using:AlUmmahNow.VisualImporterUno.Converters"
     Background="Transparent">
 
@@ -79,7 +80,7 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                    <TextBlock Text="{x:Bind ViewModel.TestResults, Mode=OneWay}" Style="{StaticResource ToolsBody}" Visibility="{x:Bind ViewModel.TestResults, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    <shell:LinesText Text="{x:Bind ViewModel.TestResults, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Visibility="{x:Bind ViewModel.TestResults, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                 </StackPanel>
             </Border>
 

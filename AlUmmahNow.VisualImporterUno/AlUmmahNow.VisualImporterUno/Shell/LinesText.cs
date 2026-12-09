@@ -22,16 +22,22 @@ public sealed partial class LinesText : StackPanel
     public static readonly DependencyProperty ForegroundProperty =
         DependencyProperty.Register(nameof(Foreground), typeof(Brush), typeof(LinesText), new PropertyMetadata(null, (d, _) => ((LinesText)d).Rebuild()));
 
+    public static readonly DependencyProperty IsTextSelectionEnabledProperty =
+        DependencyProperty.Register(nameof(IsTextSelectionEnabled), typeof(bool), typeof(LinesText), new PropertyMetadata(false, (d, _) => ((LinesText)d).Rebuild()));
+
     public string Text { get => (string)GetValue(TextProperty); set => SetValue(TextProperty, value); }
     public Style? TextStyle { get => (Style?)GetValue(TextStyleProperty); set => SetValue(TextStyleProperty, value); }
     public Brush? Foreground { get => (Brush?)GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
+
+    /// <summary>Each line can be selected and copied (an address, a reference, the system's words).</summary>
+    public bool IsTextSelectionEnabled { get => (bool)GetValue(IsTextSelectionEnabledProperty); set => SetValue(IsTextSelectionEnabledProperty, value); }
 
     private void Rebuild()
     {
         Children.Clear();
         foreach (var line in ShownLine.Of(Text ?? ""))
         {
-            var block = new TextBlock { Text = line.Text, TextWrapping = TextWrapping.Wrap, FlowDirection = line.Direction, HorizontalAlignment = line.Align };
+            var block = new TextBlock { Text = line.Text, TextWrapping = TextWrapping.Wrap, FlowDirection = line.Direction, HorizontalAlignment = line.Align, IsTextSelectionEnabled = IsTextSelectionEnabled };
             if (TextStyle is not null) block.Style = TextStyle;
             if (Foreground is not null) block.Foreground = Foreground;
             Children.Add(block);
