@@ -125,12 +125,12 @@
                                         </Grid>
                                         <StackPanel Grid.Column="1" Spacing="4">
                                             <shell:RightToLeftText Text="{x:Bind Label, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
-                                            <TextBlock Text="{x:Bind NetworkLine, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
-                                            <TextBlock Text="{x:Bind ChannelLine, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasChannelLine, Mode=OneWay}" />
-                                            <TextBlock Text="{x:Bind AuthLine, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                                            <shell:LinesText Text="{x:Bind NetworkLine, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" IsTextSelectionEnabled="True" />
+                                            <shell:LinesText Text="{x:Bind ChannelLine, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind HasChannelLine, Mode=OneWay}" />
+                                            <shell:LinesText Text="{x:Bind AuthLine, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
                                             <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind StatusTip, Mode=OneWay}" />
-                                            <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
-                                                       TextWrapping="Wrap" Visibility="{x:Bind HasDetail, Mode=OneWay}" IsTextSelectionEnabled="True" />
+                                            <shell:LinesText Text="{x:Bind Detail, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
+                                                       Visibility="{x:Bind HasDetail, Mode=OneWay}" IsTextSelectionEnabled="True" />
                                             <TextBlock Text="{x:Bind LastSync, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind LastSyncTip, Mode=OneWay}" />
                                             <TextBlock Text="{x:Bind Counts, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasCounts, Mode=OneWay}" />
                                             <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0" Visibility="{x:Bind CanChangeSchedule, Mode=OneWay}">
@@ -171,8 +171,8 @@
                                                 <StackPanel Spacing="10">
                                                     <TextBlock Text="{x:Bind JobStatus, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
                                                                TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind JobStatusTip, Mode=OneWay}" />
-                                                    <TextBlock Text="{x:Bind JobDetail, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
-                                                               TextWrapping="Wrap" Visibility="{x:Bind HasJobDetail, Mode=OneWay}" IsTextSelectionEnabled="True" />
+                                                    <shell:LinesText Text="{x:Bind JobDetail, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
+                                                               Visibility="{x:Bind HasJobDetail, Mode=OneWay}" IsTextSelectionEnabled="True" />
                                                     <ItemsControl ItemsSource="{x:Bind JobEntries}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="vm:LogEntry">
@@ -265,8 +265,8 @@
                                                         <ProgressRing Width="16" Height="16" IsIndeterminate="{x:Bind SpinnerMoves}" Value="100" IsActive="{x:Bind HasTakeoutMessage, Mode=OneWay}" />
                                                         <shell:LinesText Text="{x:Bind TakeoutMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
                                                     </StackPanel>
-                                                    <TextBlock Text="{x:Bind TakeoutError, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
-                                                               TextWrapping="Wrap" Visibility="{x:Bind HasTakeoutError, Mode=OneWay}" IsTextSelectionEnabled="True" />
+                                                    <shell:LinesText Text="{x:Bind TakeoutError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
+                                                               Visibility="{x:Bind HasTakeoutError, Mode=OneWay}" IsTextSelectionEnabled="True" />
                                                     <Grid ColumnSpacing="8" Visibility="{x:Bind HasTakeoutJob, Mode=OneWay}">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*" />
@@ -362,7 +362,7 @@
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Spacing="2">
                                                         <shell:RightToLeftText Text="{x:Bind Label}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
-                                                        <TextBlock Text="{x:Bind NetworkLine}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                                                        <shell:LinesText Text="{x:Bind NetworkLine}" TextStyle="{StaticResource ToolsMuted}" IsTextSelectionEnabled="True" />
                                                     </StackPanel>
                                                     <Button Grid.Column="1" Style="{StaticResource ToolsSecondaryButton}" VerticalAlignment="Center" Tag="{x:Bind}" Click="AddConnection_Click" Visibility="{x:Bind CanAdd, Mode=OneWay}">
                                                         <StackPanel Orientation="Horizontal" Spacing="8">
