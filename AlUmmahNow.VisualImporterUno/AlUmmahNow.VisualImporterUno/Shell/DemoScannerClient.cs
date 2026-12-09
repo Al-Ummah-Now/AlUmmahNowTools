@@ -68,6 +68,9 @@ public sealed class DemoScannerClient : FileScanSignalRClient
 
     public override Task<List<WatchStatusDto>> GetActiveWatchesAsync() => Task.FromResult(_watches.ToList());
 
+    /// <summary>The scanner is on with no scan running, as its card says; the call never reaches a real hub.</summary>
+    public override Task<List<ScanSessionDto>> GetAllSessionsAsync() => Task.FromResult(new List<ScanSessionDto>());
+
     public override Task<List<PendingApprovalDto>> GetPendingApprovalsAsync() => Task.FromResult(_approvals.ToList());
 
     public override Task<ApprovalStatistics> GetApprovalStatisticsAsync(Guid? channelWatchId = null)

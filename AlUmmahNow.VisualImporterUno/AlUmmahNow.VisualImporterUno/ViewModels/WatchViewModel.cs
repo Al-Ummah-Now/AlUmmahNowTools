@@ -335,7 +335,9 @@ public partial class WatchViewModel : ObservableObject, IDisposable
     {
         DispatcherExecute(() =>
         {
-            if (_signalRClient.IsConnected) StatusMessage = Loc.GetWithDetail("Watch_ScannerProblem", error);
+            // A plain reason only; the technical text is in Tools' log (ServiceStatusViewModel), and a dropped connection mends itself
+            if (_signalRClient.IsConnected && !ScannerProblem.IsLostConnection(error))
+                StatusMessage = Loc.GetWithDetail("Watch_ScannerProblem", ScannerProblem.Reason(error));
         });
     }
 

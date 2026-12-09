@@ -438,7 +438,7 @@ public class FileScanSignalRClient : IAsyncDisposable
     /// <summary>
     /// Get all scan sessions
     /// </summary>
-    public async Task<List<ScanSessionDto>> GetAllSessionsAsync()
+    public virtual async Task<List<ScanSessionDto>> GetAllSessionsAsync()
     {
         try
         {

@@ -2644,7 +2644,7 @@ Try again.</value>
     <value>Couldn’t encode here, so the server encodes it:</value>
   </data>
   <data name="ImportLog_renditions_staged" xml:space="preserve">
-    <value>Sending the encoded video as {0} short pieces, the form the server plays</value>
+    <value>Sending the encoded video as {0} files, the form the server plays</value>
   </data>
   <data name="ImportLog_renditions_sent" xml:space="preserve">
     <value>The server has the encoded files; it checks them when it processes the video</value>
@@ -2683,7 +2683,7 @@ Try again.</value>
     <value>Encoded here: {0}, from an original of {1}; it goes with the upload</value>
   </data>
   <data name="ImportLog_renditions_staged_size" xml:space="preserve">
-    <value>Sending the encoded video ({0}) as {1} short pieces, the form the server plays</value>
+    <value>Sending the encoded video ({0}) as {1} files, the form the server plays</value>
   </data>
   <data name="ImportEncoder_apple" xml:space="preserve">
     <value>Apple’s built-in encoder</value>
@@ -3852,6 +3852,12 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Problem_ScannerOperation" xml:space="preserve">
     <value>Couldn’t complete a folder scanner action</value>
+  </data>
+  <data name="Problem_ReasonScanner" xml:space="preserve">
+    <value>The folder scanner answered with an error. Tools keeps the details in its log.</value>
+  </data>
+  <data name="Problem_ReasonTimeout" xml:space="preserve">
+    <value>The folder scanner didn’t answer in time. Try again.</value>
   </data>
   <data name="Nav_Collapse" xml:space="preserve"><value>Collapse navigation</value></data>
   <data name="Nav_Expand" xml:space="preserve"><value>Expand navigation</value></data>

@@ -205,4 +205,13 @@ public sealed class ImportLinesTests
 
     [Fact]
     public void A_pasted_folder_loses_its_quotes() => BulkImportViewModel.CleanFolder(" \"\\\\nas\\media\\Lessons\" ").Should().Be(@"\\nas\media\Lessons");
+
+    [Fact]
+    public void Encoded_renditions_go_up_as_files_not_short_pieces()
+    {
+        // Since #150 the server takes one file per quality plus the sound (a playlist beside each), not hundreds of pieces
+        var line = new LogLine(DateTimeOffset.UtcNow, LogLevel.Info, "Sending the renditions", "renditions_staged", new[] { "8", "734003200" });
+        WithCulture("en-US", () => BulkImportViewModel.LogText(line).Should().Be("Sending the encoded video (700 MB) as 8 files, the form the server plays"));
+        WithCulture("ar", () => BulkImportViewModel.LogText(line).Should().Be("إرسال المرئي المرمّز (٧٠٠ ميغابايت) في ملفات عددها ٨، بالشكل الذي يعرضه الخادم"));
+    }
 }
