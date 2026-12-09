@@ -2050,10 +2050,10 @@
     <value>لغة {0}</value>
   </data>
   <data name="Import_CaptionChoiceTaken_ar" xml:space="preserve">
-    <value>لهذا المرئي ترجمة عربية بالفعل، فلن يُرفع هذا الملف.</value>
+    <value>لهذا المرئي ترجمة عربية بالفعل، فيبقى هذا الملف خارج الاستيراد.</value>
   </data>
   <data name="Import_CaptionChoiceTaken_en" xml:space="preserve">
-    <value>لهذا المرئي ترجمة إنجليزية بالفعل، فلن يُرفع هذا الملف.</value>
+    <value>لهذا المرئي ترجمة إنجليزية بالفعل، فيبقى هذا الملف خارج الاستيراد.</value>
   </data>
   <data name="Import_NoSidecars" xml:space="preserve">
     <value>بلا ترجمات أو ملحقات</value>
@@ -2557,7 +2557,7 @@
     <value>حدث خطأ غير متوقع.</value>
   </data>
   <data name="ImportNote_CaptionLanguageUnknown" xml:space="preserve">
-    <value>ملف ترجمة لا يذكر اسمه لغة، ولم يتبيّن من نصّه أهو بالعربية أم بالإنجليزية. اختر لغته أدناه، وإلا فلن يُرفع:</value>
+    <value>ملف ترجمة لا يذكر اسمه لغة، ولم يتضح من نصه أهو بالعربية أم بالإنجليزية. اختر لغته أدناه، وإلا بقي خارج الاستيراد:</value>
   </data>
   <data name="ImportNote_CaptionLanguageTwice" xml:space="preserve">
     <value>ملفّا ترجمة باللغة نفسها، وتُرك هذا:</value>
