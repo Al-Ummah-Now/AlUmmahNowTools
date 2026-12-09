@@ -146,9 +146,13 @@ internal sealed class FakeMedia : IMediaTools
 
     public Task<string?> PickEncoderAsync(CancellationToken ct) => Task.FromResult(Encoder);
 
+    /// <summary>The rungs of the last encode, as planned</summary>
+    public IReadOnlyList<PlannedRung>? EncodedRungs;
+
     public Task EncodeAsync(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings, IProgress<double> progress, CancellationToken ct)
     {
         Encodes++;
+        EncodedRungs = rungs;
         if (Fail is not null) throw Fail;
         foreach (var o in outputs) File.WriteAllBytes(o, new byte[64]);
         return Task.CompletedTask;
@@ -179,7 +183,8 @@ internal sealed class FakeMedia : IMediaTools
         File.WriteAllText(Path.Combine(outputDirectory, "index.m3u8"), "#EXTM3U\n");
         if (singleFile)
         {
-            File.WriteAllBytes(Path.Combine(outputDirectory, "stream.mp4"), new byte[SingleBytes]);
+            // A pattern, so a part sent from the wrong offset shows
+            File.WriteAllBytes(Path.Combine(outputDirectory, "stream.mp4"), Pattern(SingleBytes));
             return Task.CompletedTask;
         }
         File.WriteAllBytes(Path.Combine(outputDirectory, "init.mp4"), new byte[10]);
@@ -187,6 +192,8 @@ internal sealed class FakeMedia : IMediaTools
         File.WriteAllBytes(Path.Combine(outputDirectory, "seg_00001.m4s"), new byte[50]);
         return Task.CompletedTask;
     }
+
+    public static byte[] Pattern(long length) => Enumerable.Range(0, (int)length).Select(i => (byte)(i % 251)).ToArray();
 }
 
 /// <summary>aun-core's packaging for tests: a playlist, an init and two segments per rung.</summary>
@@ -221,6 +228,12 @@ internal sealed class RenditionServer : HttpMessageHandler
     public string Encoding = Ladder.Json;
     /// <summary>Every part PUT: "&lt;file&gt; &lt;part&gt; &lt;bytes&gt;"</summary>
     public readonly ConcurrentQueue<string> Parts = new();
+    /// <summary>The bytes of every PUT taken: "&lt;file&gt;#&lt;part&gt;" (0: the whole file)</summary>
+    public readonly ConcurrentDictionary<string, byte[]> Bodies = new();
+    /// <summary>Answer 503 this many times to a PUT of "&lt;file&gt;#&lt;part&gt;"</summary>
+    public readonly ConcurrentDictionary<string, int> FailTimes = new();
+    /// <summary>Every PUT tried: "&lt;file&gt;#&lt;part&gt;"</summary>
+    public readonly ConcurrentQueue<string> Tried = new();
 
     public RenditionServer() => _inner = new HttpMessageInvoker(Inner);
 
@@ -245,9 +258,18 @@ internal sealed class RenditionServer : HttpMessageHandler
         if (path.Contains("/renditions/0123456789abcdef/files/") && m == HttpMethod.Put)
         {
             var file = path[(path.IndexOf("/files/", StringComparison.Ordinal) + 7)..];
-            var bytes = (await request.Content!.ReadAsByteArrayAsync(ct)).LongLength;
+            var body = await request.Content!.ReadAsByteArrayAsync(ct);
+            var bytes = body.LongLength;
             Assert.Equal(request.Content.Headers.ContentLength, bytes);
             var query = request.RequestUri.Query;
+            var key = file + "#" + (query.StartsWith("?part=", StringComparison.Ordinal) ? query[6..] : "0");
+            Tried.Enqueue(key);
+            if (FailTimes.TryGetValue(key, out var fails) && fails > 0)
+            {
+                FailTimes[key] = fails - 1;
+                return FakeHandler.Json(HttpStatusCode.ServiceUnavailable, "{\"success\":false,\"code\":\"busy\",\"error\":\"busy\"}");
+            }
+            Bodies[key] = body;
             if (query.StartsWith("?part=", StringComparison.Ordinal))
             {
                 Parts.Enqueue($"{file} {query[6..]} {bytes}");
@@ -488,7 +510,7 @@ public class SingleFileRenditionTests
     public void Packages_by_stream_copy_one_byte_range_file_or_init_and_segments()
     {
         var single = string.Join(" ", FfmpegMediaTools.PackageArguments("/w/720p.mp4", "/w/720p", HlsTrack.Video, true, 6));
-        Assert.Equal("-nostdin -y -v error -i /w/720p.mp4 -map 0:v:0 -c copy -f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 -hls_flags single_file+independent_segments -hls_segment_filename " + Path.Combine("/w/720p", "stream.mp4") + " " + Path.Combine("/w/720p", "index.m3u8"), single);
+        Assert.Equal("-nostdin -y -v error -i /w/720p.mp4 -map 0:v:0 -c copy -f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 -hls_flags single_file+independent_segments -hls_segment_filename " + Path.Combine("/w/720p", "stream.mp4") + " -progress pipe:1 -nostats " + Path.Combine("/w/720p", "index.m3u8"), single);
         var audio = FfmpegMediaTools.PackageArguments("/w/720p.mp4", "/w/audio", HlsTrack.Audio, false, 6);
         Assert.Equal("0:a:0", audio[audio.ToList().IndexOf("-map") + 1]);
         Assert.Contains("-hls_fmp4_init_filename", audio);
@@ -509,6 +531,42 @@ public class SingleFileRenditionTests
         Assert.NotNull(HlsLayout.ByteRangeProblem(ok.Replace(",BYTERANGE=\"862@0\"", "", StringComparison.Ordinal), 273548));
         Assert.NotNull(HlsLayout.ByteRangeProblem(ok.Replace("\nstream.mp4\n#EXT-X-ENDLIST", "\nother.mp4\n#EXT-X-ENDLIST", StringComparison.Ordinal), 273548));
         Assert.NotNull(HlsLayout.ByteRangeProblem("#EXTM3U\n#EXT-X-ENDLIST\n", 0));
+        // The first segment has no segment before it to follow: its offset must be there
+        Assert.NotNull(HlsLayout.ByteRangeProblem(ok.Replace("201202@862", "201202", StringComparison.Ordinal), 273548));
+        // The init is in the same file
+        Assert.NotNull(HlsLayout.ByteRangeProblem(ok.Replace("URI=\"stream.mp4\"", "URI=\"init.mp4\"", StringComparison.Ordinal), 273548));
+    }
+
+    [Fact]
+    public void Only_the_top_rung_carries_the_sound_at_the_shared_rate_and_the_others_are_video_only()
+    {
+        var settings = Parse(Ladder.SingleFile());
+        var info = new SourceInfo(1920, 1080, 0, 30, true, 10);
+        var rungs = EncodeStep.SharedAudioRungs(EncodeLadder.For(info, settings.Ladder), settings.Ladder);
+        Assert.Equal(new[] { 0, 0, 128_000 }, rungs.Select(r => r.Audio));
+        var args = FfmpegMediaTools.Arguments("/in.mov", info, rungs, new[] { "/w/360p.mp4", "/w/720p.mp4", "/w/1080p.mp4" }, "libx264", settings.Ladder).ToList();
+        Assert.Equal(1, args.Count(a => a == "0:a:0"));
+        Assert.Equal("128000", args[args.IndexOf("-b:a:0") + 1]);
+        // The sound is mapped for the last output only
+        Assert.True(args.IndexOf("0:a:0") > args.IndexOf("/w/720p.mp4"));
+        // A lower rung without sound is whole; the top one must have it
+        var made = info with { HasAudio = false };
+        Assert.Null(info.Missing(made, sound: false));
+        Assert.NotNull(info.Missing(made));
+    }
+
+    [Fact]
+    public async Task A_server_without_part_uploads_gets_the_older_layout_with_the_sound_in_every_rung()
+    {
+        var (item, server, api, work) = Setup();
+        server.Encoding = Ladder.SingleFile().Replace(",\"maxSingleFileBytes\":4294967296,\"partBytes\":100", "", StringComparison.Ordinal);
+        Assert.False(EncodeStep.UsesSingleFile(Parse(server.Encoding)));
+        var media = new FakeMedia();
+        Assert.Equal(StepResult.Done, await Step(api, work, media).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal(new[] { "360p", "720p" }, item.Renditions!.Rungs);
+        Assert.Empty(media.Packaged);
+        Assert.All(media.EncodedRungs!, r => Assert.True(r.Audio > 0));
+        Assert.Equal(0, item.Renditions.PartBytes);
     }
 
     [Fact]
@@ -530,6 +588,10 @@ public class SingleFileRenditionTests
         Assert.Equal(1, set.Parts(100));
         Assert.Empty(Directory.GetFiles(set.Directory, "*.mp4"));
         Assert.Equal(1, context.LastProgress, 3);
+        // Encoded with the sound in the top rung only, at the shared rate
+        Assert.Equal(new[] { 0, 128_000 }, media.EncodedRungs!.Select(r => r.Audio));
+        // The log counts the rungs, not the audio rendition
+        Assert.Contains(context.Lines, l => l.Code == "encoded" && l.Text.StartsWith("Encoded 2 rungs", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -540,6 +602,93 @@ public class SingleFileRenditionTests
         Assert.Equal(StepResult.Done, await Step(api, work, media).RunAsync(item, new RecordingContext(), default));
         Assert.Equal(new[] { "360p", "720p" }, item.Renditions!.Rungs);
         Assert.DoesNotContain(media.Packaged, p => p.Contains("Audio", StringComparison.Ordinal));
+    }
+
+    /// <summary>Encoded, staged and ready to send, with a sender that does not wait between tries.</summary>
+    private static async Task<(QueueItem Item, RenditionServer Server, RenditionSender Sender)> EncodedAsync()
+    {
+        var (item, server, api, work) = Setup();
+        await Step(api, work, new FakeMedia()).RunAsync(item, new RecordingContext(), default);
+        // The file is opened on the server before the renditions go (UploadStep does that first)
+        item.ServerItemId ??= "item1";
+        return (item, server, new RenditionSender(api, work) { RetryPause = TimeSpan.Zero });
+    }
+
+    [Fact]
+    public async Task Every_part_carries_its_own_bytes_and_they_join_back_into_the_file_exactly()
+    {
+        var (item, server, sender) = await EncodedAsync();
+        await sender.SendAsync(item, new RecordingContext(), new Progress<double>(), default);
+        Assert.True(item.Renditions!.Sent);
+        foreach (var rung in new[] { "360p", "720p", "audio" })
+        {
+            var file = rung + "/stream.mp4";
+            var joined = Enumerable.Range(1, 3).SelectMany(n => server.Bodies[file + "#" + n]).ToArray();
+            Assert.Equal(FakeMedia.Pattern(250), joined);
+        }
+    }
+
+    [Fact]
+    public async Task A_part_the_server_could_not_take_is_tried_again_from_its_own_offset()
+    {
+        var (item, server, sender) = await EncodedAsync();
+        server.FailTimes["720p/stream.mp4#2"] = 2;
+        await sender.SendAsync(item, new RecordingContext(), new Progress<double>(), default);
+        Assert.True(item.Renditions!.Sent);
+        Assert.Equal(3, server.Tried.Count(t => t == "720p/stream.mp4#2"));
+        Assert.Equal(FakeMedia.Pattern(250)[100..200], server.Bodies["720p/stream.mp4#2"]);
+        // Only that part went again
+        Assert.Equal(1, server.Tried.Count(t => t == "720p/stream.mp4#1"));
+    }
+
+    [Fact]
+    public async Task After_a_stop_the_parts_the_server_took_are_not_sent_again()
+    {
+        var (item, server, sender) = await EncodedAsync();
+        server.FailTimes["720p/stream.mp4#3"] = RenditionSender.Attempts;
+        var context = new RecordingContext();
+        await Assert.ThrowsAsync<ImportApiException>(() => sender.SendAsync(item, context, new Progress<double>(), default));
+        var set = item.Renditions!;
+        Assert.False(set.Sent);
+        var taken = set.SentParts.ToList();
+        Assert.NotEmpty(taken);
+        Assert.DoesNotContain("720p/stream.mp4#3", taken);
+        Assert.True(context.Saves > 0);
+
+        // Started again (the queue kept the set): what was taken is not sent again, and the file is whole on the server
+        var before = server.Tried.Count;
+        await sender.SendAsync(item, new RecordingContext(), new Progress<double>(), default);
+        Assert.True(set.Sent);
+        var again = server.Tried.Skip(before).ToList();
+        Assert.Contains("720p/stream.mp4#3", again);
+        // 360p's parts went long before the failure: taken, and not sent again
+        Assert.Contains("360p/stream.mp4#3", taken);
+        Assert.DoesNotContain(again, t => t.StartsWith("360p/stream.mp4#", StringComparison.Ordinal));
+        Assert.Equal(250, server.Stored["720p/stream.mp4"]);
+        Assert.Equal(FakeMedia.Pattern(250), Enumerable.Range(1, 3).SelectMany(n => server.Bodies["720p/stream.mp4#" + n]).ToArray());
+    }
+
+    [Fact]
+    public async Task A_set_encoded_before_parts_existed_still_sends_every_file_whole()
+    {
+        var (item, server, api, work) = Setup();
+        // The older layout, encoded before an update: saved without MaxFileBytes, PartBytes or SentParts
+        var dir = Path.Combine(work, item.Id);
+        Directory.CreateDirectory(Path.Combine(dir, "360p"));
+        var files = new[] { ("360p/index.m3u8", 8), ("360p/init.mp4", 10), ("360p/seg_00001.m4s", 60), ("360p/seg_00002.m4s", 50) };
+        foreach (var (path, bytes) in files) File.WriteAllBytes(Path.Combine(dir, path), FakeMedia.Pattern(bytes));
+        // As the queue saved it (QueueStore: web defaults)
+        var json = "{\"directory\":" + JsonSerializer.Serialize(dir) + ",\"rungs\":[\"360p\"],\"files\":[" + string.Join(",", files.Select(f => "{\"path\":\"" + f.Item1 + "\",\"bytes\":" + f.Item2 + "}")) + "],\"bytes\":128,\"encoder\":\"old\",\"firstPassDone\":false}";
+        var set = JsonSerializer.Deserialize<RenditionSet>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        Assert.Empty(set.SentParts);
+        Assert.Equal(1, set.Parts(60));
+        item.Renditions = set;
+        item.ServerItemId = "item1";
+        await new RenditionSender(api, work) { RetryPause = TimeSpan.Zero }.SendAsync(item, new RecordingContext(), new Progress<double>(), default);
+        Assert.True(set.Sent);
+        Assert.Empty(server.Parts);
+        Assert.Equal(files.Select(f => f.Item1 + "#0").Order(), server.Tried.Order());
+        Assert.Equal(FakeMedia.Pattern(60), server.Bodies["360p/seg_00001.m4s#0"]);
     }
 
     [Fact]
