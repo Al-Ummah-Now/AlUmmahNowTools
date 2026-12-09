@@ -56,7 +56,7 @@ public sealed partial class LinesText : StackPanel
     /// <summary>Each line's alignment within its own direction (Left is the start edge).</summary>
     public TextAlignment TextAlignment { get => (TextAlignment)GetValue(TextAlignmentProperty); set => SetValue(TextAlignmentProperty, value); }
 
-    /// <summary>In a dialog: Uno draws popups outside the window's layout, so each line goes through <see cref="Loc.PopupLine"/>.</summary>
+    /// <summary>In a dialog: each line goes through <see cref="Loc.PopupLine"/>.</summary>
     public bool InPopup { get => (bool)GetValue(InPopupProperty); set => SetValue(InPopupProperty, value); }
 
     /// <summary>The line TextBlocks, for tests.</summary>

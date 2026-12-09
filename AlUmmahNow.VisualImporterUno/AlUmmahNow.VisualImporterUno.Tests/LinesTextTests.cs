@@ -1,3 +1,4 @@
+using System.Globalization;
 using AlUmmahNow.VisualImporterUno.Shell;
 using FluentAssertions;
 using Xunit;
@@ -55,5 +56,23 @@ public sealed class LinesTextTests
     public void A_Latin_line_in_Arabic_keeps_the_edge_of_the_lines_around_it(Microsoft.UI.Xaml.TextAlignment control, bool ownLeftToRight, Microsoft.UI.Xaml.TextAlignment line)
     {
         LinesText.LineAlignment(control, ownLeftToRight).Should().Be(line);
+    }
+
+    [Fact]
+    public void An_Arabic_dialog_shows_its_lines_as_they_are()
+    {
+        // Uno 6.5 lays a dialog out right to left in Arabic; reversing the pieces put the full stop at the start
+        var culture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo("ar");
+            Loc.PopupLine("لن تُرفع، وتخرج من هذه القائمة.").Should().Be("لن تُرفع، وتخرج من هذه القائمة.");
+            LinesText.Layout("تبقى الملفات في مجلداتها.\nfiqh-of-fasting-11.srt", rightToLeft: true, inPopup: true)
+                .Should().Equal(("تبقى الملفات في مجلداتها.", false), ("fiqh-of-fasting-11.srt", true));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = culture;
+        }
     }
 }

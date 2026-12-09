@@ -328,11 +328,13 @@ public static class Loc
     public static string RightToLeftLine(string text) => IsArabic ? text : Reordered(text);
 
     /// <summary>
-    /// A line of a dialog. Uno draws popups outside the window's right-to-left layout, so an Arabic line in a dialog
-    /// breaks into swapped pieces even in the Arabic interface; its pieces are stored in reverse order as for
-    /// <see cref="RightToLeftLine"/>.
+    /// A line of a dialog or a list that opens over the page. Uno 6.3 drew popups outside the window's right-to-left
+    /// layout, so an Arabic line in a dialog broke into swapped pieces even in the Arabic interface and was stored in
+    /// reverse order. Uno 6.5 lays a popup's text out in the popup's own direction, which is the interface's, so a
+    /// reversed line showed its full stop at the start («.لن تُرفع»). Now a popup line is put in order only where a page
+    /// line is: an Arabic line in the English interface (<see cref="RightToLeftLine"/>).
     /// </summary>
-    public static string PopupLine(string text) => Reordered(text);
+    public static string PopupLine(string text) => RightToLeftLine(text);
 
     private static string Reordered(string text)
     {

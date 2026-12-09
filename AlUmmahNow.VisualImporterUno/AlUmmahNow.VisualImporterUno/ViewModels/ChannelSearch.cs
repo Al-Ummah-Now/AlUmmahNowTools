@@ -8,7 +8,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels;
 /// <summary>A row of a channel box's list: a channel, or (no channel) a word about the search.</summary>
 public sealed record ChannelSuggestion(ImportChannel? Channel, string Title, string? Detail = null)
 {
-    /// <summary>As it is drawn: a list is a popup, which puts an Arabic line's pieces in the wrong order.</summary>
+    /// <summary>As it is drawn: a list is a popup (see <see cref="Loc.PopupLine"/>).</summary>
     public string Shown => Channel is null ? Loc.PopupLine(Title) : Title;
 
     public Visibility DetailShown => string.IsNullOrEmpty(Detail) ? Visibility.Collapsed : Visibility.Visible;

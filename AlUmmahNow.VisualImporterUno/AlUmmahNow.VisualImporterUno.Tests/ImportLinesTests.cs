@@ -150,8 +150,14 @@ public sealed class ImportLinesTests
             var system = new ShownLine(System59);
             system.Direction.Should().Be(FlowDirection.LeftToRight);
             system.Align.Should().Be(HorizontalAlignment.Left);
+            system.TextAlign.Should().Be(TextAlignment.Right, "a Latin line that wraps keeps the Arabic lines' right edge");
+            new ShownLine("توقفت القراءة عند البايت ٥").TextAlign.Should().Be(TextAlignment.Left, "Left is the start edge, the right in Arabic");
         });
-        WithCulture("en-US", () => new ShownLine(System59).Align.Should().Be(HorizontalAlignment.Stretch));
+        WithCulture("en-US", () =>
+        {
+            new ShownLine(System59).Align.Should().Be(HorizontalAlignment.Stretch);
+            new ShownLine(System59).TextAlign.Should().Be(TextAlignment.Left);
+        });
         ShownLine.Of("").Should().BeEmpty();
         ShownLine.Of("a\nb").Select(l => l.Text).Should().Equal("a", "b");
     }

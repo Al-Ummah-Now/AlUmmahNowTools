@@ -1093,6 +1093,9 @@ public sealed record ShownLine(string Text)
 
     public FlowDirection Direction => Loc.IsArabic && !OwnDirection ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
     public HorizontalAlignment Align => OwnDirection ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;
+
+    /// <summary>A Latin line that wraps keeps the right edge of the Arabic lines around it.</summary>
+    public TextAlignment TextAlign => OwnDirection ? TextAlignment.Right : TextAlignment.Left;
 }
 
 /// <summary>A file in the queue, as the queue's table shows it.</summary>

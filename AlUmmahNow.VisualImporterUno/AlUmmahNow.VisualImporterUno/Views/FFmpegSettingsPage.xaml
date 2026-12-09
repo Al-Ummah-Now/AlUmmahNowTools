@@ -113,7 +113,7 @@
                     <TextBlock x:Uid="Video_InstallTitle" Text="Installing them" Style="{StaticResource ToolsCardTitle}" />
                     <TextBlock x:Uid="Video_InstallBody" Text="Both programs come in one free package. Run this in a terminal, then choose Find automatically." Style="{StaticResource ToolsBody}" />
                     <Border Style="{StaticResource ToolsInsetCard}">
-                        <TextBlock Text="{x:Bind ViewModel.InstallationInstructions, Mode=OneWay}" FlowDirection="LeftToRight" IsTextSelectionEnabled="True"
+                        <TextBlock Text="{x:Bind ViewModel.InstallationInstructions, Mode=OneWay}" FlowDirection="LeftToRight" HorizontalAlignment="Left" IsTextSelectionEnabled="True"
                                    FontFamily="Menlo, Consolas, monospace" FontSize="13" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                     </Border>
                     <HyperlinkButton Style="{StaticResource ToolsLinkButton}" NavigateUri="https://ffmpeg.org/download.html">
