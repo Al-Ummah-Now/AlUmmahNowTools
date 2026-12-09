@@ -382,7 +382,14 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         UnfinishedShown = false;
         // An active entry already has this file. A finished entry can stay in the queue while the file is added again.
         var queued = _workspace.Queue.Items.Where(i => i.Phase != ItemPhase.Done).Select(i => i.Video.Path).ToHashSet(StringComparer.Ordinal);
-        ReviewRows.Replace(result.Videos.Where(video => !queued.Contains(video.Path)).Select(CreateReviewRow));
+        // Languages chosen before a rescan stay chosen for the files still unplaced
+        var chosen = ReviewRow.ChosenByPath(ReviewRows);
+        ReviewRows.Replace(result.Videos.Where(video => !queued.Contains(video.Path)).Select(video =>
+        {
+            var row = CreateReviewRow(video);
+            row.RestoreChoices(chosen);
+            return row;
+        }));
         StartTitleSuggestions();
         var skipped = result.Videos.Count - ReviewRows.Count;
         UnfinishedRows.Replace(result.Unfinished.Where(video => !queued.Contains(video.Path)).Select(video => new UnfinishedRow(video)));
@@ -1017,6 +1024,22 @@ public sealed partial class ReviewRow : ObservableObject
     internal IReadOnlyList<(string Path, string? Language)> ChosenLanguages() =>
         LanguageChoices.Select(choice => (choice.Path, choice.Language)).ToList();
 
+    /// <summary>The languages chosen on these rows, by caption file.</summary>
+    internal static IReadOnlyDictionary<string, string> ChosenByPath(IEnumerable<ReviewRow> rows)
+    {
+        var chosen = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (path, language) in rows.SelectMany(row => row.ChosenLanguages()))
+            if (language is not null) chosen.TryAdd(path, language);
+        return chosen;
+    }
+
+    /// <summary>Chooses again the languages chosen for these files before a rescan.</summary>
+    internal void RestoreChoices(IReadOnlyDictionary<string, string> languages)
+    {
+        foreach (var choice in LanguageChoices)
+            if (languages.TryGetValue(choice.Path, out var language)) choice.Language = language;
+    }
+
     private void ChoiceChanged()
     {
         CheckChoices();
@@ -1029,7 +1052,7 @@ public sealed partial class ReviewRow : ObservableObject
         var chosen = ChosenLanguages();
         foreach (var choice in LanguageChoices)
             choice.Taken = choice.Language is { } language && !CaptionChoices.IsFree(Video, chosen, choice.Path, language)
-                ? Loc.Get("Import_CaptionChoiceTaken_" + language)
+                ? Loc.KeepLastWords(Loc.Get("Import_CaptionChoiceTaken_" + language))
                 : "";
     }
 
@@ -1087,18 +1110,53 @@ public sealed partial class CaptionChoiceRow : ObservableObject
     public string Path { get; }
     public string FileName => System.IO.Path.GetFileName(Path);
 
-    /// <summary>Leave it out, Arabic, English: the ComboBox's items, in order.</summary>
-    public IReadOnlyList<string> Options { get; } = new[] { Loc.Get("Import_CaptionChoiceLeaveOut") }
-        .Concat(CaptionChoices.Languages.Select(BulkImportViewModel.LanguageName)).ToList();
+    private sealed record OptionList(string Culture, IReadOnlyList<string> Items);
+
+    private static OptionList? _options;
+
+    /// <summary>
+    /// Leave it out, Arabic, English: the ComboBox's items, in order. One list for every row in the app's language, so a
+    /// recycled ComboBox keeps its items and does not clear its selection.
+    /// </summary>
+    public IReadOnlyList<string> Options => SharedOptions();
+
+    internal static IReadOnlyList<string> SharedOptions()
+    {
+        var culture = System.Globalization.CultureInfo.CurrentUICulture.Name;
+        if (_options is { } options && options.Culture == culture) return options.Items;
+        var items = new[] { Loc.Get("Import_CaptionChoiceLeaveOut") }
+            .Concat(CaptionChoices.Languages.Select(BulkImportViewModel.LanguageName)).ToList();
+        _options = new(culture, items);
+        return items;
+    }
 
     public string AccessibleName => Loc.Format("Import_CaptionChoiceName", FileName);
 
-    [ObservableProperty]
     private int _selectedIndex;
 
-    public string? Language => SelectedIndex > 0 && SelectedIndex <= CaptionChoices.Languages.Count
-        ? CaptionChoices.Languages[SelectedIndex - 1]
-        : null;
+    /// <summary>
+    /// The item chosen. A ComboBox writes -1 back when it is recycled or its items change; that is not the person
+    /// leaving the file out, so anything outside the items is ignored.
+    /// </summary>
+    public int SelectedIndex
+    {
+        get => _selectedIndex;
+        set
+        {
+            if (value < 0 || value > CaptionChoices.Languages.Count || value == _selectedIndex) return;
+            _selectedIndex = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(Language));
+            _changed();
+        }
+    }
+
+    /// <summary>"ar", "en", or null: left out.</summary>
+    public string? Language
+    {
+        get => SelectedIndex > 0 ? CaptionChoices.Languages[SelectedIndex - 1] : null;
+        set => SelectedIndex = value is null ? 0 : CaptionChoices.Languages.ToList().IndexOf(value) + 1;
+    }
 
     /// <summary>Why the chosen language can't be used here, or empty.</summary>
     [ObservableProperty]
@@ -1106,8 +1164,6 @@ public sealed partial class CaptionChoiceRow : ObservableObject
     private string _taken = "";
 
     public bool HasTaken => Taken.Length > 0;
-
-    partial void OnSelectedIndexChanged(int value) => _changed();
 }
 
 /// <summary>One event in a file's log: its time and its text, a line each (a file name, hash or reference has its own).</summary>

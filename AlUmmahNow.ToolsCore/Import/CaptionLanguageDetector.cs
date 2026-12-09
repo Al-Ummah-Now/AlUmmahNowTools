@@ -30,9 +30,10 @@ public static class CaptionLanguageDetector
     internal const double EnglishWordShare = 0.2;
 
     /// <summary>
-    /// Letters Urdu or Persian write and Arabic does not: پ چ ژ گ ٹ ڈ ڑ ں ہ ۂ ے.
+    /// Letters Urdu or Persian write and Arabic does not: پ چ ژ گ ٹ ڈ ڑ ں ھ ہ ۀ ۂ ۃ ے ۓ.
     /// </summary>
-    private static readonly HashSet<char> UrduPersianLetters = new("پچژگٹڈڑںہۂے");
+    private static readonly HashSet<char> UrduPersianLetters = new(
+        "\u067E\u0686\u0698\u06AF\u0679\u0688\u0691\u06BA\u06BE\u06C1\u06C0\u06C2\u06C3\u06D2\u06D3");
 
     /// <summary>
     /// Common English words. Left out on purpose: words other Latin-script languages also use often, such as
@@ -48,7 +49,10 @@ public static class CaptionLanguageDetector
         "one", "just", "know", "very", "some", "should", "could", "more", "say", "upon", "him",
     };
 
-    private static readonly Regex Tags = new(@"<[^>\n]*>|\{[^}\n]*\}|&[a-zA-Z]+;|&#[0-9]+;", RegexOptions.CultureInvariant);
+    private static readonly Regex Tags = new(@"<[^>\n]*>|\{[^}\n]*\}|&[a-zA-Z]+;|&#[0-9]+;|&#[xX][0-9a-fA-F]+;", RegexOptions.CultureInvariant);
+
+    /// <summary>An apostrophe written as an entity, so that "don&amp;apos;t" stays one word.</summary>
+    private static readonly Regex Apostrophe = new(@"&apos;|&#0*39;|&#[xX]0*27;", RegexOptions.CultureInvariant);
     private static readonly Regex SbvTiming = new(@"^[0-9]+:[0-9]{2}:[0-9]{2}\.[0-9]+,[0-9]+:[0-9]{2}:[0-9]{2}\.[0-9]+$", RegexOptions.CultureInvariant);
 
     /// <summary>"ar", "en", or null when unsure. Reads at most <see cref="MaxBytes"/>.</summary>
@@ -108,8 +112,8 @@ public static class CaptionLanguageDetector
                 arabic++;
                 if (UrduPersianLetters.Contains(c)) urduPersian++;
                 // Persian and Urdu write yeh and kaf as ی and ک; Arabic as ي ى and ك.
-                if (c is 'ی' or 'ک') persianForms++;
-                if (c is 'ي' or 'ى' or 'ك') arabicForms++;
+                if (c is '\u06CC' or '\u06A9') persianForms++;
+                if (c is '\u064A' or '\u0649' or '\u0643') arabicForms++;
             }
             else if (IsLatin(c)) latin++;
             else other++;
@@ -141,29 +145,35 @@ public static class CaptionLanguageDetector
     /// <summary>What is said: the header, notes, styles, cue numbers, timings, and tags taken out.</summary>
     internal static string SpokenText(string content)
     {
-        var lines = content.TrimStart('﻿').ReplaceLineEndings("\n").Split('\n');
+        var lines = content.TrimStart('\uFEFF').ReplaceLineEndings("\n").Split('\n');
         var spoken = new StringBuilder();
         var skipBlock = false;
+        var atBlockStart = true;
         for (var i = 0; i < lines.Length; i++)
         {
             var line = lines[i].Trim();
             if (line.Length == 0)
             {
                 skipBlock = false;
+                atBlockStart = true;
                 continue;
             }
+            var first = atBlockStart;
+            atBlockStart = false;
             if (skipBlock) continue;
-            // WebVTT: the header block, and NOTE, STYLE and REGION blocks, run to the next empty line.
-            if (StartsBlock(line, "WEBVTT") || StartsBlock(line, "NOTE") || line is "STYLE" or "REGION")
+            // WebVTT: the header block, and NOTE, STYLE and REGION blocks, run to the next empty line. Only the first
+            // line of a block starts one: a spoken line may begin with "NOTE" or "STYLE".
+            if (first && (StartsBlock(line, "WEBVTT") || StartsBlock(line, "NOTE") || line is "STYLE" or "REGION"))
             {
                 skipBlock = true;
                 continue;
             }
             if (line.Contains("-->", StringComparison.Ordinal) || SbvTiming.IsMatch(line)) continue;
             if (line.All(char.IsAsciiDigit)) continue;
-            // A WebVTT cue's name sits on the line before its timing.
-            if (i + 1 < lines.Length && lines[i + 1].Contains("-->", StringComparison.Ordinal)) continue;
-            spoken.Append(Tags.Replace(line, " ")).Append('\n');
+            // A WebVTT cue's name is the first line of its block, just before the timing. In a file written without
+            // empty lines between cues, the line before a timing is the last spoken line of the cue before.
+            if (first && i + 1 < lines.Length && lines[i + 1].Contains("-->", StringComparison.Ordinal)) continue;
+            spoken.Append(Tags.Replace(Apostrophe.Replace(line, "'"), " ")).Append('\n');
         }
         return spoken.ToString();
     }
@@ -172,11 +182,11 @@ public static class CaptionLanguageDetector
         line == kind || (line.StartsWith(kind, StringComparison.Ordinal) && line.Length > kind.Length && line[kind.Length] is ' ' or '\t');
 
     internal static bool IsArabicScript(char c) =>
-        c is >= '؀' and <= 'ۿ' or >= 'ݐ' and <= 'ݿ' or >= 'ࢠ' and <= 'ࣿ'
-            or >= 'ﭐ' and <= '﷿' or >= 'ﹰ' and <= '﻿';
+        c is >= '\u0600' and <= '\u06FF' or >= '\u0750' and <= '\u077F' or >= '\u08A0' and <= '\u08FF'
+            or >= '\uFB50' and <= '\uFDFF' or >= '\uFE70' and <= '\uFEFC';
 
     private static bool IsLatin(char c) =>
-        char.IsAsciiLetter(c) || c is >= 'À' and <= 'ɏ' and not '×' and not '÷' or >= 'Ḁ' and <= 'ỿ';
+        char.IsAsciiLetter(c) || c is >= '\u00C0' and <= '\u024F' and not '\u00D7' and not '\u00F7' or >= '\u1E00' and <= '\u1EFF';
 
     private static List<string> LatinWords(string text)
     {
@@ -190,7 +200,7 @@ public static class CaptionLanguageDetector
         foreach (var c in text)
         {
             if (IsLatin(c) && char.IsLetter(c)) word.Append(char.ToLowerInvariant(c));
-            else if (c is '\'' or '’' && word.Length > 0) word.Append('\'');
+            else if (c is '\'' or '\u2019' && word.Length > 0) word.Append('\'');
             else Flush();
         }
         Flush();

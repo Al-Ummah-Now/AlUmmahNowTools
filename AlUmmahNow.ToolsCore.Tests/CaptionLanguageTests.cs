@@ -143,11 +143,120 @@ public class CaptionLanguageTests
     [Fact]
     public void A_cut_letter_at_the_64_kb_edge_does_no_harm()
     {
-        // Two-byte Arabic letters after one ASCII byte: the read may end in the middle of a letter.
-        var text = "x" + string.Concat(Enumerable.Repeat("بسم الله الرحمن الرحيم\n", 6000));
+        // Two-byte Arabic letters with no spaces after one ASCII byte: the read ends after the first byte of a letter.
+        var text = "x" + string.Concat(Enumerable.Repeat("\u0628\u0633\u0645\u0627\u0644\u0644\u0647", 6000));
+        var bytes = new UTF8Encoding(false).GetBytes(text);
+        Assert.Equal(0x80, bytes[CaptionLanguageDetector.MaxBytes] & 0xC0);
         var path = Path.Combine(Temp.Folder(), "talk.srt");
-        File.WriteAllText(path, text, new UTF8Encoding(false));
+        File.WriteAllBytes(path, bytes);
         Assert.Equal("ar", CaptionLanguageDetector.Detect(path));
+    }
+
+    /// <summary>Arabic written in Latin letters is neither Arabic nor English.</summary>
+    [Theory]
+    [InlineData("Bismillah ar-Rahman ar-Raheem. Alhamdu lillahi rabbil alameen, wa salatu wa salamu ala rasulillah.")]
+    [InlineData("salam 3alaykom ya jama3a, el naharda han7ki 3an a7kam el siyam w ezay nesoom sa7 fi ramadan")]
+    public void Arabic_in_latin_letters_is_not_known(string line)
+    {
+        Assert.Null(CaptionLanguageDetector.DetectText($"1\n00:00:01,000 --> 00:00:05,000\n{line}\n"));
+    }
+
+    public static TheoryData<string, byte[]> Unreadable() => new()
+    {
+        { "empty", [] },
+        { "utf-8 mark alone", [0xEF, 0xBB, 0xBF] },
+        { "utf-16 mark alone", [0xFF, 0xFE] },
+        { "binary", RandomBytes() },
+    };
+
+    private static byte[] RandomBytes()
+    {
+        var bytes = new byte[4096];
+        new Random(7).NextBytes(bytes);
+        return bytes;
+    }
+
+    [Theory]
+    [MemberData(nameof(Unreadable))]
+    public void Files_with_no_text_are_not_known(string kind, byte[] bytes)
+    {
+        var path = Path.Combine(Temp.Folder(), "talk.srt");
+        File.WriteAllBytes(path, bytes);
+        Assert.True(CaptionLanguageDetector.Detect(path) is null, kind);
+    }
+
+    [Theory]
+    [InlineData("ar")]
+    [InlineData("en")]
+    public void Reads_utf16_big_endian_without_its_mark(string language)
+    {
+        var path = Path.Combine(Temp.Folder(), "talk.srt");
+        File.WriteAllBytes(path, new UnicodeEncoding(true, false).GetBytes(language == "ar" ? ArabicSrt : EnglishVtt));
+        Assert.Equal(language, CaptionLanguageDetector.Detect(path));
+    }
+
+    private const string Blocks =
+        "WEBVTT\n\n" +
+        "STYLE\n::cue { color: lime }\n\n" +
+        "REGION\nid:fred width:40%\n\n" +
+        "NOTE a comment\nspanning two lines\n\n" +
+        "00:00:01.000 --> 00:00:04.000\n{\\an8}In the name of Allah, the Most Merciful.\n\n" +
+        "00:00:04.000 --> 00:00:08.000\nNOTE that this is what they said about it.\n\n" +
+        "00:00:08.000 --> 00:00:12.000\nSTYLE is not what we are here for.\n";
+
+    [Fact]
+    public void Style_region_and_note_blocks_are_not_read_but_lines_starting_with_those_words_are()
+    {
+        var spoken = CaptionLanguageDetector.SpokenText(Blocks);
+        Assert.DoesNotContain("lime", spoken);
+        Assert.DoesNotContain("fred", spoken);
+        Assert.DoesNotContain("comment", spoken);
+        Assert.DoesNotContain("spanning", spoken);
+        Assert.DoesNotContain("an8", spoken);
+        Assert.Contains("In the name of Allah", spoken);
+        Assert.Contains("NOTE that this is what they said", spoken);
+        Assert.Contains("STYLE is not what we are here for", spoken);
+    }
+
+    /// <summary>Some tools write cues with no empty line between them: every cue's text is still read.</summary>
+    [Theory]
+    [InlineData("WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nToday we are going to talk about\n00:00:04.000 --> 00:00:08.000\nthe rulings of fasting, and why\n00:00:08.000 --> 00:00:12.000\nit is one of the pillars that you have to know.\n")]
+    [InlineData("1\n00:00:01,000 --> 00:00:04,000\nToday we are going to talk about\n2\n00:00:04,000 --> 00:00:08,000\nthe rulings of fasting, and why\n3\n00:00:08,000 --> 00:00:12,000\nit is one of the pillars that you have to know.\n")]
+    public void Cues_without_empty_lines_between_them_are_read(string text)
+    {
+        var spoken = CaptionLanguageDetector.SpokenText(text);
+        Assert.Contains("Today we are going to talk about", spoken);
+        Assert.Contains("the rulings of fasting", spoken);
+        Assert.Contains("pillars", spoken);
+        Assert.Equal("en", CaptionLanguageDetector.DetectText(text));
+    }
+
+    [Fact]
+    public void Entities_are_taken_out_and_apostrophes_kept()
+    {
+        var spoken = CaptionLanguageDetector.SpokenText("1\n00:00:01,000 --> 00:00:04,000\ndon&apos;t it&#39;s that&#x27;s &#x200F;here&amp;there&#8207;\n");
+        Assert.Contains("don't it's that's", spoken);
+        Assert.DoesNotContain("&", spoken);
+        Assert.DoesNotContain("x200F", spoken);
+        Assert.DoesNotContain("8207", spoken);
+    }
+
+    /// <summary>Letters Urdu or Persian use and Arabic does not, each enough to doubt a short Arabic file.</summary>
+    [Theory]
+    [InlineData('\u06BE')]
+    [InlineData('\u06C0')]
+    [InlineData('\u06C3')]
+    [InlineData('\u06D3')]
+    public void Urdu_and_persian_letters_are_not_arabic(char letter)
+    {
+        Assert.Null(CaptionLanguageDetector.DetectText($"1\n00:00:01,000 --> 00:00:05,000\nنتكلم اليوم عن أحكام الصيام {letter}{letter} وهو ركن\n"));
+    }
+
+    [Fact]
+    public void Arabic_presentation_forms_end_before_the_byte_order_mark()
+    {
+        Assert.True(CaptionLanguageDetector.IsArabicScript('\uFEFC'));
+        Assert.False(CaptionLanguageDetector.IsArabicScript('\uFEFF'));
     }
 }
 
@@ -237,6 +346,75 @@ public class CaptionDetectionScanTests
         Assert.Equal(new CaptionFile("ar", "/media/talk.srt") { Detected = true }, System.Text.Json.JsonSerializer.Deserialize<CaptionFile>(json, web));
         var older = System.Text.Json.JsonSerializer.Deserialize<CaptionFile>("{\"language\":\"en\",\"path\":\"/media/talk.en.srt\"}", web)!;
         Assert.Equal(("en", false), (older.Language, older.Detected));
+    }
+
+    /// <summary>A queue saved with a detected caption and a chosen one reopens with both; one saved before detection reads as named.</summary>
+    [Fact]
+    public void A_saved_queue_keeps_detected_and_chosen_captions_and_reads_older_files()
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "talk.mp4", 10);
+        Temp.Write(dir, "talk.srt", CaptionLanguageTests.ArabicSrt);
+        var unknown = Temp.Write(dir, "talk.sbv", "0:00:01.000,0:00:04.000\nAujourd'hui nous allons parler des règles du jeûne, qui sont nombreuses.\n");
+        var scanned = Assert.Single(FolderScanner.Scan(dir, false, batchLanguage: null).Videos);
+        var video = CaptionChoices.Apply(scanned, [(unknown, (string?)"en")]);
+        var queuePath = Path.Combine(dir, "queue.json");
+        using (var queue = new ImportQueue(queuePath, []))
+            queue.Add([QueueItem.For(video, "b1", "ch1", DateTimeOffset.UtcNow)]);
+
+        using (var reopened = new ImportQueue(queuePath, []))
+        {
+            var item = Assert.Single(reopened.Items).Video;
+            Assert.Equal(new[] { ("ar", "talk.srt", true), ("en", "talk.sbv", false) },
+                item.Captions.Select(c => (c.Language, Path.GetFileName(c.Path), c.Detected)));
+            Assert.Empty(item.UnlabelledCaptionPaths);
+            Assert.Empty(item.Notes);
+        }
+
+        // A queue.json written before detection, with no "detected" and no unlabelled paths: read on first start
+        var legacyPath = Path.Combine(Temp.Folder(), "queue.json");
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(
+            new { Settings = new QueueSettings(), Items = new[] { QueueItem.For(video, "b1", "ch1", DateTimeOffset.UtcNow) } },
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        Strip(node, "detected", "unlabelledCaptionPaths");
+        File.WriteAllText(legacyPath, node.ToJsonString());
+        Assert.DoesNotContain("detected", File.ReadAllText(legacyPath), StringComparison.OrdinalIgnoreCase);
+        using var older = new ImportQueue(legacyPath, []);
+        var old = Assert.Single(older.Items).Video;
+        Assert.Equal(new[] { ("ar", false), ("en", false) }, old.Captions.Select(c => (c.Language, c.Detected)));
+        Assert.Empty(old.UnlabelledCaptionPaths);
+    }
+
+    private static void Strip(System.Text.Json.Nodes.JsonNode? node, params string[] names)
+    {
+        switch (node)
+        {
+            case System.Text.Json.Nodes.JsonObject obj:
+                foreach (var key in obj.Select(p => p.Key).ToList())
+                {
+                    if (names.Contains(key, StringComparer.OrdinalIgnoreCase)) obj.Remove(key);
+                    else Strip(obj[key], names);
+                }
+                break;
+            case System.Text.Json.Nodes.JsonArray array:
+                foreach (var item in array) Strip(item, names);
+                break;
+        }
+    }
+
+    [Fact]
+    public async Task A_file_left_out_is_not_sent_and_a_chosen_one_is()
+    {
+        var dir = Temp.Folder();
+        var video = Unknown(dir, "talk.srt");
+        var srt = Path.Combine(dir, "talk.srt");
+        File.WriteAllText(srt, "1\n00:00:01,000 --> 00:00:04,000\nنص\n");
+
+        var leftOut = await AttachStep.BuildAsync(CaptionChoices.Apply(video, [(srt, (string?)null)]), AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default, new RecordingContext(), default);
+        Assert.Null(leftOut.Captions);
+
+        var chosen = await AttachStep.BuildAsync(CaptionChoices.Apply(video, [(srt, (string?)"ar")]), AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default, new RecordingContext(), default);
+        Assert.Equal("ar", Assert.Single(chosen.Captions!).Language);
     }
 
     private static ScannedVideo Unknown(string dir, params string[] captions)
