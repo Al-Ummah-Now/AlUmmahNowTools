@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Reflection;
 using AlUmmahNow.Data.Models.FileScanning;
 using AlUmmahNow.ToolsCore.Import;
 using AlUmmahNow.VisualImporterUno.Services;
@@ -102,6 +103,42 @@ public sealed class ScannerRecoveryTests
         Assert.True(replacement.IsManaged);
         Assert.NotEqual(initial.ProcessId, replacement.ProcessId);
         Assert.Empty(await scanner.GetAllSessionsAsync());
+    }
+
+    [Fact]
+    public async Task The_exit_handler_returns_while_the_manager_holds_its_lock()
+    {
+        // .NET raises Process.Exited inside the Process's own lock, and the manager disposes a Process inside
+        // its lock. An exit handler that waited for the manager's lock deadlocked recovery after a scanner died.
+        await using var manager = new FileScanServiceManager(NullLogger<FileScanServiceManager>.Instance, "http://127.0.0.1:9");
+        var managerLock = typeof(FileScanServiceManager)
+            .GetField("_lockObject", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(manager)!;
+        var onExited = typeof(FileScanServiceManager)
+            .GetMethod("OnServiceExited", BindingFlags.NonPublic | BindingFlags.Instance)!;
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holder = new Thread(() =>
+        {
+            lock (managerLock)
+            {
+                held.Set();
+                release.Wait(TimeSpan.FromSeconds(30));
+            }
+        });
+        holder.Start();
+        try
+        {
+            held.Wait();
+            using var exited = Process.GetCurrentProcess();
+            var handled = Task.Run(() => onExited.Invoke(manager, [exited, EventArgs.Empty]));
+            var first = await Task.WhenAny(handled, Task.Delay(TimeSpan.FromSeconds(5)));
+            Assert.True(first == handled, "The exit handler waited for the manager's lock");
+        }
+        finally
+        {
+            release.Set();
+            holder.Join();
+        }
     }
 
     private static Task AfterReconnect(FileScanSignalRClient scanner)

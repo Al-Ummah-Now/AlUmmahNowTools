@@ -26,7 +26,6 @@ namespace AlUmmahNow.VisualImporterUno.Services
         private readonly object _lockObject = new object();
 
         private Process? _serviceProcess;
-        private bool _isServiceManaged = false;
         private bool _isDisposed = false;
         private bool _closed;
         private ServiceHealthStatus _currentStatus = ServiceHealthStatus.Unknown;
@@ -54,9 +53,9 @@ namespace AlUmmahNow.VisualImporterUno.Services
         public ServiceHealthStatus CurrentStatus => _currentStatus;
 
         /// <summary>
-        /// Gets whether the service is being managed by this instance
+        /// Gets whether the service is being managed by this instance: one this manager started that is still running
         /// </summary>
-        public bool IsServiceManaged => _isServiceManaged;
+        public bool IsServiceManaged => ManagedProcessId != null;
 
         public int? ManagedProcessId
         {
@@ -191,7 +190,6 @@ namespace AlUmmahNow.VisualImporterUno.Services
             {
                 process.Start();
                 _serviceProcess = process;
-                _isServiceManaged = true;
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
                 if (OperatingSystem.IsWindows())
@@ -369,7 +367,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
                     Url = _serviceUrl,
                     Status = _currentStatus,
                     IsRunning = isRunning,
-                    IsManaged = _isServiceManaged,
+                    IsManaged = _serviceProcess is { HasExited: false },
                     ProcessId = _serviceProcess?.Id,
                     HasExited = _serviceProcess?.HasExited ?? true,
                     LastHealthCheck = DateTime.Now,
@@ -552,16 +550,15 @@ namespace AlUmmahNow.VisualImporterUno.Services
         }
 
         /// <summary>
-        /// Handles service process exit
+        /// Notes that the scanner process ended. .NET raises Exited while it holds the Process's own lock, and this
+        /// class calls into the Process under _lockObject: HasExited can raise Exited itself, and Dispose waits for
+        /// that lock. So this handler never waits for _lockObject: when it did, a scanner that died while recovery
+        /// checked or replaced it deadlocked both threads, and recovery never finished.
         /// </summary>
         private void OnServiceExited(object? sender, EventArgs e)
         {
-            lock (_lockObject)
-            {
-                if (sender is not Process process || process != _serviceProcess) return;
-                _logger.LogWarning("Scanner process {ProcessId} exited with code {ExitCode}", process.Id, process.ExitCode);
-                _isServiceManaged = false;
-            }
+            if (sender is not Process process || !ReferenceEquals(process, Volatile.Read(ref _serviceProcess))) return;
+            _logger.LogWarning("Scanner process {ProcessId} exited with code {ExitCode}", process.Id, process.ExitCode);
         }
 
         /// <summary>
@@ -587,7 +584,6 @@ namespace AlUmmahNow.VisualImporterUno.Services
                     finally
                     {
                         _serviceProcess = null;
-                        _isServiceManaged = false;
                     }
                 }
             }
