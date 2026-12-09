@@ -381,11 +381,20 @@ public partial class ImportApiClient
     /// <summary>The app's language (<c>en</c> or <c>ar</c>), sent as <c>X-App-Locale</c> so the server's error messages come in it.</summary>
     public Func<string?>? AppLocale { get; set; }
 
+    /// <summary>How long a JSON call may take, answer included.</summary>
+    public TimeSpan JsonTimeout { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
+    /// How long one rendition file or part PUT may take: up to the staging's partBytes (32 MiB) on a slow uplink, more
+    /// than a JSON call's minute. Each request has its own limit; the client has none.
+    /// </summary>
+    public TimeSpan UploadTimeout { get; init; } = TimeSpan.FromMinutes(10);
+
     public ImportApiClient(Uri adminApi, Func<CancellationToken, Task<string?>> token, HttpMessageHandler? handler = null)
     {
         _base = adminApi;
         _token = token;
-        _http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false }, disposeHandler: true) { Timeout = TimeSpan.FromSeconds(60) };
+        _http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false }, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowTools/1.0");
     }
 
@@ -602,7 +611,7 @@ public partial class ImportApiClient
         var body = new StreamContent(content);
         body.Headers.ContentLength = length;
         body.Headers.ContentType = new MediaTypeHeaderValue(path.EndsWith(".m3u8", StringComparison.Ordinal) ? "application/vnd.apple.mpegurl" : "video/mp4");
-        return SendAsync(HttpMethod.Put, url, body, ct);
+        return SendAsync(HttpMethod.Put, url, body, ct, UploadTimeout);
     }
 
     /// <summary>
@@ -694,7 +703,23 @@ public partial class ImportApiClient
 
     private static ImportApiException Unreadable() => new(200, "unreadable", "admin-api answered something the app cannot read");
 
-    private async Task<JsonNode?> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct)
+    private async Task<JsonNode?> SendAsync(HttpMethod method, string path, object? body, CancellationToken ct, TimeSpan? timeout = null)
+    {
+        // The request's own limit, the answer's body included (the client has none: a part PUT takes minutes)
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        limit.CancelAfter(timeout ?? JsonTimeout);
+        try
+        {
+            return await SendWithinAsync(method, path, body, limit.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException ex) when (!ct.IsCancellationRequested && limit.IsCancellationRequested)
+        {
+            // As a lost connection: retryable, and shown as admin-api out of reach
+            throw new ImportApiException(0, "unreachable", "admin-api did not answer in time", inner: ex);
+        }
+    }
+
+    private async Task<JsonNode?> SendWithinAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
         var token = await _token(ct).ConfigureAwait(false);
         if (string.IsNullOrEmpty(token)) throw new ImportApiException(401, "signed_out", "Sign in again");

@@ -32,6 +32,8 @@ public sealed class RenditionSet
     /// <summary>A file above this goes up in parts of <see cref="PartBytes"/>; 0: every file in one PUT</summary>
     public long MaxFileBytes { get; set; }
     public long PartBytes { get; set; }
+    /// <summary>Parts the server took (<c>720p/stream.mp4#3</c>) to this staging: not sent again after a restart</summary>
+    public List<string> SentParts { get; set; } = new();
 
     /// <summary>How many PUTs a file takes: 1, or its parts (the server's prebuiltParts).</summary>
     public int Parts(long bytes) => MaxFileBytes <= 0 || PartBytes <= 0 || bytes <= MaxFileBytes ? 1 : (int)((bytes + PartBytes - 1) / PartBytes);
@@ -82,12 +84,13 @@ public sealed record SourceInfo(int Width, int Height, int Rotation, double Fps,
     /// second (half of it for a clip shorter than two). A track that does not say how long it is must be as long as the container.
     /// </summary>
     /// <returns>Null: nothing</returns>
-    public string? Missing(SourceInfo made)
+    /// <param name="sound">Whether this file was to carry the sound (a lower rung beside the shared audio does not)</param>
+    public string? Missing(SourceInfo made, bool sound = true)
     {
         // An encoded file that says neither (no MP4 of ours) is taken at its container's word
         var silent = made.VideoSeconds <= 0 && made.AudioSeconds <= 0;
         if (Short("video", VideoSeconds, silent ? made.DurationSeconds : made.VideoSeconds) is { } video) return video;
-        if (!HasAudio) return null;
+        if (!HasAudio || !sound) return null;
         return made.HasAudio ? Short("sound", AudioSeconds, silent ? made.DurationSeconds : made.AudioSeconds) : "The encoded video has no sound";
     }
 
@@ -237,6 +240,7 @@ public static class HlsLayout
             {
                 var m = Regex.Match(line, "BYTERANGE=\"([0-9]+)@([0-9]+)\"", RegexOptions.CultureInvariant);
                 if (!m.Success) return "The init has no byte range";
+                if (!line.Contains("URI=\"" + SingleFile + "\"", StringComparison.Ordinal)) return "The init is not in " + SingleFile;
                 length = long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
                 offset = long.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
                 if (ranges > 0 || offset != 0) return "The init is not at the start of the file";
@@ -246,6 +250,8 @@ public static class HlsLayout
                 var m = Regex.Match(line, "^#EXT-X-BYTERANGE:([0-9]+)(?:@([0-9]+))?$", RegexOptions.CultureInvariant);
                 if (!m.Success) return "A byte range cannot be read";
                 length = long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                // Without an offset a range follows the segment before it: the first one has none to follow
+                if (!m.Groups[2].Success && ranges < 2) return "The first segment's byte range has no offset";
                 offset = m.Groups[2].Success ? long.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : next;
             }
             else if (line.Length > 0 && !line.StartsWith('#') && line != SingleFile)
@@ -302,6 +308,9 @@ public sealed class FfmpegMediaTools : IMediaTools
 
     /// <summary>How long ffmpeg may go without getting any further (it moves each MP4's index to its front at the end, which says nothing)</summary>
     internal TimeSpan StallLimit { get; init; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>How long packaging (a stream copy, no encode) may go without getting any further</summary>
+    internal TimeSpan PackageStallLimit { get; init; } = TimeSpan.FromMinutes(2);
 
     public FfmpegMediaTools(Func<CancellationToken, Task<(string Ffmpeg, string Ffprobe)?>> locate, SourceAccess? source = null) => (_locate, _source) = (locate, source ?? SourceAccess.Default);
 
@@ -438,19 +447,19 @@ public sealed class FfmpegMediaTools : IMediaTools
         var network = await _source.IsNetworkAsync(source, ct).ConfigureAwait(false);
         // It ends well all the same, with what it had: whether it read the file to its end is in what it made. The same words come
         // from a file whose last bytes make no sense
-        if (StoppedLine(source, error, network) is { } line && (code != 0 || !await IsWholeAsync(info, outputs, ct).ConfigureAwait(false))) throw Stopped(line, source, code);
+        if (StoppedLine(source, error, network) is { } line && (code != 0 || !await IsWholeAsync(info, rungs, outputs, ct).ConfigureAwait(false))) throw Stopped(line, source, code);
         if (code != 0) throw new LocalEncodeException("ffmpeg_failed", $"ffmpeg stopped ({encoder}, {code.ToString(CultureInfo.InvariantCulture)}): " + Why(error, source)) { ExitCode = code };
     }
 
     /// <summary>Nothing is missing of any rung.</summary>
-    private async Task<bool> IsWholeAsync(SourceInfo info, IReadOnlyList<string> outputs, CancellationToken ct)
+    private async Task<bool> IsWholeAsync(SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, CancellationToken ct)
     {
         if (info.Seconds <= 0) return false;
         try
         {
-            foreach (var output in outputs)
+            for (var i = 0; i < outputs.Count; i++)
             {
-                if (info.Missing(await ProbeAsync(output, ct).ConfigureAwait(false)) is not null) return false;
+                if (info.Missing(await ProbeAsync(outputs[i], ct).ConfigureAwait(false), rungs[i].Audio > 0) is not null) return false;
             }
             return true;
         }
@@ -463,7 +472,8 @@ public sealed class FfmpegMediaTools : IMediaTools
 
     /// <summary>
     /// One decode split to every rung, scaled with bicubic to the rung's size, a keyframe every GOP from the start
-    /// (as the server's <c>-force_key_frames</c>), AAC stereo at the rung's rate when there is sound.
+    /// (as the server's <c>-force_key_frames</c>), AAC stereo at the rung's rate when there is sound and the rung carries it
+    /// (in the single-file layout only the top rung does, at the shared audio's rate: <see cref="EncodeStep.SharedAudioRungs"/>).
     /// </summary>
     public static IReadOnlyList<string> Arguments(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings)
     {
@@ -482,13 +492,14 @@ public sealed class FfmpegMediaTools : IMediaTools
         {
             var r = rungs[i];
             args.AddRange(new[] { "-map", $"[v{i}o]" });
-            if (info.HasAudio) args.AddRange(new[] { "-map", "0:a:0" });
+            var sound = info.HasAudio && r.Audio > 0;
+            if (sound) args.AddRange(new[] { "-map", "0:a:0" });
             args.AddRange(new[] { "-c:v:0", encoder });
             args.AddRange(new[] { "-color_range:v:0", "tv", "-colorspace:v:0", "bt709", "-color_trc:v:0", "bt709", "-color_primaries:v:0", "bt709" });
             args.AddRange(H264Encoders.Options(encoder, r, settings.Video.Crf, keyint, 0));
             if (fps is { } f) args.AddRange(new[] { "-r:v:0", f.ToString(CultureInfo.InvariantCulture) });
             args.AddRange(new[] { "-force_key_frames:v:0", $"expr:gte(t,n_forced*{gop})" });
-            if (info.HasAudio) args.AddRange(new[] { "-c:a:0", "aac", "-b:a:0", r.Audio.ToString(CultureInfo.InvariantCulture), "-ac:a:0", "2" });
+            if (sound) args.AddRange(new[] { "-c:a:0", "aac", "-b:a:0", r.Audio.ToString(CultureInfo.InvariantCulture), "-ac:a:0", "2" });
             args.AddRange(new[] { "-movflags", "+faststart", outputs[i] });
         }
         args.AddRange(new[] { "-progress", "pipe:1", "-nostats" });
@@ -573,7 +584,25 @@ public sealed class FfmpegMediaTools : IMediaTools
     {
         var (ffmpeg, _) = await Paths(ct).ConfigureAwait(false);
         Directory.CreateDirectory(outputDirectory);
-        var (code, _, error) = await RunAsync(ffmpeg, PackageArguments(mp4, outputDirectory, track, singleFile, segmentSeconds), null, ct).ConfigureAwait(false);
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        stall.CancelAfter(PackageStallLimit);
+        long furthest = 0;
+        void OnLine(string line)
+        {
+            if (!line.StartsWith("out_time_us=", StringComparison.Ordinal) || !long.TryParse(line.AsSpan("out_time_us=".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var us) || us <= furthest) return;
+            furthest = us;
+            stall.CancelAfter(PackageStallLimit);
+        }
+        int code;
+        string error;
+        try
+        {
+            (code, _, error) = await RunAsync(ffmpeg, PackageArguments(mp4, outputDirectory, track, singleFile, segmentSeconds), OnLine, stall.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw new LocalEncodeException("package_failed", string.Create(CultureInfo.InvariantCulture, $"ffmpeg packaged nothing more for {PackageStallLimit.TotalMinutes:0} minutes"));
+        }
         if (code != 0) throw new LocalEncodeException("package_failed", "ffmpeg could not package the renditions: " + Why(error, mp4)) { ExitCode = code };
         if (!singleFile) return;
         var file = new FileInfo(Path.Combine(outputDirectory, HlsLayout.SingleFile));
@@ -599,7 +628,7 @@ public sealed class FfmpegMediaTools : IMediaTools
         };
         if (singleFile) args.AddRange(new[] { "-hls_flags", "single_file+independent_segments", "-hls_segment_filename", Path.Combine(outputDirectory, HlsLayout.SingleFile) });
         else args.AddRange(new[] { "-hls_fmp4_init_filename", "init.mp4", "-hls_flags", "independent_segments", "-hls_segment_filename", Path.Combine(outputDirectory, "seg_%05d.m4s") });
-        args.Add(Path.Combine(outputDirectory, HlsLayout.Playlist));
+        args.AddRange(new[] { "-progress", "pipe:1", "-nostats", Path.Combine(outputDirectory, HlsLayout.Playlist) });
         return args;
     }
 
@@ -861,7 +890,7 @@ public sealed class EncodeStep : IImportStep
             var settings = _settings;
             var (rungs, outputs, encoder) = await MakeAsync(item, info, copy, settings, directory, context, ct).ConfigureAwait(false);
             var limits = settings.PrebuiltLimits;
-            var single = settings.Ladder.SingleFile;
+            var single = UsesSingleFile(settings);
             var names = rungs.Select(r => r.Name).ToList();
             if (single)
             {
@@ -910,7 +939,8 @@ public sealed class EncodeStep : IImportStep
             context.Save();
             var size = (bytes / 1048576.0).ToString("0.#", CultureInfo.InvariantCulture);
             // Args: rungs, encoded bytes, the original file's bytes (shown beside each other)
-            context.Log(LogLevel.Info, "encoded", $"Encoded {item.Renditions.Rungs.Count} rungs here ({size} MB); they go with the upload", item.Renditions.Rungs.Count.ToString(CultureInfo.InvariantCulture), bytes.ToString(CultureInfo.InvariantCulture), item.Video.Size.ToString(CultureInfo.InvariantCulture));
+            // The rungs alone: the shared audio is not one
+            context.Log(LogLevel.Info, "encoded", $"Encoded {rungs.Count} rungs here ({size} MB); they go with the upload", rungs.Count.ToString(CultureInfo.InvariantCulture), bytes.ToString(CultureInfo.InvariantCulture), item.Video.Size.ToString(CultureInfo.InvariantCulture));
             return StepResult.Done;
         }
         catch (LocalEncodeException ex) when (ex.Code is "no_video" or "no_media")
@@ -942,9 +972,29 @@ public sealed class EncodeStep : IImportStep
 
     private static string AudioRendition(EncodingSettings settings) => settings.Ladder.Hls!.SharedAudio!.Rendition!;
 
+    /// <summary>
+    /// The server's own layout: its ladder says so, and it takes a file above one PUT in parts. A server that says the first but
+    /// not the second could not take a rung's one file, so the older layout goes.
+    /// </summary>
+    internal static bool UsesSingleFile(EncodingSettings settings) =>
+        settings.Ladder.SingleFile && settings.PrebuiltLimits is { MaxSingleFileBytes: > 0, PartBytes: > 0 };
+
+    /// <summary>The shared audio's rate when the server does not say (its SHARED_AUDIO_BITRATE)</summary>
+    internal const int SharedAudioBitrate = 128_000;
+
+    /// <summary>
+    /// The rungs as encoded for the single-file layout: the sound once, in the top rung at the shared audio's rate, from which it
+    /// is packaged as the audio rendition; the other rungs video only, as they are sent.
+    /// </summary>
+    public static IReadOnlyList<PlannedRung> SharedAudioRungs(IReadOnlyList<PlannedRung> rungs, EncodeLadderSettings ladder)
+    {
+        var rate = ladder.Hls?.SharedAudio?.Bitrate is int b && b > 0 ? b : SharedAudioBitrate;
+        return rungs.Select((r, i) => r with { Audio = i == rungs.Count - 1 ? rate : 0 }).ToList();
+    }
+
     /// <summary>The largest a file may be: a rendition's one file far larger than a segment, and sent in parts.</summary>
     private static long MaxBytes(RenditionFile file, PrebuiltLimits limits, bool single) =>
-        single && file.Path.EndsWith("/" + HlsLayout.SingleFile, StringComparison.Ordinal) && limits.MaxSingleFileBytes > 0 && limits.PartBytes > 0
+        single && file.Path.EndsWith("/" + HlsLayout.SingleFile, StringComparison.Ordinal)
             ? limits.MaxSingleFileBytes
             : limits.MaxFileBytes;
 
@@ -1014,6 +1064,7 @@ public sealed class EncodeStep : IImportStep
         async Task<Plan> PlanAsync(SourceInfo info)
         {
             var rungs = EncodeLadder.For(info, settings.Ladder);
+            if (UsesSingleFile(settings)) rungs = SharedAudioRungs(rungs, settings.Ladder);
             // What cannot be shown right, or not as the server would, is the server's: before anything is encoded
             if (SdrPlan.For(info.Colour) is { IsHdr: true } hdr) HdrCubes.For(hdr, settings.Ladder);
             var encoder = await _media.PickEncoderAsync(time).ConfigureAwait(false)
@@ -1067,19 +1118,19 @@ public sealed class EncodeStep : IImportStep
             }
             await _source.CheckUnchangedAsync(video, context, time, read: true).ConfigureAwait(false);
             // A read that stops half way may end ffmpeg well, with a short video or without its sound
-            foreach (var output in plan.Outputs)
+            for (var i = 0; i < plan.Outputs.Count; i++)
             {
                 SourceInfo made;
                 try
                 {
-                    made = await _media.ProbeAsync(output, time).ConfigureAwait(false);
+                    made = await _media.ProbeAsync(plan.Outputs[i], time).ConfigureAwait(false);
                 }
                 catch (LocalEncodeException unreadable)
                 {
                     // That is what was made, not the file
                     throw new LocalEncodeException("ffmpeg_failed", "The encoded video cannot be read: " + unreadable.Message, unreadable) { ExitCode = unreadable.ExitCode };
                 }
-                if (plan.Info.Missing(made) is { } missing) throw new LocalEncodeException("too_short", missing);
+                if (plan.Info.Missing(made, plan.Rungs[i].Audio > 0) is { } missing) throw new LocalEncodeException("too_short", missing);
                 if (made.Colour is { } colours && SdrPlan.For(plan.Info.Colour).Wrong(colours) is { } wrong) throw new LocalEncodeException("colour_tags", wrong);
             }
             return (plan.Rungs, plan.Outputs, plan.Encoder);
@@ -1196,9 +1247,16 @@ public sealed class EncodeStep : IImportStep
 /// </summary>
 public sealed class RenditionSender
 {
-    private const int Parallel = 4;
+    /// <summary>PUTs at once: two parts of 32 MiB in flight is what a slow uplink carries within a request's limit</summary>
+    private const int Parallel = 2;
+    /// <summary>Tries of one file or part before the send fails (and the step is retried later)</summary>
+    internal const int Attempts = 4;
     private readonly ImportApiClient _api;
     private readonly string _workRoot;
+    private readonly object _sentLock = new();
+
+    /// <summary>The wait before a file or part is sent again, times its try</summary>
+    internal TimeSpan RetryPause { get; init; } = TimeSpan.FromSeconds(2);
 
     public RenditionSender(ImportApiClient api, string? workRoot = null)
     {
@@ -1224,6 +1282,7 @@ public sealed class RenditionSender
                 restaged = true;
                 set.StagingId = null;
                 set.FirstPassDone = false;
+                set.SentParts.Clear();
                 context.Save();
             }
             catch (ImportApiException refused) when (refused.Code is "too_late" or "not_uploading" || (refused.Status == 400 && !refused.IsRetryable))
@@ -1249,13 +1308,14 @@ public sealed class RenditionSender
             // What the server cuts a large file into, when it says
             if (staging.PartBytes > 0 && set.PartBytes > 0) set.PartBytes = staging.PartBytes;
             set.FirstPassDone = false;
+            set.SentParts.Clear();
             context.Save();
             context.Log(LogLevel.Info, "renditions_staged", $"Sending the renditions ({set.Files.Count} files)", set.Files.Count.ToString(CultureInfo.InvariantCulture), set.Bytes.ToString(CultureInfo.InvariantCulture));
         }
         var sent = 0L;
         if (!set.FirstPassDone)
         {
-            await PutAllAsync(item, set, set.Files, b => progress.Report(set.Bytes == 0 ? 1 : (double)Interlocked.Add(ref sent, b) / set.Bytes), ct).ConfigureAwait(false);
+            await PutAllAsync(item, set, set.Files, b => progress.Report(set.Bytes == 0 ? 1 : (double)Interlocked.Add(ref sent, b) / set.Bytes), context, ct).ConfigureAwait(false);
             set.FirstPassDone = true;
             context.Save();
         }
@@ -1275,12 +1335,14 @@ public sealed class RenditionSender
             }
             var again = set.Files.Where(f => missing.Contains(f.Path)).ToList();
             if (again.Count == 0) throw new StepFailedException("renditions_unknown", "The server is missing files that were not encoded here", retryable: false);
-            await PutAllAsync(item, set, again, _ => { }, ct).ConfigureAwait(false);
+            // A file the server says is missing goes again whole, whatever parts of it were taken
+            lock (_sentLock) set.SentParts.RemoveAll(p => again.Any(f => p.StartsWith(f.Path + "#", StringComparison.Ordinal)));
+            await PutAllAsync(item, set, again, _ => { }, context, ct).ConfigureAwait(false);
         }
         throw new StepFailedException("renditions_incomplete", "The server kept missing rendition files", retryable: true);
     }
 
-    private async Task PutAllAsync(QueueItem item, RenditionSet set, IReadOnlyList<RenditionFile> files, Action<long> sent, CancellationToken ct)
+    private async Task PutAllAsync(QueueItem item, RenditionSet set, IReadOnlyList<RenditionFile> files, Action<long> sent, IStepContext context, CancellationToken ct)
     {
         // A single-file rendition's stream.mp4 is far above one PUT: it goes as parts, side by side with the other files
         var puts = files.SelectMany(f =>
@@ -1291,20 +1353,54 @@ public sealed class RenditionSender
         await System.Threading.Tasks.Parallel.ForEachAsync(puts, new ParallelOptions { MaxDegreeOfParallelism = Parallel, CancellationToken = ct }, async (put, token) =>
         {
             var (file, part) = put;
-            await using var stream = new FileStream(Path.Combine(set.Directory, file.Path), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.Asynchronous);
-            if (part == 0)
+            var offset = part == 0 ? 0 : (part - 1) * set.PartBytes;
+            var length = part == 0 ? file.Bytes : Math.Min(set.PartBytes, file.Bytes - offset);
+            var key = file.Path + "#" + part.ToString(CultureInfo.InvariantCulture);
+            // Taken before the app stopped: the server has it
+            bool done;
+            lock (_sentLock) done = part > 0 && set.SentParts.Contains(key);
+            if (!done)
             {
-                await _api.PutRenditionFileAsync(item.ServerItemId!, set.StagingId!, file.Path, stream, file.Bytes, token).ConfigureAwait(false);
-                sent(file.Bytes);
-                return;
+                await PutWithRetriesAsync(item, set, file, part, offset, length, token).ConfigureAwait(false);
+                if (part > 0)
+                {
+                    lock (_sentLock)
+                    {
+                        set.SentParts.Add(key);
+                        context.Save();
+                    }
+                }
             }
-            var offset = (part - 1) * set.PartBytes;
-            var length = Math.Min(set.PartBytes, file.Bytes - offset);
-            stream.Seek(offset, SeekOrigin.Begin);
-            await using var slice = new StreamSlice(stream, length);
-            await _api.PutRenditionPartAsync(item.ServerItemId!, set.StagingId!, file.Path, part, slice, length, token).ConfigureAwait(false);
             sent(length);
         }).ConfigureAwait(false);
+    }
+
+    /// <summary>One file or part, from a fresh read of its bytes each try: a lost connection or a busy server is tried again.</summary>
+    private async Task PutWithRetriesAsync(QueueItem item, RenditionSet set, RenditionFile file, int part, long offset, long length, CancellationToken ct)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await using var stream = new FileStream(Path.Combine(set.Directory, file.Path), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.Asynchronous);
+                if (part == 0)
+                {
+                    await _api.PutRenditionFileAsync(item.ServerItemId!, set.StagingId!, file.Path, stream, length, ct).ConfigureAwait(false);
+                    return;
+                }
+                stream.Seek(offset, SeekOrigin.Begin);
+                await using var slice = new StreamSlice(stream, length);
+                await _api.PutRenditionPartAsync(item.ServerItemId!, set.StagingId!, file.Path, part, slice, length, ct).ConfigureAwait(false);
+                return;
+            }
+            catch (Exception ex) when (attempt < Attempts && !ct.IsCancellationRequested && ex is ImportApiException { IsRetryable: true } or HttpRequestException)
+            {
+                // The server's Retry-After when it asks for longer, within reason
+                var wait = RetryPause * attempt;
+                if (ex is ImportApiException { RetryAfter: { } after } && after > wait) wait = after < TimeSpan.FromMinutes(1) ? after : TimeSpan.FromMinutes(1);
+                await Task.Delay(wait, ct).ConfigureAwait(false);
+            }
+        }
     }
 
     private void Drop(QueueItem item, IStepContext context, string code, string reason)
