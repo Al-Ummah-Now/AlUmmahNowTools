@@ -166,7 +166,7 @@
                         <TextBlock x:Uid="Settings_Reset" Text="Restore defaults" />
                     </Button>
                 </StackPanel>
-                <TextBlock x:Name="SaveStatus" Style="{StaticResource ToolsMuted}" Visibility="Collapsed" />
+                <shell:LinesText x:Name="SaveStatus" TextStyle="{StaticResource ToolsMuted}" Visibility="Collapsed" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

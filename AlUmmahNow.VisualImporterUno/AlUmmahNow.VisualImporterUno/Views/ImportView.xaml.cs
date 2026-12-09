@@ -356,7 +356,8 @@ public sealed partial class ImportView : Page
             }
         }
 
-        var error = new TextBlock { Style = (Style)Application.Current.Resources["ToolsMuted"], Visibility = Visibility.Collapsed };
+        // A TextBlock per line of the server's answer, each put in order for the popup
+        var error = new LinesText { TextStyle = (Style)Application.Current.Resources["ToolsMuted"], Visibility = Visibility.Collapsed, InPopup = true };
         error.Foreground = (Microsoft.UI.Xaml.Media.Brush)Application.Current.Resources["FanousErrorTextBrush"];
         // A definite width, so the two languages are equally wide whatever they hold; the window has no smallest size,
         // so it is never more than the window has
@@ -429,7 +430,7 @@ public sealed partial class ImportView : Page
                     }
                     if (outcome.Error is not null)
                     {
-                        error.Text = Loc.PopupLine(outcome.Error);
+                        error.Text = outcome.Error;
                         error.Visibility = Visibility.Visible;
                     }
                     args.Cancel = true;

@@ -103,7 +103,7 @@
                     <Button Style="{StaticResource ToolsPrimaryButton}" Click="SavePathsButton_Click">
                         <TextBlock x:Uid="Video_Save" Text="Save locations" />
                     </Button>
-                    <TextBlock x:Name="SaveStatus" Style="{StaticResource ToolsMuted}" Visibility="Collapsed" />
+                    <shell:LinesText x:Name="SaveStatus" TextStyle="{StaticResource ToolsMuted}" Visibility="Collapsed" />
                 </StackPanel>
             </Border>
 

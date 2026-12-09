@@ -106,24 +106,53 @@ public static class Loc
     /// <summary>A number with up to <paramref name="places"/> decimals: "12.5" in English, «١٢٫٥» in Arabic.</summary>
     public static string Decimal(double value, int places = 1)
     {
-        var text = Math.Round(value, places).ToString("0." + new string('#', places), CultureInfo.InvariantCulture);
+        var rounded = Math.Round(value, places);
+        // -0.04 rounds to -0: shown as 0
+        if (rounded == 0) rounded = 0;
+        var text = rounded.ToString("0." + new string('#', places), CultureInfo.InvariantCulture);
         if (!IsArabic) return text;
         return ToArabicDigits(text.Replace('.', '٫'));
     }
 
-    /// <summary>A count, compact from 1,000: "4.8K" / «٤٫٨ ألف», "1.2M" / «١٫٢ م».</summary>
+    /// <summary>
+    /// A count standing alone (a tile, a summary), compact from 1,000 and cut, never rounded up, to one decimal:
+    /// "4.8K" / «٤٫٨ ألف», "1.2M" / «١٫٢ م». Arabic thousands and billions agree with the number shown (owner decision
+    /// O38, wiki guides/numbers-and-dates.md, as <c>formatCompact</c> on the web): «ألف», «ألفان», «٣ آلاف» to «١٠ آلاف»,
+    /// a whole number ending in 11–99 takes the accusative («١٢ ألفًا», «١٢٠ ألفًا»), and «١٠٠ ألف», «١٫٢ ألف» stay
+    /// singular; likewise «مليار», «ملياران», «٣ مليارات», «١٢ مليارًا». Millions are always «{n} م». Negatives keep their sign
+    /// and always show their number. The number and its word never break apart.
+    /// </summary>
     public static string Count(long value)
     {
         if (Math.Abs(value) < 1000) return Number(value);
-        var (scaled, unit) = Math.Abs(value) switch
+        var abs = Math.Abs((double)value);
+        var (size, english, scale) = abs switch
         {
-            >= 1_000_000_000 => (value / 1_000_000_000d, IsArabic ? " مليار" : "B"),
-            >= 1_000_000 => (value / 1_000_000d, IsArabic ? " م" : "M"),
-            _ => (value / 1000d, IsArabic ? " ألف" : "K"),
+            >= 1_000_000_000 => (1_000_000_000d, "B", ArabicBillions),
+            >= 1_000_000 => (1_000_000d, "M", ArabicMillions),
+            _ => (1000d, "K", ArabicThousands),
         };
-        var cut = Math.Truncate(scaled * 10) / 10;
-        return Decimal(cut) + unit;
+        // Cut, not rounded; the small step keeps 1.2 from reading as 1.1999…
+        var shown = Math.Floor(abs / size * 10 + 1e-9) / 10;
+        var number = Decimal(value < 0 ? -shown : shown);
+        if (!IsArabic) return number + english;
+        var whole = shown == Math.Floor(shown);
+        if (scale.Abbreviated) return number + "\u00A0" + scale.One;
+        // One and two are the word alone, with no number
+        if (value > 0 && whole && shown == 1) return scale.One;
+        if (value > 0 && whole && shown == 2) return scale.Dual;
+        var lastTwo = shown % 100;
+        var word = whole && shown is >= 3d and <= 10d ? scale.Few
+            : whole && lastTwo is >= 11d and <= 99d ? scale.Accusative
+            : scale.One;
+        return number + "\u00A0" + word;
     }
+
+    private sealed record ArabicScale(string One, string Dual, string Few, string Accusative, bool Abbreviated = false);
+
+    private static readonly ArabicScale ArabicThousands = new("ألف", "ألفان", "آلاف", "ألفًا");
+    private static readonly ArabicScale ArabicMillions = new("م", "م", "م", "م", Abbreviated: true);
+    private static readonly ArabicScale ArabicBillions = new("مليار", "ملياران", "مليارات", "مليارًا");
 
     /// <summary>A percentage of 0 to 100: "42%" / «٤٢٪».</summary>
     public static string Percent(double value) => IsArabic ? Decimal(value, 0) + "٪" : Decimal(value, 0) + "%";
@@ -138,12 +167,10 @@ public static class Loc
     public static string Groups(IEnumerable<string> groups) => string.Join(IsArabic ? "؛ " : "\u00A0· ", groups);
 
     /// <summary>A time of day in the device's zone: "2:05 PM" / «٢:٠٥ م».</summary>
-    public static string Time(DateTime local) => Time(local, forDisplay: true);
-
-    private static string Time(DateTime local, bool forDisplay)
+    public static string Time(DateTime local)
     {
         var text = local.ToString("t", CultureInfo.CurrentUICulture).Replace('\u202F', '\u00A0');
-        return IsArabic ? ArabicDigits(text, forDisplay) : text;
+        return IsArabic ? ToArabicDigits(text) : text;
     }
 
     /// <summary>
@@ -155,10 +182,7 @@ public static class Loc
     public static string ZoneLabel(DateTime local) => ZoneLabel(local, TimeZoneInfo.Local, IsArabic);
 
     /// <summary>The label for a given zone (tests pin the zone and the language).</summary>
-    public static string ZoneLabel(DateTime local, TimeZoneInfo zone, bool arabic) =>
-        ZoneLabel(local, zone, arabic, forDisplay: true);
-
-    private static string ZoneLabel(DateTime local, TimeZoneInfo zone, bool arabic, bool forDisplay)
+    public static string ZoneLabel(DateTime local, TimeZoneInfo zone, bool arabic)
     {
         var offset = zone.GetUtcOffset(local);
         if (!arabic && UsZoneName(zone, local) is { } us) return us;
@@ -166,7 +190,7 @@ public static class Loc
         var name = arabic ? "غرينتش" : "GMT";
         if (offset == TimeSpan.Zero) return name;
         var number = OffsetNumber(offset);
-        return name + (offset < TimeSpan.Zero ? "-" : "+") + (arabic ? ArabicDigits(number, forDisplay) : number);
+        return name + (offset < TimeSpan.Zero ? "-" : "+") + (arabic ? ToArabicDigits(number) : number);
     }
 
     private static string OffsetNumber(TimeSpan offset)
@@ -202,24 +226,24 @@ public static class Loc
     public static bool LogSpansDays(IReadOnlyList<LogLine> lines) =>
         lines.Count > 1 && lines.Any(line => line.At.LocalDateTime.Date != lines[0].At.LocalDateTime.Date);
 
-    public static string LogTime(DateTimeOffset at, bool showDate, bool forDisplay = true)
+    public static string LogTime(DateTimeOffset at, bool showDate)
     {
         var local = at.LocalDateTime;
-        var time = Time(local, forDisplay) + " " + ZoneLabel(local, TimeZoneInfo.Local, IsArabic, forDisplay);
+        var time = Time(local) + " " + ZoneLabel(local, TimeZoneInfo.Local, IsArabic);
         if (!showDate) return time;
-        return Format("When_Date", LogDate(local, forDisplay), time);
+        return Format("When_Date", LogDate(local), time);
     }
 
-    private static string LogDate(DateTime local, bool forDisplay)
+    private static string LogDate(DateTime local)
     {
         var date = local.ToString("d MMM yyyy", CultureInfo.CurrentUICulture);
-        return IsArabic ? ArabicDigits(date, forDisplay) : date;
+        return IsArabic ? ToArabicDigits(date) : date;
     }
 
     public static (string Date, string Clock, string Minute, string Period, string Zone, string Offset) LogTimeParts(DateTimeOffset at, bool showDate)
     {
         var local = at.LocalDateTime;
-        var (date, time, period, zone, offset) = TimePartsWithZone(local, showDate ? LogDate(local, forDisplay: true) : "");
+        var (date, time, period, zone, offset) = TimePartsWithZone(local, showDate ? LogDate(local) : "");
         if (!IsArabic) return (date, time, "", period, zone, offset);
 
         // Uno can swap both sides of the Arabic clock's colon inside a popup. Display them in separate runs.
@@ -325,14 +349,12 @@ public static class Loc
     }
 
     /// <summary>Western digits to Arabic-Indic; digits already Arabic-Indic are left as they are.</summary>
-    public static string ToArabicDigits(string text) => ArabicDigits(text, forDisplay: true);
-
     /// <remarks>
     /// Numbers are stored in logical order on every platform. Uno 6.3's Skia text flipped Arabic-Indic digit runs, so they
     /// used to be stored back to front; from Uno 6.5 (HarfBuzz runs) the digits are drawn as stored, and the old flip showed
     /// 1.2 GB as «٢٫١» and 2:20 PM as «٠٢:٢ م» (#149).
     /// </remarks>
-    private static string ArabicDigits(string text, bool forDisplay) => Convert(text);
+    public static string ToArabicDigits(string text) => Convert(text);
 
     private static string Convert(string text)
     {

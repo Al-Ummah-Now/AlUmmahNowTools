@@ -108,7 +108,7 @@
                             <FontIcon Glyph="&#xE73E;" FontSize="16" Foreground="{ThemeResource FanousAccentBrush}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <TextBlock Text="{x:Bind ViewModel.SelectedChannel.LocalizedName, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
-                                <TextBlock Text="{x:Bind ViewModel.ChannelSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}"
+                                <shell:LinesText Text="{x:Bind ViewModel.ChannelSummary, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}"
                                            Visibility="{x:Bind ViewModel.ChannelSummary, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
                         </Grid>
@@ -302,7 +302,7 @@
                                               AutomationProperties.LabeledBy="{Binding ElementName=SpeechModelLabel}" />
                                     <TextBlock Text="{x:Bind ViewModel.ModelStatus, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                                 </StackPanel>
-                                <TextBlock Text="{x:Bind ViewModel.DeviceText, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                                <shell:LinesText Text="{x:Bind ViewModel.DeviceText, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
                             </StackPanel>
                             <CheckBox x:Uid="Import_TranslateCaptions" Content="Ask the server to translate the captions into the site’s other language" IsChecked="{x:Bind ViewModel.TranslateCaptions, Mode=TwoWay}" />
                             <TextBlock x:Uid="Import_TranslateNote" Text="Each translation is a machine-made draft." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.TranslateCaptions, Mode=OneWay}" />
