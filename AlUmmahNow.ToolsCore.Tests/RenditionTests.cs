@@ -20,6 +20,20 @@ internal static class Ladder
         "prebuiltLimits":{"maxFiles":16000,"maxFileBytes":33554432,"maxTotalBytes":42949672960,"staleAfterMs":172800000}}
         """;
 
+    /// <summary>ENCODE_LADDER v3: 360/720/1080, every rendition one byte-range file and the sound shared.</summary>
+    public const string SingleFileJson = """
+        {"ladder":{"version":3,"rungs":[{"name":"360p","short":360,"maxrate":800000,"audio":96000},{"name":"720p","short":720,"maxrate":2800000,"audio":128000},{"name":"1080p","short":1080,"maxrate":5000000,"audio":128000}],
+        "shortSideTolerance":8,"segmentSeconds":6,"gopSeconds":2,
+        "video":{"codec":"h264","pixelFormat":"yuv420p","crf":23,"bufsizeFactor":2,"profile":{"high":{"minHeight":720,"minWidth":1280},"otherwise":"main"},"fpsCap":{"aboveFps":31,"fps":30},"scaler":"bicubic","evenDimensions":true},
+        "audio":{"codec":"aac","channels":2},
+        "colour":{"output":"bt709","range":"tv","version":1,"cubes":{"hlg":"7e848ffd9f28621c3c38736ac96da2533ed0d311dd0d5f950cb4a1526624bd42","pq":"689cea89150f9590ffa0defb4232720875588830873f7bb57e26d56913b01d64"}},
+        "hls":{"segmentType":"fmp4","playlistType":"vod","master":"master.m3u8","rungPlaylist":"index.m3u8","init":"init.mp4","segment":"seg_%05d.m4s","independentSegments":true,
+        "singleFile":{"file":"stream.mp4","maxBytes":MAX_BYTES},"sharedAudio":{"rendition":"audio","group":"aud","bitrate":128000}}},
+        "prebuiltLimits":{"maxFiles":16000,"maxFileBytes":100,"maxTotalBytes":42949672960,"staleAfterMs":172800000,"maxSingleFileBytes":4294967296,"partBytes":100}}
+        """;
+
+    public static string SingleFile(long maxBytes = 4294967296) => SingleFileJson.Replace("MAX_BYTES", maxBytes.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
+
     public static EncodingSettings Settings => JsonSerializer.Deserialize<EncodingSettings>(Json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
 }
 
@@ -151,6 +165,28 @@ internal sealed class FakeMedia : IMediaTools
         File.WriteAllBytes(wavPath, new byte[44]);
         return Task.CompletedTask;
     }
+
+    /// <summary>What was packaged: "&lt;mp4&gt; &lt;folder&gt; &lt;track&gt; single|segments"</summary>
+    public readonly ConcurrentQueue<string> Packaged = new();
+
+    /// <summary>How large a single-file rendition's stream.mp4 is</summary>
+    public long SingleBytes = 250;
+
+    public Task PackageHlsAsync(string mp4, string outputDirectory, HlsTrack track, bool singleFile, int segmentSeconds, CancellationToken ct)
+    {
+        Packaged.Enqueue($"{Path.GetFileName(mp4)} {Path.GetFileName(outputDirectory)} {track} {(singleFile ? "single" : "segments")}");
+        Directory.CreateDirectory(outputDirectory);
+        File.WriteAllText(Path.Combine(outputDirectory, "index.m3u8"), "#EXTM3U\n");
+        if (singleFile)
+        {
+            File.WriteAllBytes(Path.Combine(outputDirectory, "stream.mp4"), new byte[SingleBytes]);
+            return Task.CompletedTask;
+        }
+        File.WriteAllBytes(Path.Combine(outputDirectory, "init.mp4"), new byte[10]);
+        File.WriteAllBytes(Path.Combine(outputDirectory, "seg_00000.m4s"), new byte[60]);
+        File.WriteAllBytes(Path.Combine(outputDirectory, "seg_00001.m4s"), new byte[50]);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>aun-core's packaging for tests: a playlist, an init and two segments per rung.</summary>
@@ -181,6 +217,10 @@ internal sealed class RenditionServer : HttpMessageHandler
     public HashSet<string> LoseOnce = new();
     public string? StageRefusal;
     public JsonNode? Staged;
+    /// <summary>What admin-api's /encoding answers</summary>
+    public string Encoding = Ladder.Json;
+    /// <summary>Every part PUT: "&lt;file&gt; &lt;part&gt; &lt;bytes&gt;"</summary>
+    public readonly ConcurrentQueue<string> Parts = new();
 
     public RenditionServer() => _inner = new HttpMessageInvoker(Inner);
 
@@ -189,7 +229,7 @@ internal sealed class RenditionServer : HttpMessageHandler
         var path = request.RequestUri!.AbsolutePath;
         var m = request.Method;
         HttpResponseMessage Ok(string result, HttpStatusCode status = HttpStatusCode.OK) => FakeHandler.Json(status, "{\"success\":true,\"result\":" + result + "}");
-        if (path == "/api/admin/import/encoding") return Ok(Ladder.Json);
+        if (path == "/api/admin/import/encoding") return Ok(Encoding);
         if (path.EndsWith("/delivery"))
         {
             var r2 = R2Status is null ? "null" : "{\"status\":\"" + R2Status + "\"" + (Prebuilt is null ? "" : ",\"prebuilt\":" + Prebuilt) + "}";
@@ -200,21 +240,31 @@ internal sealed class RenditionServer : HttpMessageHandler
             Order.Enqueue("stage");
             Staged = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct));
             if (StageRefusal is not null) return FakeHandler.Json(HttpStatusCode.Conflict, "{\"success\":false,\"code\":\"" + StageRefusal + "\",\"error\":\"" + StageRefusal + "\"}");
-            return Ok("{\"stagingId\":\"0123456789abcdef\",\"status\":\"uploading\"}", HttpStatusCode.Created);
+            return Ok("{\"stagingId\":\"0123456789abcdef\",\"status\":\"uploading\",\"maxFileBytes\":100,\"partBytes\":100}", HttpStatusCode.Created);
         }
         if (path.Contains("/renditions/0123456789abcdef/files/") && m == HttpMethod.Put)
         {
             var file = path[(path.IndexOf("/files/", StringComparison.Ordinal) + 7)..];
             var bytes = (await request.Content!.ReadAsByteArrayAsync(ct)).LongLength;
             Assert.Equal(request.Content.Headers.ContentLength, bytes);
+            var query = request.RequestUri.Query;
+            if (query.StartsWith("?part=", StringComparison.Ordinal))
+            {
+                Parts.Enqueue($"{file} {query[6..]} {bytes}");
+                // Whole once its parts add up to what was declared
+                if (!LoseOnce.Remove(file)) Stored.AddOrUpdate(file, bytes, (_, before) => before + bytes);
+                return new HttpResponseMessage(HttpStatusCode.NoContent);
+            }
             if (!LoseOnce.Remove(file)) Stored[file] = bytes;
             return new HttpResponseMessage(HttpStatusCode.NoContent);
         }
         if (path.EndsWith("/complete"))
         {
             Order.Enqueue("complete");
-            var declared = Staged!["files"]!.AsArray().Select(f => f!["path"]!.GetValue<string>()).ToList();
-            var missing = declared.Where(p => !Stored.ContainsKey(p)).ToList();
+            var declared = Staged!["files"]!.AsArray().ToDictionary(f => f!["path"]!.GetValue<string>(), f => f!["bytes"]!.GetValue<long>());
+            var missing = declared.Where(p => !Stored.TryGetValue(p.Key, out var stored) || stored != p.Value).Select(p => p.Key).ToList();
+            // What is missing goes again from the start
+            foreach (var p in missing) Stored.TryRemove(p, out _);
             if (missing.Count > 0) return FakeHandler.Json(HttpStatusCode.Conflict, "{\"success\":false,\"code\":\"files_missing\",\"error\":\"files_missing\",\"missing\":" + JsonSerializer.Serialize(missing) + "}");
             return Ok("{\"stagingId\":\"0123456789abcdef\",\"status\":\"ready\"}");
         }
@@ -398,6 +448,133 @@ public class EncodeStepTests
         Assert.True(item.Verdict!.Used);
 
         Assert.Equal(StepResult.Skipped, await check.RunAsync(QueueItem.For(item.Video, "b1", "ch1", DateTimeOffset.UtcNow), new RecordingContext(), default));
+    }
+}
+
+/// <summary>The server's own layout (ENCODE_LADDER v3): single-file rungs, video only, and one shared audio rendition.</summary>
+public class SingleFileRenditionTests
+{
+    private static (QueueItem Item, RenditionServer Server, ImportApiClient Api, string Work) Setup(long maxBytes = 4294967296)
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.mp4", 2500);
+        var scan = FolderScanner.Scan(dir, false, null).Videos[0];
+        var item = QueueItem.For(scan, "b1", "ch1", DateTimeOffset.UtcNow);
+        item.Sha256 = Temp.Sha(scan.Path);
+        item.FingerprintHash = new string('c', 64);
+        var server = new RenditionServer { Encoding = Ladder.SingleFile(maxBytes) };
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("tok"), server);
+        return (item, server, api, Temp.Folder());
+    }
+
+    private static EncodeStep Step(ImportApiClient api, string work, FakeMedia media) =>
+        new(api, new Uri("https://videos.api.example"), media, new FakePackager(), work, "Tools test", null, _ => long.MaxValue);
+
+    private static EncodingSettings Parse(string json) => JsonSerializer.Deserialize<EncodingSettings>(json, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+
+    [Fact]
+    public void Only_a_server_that_says_so_takes_the_single_file_layout()
+    {
+        var single = Parse(Ladder.SingleFile());
+        Assert.True(single.Ladder.SingleFile);
+        Assert.Equal(4294967296, single.PrebuiltLimits.MaxSingleFileBytes);
+        Assert.Equal(100, single.PrebuiltLimits.PartBytes);
+        Assert.False(Ladder.Settings.Ladder.SingleFile);
+        // A rendition name that is no plain folder name is not taken
+        Assert.False(Parse(Ladder.SingleFile().Replace("\"rendition\":\"audio\"", "\"rendition\":\"../x\"", StringComparison.Ordinal)).Ladder.SingleFile);
+    }
+
+    [Fact]
+    public void Packages_by_stream_copy_one_byte_range_file_or_init_and_segments()
+    {
+        var single = string.Join(" ", FfmpegMediaTools.PackageArguments("/w/720p.mp4", "/w/720p", HlsTrack.Video, true, 6));
+        Assert.Equal("-nostdin -y -v error -i /w/720p.mp4 -map 0:v:0 -c copy -f hls -hls_time 6 -hls_playlist_type vod -hls_segment_type fmp4 -hls_flags single_file+independent_segments -hls_segment_filename " + Path.Combine("/w/720p", "stream.mp4") + " " + Path.Combine("/w/720p", "index.m3u8"), single);
+        var audio = FfmpegMediaTools.PackageArguments("/w/720p.mp4", "/w/audio", HlsTrack.Audio, false, 6);
+        Assert.Equal("0:a:0", audio[audio.ToList().IndexOf("-map") + 1]);
+        Assert.Contains("-hls_fmp4_init_filename", audio);
+        Assert.Equal(Path.Combine("/w/audio", "seg_%05d.m4s"), audio[audio.ToList().IndexOf("-hls_segment_filename") + 1]);
+        Assert.DoesNotContain("single_file+independent_segments", audio);
+    }
+
+    [Fact]
+    public void A_single_file_playlist_must_cover_its_file_from_start_to_end()
+    {
+        const string ok = "#EXTM3U\n#EXT-X-MAP:URI=\"stream.mp4\",BYTERANGE=\"862@0\"\n#EXTINF:6.000000,\n#EXT-X-BYTERANGE:201202@862\nstream.mp4\n#EXTINF:2.000000,\n#EXT-X-BYTERANGE:71484@202064\nstream.mp4\n#EXT-X-ENDLIST\n";
+        Assert.Null(HlsLayout.ByteRangeProblem(ok, 273548));
+        Assert.NotNull(HlsLayout.ByteRangeProblem(ok, 273549));
+        // The offset may be left out: right after the one before
+        Assert.Null(HlsLayout.ByteRangeProblem(ok.Replace("71484@202064", "71484", StringComparison.Ordinal), 273548));
+        Assert.NotNull(HlsLayout.ByteRangeProblem(ok.Replace("71484@202064", "71484@202065", StringComparison.Ordinal), 273549));
+        Assert.NotNull(HlsLayout.ByteRangeProblem(ok.Replace("862@0", "862@1", StringComparison.Ordinal), 273548));
+        Assert.NotNull(HlsLayout.ByteRangeProblem(ok.Replace(",BYTERANGE=\"862@0\"", "", StringComparison.Ordinal), 273548));
+        Assert.NotNull(HlsLayout.ByteRangeProblem(ok.Replace("\nstream.mp4\n#EXT-X-ENDLIST", "\nother.mp4\n#EXT-X-ENDLIST", StringComparison.Ordinal), 273548));
+        Assert.NotNull(HlsLayout.ByteRangeProblem("#EXTM3U\n#EXT-X-ENDLIST\n", 0));
+    }
+
+    [Fact]
+    public async Task Every_rung_is_one_video_only_file_and_the_sound_is_packaged_once_from_the_top_rung()
+    {
+        var (item, _, api, work) = Setup();
+        var media = new FakeMedia();
+        var context = new RecordingContext();
+        Assert.Equal(StepResult.Done, await Step(api, work, media).RunAsync(item, context, default));
+
+        var set = item.Renditions!;
+        Assert.Equal(new[] { "360p", "720p", "audio" }, set.Rungs);
+        Assert.Equal(new[] { "720p.mp4 audio Audio single", "360p.mp4 360p Video single", "720p.mp4 720p Video single" }, media.Packaged);
+        Assert.Equal(new[] { "360p/index.m3u8", "360p/stream.mp4", "720p/index.m3u8", "720p/stream.mp4", "audio/index.m3u8", "audio/stream.mp4" }, set.Files.Select(f => f.Path));
+        // Each stream.mp4 is above one PUT (100 bytes here) and goes in parts
+        Assert.Equal(100, set.MaxFileBytes);
+        Assert.Equal(100, set.PartBytes);
+        Assert.Equal(3, set.Parts(250));
+        Assert.Equal(1, set.Parts(100));
+        Assert.Empty(Directory.GetFiles(set.Directory, "*.mp4"));
+        Assert.Equal(1, context.LastProgress, 3);
+    }
+
+    [Fact]
+    public async Task A_silent_source_has_no_audio_rendition()
+    {
+        var (item, _, api, work) = Setup();
+        var media = new FakeMedia { Info = new SourceInfo(1280, 720, 0, 30, false, 12) };
+        Assert.Equal(StepResult.Done, await Step(api, work, media).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal(new[] { "360p", "720p" }, item.Renditions!.Rungs);
+        Assert.DoesNotContain(media.Packaged, p => p.Contains("Audio", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_rendition_above_one_stored_object_is_packaged_as_segments_instead()
+    {
+        var (item, _, api, work) = Setup(maxBytes: 200);
+        var media = new FakeMedia();
+        Assert.Equal(StepResult.Done, await Step(api, work, media).RunAsync(item, new RecordingContext(), default));
+        Assert.Contains("360p.mp4 360p Video segments", media.Packaged);
+        var set = item.Renditions!;
+        Assert.Equal(new[] { "360p/index.m3u8", "360p/init.mp4", "360p/seg_00000.m4s", "360p/seg_00001.m4s" }, set.Files.Where(f => f.Path.StartsWith("360p/", StringComparison.Ordinal)).Select(f => f.Path));
+        Assert.False(File.Exists(Path.Combine(set.Directory, "360p", "stream.mp4")));
+    }
+
+    [Fact]
+    public async Task A_file_above_one_put_is_sent_in_parts_and_sent_again_whole_when_the_server_lost_it()
+    {
+        var (item, server, api, work) = Setup();
+        await Step(api, work, new FakeMedia()).RunAsync(item, new RecordingContext(), default);
+        // Its second part is lost: complete lists the file, and all of its parts go again
+        server.LoseOnce.Add("720p/stream.mp4");
+        var upload = new UploadStep(api, new TusClient(server), new Uri("https://videos.api.example"), _ => Task.FromResult<string?>("tok"), work);
+        var context = new RecordingContext();
+        Assert.Equal(StepResult.Done, await upload.RunAsync(item, context, default));
+
+        Assert.Equal(new[] { "stage", "complete", "complete", "tus" }, server.Order);
+        Assert.Equal(new[] { "audio", "360p", "720p" }.Order(), server.Staged!["rungs"]!.AsArray().Select(r => r!.GetValue<string>()).Order());
+        var parts = server.Parts.ToList();
+        Assert.Equal(3 * 3 + 3, parts.Count);
+        Assert.Equal(new[] { "360p/stream.mp4 1 100", "360p/stream.mp4 2 100", "360p/stream.mp4 3 50" }, parts.Where(p => p.StartsWith("360p/", StringComparison.Ordinal)).Order());
+        // Playlists are small and go in one PUT
+        Assert.DoesNotContain(parts, p => p.Contains("index.m3u8", StringComparison.Ordinal));
+        Assert.Equal(250, server.Stored["720p/stream.mp4"]);
+        Assert.True(item.Renditions!.Sent);
+        Assert.Equal(1, context.LastProgress);
     }
 }
 

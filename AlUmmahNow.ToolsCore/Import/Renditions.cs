@@ -12,8 +12,12 @@ namespace AlUmmahNow.ToolsCore.Import;
 /// <summary>The renditions encoded on this computer for one file, until the server has them (TA-12).</summary>
 public sealed class RenditionSet
 {
-    /// <summary>The folder with one sub-folder per rung (<c>index.m3u8</c>, <c>init.mp4</c>, <c>seg_00001.m4s</c>…)</summary>
+    /// <summary>
+    /// The folder with one sub-folder per rung: <c>index.m3u8</c> and <c>stream.mp4</c> (video only, with an <c>audio</c>
+    /// rendition beside them), or from a server without that layout <c>index.m3u8</c>, <c>init.mp4</c>, <c>seg_00001.m4s</c>…
+    /// </summary>
     public string Directory { get; set; } = "";
+    /// <summary>The rungs, and <c>audio</c> when the sound is a rendition of its own</summary>
     public List<string> Rungs { get; set; } = new();
     public List<RenditionFile> Files { get; set; } = new();
     public long Bytes { get; set; }
@@ -25,6 +29,12 @@ public sealed class RenditionSet
     /// <summary>The server took the staging; the local files are deleted</summary>
     public bool Sent { get; set; }
     public DateTimeOffset? SentAt { get; set; }
+    /// <summary>A file above this goes up in parts of <see cref="PartBytes"/>; 0: every file in one PUT</summary>
+    public long MaxFileBytes { get; set; }
+    public long PartBytes { get; set; }
+
+    /// <summary>How many PUTs a file takes: 1, or its parts (the server's prebuiltParts).</summary>
+    public int Parts(long bytes) => MaxFileBytes <= 0 || PartBytes <= 0 || bytes <= MaxFileBytes ? 1 : (int)((bytes + PartBytes - 1) / PartBytes);
 }
 
 /// <summary>What the server did with the renditions once its transcode ran.</summary>
@@ -189,6 +199,67 @@ public interface IMediaTools
     /// reads, where aun-core's own decoder takes only WAV, MP3, AAC/M4A, FLAC and Vorbis.
     /// </summary>
     Task ExtractAudioAsync(string source, string wavPath, CancellationToken ct);
+
+    /// <summary>
+    /// Packages one track of a rung's MP4 as fMP4 HLS, no re-encoding: <c>index.m3u8</c> and one byte-range <c>stream.mp4</c>
+    /// (<paramref name="singleFile"/>), else <c>init.mp4</c> and segments, as the server's own encode writes them.
+    /// </summary>
+    Task PackageHlsAsync(string mp4, string outputDirectory, HlsTrack track, bool singleFile, int segmentSeconds, CancellationToken ct) =>
+        throw new LocalEncodeException("package_failed", "This media tool cannot package renditions");
+}
+
+/// <summary>What a rendition carries of a rung's MP4.</summary>
+public enum HlsTrack
+{
+    Video,
+    Audio,
+}
+
+/// <summary>The files of a rendition in the server's single-file layout, as its media container checks them (prebuilt.mjs).</summary>
+public static class HlsLayout
+{
+    public const string Playlist = "index.m3u8";
+    public const string SingleFile = "stream.mp4";
+
+    /// <summary>
+    /// Why a single-file playlist does not cover its file, or null: the init at 0, then every segment right after the one before,
+    /// the last one ending at the file's end.
+    /// </summary>
+    public static string? ByteRangeProblem(string playlist, long fileBytes)
+    {
+        long next = 0;
+        var ranges = 0;
+        foreach (var raw in playlist.Split('\n'))
+        {
+            var line = raw.Trim();
+            long length, offset;
+            if (line.StartsWith("#EXT-X-MAP:", StringComparison.Ordinal))
+            {
+                var m = Regex.Match(line, "BYTERANGE=\"([0-9]+)@([0-9]+)\"", RegexOptions.CultureInvariant);
+                if (!m.Success) return "The init has no byte range";
+                length = long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                offset = long.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+                if (ranges > 0 || offset != 0) return "The init is not at the start of the file";
+            }
+            else if (line.StartsWith("#EXT-X-BYTERANGE:", StringComparison.Ordinal))
+            {
+                var m = Regex.Match(line, "^#EXT-X-BYTERANGE:([0-9]+)(?:@([0-9]+))?$", RegexOptions.CultureInvariant);
+                if (!m.Success) return "A byte range cannot be read";
+                length = long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+                offset = m.Groups[2].Success ? long.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture) : next;
+            }
+            else if (line.Length > 0 && !line.StartsWith('#') && line != SingleFile)
+            {
+                return "A segment is not in " + SingleFile;
+            }
+            else continue;
+            if (offset != next || length <= 0) return "The byte ranges leave a gap or overlap";
+            next = offset + length;
+            ranges++;
+        }
+        if (ranges < 2) return "The playlist has no segments";
+        return next == fileBytes ? null : string.Create(CultureInfo.InvariantCulture, $"The byte ranges end at {next} and the file at {fileBytes}");
+    }
 }
 
 /// <summary>Packages a rung's MP4 into fMP4 HLS cut like the server's encode (aun-core <c>hls_package_mp4</c>).</summary>
@@ -498,6 +569,40 @@ public sealed class FfmpegMediaTools : IMediaTools
         return line.Length > 300 ? line[..300] : line;
     }
 
+    public async Task PackageHlsAsync(string mp4, string outputDirectory, HlsTrack track, bool singleFile, int segmentSeconds, CancellationToken ct)
+    {
+        var (ffmpeg, _) = await Paths(ct).ConfigureAwait(false);
+        Directory.CreateDirectory(outputDirectory);
+        var (code, _, error) = await RunAsync(ffmpeg, PackageArguments(mp4, outputDirectory, track, singleFile, segmentSeconds), null, ct).ConfigureAwait(false);
+        if (code != 0) throw new LocalEncodeException("package_failed", "ffmpeg could not package the renditions: " + Why(error, mp4)) { ExitCode = code };
+        if (!singleFile) return;
+        var file = new FileInfo(Path.Combine(outputDirectory, HlsLayout.SingleFile));
+        var playlist = Path.Combine(outputDirectory, HlsLayout.Playlist);
+        if (!file.Exists || !File.Exists(playlist)) throw new LocalEncodeException("package_failed", "ffmpeg wrote no single-file rendition");
+        // The server refuses byte ranges that leave part of the file out; better known here
+        if (HlsLayout.ByteRangeProblem(await File.ReadAllTextAsync(playlist, ct).ConfigureAwait(false), file.Length) is { } problem)
+        {
+            throw new LocalEncodeException("package_failed", "The packaged rendition is not whole: " + problem);
+        }
+    }
+
+    /// <summary>
+    /// Stream copy of one track into fMP4 HLS, cut on the keyframes the encode placed: one byte-range <c>stream.mp4</c>, or
+    /// <c>init.mp4</c> and <c>seg_00000.m4s</c>… as the server's encode writes them (apps/media/container/ladder.mjs).
+    /// </summary>
+    public static IReadOnlyList<string> PackageArguments(string mp4, string outputDirectory, HlsTrack track, bool singleFile, int segmentSeconds)
+    {
+        var args = new List<string>
+        {
+            "-nostdin", "-y", "-v", "error", "-i", mp4, "-map", track == HlsTrack.Video ? "0:v:0" : "0:a:0", "-c", "copy",
+            "-f", "hls", "-hls_time", segmentSeconds.ToString(CultureInfo.InvariantCulture), "-hls_playlist_type", "vod", "-hls_segment_type", "fmp4",
+        };
+        if (singleFile) args.AddRange(new[] { "-hls_flags", "single_file+independent_segments", "-hls_segment_filename", Path.Combine(outputDirectory, HlsLayout.SingleFile) });
+        else args.AddRange(new[] { "-hls_fmp4_init_filename", "init.mp4", "-hls_flags", "independent_segments", "-hls_segment_filename", Path.Combine(outputDirectory, "seg_%05d.m4s") });
+        args.Add(Path.Combine(outputDirectory, HlsLayout.Playlist));
+        return args;
+    }
+
     public async Task ExtractAudioAsync(string source, string wavPath, CancellationToken ct)
     {
         var (ffmpeg, _) = await Paths(ct).ConfigureAwait(false);
@@ -755,27 +860,52 @@ public sealed class EncodeStep : IImportStep
             _settings ??= await _api.GetEncodingAsync(null, ct).ConfigureAwait(false);
             var settings = _settings;
             var (rungs, outputs, encoder) = await MakeAsync(item, info, copy, settings, directory, context, ct).ConfigureAwait(false);
-            for (var i = 0; i < rungs.Count; i++)
+            var limits = settings.PrebuiltLimits;
+            var single = settings.Ladder.SingleFile;
+            var names = rungs.Select(r => r.Name).ToList();
+            if (single)
             {
-                await _packager.PackageAsync(outputs[i], Path.Combine(directory, rungs[i].Name), settings.Ladder.SegmentSeconds, ct).ConfigureAwait(false);
-                File.Delete(outputs[i]);
-                context.Progress(0.9 + (0.1 * (i + 1) / rungs.Count));
+                // The server's own layout: every rung video only in one byte-range file, the sound once beside them
+                var steps = rungs.Count + (info.HasAudio ? 1 : 0);
+                if (info.HasAudio)
+                {
+                    // From the top rung, whose sound is the best of them (the same source, encoded once per rung)
+                    await PackageSingleAsync(outputs[^1], Path.Combine(directory, AudioRendition(settings)), HlsTrack.Audio, settings, ct).ConfigureAwait(false);
+                    names.Add(AudioRendition(settings));
+                    context.Progress(0.9 + (0.1 / steps));
+                }
+                for (var i = 0; i < rungs.Count; i++)
+                {
+                    await PackageSingleAsync(outputs[i], Path.Combine(directory, rungs[i].Name), HlsTrack.Video, settings, ct).ConfigureAwait(false);
+                    File.Delete(outputs[i]);
+                    context.Progress(0.9 + (0.1 * (i + 1 + steps - rungs.Count) / steps));
+                }
+            }
+            else
+            {
+                for (var i = 0; i < rungs.Count; i++)
+                {
+                    await _packager.PackageAsync(outputs[i], Path.Combine(directory, rungs[i].Name), settings.Ladder.SegmentSeconds, ct).ConfigureAwait(false);
+                    File.Delete(outputs[i]);
+                    context.Progress(0.9 + (0.1 * (i + 1) / rungs.Count));
+                }
             }
 
-            var files = ListFiles(directory, rungs.Select(r => r.Name).ToList());
+            var files = ListFiles(directory, names);
             var bytes = files.Sum(f => f.Bytes);
-            var limits = settings.PrebuiltLimits;
-            if (files.Count > limits.MaxFiles || bytes > limits.MaxTotalBytes || files.Any(f => f.Bytes > limits.MaxFileBytes))
+            if (files.Count > limits.MaxFiles || bytes > limits.MaxTotalBytes || files.Any(f => f.Bytes > MaxBytes(f, limits, single)))
             {
                 throw new LocalEncodeException("too_large", "The renditions are larger than the server takes");
             }
             item.Renditions = new RenditionSet
             {
                 Directory = directory,
-                Rungs = rungs.Select(r => r.Name).ToList(),
+                Rungs = names,
                 Files = files.ToList(),
                 Bytes = bytes,
                 Encoder = $"{_encoderName}, ffmpeg {encoder}",
+                MaxFileBytes = single ? limits.MaxFileBytes : 0,
+                PartBytes = single ? limits.PartBytes : 0,
             };
             context.Save();
             var size = (bytes / 1048576.0).ToString("0.#", CultureInfo.InvariantCulture);
@@ -808,6 +938,29 @@ public sealed class EncodeStep : IImportStep
             if (item.Renditions is null) WorkFiles.DeleteFolder(directory, _workRoot, item.Id);
             _space.Give(directory);
         }
+    }
+
+    private static string AudioRendition(EncodingSettings settings) => settings.Ladder.Hls!.SharedAudio!.Rendition!;
+
+    /// <summary>The largest a file may be: a rendition's one file far larger than a segment, and sent in parts.</summary>
+    private static long MaxBytes(RenditionFile file, PrebuiltLimits limits, bool single) =>
+        single && file.Path.EndsWith("/" + HlsLayout.SingleFile, StringComparison.Ordinal) && limits.MaxSingleFileBytes > 0 && limits.PartBytes > 0
+            ? limits.MaxSingleFileBytes
+            : limits.MaxFileBytes;
+
+    /// <summary>
+    /// One rendition as one byte-range file, or as init and segments when that file would be larger than one stored object
+    /// takes (a very long video at a high rung), as the server's own encode does.
+    /// </summary>
+    private async Task PackageSingleAsync(string mp4, string folder, HlsTrack track, EncodingSettings settings, CancellationToken ct)
+    {
+        var segment = settings.Ladder.SegmentSeconds;
+        await _media.PackageHlsAsync(mp4, folder, track, true, segment, ct).ConfigureAwait(false);
+        var max = settings.Ladder.Hls!.SingleFile!.MaxBytes;
+        if (settings.PrebuiltLimits.MaxSingleFileBytes > 0) max = Math.Min(max, settings.PrebuiltLimits.MaxSingleFileBytes);
+        if (new FileInfo(Path.Combine(folder, HlsLayout.SingleFile)).Length <= max) return;
+        System.IO.Directory.Delete(folder, true);
+        await _media.PackageHlsAsync(mp4, folder, track, false, segment, ct).ConfigureAwait(false);
     }
 
     private async Task<(SourceInfo Info, string? Copy)> ProbeSourceAsync(QueueItem item, string directory, IStepContext context, CancellationToken ct)
@@ -961,7 +1114,7 @@ public sealed class EncodeStep : IImportStep
         }
     }
 
-    /// <summary>The rung folders' files in the server's order: playlist, init, then the segments.</summary>
+    /// <summary>The renditions' files in the server's order: playlist, init (or the one file), then the segments.</summary>
     public static IReadOnlyList<RenditionFile> ListFiles(string root, IReadOnlyList<string> rungs)
     {
         var files = new List<RenditionFile>();
@@ -1093,6 +1246,8 @@ public sealed class RenditionSender
         {
             var staging = await _api.StageRenditionsAsync(item.ServerItemId!, set.Rungs, set.Files, set.Encoder, ct).ConfigureAwait(false);
             set.StagingId = staging.StagingId;
+            // What the server cuts a large file into, when it says
+            if (staging.PartBytes > 0 && set.PartBytes > 0) set.PartBytes = staging.PartBytes;
             set.FirstPassDone = false;
             context.Save();
             context.Log(LogLevel.Info, "renditions_staged", $"Sending the renditions ({set.Files.Count} files)", set.Files.Count.ToString(CultureInfo.InvariantCulture), set.Bytes.ToString(CultureInfo.InvariantCulture));
@@ -1127,11 +1282,28 @@ public sealed class RenditionSender
 
     private async Task PutAllAsync(QueueItem item, RenditionSet set, IReadOnlyList<RenditionFile> files, Action<long> sent, CancellationToken ct)
     {
-        await System.Threading.Tasks.Parallel.ForEachAsync(files, new ParallelOptions { MaxDegreeOfParallelism = Parallel, CancellationToken = ct }, async (file, token) =>
+        // A single-file rendition's stream.mp4 is far above one PUT: it goes as parts, side by side with the other files
+        var puts = files.SelectMany(f =>
         {
+            var parts = set.Parts(f.Bytes);
+            return Enumerable.Range(1, parts).Select(n => (File: f, Part: parts == 1 ? 0 : n));
+        }).ToList();
+        await System.Threading.Tasks.Parallel.ForEachAsync(puts, new ParallelOptions { MaxDegreeOfParallelism = Parallel, CancellationToken = ct }, async (put, token) =>
+        {
+            var (file, part) = put;
             await using var stream = new FileStream(Path.Combine(set.Directory, file.Path), FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 16, FileOptions.Asynchronous);
-            await _api.PutRenditionFileAsync(item.ServerItemId!, set.StagingId!, file.Path, stream, file.Bytes, token).ConfigureAwait(false);
-            sent(file.Bytes);
+            if (part == 0)
+            {
+                await _api.PutRenditionFileAsync(item.ServerItemId!, set.StagingId!, file.Path, stream, file.Bytes, token).ConfigureAwait(false);
+                sent(file.Bytes);
+                return;
+            }
+            var offset = (part - 1) * set.PartBytes;
+            var length = Math.Min(set.PartBytes, file.Bytes - offset);
+            stream.Seek(offset, SeekOrigin.Begin);
+            await using var slice = new StreamSlice(stream, length);
+            await _api.PutRenditionPartAsync(item.ServerItemId!, set.StagingId!, file.Path, part, slice, length, token).ConfigureAwait(false);
+            sent(length);
         }).ConfigureAwait(false);
     }
 
@@ -1198,4 +1370,45 @@ public sealed class CheckStep : IImportStep
         context.Later(waited < TimeSpan.FromMinutes(10) ? TimeSpan.FromSeconds(20) : TimeSpan.FromMinutes(2));
         return StepResult.Later;
     }
+}
+
+/// <summary>The next <c>length</c> bytes of a stream, read forward only (one part of a file sent in parts).</summary>
+internal sealed class StreamSlice : Stream
+{
+    private readonly Stream _inner;
+    private long _left;
+
+    public StreamSlice(Stream inner, long length) => (_inner, _left) = (inner, length);
+
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+
+    public override int Read(Span<byte> buffer)
+    {
+        if (_left <= 0) return 0;
+        var n = _inner.Read(buffer[..(int)Math.Min(buffer.Length, _left)]);
+        _left -= n;
+        return n;
+    }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+    {
+        if (_left <= 0) return 0;
+        var n = await _inner.ReadAsync(buffer[..(int)Math.Min(buffer.Length, _left)], cancellationToken).ConfigureAwait(false);
+        _left -= n;
+        return n;
+    }
+
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
+        ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }

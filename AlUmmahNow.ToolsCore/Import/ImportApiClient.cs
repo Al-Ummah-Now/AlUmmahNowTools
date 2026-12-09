@@ -184,12 +184,43 @@ public sealed record EncodeLadderSettings(
     [property: JsonPropertyName("segmentSeconds")] int SegmentSeconds,
     [property: JsonPropertyName("gopSeconds")] int GopSeconds,
     [property: JsonPropertyName("video")] EncodeVideoSettings Video,
-    [property: JsonPropertyName("colour")] EncodeColourSettings? Colour = null);
+    [property: JsonPropertyName("colour")] EncodeColourSettings? Colour = null,
+    [property: JsonPropertyName("hls")] EncodeHlsSettings? Hls = null)
+{
+    /// <summary>
+    /// Whether the server takes the layout its own encode writes: every rung one byte-range file, video only, and the sound once
+    /// in a rendition of its own. A server that does not say takes the older one (init and segments, the sound in every rung).
+    /// The audio rendition's name names a folder here, so only a plain one is taken.
+    /// </summary>
+    [JsonIgnore]
+    public bool SingleFile => Hls is { SingleFile: { MaxBytes: > 0 }, SharedAudio: { Rendition: { } audio } } &&
+        System.Text.RegularExpressions.Regex.IsMatch(audio, "^[a-z]{1,16}$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+}
 
+/// <summary>One file per rendition, its segments byte ranges of it (<c>-hls_flags single_file</c>).</summary>
+public sealed record EncodeHlsSingleFile(
+    [property: JsonPropertyName("file")] string File,
+    [property: JsonPropertyName("maxBytes")] long MaxBytes);
+
+/// <summary>The sound every video-only rung shares (<c>EXT-X-MEDIA TYPE=AUDIO</c>).</summary>
+public sealed record EncodeHlsSharedAudio(
+    [property: JsonPropertyName("rendition")] string? Rendition,
+    [property: JsonPropertyName("group")] string? Group,
+    [property: JsonPropertyName("bitrate")] int Bitrate);
+
+/// <summary>How the server lays out a video's HLS (shared-types ENCODE_LADDER.hls); only what the app reads of it.</summary>
+public sealed record EncodeHlsSettings(
+    [property: JsonPropertyName("singleFile")] EncodeHlsSingleFile? SingleFile = null,
+    [property: JsonPropertyName("sharedAudio")] EncodeHlsSharedAudio? SharedAudio = null);
+
+/// <param name="MaxSingleFileBytes">A rendition's one file (<c>stream.mp4</c>) may be this large; 0 from a server without them</param>
+/// <param name="PartBytes">A file above <paramref name="MaxFileBytes"/> goes up in parts of this size (the last one shorter)</param>
 public sealed record PrebuiltLimits(
     [property: JsonPropertyName("maxFiles")] int MaxFiles,
     [property: JsonPropertyName("maxFileBytes")] long MaxFileBytes,
-    [property: JsonPropertyName("maxTotalBytes")] long MaxTotalBytes);
+    [property: JsonPropertyName("maxTotalBytes")] long MaxTotalBytes,
+    [property: JsonPropertyName("maxSingleFileBytes")] long MaxSingleFileBytes = 0,
+    [property: JsonPropertyName("partBytes")] long PartBytes = 0);
 
 public sealed record EncodingSettings(
     [property: JsonPropertyName("ladder")] EncodeLadderSettings Ladder,
@@ -201,9 +232,11 @@ public sealed record RenditionFile(
     [property: JsonPropertyName("path")] string Path,
     [property: JsonPropertyName("bytes")] long Bytes);
 
+/// <param name="PartBytes">The size of a part of a file sent in parts; 0 from a server that takes none</param>
 public sealed record RenditionStaging(
     [property: JsonPropertyName("stagingId")] string StagingId,
-    [property: JsonPropertyName("status")] string Status);
+    [property: JsonPropertyName("status")] string Status,
+    [property: JsonPropertyName("partBytes")] long PartBytes = 0);
 
 /// <summary>What the server's transcode did with the renditions (shared-types TranscodeResult.prebuilt).</summary>
 public sealed record PrebuiltOutcome(
@@ -543,14 +576,29 @@ public partial class ImportApiClient
     }
 
     /// <summary>One file of the staging, exactly its declared size.</summary>
-    public virtual Task PutRenditionFileAsync(string itemId, string stagingId, string path, Stream content, long length, CancellationToken ct = default)
+    public virtual Task PutRenditionFileAsync(string itemId, string stagingId, string path, Stream content, long length, CancellationToken ct = default) =>
+        PutRenditionAsync(itemId, stagingId, path, null, content, length, ct);
+
+    /// <summary>
+    /// Part <paramref name="part"/> (from 1) of a file above one PUT (a single-file rendition's <c>stream.mp4</c>): each part the
+    /// staging's partBytes long, the last one what is left.
+    /// </summary>
+    public virtual Task PutRenditionPartAsync(string itemId, string stagingId, string path, int part, Stream content, long length, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(part, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(part, 99_999);
+        return PutRenditionAsync(itemId, stagingId, path, part, content, length, ct);
+    }
+
+    private Task PutRenditionAsync(string itemId, string stagingId, string path, int? part, Stream content, long length, CancellationToken ct)
     {
         var slash = path.IndexOf('/');
         if (slash <= 0 || slash >= path.Length - 1 || path.IndexOf('/', slash + 1) >= 0)
             throw new ArgumentException("Rendition file path must be '<rung>/<file>'.", nameof(path));
         var rung = SafePathSegment(path[..slash], nameof(path));
         var file = SafePathSegment(path[(slash + 1)..], nameof(path));
-        var url = $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/renditions/{SafePathSegment(stagingId, nameof(stagingId))}/files/{rung}/{file}";
+        var url = $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/renditions/{SafePathSegment(stagingId, nameof(stagingId))}/files/{rung}/{file}"
+            + (part is { } n ? "?part=" + n.ToString(CultureInfo.InvariantCulture) : "");
         var body = new StreamContent(content);
         body.Headers.ContentLength = length;
         body.Headers.ContentType = new MediaTypeHeaderValue(path.EndsWith(".m3u8", StringComparison.Ordinal) ? "application/vnd.apple.mpegurl" : "video/mp4");
