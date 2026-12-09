@@ -459,7 +459,9 @@ public sealed class FfmpegMediaTools : IMediaTools
         {
             for (var i = 0; i < outputs.Count; i++)
             {
-                if (info.Missing(await ProbeAsync(outputs[i], ct).ConfigureAwait(false), rungs[i].Audio > 0) is not null) return false;
+                // Sound where the rung was to carry it (an output without its rung is held to the source's)
+                var sound = i >= rungs.Count || rungs[i].Audio > 0;
+                if (info.Missing(await ProbeAsync(outputs[i], ct).ConfigureAwait(false), sound) is not null) return false;
             }
             return true;
         }
