@@ -12,6 +12,22 @@ Al Ummah Now Tools is the staff app for imports into Al Ummah Now. This file and
 | FFmpeg | **not in the package** (see below) | LGPL-2.1+ / GPL, as built by whoever built it | — |
 | OpenH264 | **not in the package** (see below) | BSD-2-Clause, Cisco binary licence | — |
 | .NET runtime, Uno Platform, SkiaSharp and the other NuGet packages | the app folder | MIT and others | `NUGET-PACKAGES.txt` (generated for each release) |
+| Uno Platform's `Uno.UI.dll`, **changed** (see below) | the app folder | Apache-2.0 | `NUGET-PACKAGES.txt` |
+
+## Uno Platform: a changed file
+
+The `Uno.UI.dll` in these packages is a changed copy of Uno Platform's desktop (Skia) runtime from the
+`Uno.WinUI` 6.5.237 package (Apache License 2.0). As section 4(b) of that licence asks, this notice says it was
+changed. The build changes it, in `AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/UnoSkiaTextFix.targets`
+in this app's source, and makes two fixes:
+
+- **Glyph vertical offsets.** Uno passed HarfBuzz's y-up glyph offsets straight to Skia's y-down canvas, so Arabic
+  marks were drawn on the wrong side of their letters (`Run.GetGlyphs`).
+- **Right-to-left text alignment.** Uno placed text by its alignment alone, so text that runs right to left started at
+  the left edge. Left and Right are now swapped for right-to-left text, as WinUI does (`UnicodeText`'s constructor).
+
+Nothing else in the file changes. The build refuses a `Uno.UI.dll` it doesn't know, and the package in the NuGet
+cache is left as it is.
 
 ## FFmpeg
 

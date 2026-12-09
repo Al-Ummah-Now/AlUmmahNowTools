@@ -139,9 +139,8 @@
     </Task>
   </UsingTask>
 
-  <Target Name="_FixUnoSkiaTextOffsets"
-          AfterTargets="ReplaceUnoRuntime"
-          Condition="'$(TargetFramework)' == 'net9.0-desktop'">
+  <!-- Finds the desktop runtime and where its fixed copy goes. -->
+  <Target Name="_FindUnoSkiaRuntime">
     <ItemGroup>
       <_UnoSkiaRuntime Include="@(RuntimeCopyLocalItems)"
                        Condition="'%(RuntimeCopyLocalItems.Filename)%(RuntimeCopyLocalItems.Extension)' == 'Uno.UI.dll'" />
@@ -150,9 +149,23 @@
     <PropertyGroup>
       <_PatchedUnoSkiaRuntime>$(IntermediateOutputPath)uno-skia-text/Uno.UI.dll</_PatchedUnoSkiaRuntime>
     </PropertyGroup>
+  </Target>
+
+  <!-- Writes the fixed copy only when the runtime or this file changed since the last one. -->
+  <Target Name="_PatchUnoSkiaRuntime"
+          DependsOnTargets="_FindUnoSkiaRuntime"
+          Inputs="@(_UnoSkiaRuntime);$(MSBuildThisFileFullPath)"
+          Outputs="$(_PatchedUnoSkiaRuntime)">
     <FixUnoSkiaTextOffsets SourcePath="@(_UnoSkiaRuntime)"
                            PatchedPath="$(_PatchedUnoSkiaRuntime)"
                            RuntimeAssemblies="@(RuntimeCopyLocalItems)" />
+  </Target>
+
+  <!-- Every build ships the fixed copy in place of the runtime, whether it was written now or before. -->
+  <Target Name="_FixUnoSkiaTextOffsets"
+          AfterTargets="ReplaceUnoRuntime"
+          DependsOnTargets="_PatchUnoSkiaRuntime"
+          Condition="'$(TargetFramework)' == 'net9.0-desktop'">
     <ItemGroup>
       <RuntimeCopyLocalItems Remove="@(_UnoSkiaRuntime)" />
       <RuntimeCopyLocalItems Include="@(_UnoSkiaRuntime->'$(_PatchedUnoSkiaRuntime)')" />
