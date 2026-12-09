@@ -51,7 +51,7 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ShownLine">
                             <Grid>
-                                <TextBlock Text="{x:Bind Text}" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" IsTextSelectionEnabled="True" Visibility="{x:Bind IsText}" />
+                                <TextBlock Text="{x:Bind Text}" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" TextAlignment="{x:Bind TextAlign}" IsTextSelectionEnabled="True" Visibility="{x:Bind IsText}" />
                                 <shell:PathText Path="{x:Bind Path}" Wrap="True" TextStyle="ToolsBody" Visibility="{x:Bind IsPath}" />
                             </Grid>
                         </DataTemplate>
@@ -387,7 +387,7 @@
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:ShownLine">
                                                         <Grid>
-                                                            <TextBlock Text="{x:Bind Text}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" TextWrapping="Wrap" FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" IsTextSelectionEnabled="True" Visibility="{x:Bind IsText}" />
+                                                            <TextBlock Text="{x:Bind Text}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" TextWrapping="Wrap" FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" TextAlignment="{x:Bind TextAlign}" IsTextSelectionEnabled="True" Visibility="{x:Bind IsText}" />
                                                             <shell:PathText Path="{x:Bind Path}" Wrap="True" TextStyle="ToolsMuted" Visibility="{x:Bind IsPath}" />
                                                         </Grid>
                                                     </DataTemplate>
