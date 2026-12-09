@@ -20,7 +20,9 @@ public static class Loc
     {
         try
         {
-            var value = ResourceLoader.GetForViewIndependentUse().GetString(key);
+            string? value;
+            lock (Strings)
+                value = ResourceLoader.GetForViewIndependentUse().GetString(key);
             return string.IsNullOrEmpty(value) ? key : value;
         }
         catch (Exception)
@@ -28,6 +30,14 @@ public static class Loc
             return key;
         }
     }
+
+    /// <summary>
+    /// Uno's ResourceLoader keeps one set of strings for the whole process, and has no lock. A read in another language
+    /// than the last one clears that set and loads the other language, so a read on another thread at that moment found
+    /// it empty (its key came back) or in the wrong language. Work keeps the language it was started in, so two threads
+    /// can read in two languages. One read at a time keeps each read's language check, load and lookup together.
+    /// </summary>
+    private static readonly object Strings = new();
 
     /// <summary>
     /// A resource string with placeholders; whole-number arguments are written as exact numbers. When the first argument is a
