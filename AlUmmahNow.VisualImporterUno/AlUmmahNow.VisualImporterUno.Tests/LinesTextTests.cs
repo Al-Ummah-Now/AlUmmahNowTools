@@ -46,4 +46,14 @@ public sealed class LinesTextTests
         LinesText.SpokenName("Saved.\r\nC:\\tools\n").Should().Be("Saved.\nC:\\tools");
         LinesText.SpokenName(null).Should().BeEmpty();
     }
+
+    [Theory]
+    [InlineData(Microsoft.UI.Xaml.TextAlignment.Left, false, Microsoft.UI.Xaml.TextAlignment.Left)]
+    [InlineData(Microsoft.UI.Xaml.TextAlignment.Left, true, Microsoft.UI.Xaml.TextAlignment.Right)]
+    [InlineData(Microsoft.UI.Xaml.TextAlignment.Right, true, Microsoft.UI.Xaml.TextAlignment.Left)]
+    [InlineData(Microsoft.UI.Xaml.TextAlignment.Center, true, Microsoft.UI.Xaml.TextAlignment.Center)]
+    public void A_Latin_line_in_Arabic_keeps_the_edge_of_the_lines_around_it(Microsoft.UI.Xaml.TextAlignment control, bool ownLeftToRight, Microsoft.UI.Xaml.TextAlignment line)
+    {
+        LinesText.LineAlignment(control, ownLeftToRight).Should().Be(line);
+    }
 }

@@ -49,8 +49,8 @@ public static class ConfirmDialog
             panel.Children.Add(new TextBlock { Text = Loc.PopupLine(label), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) });
             var box = new TextBox { HorizontalAlignment = HorizontalAlignment.Stretch, MaxLength = 20, Tag = DialogLook.EnterDoesNothing };
             AutomationProperties.SetName(box, label);
-            // What is typed starts at the box's start edge, the right in Arabic
-            if (Loc.IsArabic) box.TextAlignment = TextAlignment.Right;
+            // What is typed starts at the box's start edge, the right in Arabic (a number alone would otherwise go left)
+            if (Loc.IsArabic) box.TextAlignment = TextAlignment.Start;
             dialog.IsPrimaryButtonEnabled = false;
             box.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = TypedNumber.Is(box.Text, number);
             if (DemoDialogs.Name == "reject-all-typed") box.Text = Loc.Number(number);

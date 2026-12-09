@@ -78,7 +78,7 @@ internal sealed class LocalizedFieldPair
         _arBox = new TextBox
         {
             FlowDirection = FlowDirection.RightToLeft,
-            TextAlignment = TextAlignment.Right,
+            TextAlignment = TextAlignment.Start,
             Language = "ar",
             MaxLength = maxLength,
             AcceptsReturn = multiline,

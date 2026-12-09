@@ -197,8 +197,8 @@ public sealed partial class SocialSourcesPage : Page
         var text = box.Text ?? "";
         var arabicText = !latinOnly && text.Any(c => c is >= '\u0600' and <= '\u06FF');
         var direction = Loc.IsArabic && (text.Length == 0 && !latinOnly || arabicText) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        // In a left-to-right box, Right is the visual right edge
-        var align = Loc.IsArabic ? TextAlignment.Right : TextAlignment.Left;
+        // In a left-to-right box, Right is the visual right edge; in a right-to-left one, Start is
+        var align = Loc.IsArabic && direction == FlowDirection.LeftToRight ? TextAlignment.Right : TextAlignment.Start;
         if (box.FlowDirection != direction) box.FlowDirection = direction;
         if (box.TextAlignment != align) box.TextAlignment = align;
     }
@@ -206,7 +206,8 @@ public sealed partial class SocialSourcesPage : Page
     /// <summary>The channel box's own text box: in Arabic its value starts at the right edge; the box keeps its mirrored search icon.</summary>
     private void SetChannelValueDirection()
     {
-        if (Loc.IsArabic && FindChild<TextBox>(ChannelBox) is { } typed && typed.TextAlignment != TextAlignment.Right) typed.TextAlignment = TextAlignment.Right;
+        // The box runs right to left in Arabic, so its start edge is the right one
+        if (Loc.IsArabic && FindChild<TextBox>(ChannelBox) is { } typed && typed.TextAlignment != TextAlignment.Start) typed.TextAlignment = TextAlignment.Start;
     }
 
     private static T? FindChild<T>(DependencyObject parent) where T : class
