@@ -222,11 +222,13 @@ public sealed partial class ReviewRow
         SetTitleStatus(target is null ? "ImportTitle_Ready" : "ImportTitle_Update");
     }
 
+    /// <summary>The video as it goes to the queue: the accepted title, and the caption languages chosen here.</summary>
     internal (ScannedVideo Video, ExistingPlaceholderTitle? Target) ForQueue(string channelId)
     {
-        if (TitleChannelId is not null && TitleChannelId != channelId) return (Video, null);
+        var chosen = ChosenLanguages();
+        if (TitleChannelId is not null && TitleChannelId != channelId) return (CaptionChoices.Apply(Video, chosen), null);
         var video = CaptionTitles.Apply(Video, _acceptedTitle);
-        return (video, video == Video ? null : TitleTarget);
+        return (CaptionChoices.Apply(video, chosen), video == Video ? null : TitleTarget);
     }
 
     private bool CanAcceptTitle() => !LeftReview && HasTitleSuggestion && CaptionTitles.CanAccept(new(SuggestedTitleAr, SuggestedTitleEn));

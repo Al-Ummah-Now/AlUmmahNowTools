@@ -10,7 +10,7 @@ namespace AlUmmahNow.ToolsCore.Import;
 /// <summary>Something the scan noticed about a file, shown in the review table in the app's words.</summary>
 public enum ScanNoteCode
 {
-    /// <summary>A caption file without a language in its name, and no language in the metadata or the batch</summary>
+    /// <summary>A caption file without a language in its name or the metadata, whose text did not tell its language either</summary>
     CaptionLanguageUnknown,
     /// <summary>Two caption files for one language have different content</summary>
     CaptionLanguageTwice,
@@ -28,7 +28,11 @@ public sealed record ScanNote(ScanNoteCode Code, string Detail)
     public string? UsedFile { get; init; }
 }
 
-public sealed record CaptionFile(string Language, string Path);
+public sealed record CaptionFile(string Language, string Path)
+{
+    /// <summary>The language was read from the file's text (<see cref="CaptionLanguageDetector"/>), not from its name or the metadata.</summary>
+    public bool Detected { get; init; }
+}
 
 /// <summary>A video found in the folder, with its sidecar files.</summary>
 public sealed record ScannedVideo(
@@ -47,7 +51,7 @@ public sealed record ScannedVideo(
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasPlaceholderTitle => CaptionTitles.IsPlaceholder(Metadata);
 
-    /// <summary>Captions usable for title review whose language is still unknown to the uploader.</summary>
+    /// <summary>Caption files whose language is still unknown (<see cref="ScanNoteCode.CaptionLanguageUnknown"/>): usable for title review, and the person can choose their language.</summary>
     public IReadOnlyList<string> UnlabelledCaptionPaths { get; init; } = Array.Empty<string>();
 
     /// <summary>Chapter lines from yt-dlp metadata, used when the video has no chapter sidecar.</summary>
@@ -64,7 +68,8 @@ public sealed record ScanResult(IReadOnlyList<ScannedVideo> Videos, IReadOnlyLis
 /// Finds the videos in a folder and their sidecars, named after the video (<c>lesson-01.mp4</c>):
 /// <list type="bullet">
 /// <item>captions <c>lesson-01.ar.srt</c>, <c>lesson-01.en.vtt</c>, <c>lesson-01.sbv</c> (a file without a language takes
-/// the video's language from its metadata, else the batch's);</item>
+/// the video's language from its metadata, else the one its text is in (<see cref="CaptionLanguageDetector"/>), else
+/// the batch's when one is given);</item>
 /// <item>chapters <c>lesson-01.chapters.txt</c> (lines such as <c>0:00 Introduction</c>) or <c>lesson-01.chapters.json</c>;</item>
 /// <item>a thumbnail <c>lesson-01.jpg</c> (with optional <c>.thumbnail</c>, <c>.thumb</c>, or <c>.cover</c>
 /// before the <c>.jpg</c>, <c>.jpeg</c>, <c>.png</c>, or <c>.webp</c> extension).
@@ -112,7 +117,10 @@ public static class FolderScanner
 
     /// <param name="folder">The folder to scan.</param>
     /// <param name="includeSubfolders">Also every folder inside it (each may have its own CSV).</param>
-    /// <param name="batchLanguage">The language of caption files named without one, when the video's metadata has none.</param>
+    /// <param name="batchLanguage">
+    /// The last resort for caption files named without a language, when neither the video's metadata nor the file's text
+    /// tells it. The app passes none (it asks per file); the scale benchmark and its fixture folders pass one.
+    /// </param>
     /// <remarks>A folder on a mapped drive is read through its network path; every path in the result is under <paramref name="folder"/>, as it was chosen.</remarks>
     public static ScanResult Scan(string folder, bool includeSubfolders, string? batchLanguage, CancellationToken ct = default, SourceAccess? source = null) =>
         Scan(source ?? SourceAccess.Default, folder, includeSubfolders, batchLanguage, ct);
@@ -275,7 +283,7 @@ public static class FolderScanner
             string? metadataPath = null, infoPath = null, chaptersPath = null, thumbnailPath = null;
             ImportMetadata? fromJson = null;
             YtDlpInfo? fromInfo = null;
-            var captionFiles = new List<(string Path, string? Language)>();
+            var captionFiles = new List<(string Path, string? Named)>();
             foreach (var (path, rest, thumbnailOnly) in sidecars.Remove(video, out var entries)
                 ? entries.OrderBy(entry => entry.ThumbnailOnly).ThenBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase)
                 : Enumerable.Empty<(string, string, bool)>())
@@ -332,8 +340,17 @@ public static class FolderScanner
                 .Merge(csv?.For(info.Name))
                 .Merge(fromInfo?.Metadata)
                 .Merge(fromJson);
-            var inferredLanguage = metadata.Language ?? ImportMetadata.LanguageCode(batchLanguage);
-            var captions = SelectCaptions(source, captionFiles, inferredLanguage, show, own, ct);
+            var batch = ImportMetadata.LanguageCode(batchLanguage);
+            // The name, then the metadata, then the text, then the batch; null: unknown, the person chooses.
+            var resolved = captionFiles.Select(file => file.Named is { } named
+                    ? new CaptionCandidate(file.Path, named, Named: true, Detected: false)
+                    : metadata.Language is { } language
+                        ? new CaptionCandidate(file.Path, language, Named: false, Detected: false)
+                        : DetectLanguage(source, file.Path) is { } detected
+                            ? new CaptionCandidate(file.Path, detected, Named: false, Detected: true)
+                            : new CaptionCandidate(file.Path, batch, Named: false, Detected: false))
+                .ToList();
+            var captions = SelectCaptions(source, resolved, show, own, ct);
 
             var isDownload = download || downloadFolder;
             if (isDownload) own.Add(new ScanNote(ScanNoteCode.UnfinishedDownload, info.Name));
@@ -351,18 +368,31 @@ public static class FolderScanner
                 metadata,
                 own)
             {
-                UnlabelledCaptionPaths = inferredLanguage is null
-                    ? captionFiles.Where(caption => caption.Language is null).Select(caption => show(caption.Path)).ToArray()
-                    : Array.Empty<string>(),
+                UnlabelledCaptionPaths = resolved.Where(caption => caption.Language is null).Select(caption => show(caption.Path)).ToArray(),
                 InfoChapters = chaptersPath is null ? fromInfo?.Chapters : null,
             });
         }
     }
-    private static List<CaptionFile> SelectCaptions(SourceAccess source, List<(string Path, string? Language)> files,
-        string? inferredLanguage, Func<string, string> show, List<ScanNote> notes, CancellationToken ct)
+    private sealed record CaptionCandidate(string Path, string? Language, bool Named, bool Detected);
+
+    /// <summary>The language of a caption file's text, or null when unsure or unreadable (a share that drops is the scan's to try again).</summary>
+    private static string? DetectLanguage(SourceAccess source, string path)
+    {
+        try
+        {
+            return CaptionLanguageDetector.Detect(path);
+        }
+        catch (Exception ex) when (Unreadable(source, ex, path))
+        {
+            return null;
+        }
+    }
+
+    private static List<CaptionFile> SelectCaptions(SourceAccess source, List<CaptionCandidate> files,
+        Func<string, string> show, List<ScanNote> notes, CancellationToken ct)
     {
         var captions = new List<CaptionFile>();
-        foreach (var group in files.GroupBy(f => f.Language ?? inferredLanguage))
+        foreach (var group in files.GroupBy(f => f.Language))
         {
             ct.ThrowIfCancellationRequested();
             if (group.Key is null)
@@ -372,13 +402,14 @@ public static class FolderScanner
                 continue;
             }
 
-            var ordered = group.OrderBy(f => f.Language is null)
+            // A file named with its language comes first.
+            var ordered = group.OrderBy(f => !f.Named)
                 .ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ThenBy(f => f.Path, StringComparer.Ordinal).ToArray();
             var used = ordered[0].Path;
-            captions.Add(new CaptionFile(group.Key, show(used)));
+            captions.Add(new CaptionFile(group.Key, show(used)) { Detected = ordered[0].Detected });
             if (ordered.Length == 1) continue;
             var original = ReadCaptionForComparison(source, used, notes);
-            foreach (var (path, _) in ordered.Skip(1))
+            foreach (var path in ordered.Skip(1).Select(f => f.Path))
             {
                 ct.ThrowIfCancellationRequested();
                 var other = ReadCaptionForComparison(source, path, notes);

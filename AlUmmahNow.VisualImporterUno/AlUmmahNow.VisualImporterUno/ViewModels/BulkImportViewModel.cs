@@ -48,7 +48,6 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             ChannelSearch.Show(DemoImport.Channels);
             SelectedChannel = DemoImport.Channels[0];
             FolderPath = DemoImport.Folder;
-            CaptionLanguageIndex = 1;
             ShowScan(DemoImport.State is "fixture-review" or "title-suggestions" && DemoImport.Fixture is { } fixture
                 ? FolderScanner.Scan(fixture, true, "en") : DemoImport.Scan());
             UnfinishedShown = DemoImport.State == "unfinished-open";
@@ -268,10 +267,6 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _includeSubfolders;
 
-    /// <summary>The language of caption files named without one: none, Arabic or English</summary>
-    [ObservableProperty]
-    private int _captionLanguageIndex;
-
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(ScanCommand))]
     private bool _isScanning;
@@ -311,7 +306,6 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         ScanMessage = Loc.Get("Import_Scanning");
         var folder = CleanFolder(FolderPath);
         var subfolders = IncludeSubfolders;
-        var language = CaptionLanguageIndex switch { 1 => "ar", 2 => "en", _ => null };
         try
         {
             // A share may take a while to answer
@@ -320,7 +314,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
                 ScanMessage = Loc.Get("Import_FolderMissing");
                 return;
             }
-            var result = await Task.Run(() => FolderScanner.Scan(folder, subfolders, language));
+            var result = await Task.Run(() => FolderScanner.Scan(folder, subfolders, batchLanguage: null));
             ShowScan(result);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -961,6 +955,10 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         _ => code,
     };
 
+    /// <summary>"Arabic (detected)" when the scan read the language from the file's text, so the person can check it.</summary>
+    internal static string LanguageName(CaptionFile caption) =>
+        caption.Detected ? Loc.Format("Import_LanguageDetected", LanguageName(caption.Language)) : LanguageName(caption.Language);
+
     /// <summary>Follows the queue while the page is shown.</summary>
     public void Attach()
     {
@@ -1004,16 +1002,49 @@ public sealed partial class ReviewRow : ObservableObject
     {
         Video = video;
         _isSelected = true;
+        LanguageChoices = video.UnlabelledCaptionPaths.Select(path => new CaptionChoiceRow(path, ChoiceChanged)).ToList();
+        _sidecars = SidecarsText();
+        Notes = Loc.KeepLastWords(string.Join("\n", video.Notes.Select(BulkImportViewModel.NoteText)));
+        CheckChoices();
+    }
+
+    /// <summary>Caption files the scan could not place: the person chooses Arabic, English, or leaves each out.</summary>
+    public IReadOnlyList<CaptionChoiceRow> LanguageChoices { get; }
+
+    public bool HasLanguageChoices => LanguageChoices.Count > 0;
+
+    /// <summary>The languages chosen, in the files' order.</summary>
+    internal IReadOnlyList<(string Path, string? Language)> ChosenLanguages() =>
+        LanguageChoices.Select(choice => (choice.Path, choice.Language)).ToList();
+
+    private void ChoiceChanged()
+    {
+        CheckChoices();
+        Sidecars = SidecarsText();
+    }
+
+    /// <summary>A file whose language the video already has stays out, and says so.</summary>
+    private void CheckChoices()
+    {
+        var chosen = ChosenLanguages();
+        foreach (var choice in LanguageChoices)
+            choice.Taken = choice.Language is { } language && !CaptionChoices.IsFree(Video, chosen, choice.Path, language)
+                ? Loc.Get("Import_CaptionChoiceTaken_" + language)
+                : "";
+    }
+
+    private string SidecarsText()
+    {
+        var video = CaptionChoices.Apply(Video, ChosenLanguages());
         var parts = new List<string>();
         if (video.Captions.Count > 0)
         {
-            parts.Add(Loc.Format("ImportPart_captions", Loc.Languages(video.Captions.Select(c => BulkImportViewModel.LanguageName(c.Language)))));
+            parts.Add(Loc.Format("ImportPart_captions", Loc.Languages(video.Captions.Select(BulkImportViewModel.LanguageName))));
         }
         if (video.ChaptersPath is not null || video.InfoChapters is not null) parts.Add(Loc.Get("ImportPart_chapters"));
         if (video.ThumbnailPath is not null) parts.Add(Loc.Get("ImportPart_thumbnail"));
         if (video.MetadataPath is not null) parts.Add(Loc.Get("ImportPart_metadata"));
-        Sidecars = Loc.KeepLastWords(parts.Count == 0 ? Loc.Get("Import_NoSidecars") : Loc.Groups(parts));
-        Notes = Loc.KeepLastWords(string.Join("\n", video.Notes.Select(BulkImportViewModel.NoteText)));
+        return Loc.KeepLastWords(parts.Count == 0 ? Loc.Get("Import_NoSidecars") : Loc.Groups(parts));
     }
 
     public ScannedVideo Video { get; }
@@ -1034,9 +1065,49 @@ public sealed partial class ReviewRow : ObservableObject
     public string TitleShown => Loc.RightToLeftLine(Title);
     public string OtherTitleShown => Loc.RightToLeftLine(OtherTitle);
     public string Size => Loc.Bytes(Video.Size);
-    public string Sidecars { get; }
+
+    [ObservableProperty]
+    private string _sidecars;
+
     public string Notes { get; }
     public bool HasNotes => Notes.Length > 0;
+}
+
+/// <summary>A caption file the scan could not place, and the language the person chose for it (none: left out).</summary>
+public sealed partial class CaptionChoiceRow : ObservableObject
+{
+    private readonly Action _changed;
+
+    public CaptionChoiceRow(string path, Action changed)
+    {
+        Path = path;
+        _changed = changed;
+    }
+
+    public string Path { get; }
+    public string FileName => System.IO.Path.GetFileName(Path);
+
+    /// <summary>Leave it out, Arabic, English: the ComboBox's items, in order.</summary>
+    public IReadOnlyList<string> Options { get; } = new[] { Loc.Get("Import_CaptionChoiceLeaveOut") }
+        .Concat(CaptionChoices.Languages.Select(BulkImportViewModel.LanguageName)).ToList();
+
+    public string AccessibleName => Loc.Format("Import_CaptionChoiceName", FileName);
+
+    [ObservableProperty]
+    private int _selectedIndex;
+
+    public string? Language => SelectedIndex > 0 && SelectedIndex <= CaptionChoices.Languages.Count
+        ? CaptionChoices.Languages[SelectedIndex - 1]
+        : null;
+
+    /// <summary>Why the chosen language can't be used here, or empty.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTaken))]
+    private string _taken = "";
+
+    public bool HasTaken => Taken.Length > 0;
+
+    partial void OnSelectedIndexChanged(int value) => _changed();
 }
 
 /// <summary>One event in a file's log: its time and its text, a line each (a file name, hash or reference has its own).</summary>

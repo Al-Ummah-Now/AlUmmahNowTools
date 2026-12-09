@@ -341,13 +341,16 @@ internal static class DemoImport
         new("ch_demo_quran", "Quran Recitations Archive", "recitations", "archive@mail.alummahnow.net", new Dictionary<string, string> { ["en"] = "Quran Recitations Archive", ["ar"] = "أرشيف تلاوات القرآن" }),
     };
 
+    /// <param name="captions">Languages named in the caption files' names; "en?" is an English file named without one, its language read from its text.</param>
     private static ScannedVideo Video(string folder, string name, long size, string? titleAr, string[] captions, bool chapters, bool thumbnail, ScanNote[]? notes = null) =>
         new(
             Path.Combine(folder, name),
             size,
             0,
             "video/mp4",
-            captions.Select(l => new CaptionFile(l, Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + "." + l + ".srt"))).ToArray(),
+            captions.Select(l => l.EndsWith('?')
+                ? new CaptionFile(l.TrimEnd('?'), Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + ".srt")) { Detected = true }
+                : new CaptionFile(l, Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + "." + l + ".srt"))).ToArray(),
             chapters ? Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + ".chapters.txt") : null,
             thumbnail ? Path.Combine(folder, Path.GetFileNameWithoutExtension(name) + ".jpg") : null,
             null,
@@ -384,8 +387,13 @@ internal static class DemoImport
     {
         Video(Folder, "fiqh-of-fasting-08.mp4", 1_288_490_189, "فقه الصيام، الدرس الثامن: قيام الليل", new[] { "ar", "en" }, true, true),
         Video(Folder, "fiqh-of-fasting-09.mp4", 1_181_116_006, "فقه الصيام، الدرس التاسع: ليلة القدر", new[] { "ar", "en" }, true, true),
-        Video(Folder, "fiqh-of-fasting-10.mp4", 1_395_864_371, "فقه الصيام، الدرس العاشر: صيام التطوع", new[] { "ar" }, true, true),
-        Video(Folder, "fiqh-of-fasting-11.mp4", 966_367_641, "فقه الصيام، الدرس الحادي عشر: أسئلة وأجوبة", Array.Empty<string>(), false, false, new[] { new ScanNote(ScanNoteCode.CaptionLanguageUnknown, "fiqh-of-fasting-11.srt") }),
+        // A caption file named without a language: English, read from its text
+        Video(Folder, "fiqh-of-fasting-10.mp4", 1_395_864_371, "فقه الصيام، الدرس العاشر: صيام التطوع", new[] { "ar", "en?" }, true, true),
+        // One whose text did not tell: the person chooses its language
+        Video(Folder, "fiqh-of-fasting-11.mp4", 966_367_641, "فقه الصيام، الدرس الحادي عشر: أسئلة وأجوبة", Array.Empty<string>(), false, false, new[] { new ScanNote(ScanNoteCode.CaptionLanguageUnknown, "fiqh-of-fasting-11.srt") }) with
+        {
+            UnlabelledCaptionPaths = new[] { Path.Combine(Folder, "fiqh-of-fasting-11.srt") },
+        },
     }, Array.Empty<ScanNote>())
     {
         Unfinished = State is "unfinished" or "unfinished-open"

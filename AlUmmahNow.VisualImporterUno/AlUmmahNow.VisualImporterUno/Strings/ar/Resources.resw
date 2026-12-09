@@ -1935,18 +1935,6 @@
   <data name="Import_Subfolders.Content" xml:space="preserve">
     <value>تضمين المجلدات التي بداخله</value>
   </data>
-  <data name="Import_CaptionLanguageLabel.Text" xml:space="preserve">
-    <value>ملفات الترجمة التي لا يذكر اسمها لغة</value>
-  </data>
-  <data name="Import_CaptionLanguageAsk.Content" xml:space="preserve">
-    <value>لا تُرفع</value>
-  </data>
-  <data name="Import_CaptionLanguageAr.Content" xml:space="preserve">
-    <value>بالعربية</value>
-  </data>
-  <data name="Import_CaptionLanguageEn.Content" xml:space="preserve">
-    <value>بالإنجليزية</value>
-  </data>
   <data name="Import_PickChannelFirst.Text" xml:space="preserve">
     <value>اختر قناة في الأعلى أولًا.</value>
   </data>
@@ -2048,6 +2036,24 @@
   </data>
   <data name="Import_LanguageEnglish" xml:space="preserve">
     <value>الإنجليزية</value>
+  </data>
+  <data name="Import_LanguageDetected" xml:space="preserve">
+    <value>{0} (مكتشفة)</value>
+  </data>
+  <data name="Import_CaptionChoiceLabel.Text" xml:space="preserve">
+    <value>لغة ملف الترجمة</value>
+  </data>
+  <data name="Import_CaptionChoiceLeaveOut" xml:space="preserve">
+    <value>لا يُرفع</value>
+  </data>
+  <data name="Import_CaptionChoiceName" xml:space="preserve">
+    <value>لغة {0}</value>
+  </data>
+  <data name="Import_CaptionChoiceTaken_ar" xml:space="preserve">
+    <value>لهذا المرئي ترجمة عربية بالفعل، فلن يُرفع هذا الملف.</value>
+  </data>
+  <data name="Import_CaptionChoiceTaken_en" xml:space="preserve">
+    <value>لهذا المرئي ترجمة إنجليزية بالفعل، فلن يُرفع هذا الملف.</value>
   </data>
   <data name="Import_NoSidecars" xml:space="preserve">
     <value>بلا ترجمات أو ملحقات</value>
@@ -2551,7 +2557,7 @@
     <value>حدث خطأ غير متوقع.</value>
   </data>
   <data name="ImportNote_CaptionLanguageUnknown" xml:space="preserve">
-    <value>ملف ترجمة لا يذكر اسمه لغة، فتُرك. اختر لغة لمثل هذه الملفات وابحث مجددًا:</value>
+    <value>ملف ترجمة لا يذكر اسمه لغة، ولم يتبيّن من نصّه أهو بالعربية أم بالإنجليزية. اختر لغته أدناه، وإلا فلن يُرفع:</value>
   </data>
   <data name="ImportNote_CaptionLanguageTwice" xml:space="preserve">
     <value>ملفّا ترجمة باللغة نفسها، وتُرك هذا:</value>
