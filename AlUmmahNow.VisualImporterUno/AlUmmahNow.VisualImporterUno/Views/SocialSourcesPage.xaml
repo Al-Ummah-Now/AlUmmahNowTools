@@ -169,8 +169,8 @@
                                             <!-- The sync job: state, attempts, next try, reason, log; Try again once it gave up -->
                                             <Border Style="{StaticResource ToolsInsetCard}" Tag="JobCard" Visibility="{x:Bind ShowJob, Mode=OneWay}" Margin="0,4,0,0">
                                                 <StackPanel Spacing="10">
-                                                    <TextBlock Text="{x:Bind JobStatus, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
-                                                               TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind JobStatusTip, Mode=OneWay}" />
+                                                    <shell:LinesText Text="{x:Bind JobStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
+                                                               ToolTipService.ToolTip="{x:Bind JobStatusTip, Mode=OneWay}" />
                                                     <shell:LinesText Text="{x:Bind JobDetail, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
                                                                Visibility="{x:Bind HasJobDetail, Mode=OneWay}" IsTextSelectionEnabled="True" />
                                                     <ItemsControl ItemsSource="{x:Bind JobEntries}">
@@ -272,7 +272,7 @@
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="{x:Bind TakeoutJobStatus, Mode=OneWay}" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                        <shell:LinesText Text="{x:Bind TakeoutJobStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" VerticalAlignment="Center" />
                                                         <HyperlinkButton Grid.Column="1" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="CancelTakeout_Click" Visibility="{x:Bind TakeoutJobActive, Mode=OneWay}">
                                                             <TextBlock x:Uid="Takeout_CancelJob" Text="Cancel matching" />
                                                         </HyperlinkButton>
@@ -395,7 +395,7 @@
                                     <!-- Addresses read left to right in both languages -->
                                     <TextBox x:Name="AddressBox" TextChanged="ValueBox_TextChanged" FlowDirection="LeftToRight" Text="{x:Bind ViewModel.Address, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.LabeledBy="{Binding ElementName=AddressLabel}" />
-                                    <TextBlock Text="{x:Bind ViewModel.AddressHint, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                                    <shell:LinesText Text="{x:Bind ViewModel.AddressHint, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
                                 </StackPanel>
                                 <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.ShowAddressBox, Mode=OneWay}">
                                     <TextBlock x:Name="LabelLabel" x:Uid="Social_LabelLabel" Text="Name in the list (optional)" Style="{StaticResource ToolsLabel}" />

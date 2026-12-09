@@ -12,6 +12,12 @@ public class Program
         // Velopack's install, update and uninstall hooks run first and may exit (wiki AUN-APP-UPDATES §5.2)
         // and never install a package by themselves: UpdateService checks its signature and hash again first
         Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        // Review frames in another time zone than the runner's UTC: TOOLS_DEMO_TZ=America.Halifax (a zone id, "." for "/")
+        if (Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1" && Environment.GetEnvironmentVariable("TOOLS_DEMO_TZ") is { Length: > 0 } zone)
+        {
+            Environment.SetEnvironmentVariable("TZ", zone.Replace('.', '/'));
+            TimeZoneInfo.ClearCachedData();
+        }
         // One copy per queue folder (Tools #89): the copy that is open came forward, and this one ends
         if (!Shell.AppInstance.Start(args)) return;
         var host = UnoPlatformHostBuilder.Create()

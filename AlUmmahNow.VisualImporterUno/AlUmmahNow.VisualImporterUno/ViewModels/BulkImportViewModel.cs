@@ -1067,7 +1067,20 @@ public sealed record LogTimestamp(string Date, string Clock, string Minute, stri
 /// </summary>
 public sealed record ShownLine(string Text)
 {
-    public static IReadOnlyList<ShownLine> Of(string text) => text.Length == 0 ? [] : text.Split('\n').Select(l => new ShownLine(l)).ToList();
+    public static IReadOnlyList<ShownLine> Of(string text) => Split(text).Select(l => new ShownLine(l)).ToList();
+
+    /// <summary>
+    /// The lines of a text, at "\r\n", "\r" (a multi-line TextBox) or "\n". A break at the end adds no line, so no line
+    /// ends at a break; blank lines inside are kept.
+    /// </summary>
+    public static IReadOnlyList<string> Split(string? text)
+    {
+        var lines = (text ?? "").Replace("\r\n", "\n").Replace('\r', '\n').TrimEnd('\n');
+        return lines.Length == 0 ? [] : lines.Split('\n');
+    }
+
+    /// <summary>A line with no Arabic letter in it (Latin words, an address, a number).</summary>
+    public static bool HasArabic(string text) => text.Any(c => c is >= '\u0600' and <= '\u06FF');
 
     public bool IsPath => Text.StartsWith(@"\\", StringComparison.Ordinal) || Text.StartsWith('/')
         || (Text.Length > 2 && char.IsAsciiLetter(Text[0]) && Text[1] == ':' && Text[2] is '\\' or '/');
@@ -1076,7 +1089,7 @@ public sealed record ShownLine(string Text)
     public string? Path => IsPath ? Text : null;
 
     /// <summary>Latin words on an Arabic page: left to right, from the page's start edge.</summary>
-    private bool OwnDirection => Loc.IsArabic && !Text.Any(c => c is >= '\u0600' and <= '\u06FF');
+    private bool OwnDirection => Loc.IsArabic && !HasArabic(Text);
 
     public FlowDirection Direction => Loc.IsArabic && !OwnDirection ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
     public HorizontalAlignment Align => OwnDirection ? HorizontalAlignment.Left : HorizontalAlignment.Stretch;

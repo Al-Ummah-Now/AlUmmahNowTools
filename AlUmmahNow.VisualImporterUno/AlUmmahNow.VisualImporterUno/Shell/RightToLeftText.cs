@@ -79,7 +79,6 @@ public sealed partial class RightToLeftText : Panel
 
     private static bool LooksArabic(string text) => text.FirstOrDefault(char.IsLetter) is >= '؀' and <= 'ۿ';
 
-
     private double Gap => (Children.FirstOrDefault() as TextBlock)?.FontSize * 0.28 ?? 4;
 
     private bool IsMark(int i) => (Children[i] as FrameworkElement)?.Tag as string is "mark" or "spaced";

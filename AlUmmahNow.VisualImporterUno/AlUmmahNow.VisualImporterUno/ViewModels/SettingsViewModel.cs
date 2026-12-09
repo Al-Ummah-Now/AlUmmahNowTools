@@ -49,6 +49,14 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
             (_enableNotifications, _enableNotificationSound) = (_notificationService.IsEnabled, _notificationService.IsSoundEnabled);
             LoadSettings();
             _savedAutoStart = AutoStartService;
+            // Review frames of a connection test's answer: TOOLS_DEMO_SETTINGS_TEST=refused or failed
+            if (Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1")
+                _testResults = Environment.GetEnvironmentVariable("TOOLS_DEMO_SETTINGS_TEST") switch
+                {
+                    "refused" => Loc.GetWithDetail("Settings_TestRefused", "HTTP 503"),
+                    "failed" => Loc.GetWithDetail("Settings_TestFailed", "Connection refused (localhost:5080)"),
+                    _ => _testResults,
+                };
             DetectServicePaths();
         }
 

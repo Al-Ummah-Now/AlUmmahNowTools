@@ -137,7 +137,7 @@
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind ViewModel.HasDeletedPreset, Mode=OneWay}">
-                            <TextBlock Text="{x:Bind ViewModel.DeletedPresetText, Mode=OneWay}" Style="{StaticResource ToolsMuted}" VerticalAlignment="Center"
+                            <shell:LinesText Text="{x:Bind ViewModel.DeletedPresetText, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" VerticalAlignment="Center"
                                        AutomationProperties.LiveSetting="Polite" />
                             <HyperlinkButton x:Name="UndoPreset" Style="{StaticResource ToolsLinkButton}" Command="{x:Bind ViewModel.UndoDeletePresetCommand}">
                                 <TextBlock x:Uid="Approve_PresetUndo" Text="Undo" />

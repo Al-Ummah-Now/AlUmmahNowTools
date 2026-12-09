@@ -141,7 +141,8 @@ public sealed partial class UpdateBar : UserControl
             {
                 XamlRoot = dialogRoot,
                 Title = Loc.Get("Update_WhatsNew"),
-                Content = new ScrollViewer { MaxHeight = 360, Content = new TextBlock { Text = string.Join("\n", ((Loc.IsArabic ? v.NotesAr : v.NotesEn) ?? string.Empty).Split('\n').Select(Loc.PopupLine)), TextWrapping = TextWrapping.Wrap } },
+                // A TextBlock per line (LinesText), each line put in order for the popup
+                Content = new ScrollViewer { MaxHeight = 360, Content = new LinesText { Text = (Loc.IsArabic ? v.NotesAr : v.NotesEn) ?? string.Empty, InPopup = true } },
                 CloseButtonText = Loc.Get("Update_NotesClose"),
                 FlowDirection = Loc.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             };

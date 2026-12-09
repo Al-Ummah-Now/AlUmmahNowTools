@@ -45,7 +45,7 @@ internal sealed class ImportQueueLogs(ImportQueue queue, ImportApiClient api)
     internal static string FormatLog(string fileName, IReadOnlyList<LogLine> lines)
     {
         var showDate = Loc.LogSpansDays(lines);
-        return fileName + "\n" + string.Join("\n", lines.Select(l => $"{Loc.LogTime(l.At, showDate, forDisplay: false)}  {BulkImportViewModel.LogText(l).Replace("\n", " — ")}"));
+        return fileName + "\n" + string.Join("\n", lines.Select(l => $"{Loc.LogTime(l.At, showDate)}  {BulkImportViewModel.LogText(l).Replace("\n", " — ")}"));
     }
 
     /// <summary>Scrubs and uploads this file's diagnostic log on demand; returns the reference on success.</summary>
