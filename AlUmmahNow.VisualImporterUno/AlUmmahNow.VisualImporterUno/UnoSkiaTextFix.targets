@@ -1,8 +1,13 @@
 <Project>
-  <!-- Uno 6.5.237 passes HarfBuzz's y-up offsets directly to Skia's y-down canvas.
-       Fix the desktop runtime copy, leaving the NuGet cache and the native WinUI target alone.
-       Upstream source: unoplatform/uno@6.5.237,
-       src/Uno.UI/UI/Xaml/Documents/Run.skia.cs (GetGlyphs). -->
+  <!-- Two fixes to the desktop runtime copy, leaving the NuGet cache and the native WinUI target alone.
+       1. Uno 6.5.237 passes HarfBuzz's y-up offsets directly to Skia's y-down canvas.
+          Upstream source: unoplatform/uno@6.5.237, src/Uno.UI/UI/Xaml/Documents/Run.skia.cs (GetGlyphs).
+       2. Uno 6.5.237 lays text out by TextAlignment alone: Left (which WinUI also calls Start) draws at the
+          visual left even when the text block runs right to left, so Arabic text sat at the left edge (Tools #153).
+          WinUI puts Left/Start at the start edge, the right under RightToLeft, and Right/End at the left.
+          The fix swaps Left and Right on entry to UnicodeText when the flow is right to left and an alignment is
+          given. A TextBox left at its default alignment passes none and keeps Uno's alignment by content.
+          Upstream source: src/Uno.UI/UI/Xaml/Documents/UnicodeText.skia.cs (the constructor and LayoutLines). -->
   <UsingTask TaskName="FixUnoSkiaTextOffsets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <SourcePath ParameterType="System.String" Required="true" />
@@ -25,7 +30,7 @@
             var hash = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
             if (!hash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase))
             {
-                Log.LogError("The Uno Skia runtime changed. Verify upstream glyph positioning before updating or removing the text fix.");
+                Log.LogError("The Uno Skia runtime changed. Verify upstream glyph positioning and text alignment before updating or removing the text fixes.");
                 return false;
             }
         }
@@ -53,6 +58,78 @@
 
             var il = getGlyphs.Body.GetILProcessor();
             il.InsertAfter(scaleOffset, il.Create(OpCodes.Neg));
+
+            // 2. Mirror Left and Right for right-to-left text (WinUI: Left = Start, Right = End).
+            var module = assembly.MainModule;
+            var unicodeText = module.GetType("Microsoft.UI.Xaml.Documents.UnicodeText");
+            var layout = unicodeText.Methods.Single(method => method.IsConstructor && !method.IsStatic && method.Parameters.Any(p => p.Name == "textAlignment"));
+            var flow = layout.Parameters.Single(p => p.Name == "flowDirection");
+            var alignment = layout.Parameters.Single(p => p.Name == "textAlignment");
+            var alignmentEnum = module.GetType("Microsoft.UI.Xaml.TextAlignment");
+            var flowEnum = module.GetType("Microsoft.UI.Xaml.FlowDirection");
+            int Constant(TypeDefinition type, string name) => (int)type.Fields.Single(field => field.Name == name).Constant;
+            var left = Constant(alignmentEnum, "Left");
+            var right = Constant(alignmentEnum, "Right");
+            var rightToLeft = Constant(flowEnum, "RightToLeft");
+            if (Constant(alignmentEnum, "Start") != left || Constant(alignmentEnum, "End") != right || flow.ParameterType.FullName != flowEnum.FullName
+                || alignment.ParameterType.FullName != "System.Nullable`1<" + alignmentEnum.FullName + ">")
+            {
+                Log.LogError("Could not identify Uno Skia text alignment.");
+                return false;
+            }
+            MethodReference NullableMethod(string name, OpCode opCode) => module.Types.SelectMany(type => type.Methods.Concat(type.NestedTypes.SelectMany(nested => nested.Methods)))
+                .Where(method => method.HasBody).SelectMany(method => method.Body.Instructions)
+                .Where(instruction => instruction.OpCode == opCode && instruction.Operand is MethodReference called
+                    && called.Name == name && called.DeclaringType.FullName == alignment.ParameterType.FullName)
+                .Select(instruction => (MethodReference)instruction.Operand).FirstOrDefault();
+            var hasValue = NullableMethod("get_HasValue", OpCodes.Call);
+            var value = NullableMethod("get_Value", OpCodes.Call);
+            var wrap = NullableMethod(".ctor", OpCodes.Newobj);
+            if (hasValue == null || value == null || wrap == null)
+            {
+                Log.LogError("Could not find Uno Skia's nullable text alignment methods.");
+                return false;
+            }
+
+            // static TextAlignment MirrorForRightToLeft(TextAlignment a) => a == Left ? Right : a == Right ? Left : a;
+            var mirror = new MethodDefinition("MirrorForRightToLeft", MethodAttributes.Private | MethodAttributes.Static | MethodAttributes.HideBySig, alignmentEnum);
+            mirror.Parameters.Add(new ParameterDefinition("alignment", ParameterAttributes.None, alignmentEnum));
+            var m = mirror.Body.GetILProcessor();
+            var notLeft = m.Create(OpCodes.Ldarg_0);
+            var notRight = m.Create(OpCodes.Ldarg_0);
+            m.Append(m.Create(OpCodes.Ldarg_0));
+            m.Append(m.Create(OpCodes.Ldc_I4, left));
+            m.Append(m.Create(OpCodes.Bne_Un, notLeft));
+            m.Append(m.Create(OpCodes.Ldc_I4, right));
+            m.Append(m.Create(OpCodes.Ret));
+            m.Append(notLeft);
+            m.Append(m.Create(OpCodes.Ldc_I4, right));
+            m.Append(m.Create(OpCodes.Bne_Un, notRight));
+            m.Append(m.Create(OpCodes.Ldc_I4, left));
+            m.Append(m.Create(OpCodes.Ret));
+            m.Append(notRight);
+            m.Append(m.Create(OpCodes.Ret));
+            unicodeText.Methods.Add(mirror);
+
+            // On entry: if (flowDirection == RightToLeft && textAlignment.HasValue) textAlignment = Mirror(textAlignment.Value);
+            var c = layout.Body.GetILProcessor();
+            var start = layout.Body.Instructions[0];
+            foreach (var instruction in new[]
+            {
+                c.Create(OpCodes.Ldarg, flow),
+                c.Create(OpCodes.Ldc_I4, rightToLeft),
+                c.Create(OpCodes.Bne_Un, start),
+                c.Create(OpCodes.Ldarga, alignment),
+                c.Create(OpCodes.Call, hasValue),
+                c.Create(OpCodes.Brfalse, start),
+                c.Create(OpCodes.Ldarga, alignment),
+                c.Create(OpCodes.Call, value),
+                c.Create(OpCodes.Call, mirror),
+                c.Create(OpCodes.Newobj, wrap),
+                c.Create(OpCodes.Starg, alignment),
+            })
+                c.InsertBefore(start, instruction);
+
             Directory.CreateDirectory(Path.GetDirectoryName(PatchedPath));
             using var output = new MemoryStream();
             assembly.Write(output);

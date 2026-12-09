@@ -116,8 +116,20 @@ public sealed partial class LinesText : StackPanel
                 block.ClearValue(FlowDirectionProperty);
                 block.ClearValue(HorizontalAlignmentProperty);
             }
+            block.TextAlignment = LineAlignment(TextAlignment, ownLeftToRight);
         }
     }
+
+    /// <summary>
+    /// A line's alignment. A left-to-right line in a right-to-left control keeps the control's edge: its Left (start)
+    /// becomes Right, so a Latin line that wraps still lines up with the Arabic lines around it.
+    /// </summary>
+    internal static TextAlignment LineAlignment(TextAlignment alignment, bool ownLeftToRight) => !ownLeftToRight ? alignment : alignment switch
+    {
+        TextAlignment.Left => TextAlignment.Right,
+        TextAlignment.Right => TextAlignment.Left,
+        _ => alignment,
+    };
 
     private void Restyle()
     {
@@ -131,7 +143,8 @@ public sealed partial class LinesText : StackPanel
         if (Foreground is not null) block.Foreground = Foreground;
         else block.ClearValue(TextBlock.ForegroundProperty);
         block.IsTextSelectionEnabled = IsTextSelectionEnabled;
-        block.TextAlignment = TextAlignment;
+        // Only a line that reads left to right on its own has a local FlowDirection
+        block.TextAlignment = LineAlignment(TextAlignment, block.ReadLocalValue(FlowDirectionProperty) != DependencyProperty.UnsetValue);
     }
 
     private sealed partial class LinesTextAutomationPeer(LinesText owner) : FrameworkElementAutomationPeer(owner)

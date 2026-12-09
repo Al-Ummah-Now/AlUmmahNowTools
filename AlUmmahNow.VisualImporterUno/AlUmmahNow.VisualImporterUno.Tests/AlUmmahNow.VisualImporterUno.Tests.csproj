@@ -22,4 +22,7 @@
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="..\AlUmmahNow.VisualImporterUno\AlUmmahNow.VisualImporterUno.csproj" />
   </ItemGroup>
+
+  <!-- Test against the same fixed Uno Skia runtime the app ships -->
+  <Import Project="..\AlUmmahNow.VisualImporterUno\UnoSkiaTextFix.targets" />
 </Project>

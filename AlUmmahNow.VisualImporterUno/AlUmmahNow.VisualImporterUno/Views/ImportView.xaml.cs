@@ -200,8 +200,8 @@ public sealed partial class ImportView : Page
         var text = box.Text ?? "";
         var arabicText = !latinOnly && text.Any(c => c is >= '\u0600' and <= '\u06FF');
         var direction = Loc.IsArabic && (text.Length == 0 || arabicText) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        // In a left-to-right box, Right is the visual right edge
-        var align = Loc.IsArabic && direction == FlowDirection.LeftToRight ? TextAlignment.Right : TextAlignment.Left;
+        // In a left-to-right box, Right is the visual right edge; in a right-to-left one, Start is
+        var align = Loc.IsArabic && direction == FlowDirection.LeftToRight ? TextAlignment.Right : TextAlignment.Start;
         if (box.FlowDirection != direction) box.FlowDirection = direction;
         if (box.TextAlignment != align) box.TextAlignment = align;
     }
@@ -209,8 +209,9 @@ public sealed partial class ImportView : Page
     /// <summary>The channel box's own text box, once its template has loaded.</summary>
     private void SetChannelValueDirection()
     {
-        // The box stays right to left in Arabic, so its search button keeps the mirrored side; only the value moves
-        if (FindChild<TextBox>(ChannelBox) is { } typed && Loc.IsArabic && typed.TextAlignment != TextAlignment.Right) typed.TextAlignment = TextAlignment.Right;
+        // The box stays right to left in Arabic, so its search button keeps the mirrored side; the value starts at
+        // the box's start edge, the right, even when it is a Latin name
+        if (FindChild<TextBox>(ChannelBox) is { } typed && Loc.IsArabic && typed.TextAlignment != TextAlignment.Start) typed.TextAlignment = TextAlignment.Start;
     }
 
     private static T? FindChild<T>(DependencyObject parent) where T : class
