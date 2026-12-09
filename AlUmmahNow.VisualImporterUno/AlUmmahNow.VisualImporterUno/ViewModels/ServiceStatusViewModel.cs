@@ -8,6 +8,7 @@ using AlUmmahNow.VisualImporterUno.Services;
 using AlUmmahNow.VisualImporterUno.Shell;
 using AlUmmahNow.Data.Models.FileScanning;
 using Microsoft.UI.Dispatching;
+using Microsoft.Extensions.Logging;
 
 namespace AlUmmahNow.VisualImporterUno.ViewModels;
 
@@ -32,6 +33,7 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
 
     private readonly FileScanSignalRClient _signalRClient;
     private readonly FileScanServiceManager _serviceManager;
+    private readonly ILogger<ServiceStatusViewModel>? _logger;
     private readonly DispatcherQueue? _dispatcherQueue;
     private readonly System.Threading.Timer _metricsTimer;
     private bool _disposed;
@@ -76,8 +78,10 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
     /// <summary>The scans running now.</summary>
     public ObservableCollection<OperationInfo> OngoingOperations { get; } = new();
 
-    public ServiceStatusViewModel(FileScanSignalRClient signalRClient, FileScanServiceManager serviceManager)
+    public ServiceStatusViewModel(FileScanSignalRClient signalRClient, FileScanServiceManager serviceManager,
+        ILogger<ServiceStatusViewModel>? logger = null)
     {
+        _logger = logger;
         _signalRClient = signalRClient ?? throw new ArgumentNullException(nameof(signalRClient));
         _serviceManager = serviceManager ?? throw new ArgumentNullException(nameof(serviceManager));
 
@@ -319,8 +323,16 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
         });
     }
 
-    /// <summary>A problem staff can act on: a plain title, with the technical detail kept for the details line.</summary>
-    private void Problem(string titleKey, string? detail) => Log(ActivityKind.Problem, titleKey, detail);
+    /// <summary>
+    /// A problem staff can act on: a plain title and a plain reason. The technical text goes to Tools' log only, and a
+    /// dropped connection is not listed: the scanner card shows it, and Tools reconnects by itself.
+    /// </summary>
+    private void Problem(string titleKey, string? technical)
+    {
+        if (technical is not null) _logger?.LogWarning("Folder scanner: {Problem}: {Detail}", titleKey, technical);
+        if (ScannerProblem.IsLostConnection(technical)) return;
+        Log(ActivityKind.Problem, titleKey, ScannerProblem.Reason(technical));
+    }
 
     private void UpdateMetrics()
     {

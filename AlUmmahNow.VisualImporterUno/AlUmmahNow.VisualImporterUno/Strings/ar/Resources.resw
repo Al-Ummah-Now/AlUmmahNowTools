@@ -3040,7 +3040,7 @@
     <value>تعذّر الترميز هنا، فيرمّزه الخادم:</value>
   </data>
   <data name="ImportLog_renditions_staged" xml:space="preserve">
-    <value>إرسال المرئي المرمّز في {0} من الأجزاء القصيرة، بالشكل الذي يعرضه الخادم</value>
+    <value>إرسال المرئي المرمّز في ملفات عددها {0}، بالشكل الذي يعرضه الخادم</value>
   </data>
   <data name="ImportLog_renditions_sent" xml:space="preserve">
     <value>وصلت الملفات المرمّزة إلى الخادم، ويفحصها حين يعالج المرئي</value>
@@ -3079,7 +3079,7 @@
     <value>رُمِّز هنا: {0}، والأصل {1}، ويُرسل مع الرفع</value>
   </data>
   <data name="ImportLog_renditions_staged_size" xml:space="preserve">
-    <value>إرسال المرئي المرمّز ({0}) في {1} من الأجزاء القصيرة، بالشكل الذي يعرضه الخادم</value>
+    <value>إرسال المرئي المرمّز ({0}) في ملفات عددها {1}، بالشكل الذي يعرضه الخادم</value>
   </data>
   <data name="ImportEncoder_apple" xml:space="preserve">
     <value>مرمّز أبل المدمج</value>
@@ -4293,6 +4293,12 @@
   </data>
   <data name="Problem_ScannerOperation" xml:space="preserve">
     <value>تعذّر على فاحص المجلدات إكمال العملية</value>
+  </data>
+  <data name="Problem_ReasonScanner" xml:space="preserve">
+    <value>ردّ فاحص المجلدات بخطأ، وتحفظ الأدوات تفاصيله في سجلها.</value>
+  </data>
+  <data name="Problem_ReasonTimeout" xml:space="preserve">
+    <value>لم يردّ فاحص المجلدات في الوقت المحدد. أعد المحاولة.</value>
   </data>
   <data name="Nav_Collapse" xml:space="preserve"><value>طي قائمة التنقل</value></data>
   <data name="Nav_Expand" xml:space="preserve"><value>توسيع قائمة التنقل</value></data>
