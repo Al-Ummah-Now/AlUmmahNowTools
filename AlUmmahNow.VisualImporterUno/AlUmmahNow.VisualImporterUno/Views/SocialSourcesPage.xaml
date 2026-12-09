@@ -56,8 +56,7 @@
                             </DataTemplate>
                         </AutoSuggestBox.ItemTemplate>
                     </AutoSuggestBox>
-                    <TextBlock Text="{x:Bind ViewModel.ChannelError, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
-                               Visibility="{x:Bind ViewModel.ChannelError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    <shell:LinesText Text="{x:Bind ViewModel.ChannelError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind ViewModel.ChannelError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                     <Border Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind ViewModel.HasChannel, Mode=OneWay}">
                         <Grid ColumnSpacing="12">
                             <Grid.ColumnDefinitions>
@@ -100,8 +99,7 @@
                             </StackPanel>
                         </Button>
                     </Grid>
-                    <TextBlock Text="{x:Bind ViewModel.ListError, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
-                               TextWrapping="Wrap" Visibility="{x:Bind ViewModel.HasListError, Mode=OneWay}" />
+                    <shell:LinesText Text="{x:Bind ViewModel.ListError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind ViewModel.HasListError, Mode=OneWay}" />
                     <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.ShowNoSources, Mode=OneWay}">
                         <TextBlock x:Uid="Social_NoSourcesTitle" Text="No sources yet" Style="{StaticResource ToolsLabel}" />
                         <TextBlock Text="{x:Bind ViewModel.NoSourcesBody, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
@@ -140,8 +138,7 @@
                                                 <ComboBox MinWidth="170" ItemsSource="{x:Bind ScheduleChoices}" SelectedIndex="{x:Bind ScheduleIndex, Mode=OneWay}"
                                                           IsEnabled="{x:Bind IsIdle, Mode=OneWay}" Tag="{x:Bind}" SelectionChanged="Schedule_Changed" />
                                             </StackPanel>
-                                            <TextBlock Text="{x:Bind ActionError, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
-                                                       TextWrapping="Wrap" Visibility="{x:Bind HasActionError, Mode=OneWay}" />
+                                            <shell:LinesText Text="{x:Bind ActionError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind HasActionError, Mode=OneWay}" />
                                             <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,2,0,0">
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Sync_Click" Visibility="{x:Bind CanSync, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}">
                                                     <TextBlock x:Uid="Social_SyncNow" Text="Sync now" />
@@ -224,14 +221,14 @@
                                             <Border Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind ShowItems, Mode=OneWay}" Margin="0,4,0,0">
                                                 <StackPanel Spacing="8">
                                                     <TextBlock x:Uid="Social_ItemsTitle" Text="Latest items" Style="{StaticResource ToolsLabel}" />
-                                                    <TextBlock Text="{x:Bind ItemsMessage, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasItemsMessage, Mode=OneWay}" />
+                                                    <shell:LinesText Text="{x:Bind ItemsMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind HasItemsMessage, Mode=OneWay}" />
                                                     <ItemsControl ItemsSource="{x:Bind Items}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="vm:SourceItemRow">
                                                                 <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,0,0,1" Padding="0,8">
                                                                     <StackPanel Spacing="2">
                                                                         <TextBlock Text="{x:Bind Text}" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" />
-                                                                        <TextBlock Text="{x:Bind Note}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap" Visibility="{x:Bind HasNote}" />
+                                                                        <shell:LinesText Text="{x:Bind Note}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind HasNote}" />
                                                                         <TextBlock Text="{x:Bind When}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasWhen}" />
                                                                         <TextBlock Text="{x:Bind Original}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Stretch" TextAlignment="{x:Bind OriginalAlignment}"
                                                                                    TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" Visibility="{x:Bind HasOriginal}" ToolTipService.ToolTip="{x:Bind Original}" />
@@ -266,7 +263,7 @@
                                                     <TextBlock Text="{x:Bind UploadTakeoutHint, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasUploadTakeoutHint, Mode=OneWay}" />
                                                     <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind HasTakeoutMessage, Mode=OneWay}">
                                                         <ProgressRing Width="16" Height="16" IsIndeterminate="{x:Bind SpinnerMoves}" Value="100" IsActive="{x:Bind HasTakeoutMessage, Mode=OneWay}" />
-                                                        <TextBlock Text="{x:Bind TakeoutMessage, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                                                        <shell:LinesText Text="{x:Bind TakeoutMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
                                                     </StackPanel>
                                                     <TextBlock Text="{x:Bind TakeoutError, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
                                                                TextWrapping="Wrap" Visibility="{x:Bind HasTakeoutError, Mode=OneWay}" IsTextSelectionEnabled="True" />
@@ -292,9 +289,9 @@
                                                                             <TextBlock x:Uid="Takeout_RecordLabel" Text="Matches:" Style="{StaticResource ToolsMuted}" />
                                                                             <shell:RightToLeftText Text="{x:Bind Match}" TextStyle="{StaticResource ToolsMuted}" />
                                                                         </StackPanel>
-                                                                        <TextBlock Text="{x:Bind Note, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap" Visibility="{x:Bind HasNote, Mode=OneWay}" />
+                                                                        <shell:LinesText Text="{x:Bind Note, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind HasNote, Mode=OneWay}" />
                                                                         <TextBlock Text="{x:Bind Progress, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasProgress, Mode=OneWay}" />
-                                                                        <TextBlock Text="{x:Bind Error, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" TextWrapping="Wrap" Visibility="{x:Bind HasError, Mode=OneWay}" />
+                                                                        <shell:LinesText Text="{x:Bind Error, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind HasError, Mode=OneWay}" />
                                                                         <StackPanel Spacing="6" Margin="0,6,0,0" Visibility="{x:Bind IsAmbiguous}">
                                                                             <TextBlock x:Uid="Takeout_PickRecord" Text="Which video is it?" Style="{StaticResource ToolsLabel}" />
                                                                             <ItemsControl ItemsSource="{x:Bind Candidates}">
@@ -413,8 +410,7 @@
                                     <TextBox x:Name="NoteBox" TextChanged="ValueBox_TextChanged" Text="{x:Bind ViewModel.PermissionNote, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72"
                                              AutomationProperties.LabeledBy="{Binding ElementName=NoteLabel}" />
                                 </StackPanel>
-                                <TextBlock Text="{x:Bind ViewModel.FormError, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
-                                           TextWrapping="Wrap" Visibility="{x:Bind ViewModel.HasFormError, Mode=OneWay}" />
+                                <shell:LinesText Text="{x:Bind ViewModel.FormError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind ViewModel.HasFormError, Mode=OneWay}" />
                                 <Button x:Name="AddButton" Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.AddCommand}" Visibility="{x:Bind ViewModel.ShowAddressBox, Mode=OneWay}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                         <ProgressRing Width="16" Height="16" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsAdding, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay}" />
@@ -424,8 +420,7 @@
                                 </Button>
                             </StackPanel>
                         </Border>
-                        <TextBlock Text="{x:Bind ViewModel.FormMessage, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousSuccessTextBrush}"
-                                   TextWrapping="Wrap" Visibility="{x:Bind ViewModel.HasFormMessage, Mode=OneWay}" />
+                        <shell:LinesText Text="{x:Bind ViewModel.FormMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousSuccessTextBrush}" Visibility="{x:Bind ViewModel.HasFormMessage, Mode=OneWay}" />
                     </StackPanel>
                 </StackPanel>
             </Border>

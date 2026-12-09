@@ -47,7 +47,7 @@
                     </Button>
                 </StackPanel>
             </Grid>
-            <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
+            <shell:LinesText Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
             <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
 
             <!-- Headline numbers -->
