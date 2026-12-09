@@ -106,16 +106,9 @@ public sealed partial class LinesText : StackPanel
             var block = (TextBlock)Children[i];
             var (line, ownLeftToRight) = lines[i];
             block.Text = line;
-            if (ownLeftToRight)
-            {
-                block.FlowDirection = FlowDirection.LeftToRight;
-                block.HorizontalAlignment = HorizontalAlignment.Left;
-            }
-            else
-            {
-                block.ClearValue(FlowDirectionProperty);
-                block.ClearValue(HorizontalAlignmentProperty);
-            }
+            // Every line stretches across the control, and its TextAlignment places it, so Center and End work too
+            if (ownLeftToRight) block.FlowDirection = FlowDirection.LeftToRight;
+            else block.ClearValue(FlowDirectionProperty);
             block.TextAlignment = LineAlignment(TextAlignment, ownLeftToRight);
         }
     }
