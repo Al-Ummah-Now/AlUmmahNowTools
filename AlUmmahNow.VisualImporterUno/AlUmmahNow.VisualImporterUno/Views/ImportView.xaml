@@ -96,8 +96,7 @@
                             </StackPanel>
                         </Button>
                     </Grid>
-                    <TextBlock Text="{x:Bind ViewModel.ChannelError, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
-                               Visibility="{x:Bind ViewModel.ChannelError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    <shell:LinesText Text="{x:Bind ViewModel.ChannelError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind ViewModel.ChannelError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
 
                     <!-- The chosen channel, so it is never in doubt where the videos go -->
                     <Border Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind ViewModel.HasChannel, Mode=OneWay}">
@@ -160,18 +159,7 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                    <!-- A TextBlock per line: Uno draws a box where an Arabic line ends at a line break (#148) -->
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.ScanLines, Mode=OneWay}"
-                                  Visibility="{x:Bind ViewModel.ScanMessage, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ShownLine">
-                                <Grid>
-                                    <TextBlock Text="{x:Bind Text}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" Visibility="{x:Bind IsText}" />
-                                    <shell:PathText Path="{x:Bind Path}" Wrap="True" TextStyle="ToolsMuted" Visibility="{x:Bind IsPath}" />
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+                    <shell:LinesText Text="{x:Bind ViewModel.ScanMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind ViewModel.ScanMessage, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                     <!-- Unfinished downloads: left out, and added one by one when someone knows better -->
                     <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.HasUnfinished, Mode=OneWay}">
                         <TextBlock Text="{x:Bind ViewModel.UnfinishedText, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -229,8 +217,7 @@
                     </Grid>
                     <TextBlock Text="{x:Bind ViewModel.EncodeChanged, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousTextPrimaryBrush}" TextWrapping="Wrap"
                                AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.EncodeChanged, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
-                    <TextBlock Text="{x:Bind ViewModel.EncodeNote, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}"
-                               TextWrapping="Wrap" Visibility="{x:Bind ViewModel.HasEncodeNote, Mode=OneWay}" />
+                    <shell:LinesText Text="{x:Bind ViewModel.EncodeNote, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind ViewModel.HasEncodeNote, Mode=OneWay}" />
                 </StackPanel>
             </Border>
 
@@ -270,14 +257,7 @@
                                             <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
                                             <TextBlock Text="{x:Bind Sidecars}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                                            <ItemsControl ItemsSource="{x:Bind NoteLines}" Visibility="{x:Bind HasNotes}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:ShownLine">
-                                                        <TextBlock Text="{x:Bind Text}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap"
-                                                                   FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" />
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
+                                            <shell:LinesText Text="{x:Bind Notes}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind HasNotes}" />
                                             <shell:RightToLeftText Text="{x:Bind TitleStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}"
                                                                    Visibility="{x:Bind HasTitleStatus, Mode=OneWay}" />
                                             <Button Content="{x:Bind RetryTitleLabel}" Command="{x:Bind RetryTitleCommand}"
@@ -413,10 +393,9 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
-                                            <TextBlock Text="{x:Bind Note, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind ShowNote, Mode=OneWay}" />
-                                            <TextBlock Text="{x:Bind Note, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}"
-                                                       TextWrapping="Wrap" Visibility="{x:Bind ShowProblemNote, Mode=OneWay}" />
-                                            <TextBlock Text="{x:Bind TranscriptNote, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind ShowTranscriptNote, Mode=OneWay}" />
+                                            <shell:LinesText Text="{x:Bind Note, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind ShowNote, Mode=OneWay}" />
+                                            <shell:LinesText Text="{x:Bind Note, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind ShowProblemNote, Mode=OneWay}" />
+                                            <shell:LinesText Text="{x:Bind TranscriptNote, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind ShowTranscriptNote, Mode=OneWay}" />
                                             <shell:WrapRow Spacing="4" Margin="-8,2,0,0">
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Pause_Click" Visibility="{x:Bind CanPause, Mode=OneWay}">
                                                     <TextBlock x:Uid="Import_RowPause" Text="Pause" />

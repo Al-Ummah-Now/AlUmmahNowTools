@@ -277,11 +277,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private bool _isScanning;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ScanLines))]
     private string _scanMessage = "";
-
-    /// <summary>The scan message a line at a time (#148: Uno 6.5 draws a box where an Arabic line ends at a line break).</summary>
-    public IReadOnlyList<ShownLine> ScanLines => ShownLine.Of(ScanMessage);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasReview), nameof(ShowEmptyReview))]
@@ -1041,9 +1037,6 @@ public sealed partial class ReviewRow : ObservableObject
     public string Sidecars { get; }
     public string Notes { get; }
     public bool HasNotes => Notes.Length > 0;
-
-    /// <summary>The notes a line at a time: a file name on its own line, and no line break inside an Arabic line (#148).</summary>
-    public IReadOnlyList<ShownLine> NoteLines => ShownLine.Of(Notes);
 }
 
 /// <summary>One event in a file's log: its time and its text, a line each (a file name, hash or reference has its own).</summary>

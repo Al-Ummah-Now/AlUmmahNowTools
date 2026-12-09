@@ -93,7 +93,7 @@ public sealed class LocTests
         });
     }
 
-    /// <summary>A review row's notes are shown a line at a time, never an Arabic line ending at a line break (#148).</summary>
+    /// <summary>A review row's note is split into lines for LinesText: the Arabic sentence, then the file name (#148).</summary>
     [Fact]
     public void ReviewNotes_AreShownALineAtATime()
     {
@@ -102,7 +102,8 @@ public sealed class LocTests
             var video = new AlUmmahNow.ToolsCore.Import.ScannedVideo("/media/talk.mp4", 1, 0, "video/mp4", [], null, null, null,
                 new AlUmmahNow.ToolsCore.Import.ImportMetadata { FallbackTitle = "talk" },
                 [new AlUmmahNow.ToolsCore.Import.ScanNote(AlUmmahNow.ToolsCore.Import.ScanNoteCode.CaptionLanguageUnknown, "talk.srt")]);
-            var lines = new AlUmmahNow.VisualImporterUno.ViewModels.ReviewRow(video).NoteLines;
+            // What LinesText shows: a TextBlock per line
+            var lines = AlUmmahNow.VisualImporterUno.ViewModels.ShownLine.Of(new AlUmmahNow.VisualImporterUno.ViewModels.ReviewRow(video).Notes);
             lines.Should().HaveCount(2);
             lines.Should().OnlyContain(l => !l.Text.Contains('\n'));
             lines[1].Text.Should().Be("talk.srt");

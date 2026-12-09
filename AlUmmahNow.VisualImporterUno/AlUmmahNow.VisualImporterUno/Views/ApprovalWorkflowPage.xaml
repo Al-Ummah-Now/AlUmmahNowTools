@@ -173,7 +173,7 @@
                                 <FontIcon Glyph="&#xE72C;" FontSize="14" />
                             </Button>
                         </Grid>
-                        <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
+                        <shell:LinesText Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
 
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>
@@ -333,7 +333,7 @@
                                             <SolidColorBrush Color="{x:Bind GlyphColor, Converter={StaticResource ColorConverter}}" />
                                         </FontIcon.Foreground>
                                     </FontIcon>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind Message}" Style="{StaticResource ToolsBody}" />
+                                    <shell:LinesText Grid.Column="1" Text="{x:Bind Message}" TextStyle="{StaticResource ToolsBody}" />
                                     <TextBlock Grid.Column="2" Text="{x:Bind TimeText}" Style="{StaticResource ToolsMuted}" />
                                 </Grid>
                             </DataTemplate>
