@@ -212,7 +212,7 @@ public sealed class LocTests
             // What LinesText shows: a TextBlock per line
             var lines = AlUmmahNow.VisualImporterUno.ViewModels.ShownLine.Of(new AlUmmahNow.VisualImporterUno.ViewModels.ReviewRow(video).Notes);
             lines.Should().HaveCount(2);
-            lines[0].Text.Replace('\u00A0', ' ').Should().Be("ملف ترجمة لا يذكر اسمه لغة، فتُرك. اختر لغة لمثل هذه الملفات وابحث مجددًا:");
+            lines[0].Text.Replace('\u00A0', ' ').Should().Be("ملف ترجمة لا يذكر اسمه لغة، ولم يتضح من نصه أهو بالعربية أم بالإنجليزية. اختر لغته أدناه، وإلا بقي خارج الاستيراد:");
             lines[0].Direction.Should().Be(Microsoft.UI.Xaml.FlowDirection.RightToLeft);
             lines[1].Text.Should().Be("talk.srt");
             lines[1].Direction.Should().Be(Microsoft.UI.Xaml.FlowDirection.LeftToRight);
