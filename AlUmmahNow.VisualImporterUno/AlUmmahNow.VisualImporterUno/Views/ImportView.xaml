@@ -160,8 +160,18 @@
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                    <TextBlock Text="{x:Bind ViewModel.ScanMessage, Mode=OneWay}" Style="{StaticResource ToolsMuted}"
-                               Visibility="{x:Bind ViewModel.ScanMessage, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    <!-- A TextBlock per line: Uno draws a box where an Arabic line ends at a line break (#148) -->
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.ScanLines, Mode=OneWay}"
+                                  Visibility="{x:Bind ViewModel.ScanMessage, Mode=OneWay, Converter={StaticResource StringToVisibility}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:ShownLine">
+                                <Grid>
+                                    <TextBlock Text="{x:Bind Text}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" Visibility="{x:Bind IsText}" />
+                                    <shell:PathText Path="{x:Bind Path}" Wrap="True" TextStyle="ToolsMuted" Visibility="{x:Bind IsPath}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                     <!-- Unfinished downloads: left out, and added one by one when someone knows better -->
                     <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.HasUnfinished, Mode=OneWay}">
                         <TextBlock Text="{x:Bind ViewModel.UnfinishedText, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
@@ -260,7 +270,14 @@
                                             <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
                                             <TextBlock Text="{x:Bind Sidecars}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                                            <TextBlock Text="{x:Bind Notes}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap" Visibility="{x:Bind HasNotes}" />
+                                            <ItemsControl ItemsSource="{x:Bind NoteLines}" Visibility="{x:Bind HasNotes}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:ShownLine">
+                                                        <TextBlock Text="{x:Bind Text}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap"
+                                                                   FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
                                             <shell:RightToLeftText Text="{x:Bind TitleStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}"
                                                                    Visibility="{x:Bind HasTitleStatus, Mode=OneWay}" />
                                             <Button Content="{x:Bind RetryTitleLabel}" Command="{x:Bind RetryTitleCommand}"

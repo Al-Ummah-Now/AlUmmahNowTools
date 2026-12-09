@@ -254,15 +254,8 @@ public static class Loc
         return (date, ArabicNumericRun(clock), period, ZoneLabel(local, TimeZoneInfo.Utc, arabic: true), zoneOffset);
     }
 
-    private static string ArabicNumericRun(string text)
-    {
-        var digits = Convert(text);
-#if HAS_UNO
-        // Skia reverses the Arabic digits as one run, including punctuation.
-        digits = new string(digits.Reverse().ToArray());
-#endif
-        return "\u202D" + digits + "\u202C";
-    }
+    // In logical order: Uno 6.5's Skia text (HarfBuzz runs) draws Arabic-Indic digits left to right as they are stored.
+    private static string ArabicNumericRun(string text) => "\u202D" + Convert(text) + "\u202C";
 
     public static string ExactVersion(string? version) =>
         string.IsNullOrEmpty(version) || version.StartsWith('v') ? version ?? string.Empty : "v" + version;
@@ -300,8 +293,6 @@ public static class Loc
         return Format("Duration_Seconds", Math.Max(0, span.Seconds));
     }
 
-    private static readonly System.Text.RegularExpressions.Regex DigitRun = new("[0-9][0-9٫:]*[0-9]");
-
     private static readonly System.Text.RegularExpressions.Regex NeutralBreak = new(@"(\s*[:;!?.…()\[\]\-–—|/]+\s*)");
 
     /// <summary>
@@ -336,16 +327,12 @@ public static class Loc
     /// <summary>Western digits to Arabic-Indic; digits already Arabic-Indic are left as they are.</summary>
     public static string ToArabicDigits(string text) => ArabicDigits(text, forDisplay: true);
 
-    private static string ArabicDigits(string text, bool forDisplay)
-    {
-#if HAS_UNO
-        // Uno's Skia text lays a line out left to right and flips each right-to-left run character by character, and it
-        // counts Arabic-Indic digits as right-to-left, so «١٤» would show as «٤١». Each number is stored back to front so
-        // the flip puts it the right way round. Windows draws text natively and needs nothing.
-        if (forDisplay) text = DigitRun.Replace(text, m => Convert(new string(m.Value.Reverse().ToArray())));
-#endif
-        return Convert(text);
-    }
+    /// <remarks>
+    /// Numbers are stored in logical order on every platform. Uno 6.3's Skia text flipped Arabic-Indic digit runs, so they
+    /// used to be stored back to front; from Uno 6.5 (HarfBuzz runs) the digits are drawn as stored, and the old flip showed
+    /// 1.2 GB as «٢٫١» and 2:20 PM as «٠٢:٢ م» (#149).
+    /// </remarks>
+    private static string ArabicDigits(string text, bool forDisplay) => Convert(text);
 
     private static string Convert(string text)
     {
