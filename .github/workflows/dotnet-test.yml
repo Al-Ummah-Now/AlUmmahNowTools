@@ -126,7 +126,8 @@ jobs:
           --collect:"XPlat Code Coverage" \
           --results-directory ./coverage-net9/desktop \
           --logger "trx;LogFileName=desktop-tests.trx" \
-          --logger "console;verbosity=normal"
+          --logger "console;verbosity=normal" \
+          --blame-hang --blame-hang-timeout 5m --blame-hang-dump-type mini
 
     - name: Build the desktop app
       run: dotnet build AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno.csproj -f net9.0-desktop --configuration Release
@@ -203,6 +204,8 @@ jobs:
         name: tools-smoke-and-results
         path: |
           ./coverage-net9/**/*.trx
+          ./coverage-net9/**/Sequence_*.xml
+          ./coverage-net9/**/*.dmp
           ./smoke/*.png
           ./smoke/*.log
         retention-days: 14
