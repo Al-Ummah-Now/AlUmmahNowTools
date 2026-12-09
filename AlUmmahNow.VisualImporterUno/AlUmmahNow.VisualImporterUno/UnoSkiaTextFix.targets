@@ -139,19 +139,24 @@
     </Task>
   </UsingTask>
 
-  <!-- Finds the desktop runtime and where its fixed copy goes. -->
+  <!-- Finds the desktop runtime and where its fixed copy goes. The folder is named by the runtime's own
+       content hash, so a different runtime (a Uno update, whose NuGet file can be older than the last fixed
+       copy) always gets a new copy, and the hash check in the task, instead of reusing the old one. -->
   <Target Name="_FindUnoSkiaRuntime">
     <ItemGroup>
       <_UnoSkiaRuntime Include="@(RuntimeCopyLocalItems)"
                        Condition="'%(RuntimeCopyLocalItems.Filename)%(RuntimeCopyLocalItems.Extension)' == 'Uno.UI.dll'" />
     </ItemGroup>
     <Error Condition="'@(_UnoSkiaRuntime->Count())' != '1'" Text="Expected one Uno Skia runtime to fix glyph positioning." />
+    <GetFileHash Files="@(_UnoSkiaRuntime)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="_UnoSkiaRuntimeHash" />
+    </GetFileHash>
     <PropertyGroup>
-      <_PatchedUnoSkiaRuntime>$(IntermediateOutputPath)uno-skia-text/Uno.UI.dll</_PatchedUnoSkiaRuntime>
+      <_PatchedUnoSkiaRuntime>$(IntermediateOutputPath)uno-skia-text/$(_UnoSkiaRuntimeHash.Substring(0, 16).ToLowerInvariant())/Uno.UI.dll</_PatchedUnoSkiaRuntime>
     </PropertyGroup>
   </Target>
 
-  <!-- Writes the fixed copy only when the runtime or this file changed since the last one. -->
+  <!-- Writes the fixed copy only when this runtime has none yet, or this file changed since it was written. -->
   <Target Name="_PatchUnoSkiaRuntime"
           DependsOnTargets="_FindUnoSkiaRuntime"
           Inputs="@(_UnoSkiaRuntime);$(MSBuildThisFileFullPath)"
