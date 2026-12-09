@@ -1686,18 +1686,6 @@ Try again.</value>
   <data name="Import_Subfolders.Content" xml:space="preserve">
     <value>Include folders inside it</value>
   </data>
-  <data name="Import_CaptionLanguageLabel.Text" xml:space="preserve">
-    <value>Caption files with no language in their name</value>
-  </data>
-  <data name="Import_CaptionLanguageAsk.Content" xml:space="preserve">
-    <value>Leave them out</value>
-  </data>
-  <data name="Import_CaptionLanguageAr.Content" xml:space="preserve">
-    <value>Are in Arabic</value>
-  </data>
-  <data name="Import_CaptionLanguageEn.Content" xml:space="preserve">
-    <value>Are in English</value>
-  </data>
   <data name="Import_PickChannelFirst.Text" xml:space="preserve">
     <value>Choose a channel above first.</value>
   </data>
@@ -1787,6 +1775,24 @@ Try again.</value>
   </data>
   <data name="Import_LanguageEnglish" xml:space="preserve">
     <value>English</value>
+  </data>
+  <data name="Import_LanguageDetected" xml:space="preserve">
+    <value>{0} (detected)</value>
+  </data>
+  <data name="Import_CaptionChoiceLabel.Text" xml:space="preserve">
+    <value>Language of the caption file</value>
+  </data>
+  <data name="Import_CaptionChoiceLeaveOut" xml:space="preserve">
+    <value>Leave it out</value>
+  </data>
+  <data name="Import_CaptionChoiceName" xml:space="preserve">
+    <value>Language of {0}</value>
+  </data>
+  <data name="Import_CaptionChoiceTaken_ar" xml:space="preserve">
+    <value>This video already has Arabic captions, so this file is left out.</value>
+  </data>
+  <data name="Import_CaptionChoiceTaken_en" xml:space="preserve">
+    <value>This video already has English captions, so this file is left out.</value>
   </data>
   <data name="Import_NoSidecars" xml:space="preserve">
     <value>No captions or extras</value>
@@ -2236,7 +2242,7 @@ Try again.</value>
     <value>Something unexpected went wrong.</value>
   </data>
   <data name="ImportNote_CaptionLanguageUnknown" xml:space="preserve">
-    <value>{0} has no language in its name, so it’s left out. Choose a language for such caption files and find the videos again.</value>
+    <value>{0} has no language in its name, and its text didn’t show whether it’s in Arabic or English. Choose its language below, or it’s left out.</value>
   </data>
   <data name="ImportNote_CaptionLanguageTwice" xml:space="preserve">
     <value>Two caption files have the same language; this one is left out:</value>

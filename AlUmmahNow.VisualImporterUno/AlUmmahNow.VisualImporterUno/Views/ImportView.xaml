@@ -141,15 +141,6 @@
                         </Button>
                     </Grid>
                     <CheckBox x:Uid="Import_Subfolders" Content="Include folders inside it" IsChecked="{x:Bind ViewModel.IncludeSubfolders, Mode=TwoWay}" />
-                    <StackPanel Spacing="6">
-                        <TextBlock x:Name="CaptionLanguageLabel" x:Uid="Import_CaptionLanguageLabel" Text="Captions without a language in the name are in" Style="{StaticResource ToolsLabel}" />
-                        <ComboBox SelectedIndex="{x:Bind ViewModel.CaptionLanguageIndex, Mode=TwoWay}" MinWidth="220"
-                                  AutomationProperties.LabeledBy="{Binding ElementName=CaptionLanguageLabel}">
-                            <ComboBoxItem x:Uid="Import_CaptionLanguageAsk" Content="Leave them out" />
-                            <ComboBoxItem x:Uid="Import_CaptionLanguageAr" Content="Arabic" />
-                            <ComboBoxItem x:Uid="Import_CaptionLanguageEn" Content="English" />
-                        </ComboBox>
-                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.ScanCommand}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -256,8 +247,24 @@
                                             <shell:RightToLeftText Visibility="{x:Bind HasOtherTitle}" Text="{x:Bind OtherTitle}" TextStyle="{StaticResource ToolsBody}" />
                                             <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
-                                            <TextBlock Text="{x:Bind Sidecars}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{x:Bind Sidecars, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                                             <shell:LinesText Text="{x:Bind Notes}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind HasNotes}" />
+                                            <!-- Caption files whose language neither the name, the metadata nor the text told: the person chooses -->
+                                            <ItemsRepeater ItemsSource="{x:Bind LanguageChoices}" Visibility="{x:Bind HasLanguageChoices}" Margin="0,4,0,0">
+                                                <ItemsRepeater.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:CaptionChoiceRow">
+                                                        <StackPanel Spacing="4" Padding="0,4">
+                                                            <TextBlock x:Uid="Import_CaptionChoiceLabel" Text="Language of the caption file" Style="{StaticResource ToolsLabel}" />
+                                                            <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
+                                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
+                                                            <ComboBox ItemsSource="{x:Bind Options}" SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}" MinWidth="220"
+                                                                      AutomationProperties.Name="{x:Bind AccessibleName}" />
+                                                            <TextBlock Text="{x:Bind Taken, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap"
+                                                                       AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind HasTaken, Mode=OneWay}" />
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsRepeater.ItemTemplate>
+                                            </ItemsRepeater>
                                             <shell:RightToLeftText Text="{x:Bind TitleStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}"
                                                                    Visibility="{x:Bind HasTitleStatus, Mode=OneWay}" />
                                             <Button Content="{x:Bind RetryTitleLabel}" Command="{x:Bind RetryTitleCommand}"

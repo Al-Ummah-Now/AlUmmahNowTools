@@ -46,6 +46,16 @@ The desktop app opens on a sign-in screen. Staff sign in with their browser (the
 
 Arabic text uses the bundled IBM Plex Sans Arabic (SIL Open Font License, `Assets/Fonts`), because Uno's Skia text needs one font that carries both Arabic letters and Latin punctuation to order a line correctly.
 
+## Caption languages on import
+
+The folder scan takes each caption file's language from its name first (`lesson.ar.srt`, `lesson.en.vtt`), then from the video's metadata (`lesson.json`, `lesson.info.json` or the folder's CSV). For a file with neither (`lesson.srt`), it reads the start of the file (at most 64 KB, UTF-8 with or without a byte order mark, or UTF-16), leaves out the timings, cue numbers, tags and the WebVTT header, and looks at the letters (`AlUmmahNow.ToolsCore/Import/CaptionLanguageDetector.cs`). It runs on the computer, with no AI and no network:
+
+- **Arabic** when at least 80 % of the letters are Arabic script and the text has no Urdu or Persian letters (پ چ ژ گ ٹ ڈ ڑ ں ہ ۂ ے, or ی and ک written instead of ي and ك), which share the script;
+- **English** when at least 80 % are Latin and at least 20 % of the words are common English words (the, and, of, to, is, that, you, …), which French, Malay, Turkish, German or Spanish text does not reach;
+- otherwise (fewer than 20 letters, mixed scripts, another language) **unknown**.
+
+A detected language shows in the review table as "Arabic (detected)" («العربية (مكتشفة)») so it can be checked. An unknown file keeps its note in the row, and a list under it lets the admin choose Arabic or English for that file, or leave it out (the default). A file named with a language is used ahead of a detected or chosen one of the same language. `FolderScanner.Scan`'s `batchLanguage` remains a last resort for the scale benchmark and its fixtures; the app passes none.
+
 ## Speech to text on import (TA-13)
 
 When a batch is added with "Transcribe the videos that have no captions", each video without caption files of its own is transcribed on the admin's computer after its upload, with whisper.cpp inside aun-core (Metal on macOS, Vulkan on Windows and Linux, the CPU otherwise). The model (default `large-v3-turbo`; smaller ones can be chosen) downloads once into the app's data folder and its checksum is checked. Quran recitation is matched against the server's Quran index (`GET /api/admin/import/quran-index`) and sent only as verse references, never as text. The transcript goes to `POST /api/admin/import/items/:id/transcript` as a caption draft, and, when the batch was added with "Ask the server to translate the captions", the app asks the server to translate it into the site's other language once that draft exists (`POST /items/:id/translations`). A video with its own caption files skips transcription; those files are published as they are, and the server translates from the published track (TA-20). Each translation is a machine-made draft that a person publishes. A transcription that fails here goes to the Errors page; the video is imported without a transcript.

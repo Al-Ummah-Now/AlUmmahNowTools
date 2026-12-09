@@ -141,7 +141,7 @@ public class FolderScannerTests
     }
 
     [Fact]
-    public void A_caption_without_a_language_takes_the_videos_then_the_batchs_and_otherwise_is_noted()
+    public void A_caption_without_a_language_takes_the_videos_then_its_texts_then_the_batchs_and_otherwise_is_noted()
     {
         var dir = Temp.Folder();
         Temp.Bytes(dir, "a.mp4", 10);
@@ -160,6 +160,13 @@ public class FolderScannerTests
 
         var without = FolderScanner.Scan(dir, false, batchLanguage: null);
         Assert.Contains(without.Videos[1].Notes, n => n.Code == ScanNoteCode.CaptionLanguageUnknown && n.Detail == "b.vtt");
+        Assert.Equal(new[] { "b.vtt" }, without.Videos[1].UnlabelledCaptionPaths.Select(Path.GetFileName));
+
+        // Its text before the batch's language
+        Temp.Write(dir, "b.vtt", CaptionLanguageTests.ArabicSrt);
+        var detected = FolderScanner.Scan(dir, false, batchLanguage: "en").Videos[1];
+        Assert.Equal(new[] { ("ar", true), ("en", false) }, detected.Captions.Select(c => (c.Language, c.Detected)).OrderBy(c => c.Language));
+        Assert.Empty(detected.UnlabelledCaptionPaths);
     }
 
     [Theory]
