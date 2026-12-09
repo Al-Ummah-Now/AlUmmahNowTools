@@ -61,7 +61,8 @@ public sealed partial class RightToLeftText : Panel
         foreach (Match m in Tokens.Matches(text))
         {
             var token = m.Value;
-            var block = Block(IsArabicDigits(token) ? new string(token.Reverse().ToArray()) : token, wrap: false);
+            // Digits as stored: Uno 6.5 draws Arabic-Indic digits in logical order (#149)
+            var block = Block(token, wrap: false);
             // A mark with spaces around it (" - ") keeps them; others (": " , ".") sit against the word before
             block.Tag = !Mark.IsMatch(token) ? "word" : m.Index > 0 && char.IsWhiteSpace(text[m.Index - 1]) ? "spaced" : "mark";
             Children.Add(block);
@@ -78,7 +79,6 @@ public sealed partial class RightToLeftText : Panel
 
     private static bool LooksArabic(string text) => text.FirstOrDefault(char.IsLetter) is >= '؀' and <= 'ۿ';
 
-    private static bool IsArabicDigits(string token) => token.Length > 1 && token.All(c => c is >= '٠' and <= '٩');
 
     private double Gap => (Children.FirstOrDefault() as TextBlock)?.FontSize * 0.28 ?? 4;
 
