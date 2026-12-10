@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.IO;
+using AlUmmahNow.ToolsCore.Import.Sources;
 using AlUmmahNow.ToolsCore.Import;
 using AlUmmahNow.VisualImporterUno.Shell;
 using AlUmmahNow.VisualImporterUno.ViewModels;
@@ -199,6 +201,103 @@ public sealed class ImportLinesTests
         row.ErrorCopied.Should().BeTrue();
         row.Detail = "Another error";
         row.ErrorCopied.Should().BeFalse();
+    }
+
+    private sealed class RefuseUpload(string code) : IImportStep
+    {
+        public ImportStepKind Kind => ImportStepKind.Upload;
+        public Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct) =>
+            throw new StepFailedException(code, "The server refused the upload", retryable: false);
+    }
+
+    [Theory]
+    [InlineData("server")]
+    [InlineData("not_video")]
+    public async Task Copy_uses_the_current_queue_failure_or_the_replacement_notice(string code)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var queue = new ImportQueue(Path.Combine(dir.FullName, "queue.json"), [new RefuseUpload(code)])
+            {
+                LookAtFile = (_, _) => Task.FromResult<SourceStat?>(new SourceStat(25, 4)),
+            };
+            var item = new QueueItem
+            {
+                Video = new ScannedVideo("/a.mp4", 1, 0, "video/mp4", [], null, null, null, new ImportMetadata(), []),
+                Steps = [new StepState { Kind = ImportStepKind.Upload }],
+            };
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            queue.Changed += _ =>
+            {
+                if (item.Phase == ItemPhase.Failed && item.CanRetry) ready.TrySetResult();
+            };
+            queue.Add([item]);
+            queue.Start();
+            await ready.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var row = new QueueRow(item.Id, "a.mp4", "Video");
+            var history = queue.RecentLog(item.Id).Lines;
+            row.Update(item, null, history);
+            var copied = BulkImportViewModel.ErrorTextFor(row);
+            if (code == "server")
+            {
+                var reference = history.Single(l => l.Code == "failed").Args![3];
+                reference.Should().StartWith("ERR-");
+                copied.Should().EndWith(BulkImportViewModel.Reference(reference).Replace('\u00A0', ' '));
+            }
+            else
+            {
+                copied.Should().Be(Loc.Get("Import_FileChangedNow"));
+                row.ErrorCopied = true;
+                row.Update(item, null, history);
+                row.ErrorCopied.Should().BeTrue();
+            }
+        }
+        finally
+        {
+            dir.Delete(true);
+        }
+    }
+
+    [Fact]
+    public void An_identical_failure_on_a_fast_manual_retry_can_be_copied_again()
+    {
+        // A manual retry resets the attempt number to one. The row sees only the two failures.
+        var step = new StepState { Kind = ImportStepKind.Upload, Status = StepStatus.Failed, Attempts = 1,
+            LastErrorCode = "server", LastError = "Same message" };
+        var item = new QueueItem { Steps = [step] };
+        var row = new QueueRow(item.Id, "a.mp4", "Video");
+        var failed = new LogLine(DateTimeOffset.UnixEpoch, LogLevel.Error, "", "failed", ["Upload", "1", "server", "", "Same message"]);
+        item.Log.Add(failed);
+        row.Update(item, null);
+        var firstDetail = row.Detail;
+        row.ErrorCopied = true;
+        item.Log.Add(new(failed.At.AddSeconds(1), LogLevel.Info, "", "retry", ["Upload"]));
+        item.Log.Add(failed with { At = failed.At.AddSeconds(2) });
+        row.Update(item, null);
+        row.Detail.Should().Be(firstDetail);
+        row.ErrorCopied.Should().BeFalse();
+    }
+
+    [Fact]
+    public void A_reference_already_in_the_message_is_copied_once_and_never_carried_to_a_later_attempt()
+    {
+        const string reference = "ERR-X4Q9-2PZA";
+        var step = new StepState { Kind = ImportStepKind.Upload, Status = StepStatus.Failed, Attempts = 1,
+            LastErrorCode = "server", LastError = "Refused: " + reference };
+        var item = new QueueItem { Steps = [step] };
+        item.Log.Add(new(DateTimeOffset.UnixEpoch, LogLevel.Error, "", "failed", ["Upload", "1", "server", reference, step.LastError]));
+        var row = new QueueRow(item.Id, "a.mp4", "Video");
+        row.Update(item, null);
+        BulkImportViewModel.ErrorTextFor(row).Split(reference).Should().HaveCount(2);
+        step.LastError = "Another refusal";
+        item.Log.Add(new(DateTimeOffset.UtcNow, LogLevel.Error, "", "failed", ["Upload", "1", "server", reference, step.LastError]));
+        row.Update(item, null);
+        BulkImportViewModel.ErrorTextFor(row).Should().Contain(reference);
+        item.Log.Add(new(DateTimeOffset.UtcNow, LogLevel.Info, "", "retry", ["Upload"]));
+        item.Log.Add(new(DateTimeOffset.UtcNow, LogLevel.Error, "", "failed", ["Upload", "1", "server", "", step.LastError]));
+        row.Update(item, null);
+        BulkImportViewModel.ErrorTextFor(row).Should().NotContain(reference);
     }
 
     [Theory]
