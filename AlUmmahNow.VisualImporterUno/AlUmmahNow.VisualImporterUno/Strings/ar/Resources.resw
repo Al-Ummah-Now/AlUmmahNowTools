@@ -2799,6 +2799,12 @@
   <data name="Import_LogCopyButton.Text" xml:space="preserve">
     <value>نسخ السجلّ</value>
   </data>
+  <data name="Import_CopyError.Text" xml:space="preserve">
+    <value>نسخ الخطأ</value>
+  </data>
+  <data name="Import_ErrorCopied.Text" xml:space="preserve">
+    <value>تم النسخ</value>
+  </data>
   <data name="Import_LogCopiedNote.Text" xml:space="preserve">
     <value>نُسخ</value>
   </data>
