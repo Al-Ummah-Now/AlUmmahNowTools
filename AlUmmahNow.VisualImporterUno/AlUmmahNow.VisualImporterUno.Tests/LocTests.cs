@@ -197,7 +197,7 @@ public sealed class LocTests
     [InlineData("\n", new string[0])]
     public void Lines_SplitAtEveryKindOfBreak(string text, string[] expected)
     {
-        AlUmmahNow.VisualImporterUno.ViewModels.ShownLine.Of(text).Select(l => l.Text).Should().Equal(expected);
+        AlUmmahNow.VisualImporterUno.ViewModels.ShownLine.Split(text).Should().Equal(expected);
     }
 
     /// <summary>A review row's note is split into lines for LinesText: the Arabic sentence, then the file name (#148).</summary>

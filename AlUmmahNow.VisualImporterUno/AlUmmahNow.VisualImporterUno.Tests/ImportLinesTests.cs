@@ -159,7 +159,46 @@ public sealed class ImportLinesTests
             new ShownLine(System59).TextAlign.Should().Be(TextAlignment.Left);
         });
         ShownLine.Of("").Should().BeEmpty();
-        ShownLine.Of("a\nb").Select(l => l.Text).Should().Equal("a", "b");
+    }
+
+    private const string ServerDetail = "The caption file could not be read (422 invalid_caption)\nReference ERR-X4Q9-2PZA";
+
+    [Fact]
+    public void An_English_error_and_log_entry_each_form_one_selectable_block() => WithCulture("en", () =>
+    {
+        var detail = "The server said no.\n" + ServerDetail;
+        var row = new QueueRow("id", "video.mp4", "Video") { Detail = detail };
+        row.DetailLines.Should().ContainSingle().Which.Text.Should().Be(detail);
+        new LogEntry("", "", detail.Split('\n'), true).Shown.Should().Equal(row.DetailLines);
+    });
+
+    [Fact]
+    public void An_Arabic_error_keeps_the_server_message_and_reference_together() => WithCulture("ar", () =>
+    {
+        var lines = ShownLine.Of("رفض الخادم الطلب.\n" + ServerDetail);
+        lines.Select(line => line.Text).Should().Equal("رفض الخادم الطلب.", ServerDetail);
+        lines.Select(line => line.Direction).Should().Equal(FlowDirection.RightToLeft, FlowDirection.LeftToRight);
+    });
+
+    [Fact]
+    public void Paths_remain_individual_blocks_between_selectable_text()
+    {
+        var paths = new[] { Share, @"C:\media\a.mp4", "/media/a.mp4" };
+        var lines = ShownLine.Of("Before\n" + string.Join("\n", paths) + "\nAfter\nReference");
+        lines.Select(line => line.Text).Should().Equal("Before", paths[0], paths[1], paths[2], "After\nReference");
+        lines.Where(line => line.IsPath).Select(line => line.Path).Should().Equal(paths);
+    }
+
+    [Fact]
+    public void Copy_error_preserves_the_full_detail_and_feedback_tracks_changes()
+    {
+        var row = new QueueRow("id", "video.mp4", "Video") { Detail = "The server said\u00A0no.\n" + ServerDetail };
+        BulkImportViewModel.ErrorTextFor(row).Should().Be("The server said no.\n" + ServerDetail);
+        row.ErrorCopied = true;
+        row.Detail = row.Detail;
+        row.ErrorCopied.Should().BeTrue();
+        row.Detail = "Another error";
+        row.ErrorCopied.Should().BeFalse();
     }
 
     [Theory]

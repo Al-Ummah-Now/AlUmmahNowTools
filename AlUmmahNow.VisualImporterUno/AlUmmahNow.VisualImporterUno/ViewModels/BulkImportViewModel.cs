@@ -952,6 +952,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         ? Loc.Format("ImportPart_captions", Loc.Languages(part["captions=".Length..].Split(',').Select(LanguageName)))
         : Loc.Get("ImportPart_" + part);
 
+    public static string ErrorTextFor(QueueRow row) => row.Detail.Replace('\u00A0', ' ');
+
     internal static string TitleFor(ImportMetadata metadata) =>
         Loc.IsArabic && !string.IsNullOrWhiteSpace(metadata.TitleAr) ? metadata.TitleAr! : metadata.Title;
 
@@ -1188,13 +1190,34 @@ public sealed record LogEntry(string Time, string Utc, IReadOnlyList<string> Lin
 public sealed record LogTimestamp(string Date, string Clock, string Minute, string Period, string Zone, string Offset);
 
 /// <summary>
-/// One line of a text whose lines have their own directions. A path reads left to right with its first marks in place
+/// A selectable group of lines with the same direction and alignment, or a single path. A path reads left to right with its first marks in place
 /// (<see cref="PathText"/>), the system's words (no Arabic in them) left to right, and the app's words with the page. No bidi
 /// isolate marks: Uno's Skia text draws them as boxes.
 /// </summary>
 public sealed record ShownLine(string Text)
 {
-    public static IReadOnlyList<ShownLine> Of(string text) => Split(text).Select(l => new ShownLine(l)).ToList();
+    public static IReadOnlyList<ShownLine> Of(string text)
+    {
+        var groups = new List<ShownLine>();
+        var lines = Split(text);
+        for (var start = 0; start < lines.Count;)
+        {
+            var first = new ShownLine(lines[start]);
+            var end = start + 1;
+            if (first.IsText)
+            {
+                while (end < lines.Count)
+                {
+                    var next = new ShownLine(lines[end]);
+                    if (next.IsPath || next.Direction != first.Direction || next.Align != first.Align) break;
+                    end++;
+                }
+            }
+            groups.Add(end == start + 1 ? first : new ShownLine(string.Join("\n", lines.Skip(start).Take(end - start))));
+            start = end;
+        }
+        return groups;
+    }
 
     /// <summary>
     /// The lines of a text, at "\r\n", "\r" (a multi-line TextBox) or "\n". A break at the end adds no line, so no line
@@ -1252,7 +1275,14 @@ public sealed partial class QueueRow : ObservableObject
     /// <summary>The detail's lines, each with its own direction</summary>
     [ObservableProperty] private IReadOnlyList<ShownLine> _detailLines = [];
 
-    partial void OnDetailChanged(string value) => DetailLines = ShownLine.Of(value);
+    [ObservableProperty] private bool _errorCopied;
+
+    partial void OnDetailChanged(string value)
+    {
+        DetailLines = ShownLine.Of(value);
+        ErrorCopied = false;
+    }
+
     [ObservableProperty] private string _note = "";
     [ObservableProperty] private bool _showNote;
     /// <summary>A transcript made here is with the server (TA-13), under the encoding note.</summary>

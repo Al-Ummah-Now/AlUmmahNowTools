@@ -2427,6 +2427,12 @@ Try again.</value>
   <data name="Import_LogCopyButton.Text" xml:space="preserve">
     <value>Copy log</value>
   </data>
+  <data name="Import_CopyError.Text" xml:space="preserve">
+    <value>Copy error</value>
+  </data>
+  <data name="Import_ErrorCopied.Text" xml:space="preserve">
+    <value>Copied</value>
+  </data>
   <data name="Import_LogCopiedNote.Text" xml:space="preserve">
     <value>Copied</value>
   </data>

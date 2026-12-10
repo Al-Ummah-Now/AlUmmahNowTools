@@ -795,6 +795,15 @@ public sealed partial class ImportView : Page
         Grid.SetRow(lines, narrow ? 1 : 0);
     }
 
+    private void CopyError_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is not { } row) return;
+        var package = new DataPackage();
+        package.SetText(BulkImportViewModel.ErrorTextFor(row));
+        Clipboard.SetContent(package);
+        row.ErrorCopied = true;
+    }
+
     /// <summary>Copies the file's log for a bug report.</summary>
     private void CopyLog_Click(object sender, RoutedEventArgs e)
     {
