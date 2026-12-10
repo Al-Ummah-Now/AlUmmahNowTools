@@ -631,7 +631,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private void UpdateQueueRow(QueueItem item, QueueRow row)
     {
-        row.Update(item, _channelNames.GetValueOrDefault(item.ChannelId));
+        var recentLog = item.Phase is ItemPhase.Failed or ItemPhase.RetryWaiting ? _workspace.Queue.RecentLog(item.Id).Lines : [];
+        row.Update(item, _channelNames.GetValueOrDefault(item.ChannelId), recentLog);
         if (row.ShowLog) Logs.Refresh(row);
     }
 
@@ -838,7 +839,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>"Reference ERR-…"; in Arabic the reference on a line of its own (Uno swaps the halves of a mixed line).</summary>
-    private static string Reference(string reference) => reference.Length == 0 ? ""
+    internal static string Reference(string reference) => reference.Length == 0 ? ""
         : Loc.IsArabic ? Loc.GetWithDetail("ImportLog_reference", reference) : Loc.Format("ImportLog_reference", reference);
 
     private static long Count(string value) => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
@@ -1348,7 +1349,24 @@ public sealed partial class QueueRow : ObservableObject
         _logHasDates = showDate;
     }
 
-    internal void Update(QueueItem item, string? channel)
+    private (StepState? Step, int Attempt, LogLine? Event) _shownFailure;
+
+    private static LogLine? CurrentFailure(IReadOnlyList<LogLine> history, StepState step)
+    {
+        var (start, _) = LogAttempts.Current(history);
+        var expected = step.Status == StepStatus.Failed ? "failed" : "attempt_failed";
+        for (var i = history.Count - 1; i >= start; i--)
+        {
+            var line = history[i];
+            if (line.Code is not ("failed" or "attempt_failed")) continue;
+            return line.Code == expected && line.Args is { Length: >= 5 } args &&
+                args[0] == step.Kind.ToString() && args[1] == step.Attempts.ToString(CultureInfo.InvariantCulture) &&
+                args[2] == step.LastErrorCode && args[4] == step.LastError ? line : null;
+        }
+        return null;
+    }
+
+    internal void Update(QueueItem item, string? channel, IReadOnlyList<LogLine>? recentLog = null)
     {
         Channel = channel ?? "";
         var step = item.CurrentStep;
@@ -1396,10 +1414,24 @@ public sealed partial class QueueRow : ObservableObject
             _ => Loc.Format("ImportPhase_Waiting", stepName),
         };
         StatusTip = phase == ItemPhase.RetryWaiting && retryAt is { } due ? Loc.UtcText(due) : null;
-        Detail = phase is ItemPhase.Failed or ItemPhase.RetryWaiting && step is not null
-            ? Loc.KeepLastWords(BulkImportViewModel.ErrorText(step.LastErrorCode, step.LastError, step.ReadError)) : "";
-        // Another file is in its place: what is said of the one before no longer holds
-        if (!IsNoVideo && item.NeedsOtherFile && item.CanRetry) Detail = Loc.KeepLastWords(Loc.Get("Import_FileChangedNow"));
+        var detail = "";
+        (StepState? Step, int Attempt, LogLine? Event) failure = default;
+        if (!IsNoVideo && item.NeedsOtherFile && item.CanRetry)
+        {
+            detail = Loc.Get("Import_FileChangedNow");
+        }
+        else if (phase is ItemPhase.Failed or ItemPhase.RetryWaiting && step is not null)
+        {
+            var entry = CurrentFailure(recentLog ?? item.Log, step);
+            failure = (step, step.Attempts, entry);
+            detail = BulkImportViewModel.ErrorText(step.LastErrorCode, step.LastError, step.ReadError);
+            if (entry is { Code: "failed", Args: [_, _, _, { Length: > 0 } reference, ..] } &&
+                !detail.Contains(reference, StringComparison.Ordinal))
+                detail = Loc.WithDetail(detail, BulkImportViewModel.Reference(reference));
+        }
+        if (failure != _shownFailure) ErrorCopied = false;
+        _shownFailure = failure;
+        Detail = detail.Length > 0 ? Loc.KeepLastWords(detail) : "";
         HasDetail = Detail.Length > 0;
         if (IsNoVideo)
         {
