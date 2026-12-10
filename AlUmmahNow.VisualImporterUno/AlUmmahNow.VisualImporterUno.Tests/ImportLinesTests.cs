@@ -163,6 +163,22 @@ public sealed class ImportLinesTests
         ShownLine.Of("").Should().BeEmpty();
     }
 
+    [Fact]
+    public void Arabic_lines_share_a_selectable_block_with_explicit_breaks()
+    {
+        const string text = "أعد المحاولة للمتابعة.\n\nالمرجع:";
+        WithCulture("ar", () =>
+        {
+            var block = ShownLine.Of("أعد المحاولة للمتابعة.\nالمرجع:").Should().ContainSingle().Which;
+            var inlines = new List<string>();
+            SelectableLines.WriteInlines(block.Text, inlines.Add, () => inlines.Add("\n"));
+            inlines.Should().Equal("أعد المحاولة للمتابعة.", "\n", "المرجع:");
+            inlines.Clear();
+            SelectableLines.WriteInlines(text, inlines.Add, () => inlines.Add("\n"));
+            inlines.Should().Equal("أعد المحاولة للمتابعة.", "\n", "\n", "المرجع:");
+        });
+    }
+
     private const string ServerDetail = "The caption file could not be read (422 invalid_caption)\nReference ERR-X4Q9-2PZA";
 
     [Fact]
