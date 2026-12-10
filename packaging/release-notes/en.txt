@@ -1,5 +1,1 @@
-Import works out the language of caption files named without one. Instead of choosing one language for all of them, Tools reads each file's text on your computer and recognises Arabic or English. The language in the file's name, and then the video's metadata, still come first. In the list of videos found, a detected language says so, for example "Arabic (detected)", so you can check it. When Tools can't tell, for example for Urdu, Persian or French captions, or a file with too little text, the file is left out as before, and you can now choose Arabic or English for it right in that video's row.
-
-In Arabic, sizes, counts and times read in the right order again (1.2 GB shows as ١٫٢ غيغابايت), large counts use the same words as the website, messages no longer end in a box, and text starts at the right edge of cards and rows.
-
-The folder scanner now comes back by itself after it stops, without restarting Tools.
+Video upload errors now have a Copy error action that copies the full message and support reference at once, and multi-line errors and logs can be dragged to select across lines.
