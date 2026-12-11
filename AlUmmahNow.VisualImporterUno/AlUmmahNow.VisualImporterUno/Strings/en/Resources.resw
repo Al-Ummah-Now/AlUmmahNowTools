@@ -2049,6 +2049,9 @@ Try again.</value>
   <data name="ImportStep_ExistingCaption" xml:space="preserve">
     <value>captions</value>
   </data>
+  <data name="ImportStep_ExistingThumbnailLog" xml:space="preserve">
+    <value>thumbnail</value>
+  </data>
   <data name="ImportStep_ExistingCaptionLanguage" xml:space="preserve">
     <value>captions {0}</value>
   </data>

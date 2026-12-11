@@ -2361,6 +2361,9 @@
   <data name="ImportStep_ExistingThumbnail" xml:space="preserve">
     <value>الصورة المصغرة</value>
   </data>
+  <data name="ImportStep_ExistingThumbnailLog" xml:space="preserve">
+    <value>إرسال الصورة المصغرة</value>
+  </data>
   <data name="ImportStep_ExistingCaption" xml:space="preserve">
     <value>الترجمات</value>
   </data>

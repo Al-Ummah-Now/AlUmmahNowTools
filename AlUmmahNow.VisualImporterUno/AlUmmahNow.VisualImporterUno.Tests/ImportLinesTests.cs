@@ -481,6 +481,12 @@ public sealed class ImportLinesTests
         BulkImportViewModel.LogText(L("skipped", "ExistingCaption:zz")).Should().Be("لا حاجة إلى إرسال الترجمات\nzz");
         BulkImportViewModel.LogText(L("attempt_failed", "ExistingCaption:zz", "2", "server", "1", "Bad caption"))
             .Should().StartWith("تعذر إتمام إرسال الترجمات في المحاولة ٢، والتالية بعد ١ ث\nzz\n");
+        BulkImportViewModel.LogText(L("started", "ExistingCaption")).Should().Be("بدأ إرسال الترجمات");
+        BulkImportViewModel.LogText(L("started", "ExistingThumbnail")).Should().Be("بدأ إرسال الصورة المصغرة");
+        BulkImportViewModel.LogText(L("done", "ExistingThumbnail")).Should().Be("اكتمل إرسال الصورة المصغرة");
+        BulkImportViewModel.LogText(L("retry", "ExistingThumbnail")).Should().Be("إعادة محاولة إرسال الصورة المصغرة");
+        BulkImportViewModel.LogText(L("skipped", "ExistingThumbnail")).Should().Be("لا حاجة إلى إرسال الصورة المصغرة");
+        BulkImportViewModel.StepName("ExistingThumbnail").Should().Be("الصورة المصغرة");
         BulkImportViewModel.LogText(L("sidecar_sending_caption", "zz", "43008")).Should().Be("إرسال الترجمات (٤٢ كيلوبايت)\nzz");
         BulkImportViewModel.LogText(L("sidecar_caption_outcome", "zz", "differs")).Should().Be("بقيت الترجمات الموجودة، والملف المحلي مختلف\nzz");
     });
