@@ -1232,14 +1232,14 @@ public class UploadStepTests
         Assert.Equal("The caption file is 2,097,153 bytes, 2,097,153 characters (limit 2,097,152 characters)", limitPlusOneCaptionErr.Message);
         Assert.False(limitPlusOneCaptionErr.Retryable);
 
-        // Oversized caption (2.5 MB)
-        var bigCaptionBytes = new byte[2_621_440]; // 2.5 MB
+        // Oversized caption (2.5 MiB)
+        var bigCaptionBytes = new byte[2_621_440]; // 2.5 MiB
         Array.Fill(bigCaptionBytes, (byte)'a');
         File.WriteAllBytes(emptyCaption, bigCaptionBytes);
         var bigCaptionErr = await Assert.ThrowsAsync<StepFailedException>(() =>
             new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
         Assert.Equal("invalid_caption", bigCaptionErr.Code);
-        Assert.Equal("The caption file is 2.5 MB, 2,621,440 characters (limit 2,097,152 characters)", bigCaptionErr.Message);
+        Assert.Equal("The caption file is 2.5 MiB, 2,621,440 characters (limit 2,097,152 characters)", bigCaptionErr.Message);
         Assert.False(bigCaptionErr.Retryable);
 
         // Oversized caption above UTF-32 + BOM early byte guard (limit + 4 bytes)
@@ -1262,13 +1262,22 @@ public class UploadStepTests
         Assert.Equal("The thumbnail is 6,291,457 bytes (limit 6,291,456 bytes)", limitPlusOneThumbErr.Message);
         Assert.False(limitPlusOneThumbErr.Retryable);
 
-        // Oversized thumbnail (7 MB)
-        var bigThumb = Temp.Bytes(dir, name + ".jpg", 7_340_032); // 7 MB
+        // Oversized thumbnail at 6.1 MiB (6,343,885 bytes)
+        var overSixOneThumb = Temp.Bytes(dir, name + ".jpg", 6_343_885);
+        item.Video = item.Video with { ThumbnailPath = overSixOneThumb };
+        var overSixOneThumbErr = await Assert.ThrowsAsync<StepFailedException>(() =>
+            new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal("thumbnail_unreadable", overSixOneThumbErr.Code);
+        Assert.Equal("The thumbnail is 6.1 MiB (limit 6 MiB)", overSixOneThumbErr.Message);
+        Assert.False(overSixOneThumbErr.Retryable);
+
+        // Oversized thumbnail (7 MiB)
+        var bigThumb = Temp.Bytes(dir, name + ".jpg", 7_340_032); // 7 MiB
         item.Video = item.Video with { ThumbnailPath = bigThumb };
         var bigThumbErr = await Assert.ThrowsAsync<StepFailedException>(() =>
             new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail).RunAsync(item, new RecordingContext(), default));
         Assert.Equal("thumbnail_unreadable", bigThumbErr.Code);
-        Assert.Equal("The thumbnail is 7 MB (limit 6 MB)", bigThumbErr.Message);
+        Assert.Equal("The thumbnail is 7 MiB (limit 6 MiB)", bigThumbErr.Message);
         Assert.False(bigThumbErr.Retryable);
     }
 
@@ -1311,20 +1320,20 @@ public class UploadStepTests
         item.ServerItemId = "item-old";
         var dir = Path.GetDirectoryName(path)!;
         var name = Path.GetFileNameWithoutExtension(path);
-        var thumb = Temp.Bytes(dir, name + ".jpg", 131_072); // 128 KB
-        var caption = Temp.Write(dir, name + ".en.srt", new string('a', 43_008)); // 42 KB
+        var thumb = Temp.Bytes(dir, name + ".jpg", 131_072); // 128 KiB
+        var caption = Temp.Write(dir, name + ".en.srt", new string('a', 43_008)); // 42 KiB
         item.Video = item.Video with { ThumbnailPath = thumb, Captions = [new CaptionFile("en", caption)] };
 
         item.Steps = [new StepState { Kind = ImportStepKind.ExistingThumbnail, Status = StepStatus.Running }];
         var thumbCtx = new RecordingContext();
         Assert.Equal(StepResult.Done, await new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail).RunAsync(item, thumbCtx, default));
-        Assert.Contains(thumbCtx.Entries, l => l.Code == "sidecar_sending_thumbnail" && l.Text == "Sending thumbnail (128 KB)" && l.Args is ["131072"]);
+        Assert.Contains(thumbCtx.Entries, l => l.Code == "sidecar_sending_thumbnail" && l.Text == "Sending thumbnail (128 KiB)" && l.Args is ["131072"]);
         Assert.Contains(thumbCtx.Entries, l => l.Code == "sidecar_thumbnail_outcome" && l.Text == expectedThumb && l.Args is [var o] && o == outcome);
 
         item.Steps = [new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "en", Status = StepStatus.Running }];
         var captionCtx = new RecordingContext();
         Assert.Equal(StepResult.Done, await new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, captionCtx, default));
-        Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_sending_caption" && l.Text == "Sending captions (en, 42 KB)" && l.Args is ["en", "43008"]);
+        Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_sending_caption" && l.Text == "Sending captions (en, 42 KiB)" && l.Args is ["en", "43008"]);
         Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_caption_outcome" && l.Text == expectedCaption && l.Args is ["en", var o] && o == outcome);
     }
 

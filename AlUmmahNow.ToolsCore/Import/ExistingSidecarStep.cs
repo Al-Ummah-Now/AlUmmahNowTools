@@ -86,7 +86,7 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
 
     internal static string FormatBytes(long bytes)
     {
-        string[] units = ["B", "KB", "MB", "GB", "TB"];
+        string[] units = ["B", "KiB", "MiB", "GiB", "TiB"];
         double size = bytes;
         var unit = 0;
         while (size >= 1024 && unit < units.Length - 1)
@@ -100,7 +100,7 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
     private static string FormatThumbnailLimit(long bytes) =>
         FormatBytes(bytes) == FormatBytes(AttachStep.MaxThumbnailBytes)
             ? $"The thumbnail is {bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes (limit {AttachStep.MaxThumbnailBytes.ToString("N0", CultureInfo.InvariantCulture)} bytes)"
-            : $"The thumbnail is {FormatBytes(bytes)} (limit 6 MB)";
+            : $"The thumbnail is {FormatBytes(bytes)} (limit 6 MiB)";
 
     private static string FormatCaptionLimit(long bytes, int? decodedChars = null)
     {

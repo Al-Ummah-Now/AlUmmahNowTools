@@ -319,6 +319,21 @@ public static class Loc
         return Decimal(size) + " " + (IsArabic ? ar[unit] : en[unit]);
     }
 
+    /// <summary>A binary file size for limit-sensitive logs: "5.7 MiB" / «٥٫٧ ميغابايت».</summary>
+    public static string BinaryBytes(long bytes)
+    {
+        string[] en = { "B", "KiB", "MiB", "GiB", "TiB" };
+        string[] ar = { "بايت", "كيلوبايت", "ميغابايت", "غيغابايت", "تيرابايت" };
+        double size = bytes;
+        var unit = 0;
+        while (size >= 1024 && unit < en.Length - 1)
+        {
+            size /= 1024;
+            unit++;
+        }
+        return Decimal(size) + " " + (IsArabic ? ar[unit] : en[unit]);
+    }
+
     /// <summary>A duration such as "1h 5m" / «١ س ٥ د».</summary>
     public static string Duration(TimeSpan span)
     {

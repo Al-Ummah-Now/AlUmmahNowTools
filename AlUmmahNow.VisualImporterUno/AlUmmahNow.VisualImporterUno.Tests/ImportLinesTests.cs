@@ -380,8 +380,9 @@ public sealed class ImportLinesTests
             BulkImportViewModel.LogText(L("done", "ExistingCaption:ar")).Should().Be("Finished captions (Arabic)");
             BulkImportViewModel.LogText(L("failed", "ExistingCaption:en", "1", "server", "ERR-83WB-2TDV", "The caption file could not be read (422 invalid_caption)"))
                 .Should().StartWith("Stopped captions (English) after 1 attempt\nThe server said no.\nThe caption file could not be read (422 invalid_caption)\nReference ERR-83WB-2TDV");
-            BulkImportViewModel.LogText(L("sidecar_sending_thumbnail", "131072")).Should().Be("Sending thumbnail (128 KB)");
-            BulkImportViewModel.LogText(L("sidecar_sending_caption", "en", "43008")).Should().Be("Sending captions (English, 42 KB)");
+            BulkImportViewModel.LogText(L("sidecar_sending_thumbnail", "131072")).Should().Be("Sending thumbnail (128 KiB)");
+            BulkImportViewModel.LogText(L("sidecar_sending_thumbnail", "6000000")).Should().Be("Sending thumbnail (5.7 MiB)");
+            BulkImportViewModel.LogText(L("sidecar_sending_caption", "en", "43008")).Should().Be("Sending captions (English, 42 KiB)");
             BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "added")).Should().Be("Thumbnail added to the existing video");
             BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "kept")).Should().Be("Existing thumbnail was kept");
             BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "unchanged")).Should().Be("Thumbnail already matches the existing video");
@@ -392,10 +393,10 @@ public sealed class ImportLinesTests
             BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "kept")).Should().Be("Existing captions (English) were kept");
             BulkImportViewModel.ErrorText("invalid_caption", "The caption file is empty")
                 .Should().Be("The caption file couldn’t be used.\nThe caption file is empty");
-            BulkImportViewModel.ErrorText("invalid_caption", "The caption file is 2.5 MB (limit 2 MB)")
-                .Should().Be("The caption file couldn’t be used.\nThe caption file is 2.5 MB (limit 2 MB)");
-            BulkImportViewModel.ErrorText("thumbnail_unreadable", "The thumbnail is 7 MB (limit 6 MB)")
-                .Should().Be("The thumbnail couldn’t be used.\nThe thumbnail is 7 MB (limit 6 MB)");
+            BulkImportViewModel.ErrorText("invalid_caption", "The caption file is 2.5 MiB, 2,621,440 characters (limit 2,097,152 characters)")
+                .Should().Be("The caption file couldn’t be used.\nThe caption file is 2.5 MiB, 2,621,440 characters (limit 2,097,152 characters)");
+            BulkImportViewModel.ErrorText("thumbnail_unreadable", "The thumbnail is 6.1 MiB (limit 6 MiB)")
+                .Should().Be("The thumbnail couldn’t be used.\nThe thumbnail is 6.1 MiB (limit 6 MiB)");
         });
 
         WithCulture("ar", () =>
@@ -451,6 +452,8 @@ public sealed class ImportLinesTests
             {
                 BulkImportViewModel.LogText(L("started", "ExistingCaption:" + tag)),
                 BulkImportViewModel.LogText(L("done", "ExistingCaption:" + tag)),
+                BulkImportViewModel.LogText(L("skipped", "ExistingCaption:" + tag)),
+                BulkImportViewModel.LogText(L("attempt_failed", "ExistingCaption:" + tag, "2", "server", "1", "Bad caption")),
                 BulkImportViewModel.LogText(L("failed", "ExistingCaption:" + tag, "1", "server", "ERR-83WB-2TDV", "Bad caption")),
                 BulkImportViewModel.LogText(L("sidecar_sending_caption", tag, "43008")),
                 BulkImportViewModel.LogText(L("sidecar_caption_outcome", tag, "differs")),
@@ -475,6 +478,9 @@ public sealed class ImportLinesTests
         blocks.Select(b => b.Text).Should().Equal("بدأ إرسال الترجمات", "zz");
         blocks.Select(b => b.Direction).Should().Equal(FlowDirection.RightToLeft, FlowDirection.LeftToRight);
 
+        BulkImportViewModel.LogText(L("skipped", "ExistingCaption:zz")).Should().Be("لا حاجة إلى إرسال الترجمات\nzz");
+        BulkImportViewModel.LogText(L("attempt_failed", "ExistingCaption:zz", "2", "server", "1", "Bad caption"))
+            .Should().StartWith("تعذر إتمام إرسال الترجمات في المحاولة ٢، والتالية بعد ١ ث\nzz\n");
         BulkImportViewModel.LogText(L("sidecar_sending_caption", "zz", "43008")).Should().Be("إرسال الترجمات (٤٢ كيلوبايت)\nzz");
         BulkImportViewModel.LogText(L("sidecar_caption_outcome", "zz", "differs")).Should().Be("بقيت الترجمات الموجودة، والملف المحلي مختلف\nzz");
     });
