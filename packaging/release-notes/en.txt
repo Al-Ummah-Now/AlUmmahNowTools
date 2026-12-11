@@ -1,1 +1,3 @@
-Video upload errors now have a Copy error action that copies the full message and support reference at once, and multi-line errors and logs can be dragged to select across lines.
+Imports waiting on the server now have Recheck and Recheck all actions so you can check status immediately instead of waiting for the next poll.
+Caption and thumbnail steps on already-uploaded videos now log the language, file size, and server outcome, and clear local rejection reasons.
+Fixed concurrent sign-in refreshes during translation and credential storage on Windows so active imports no longer fail with false sign-out errors.
