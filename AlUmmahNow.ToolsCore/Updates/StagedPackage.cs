@@ -1,5 +1,5 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
-using AlUmmahNow.ToolsCore.Import.Sources;
 using AlUmmahNow.ToolsCore.Instance;
 
 namespace AlUmmahNow.ToolsCore.Updates;
@@ -26,8 +26,8 @@ public sealed class StagedPackage
     public string Path { get; }
 
     /// <summary>
-    /// Makes the folder this user's alone (<see cref="PrivateFolder"/>), clears every package it holds (refusing if
-    /// an active updater helper holds <c>applying.lock</c>), and describes the one about to be written there.
+    /// Makes the folder this user's alone (<see cref="PrivateFolder"/>), acquires exclusive ownership of
+    /// <c>applying.lock</c>, clears every package/helper it holds, and describes the one about to be written there.
     /// </summary>
     /// <exception cref="IOException">the folder isn't private or an update is currently in progress</exception>
     public static StagedPackage Prepare(string folder, string fileName, CoreArtifact artifact, string? root = null)
@@ -42,22 +42,40 @@ public sealed class StagedPackage
 
         root ??= PrivateFolder.UserRoot;
         PrivateFolder.Ensure(folder, root);
-        using var lockStream = TryAcquireExistingUpdaterLock(folder, out var lockBusy);
-        if (lockBusy) throw new IOException("update in progress");
+        using var lockStream = TryAcquireUpdaterLock(folder) ?? throw new IOException("update in progress");
         ClearCore(folder);
         return new StagedPackage(System.IO.Path.Combine(folder, fileName), root, artifact);
     }
 
     /// <summary>
     /// Removes packages, half-written files, helper scripts, and temp extraction folders an earlier run left.
-    /// Does nothing if an active updater helper currently holds <c>applying.lock</c>.
+    /// Always acquires exclusive ownership of <c>applying.lock</c> first and fails closed (deletes nothing) if
+    /// the lock cannot be acquired for any reason.
     /// </summary>
     public static void Clear(string folder)
     {
         if (!Directory.Exists(folder)) return;
-        using var lockStream = TryAcquireExistingUpdaterLock(folder, out var lockBusy);
-        if (lockBusy) return;
+        using var lockStream = TryAcquireUpdaterLock(folder);
+        if (lockStream is null) return;
         ClearCore(folder);
+    }
+
+    /// <summary>
+    /// Waits briefly after spawning an out-of-process update helper until it acquires <c>applying.lock</c>,
+    /// eliminating the handoff race window before the parent exits.
+    /// </summary>
+    internal static void WaitForHelperLock(Process process, string stagingDir, TimeSpan timeout)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (DateTime.UtcNow < deadline)
+        {
+            if (InstallGuard.IsUpdaterLockHeld(stagingDir)) return;
+            if (process.HasExited)
+                throw new IOException($"update helper exited before acquiring lock (code {process.ExitCode})");
+            Thread.Sleep(20);
+        }
+        if (!InstallGuard.IsUpdaterLockHeld(stagingDir))
+            throw new IOException("update helper did not acquire lock in time");
     }
 
     private static void ClearCore(string folder)
@@ -78,24 +96,27 @@ public sealed class StagedPackage
         }
     }
 
-    private static FileStream? TryAcquireExistingUpdaterLock(string folder, out bool busy)
+    private static FileStream? TryAcquireUpdaterLock(string folder)
     {
-        busy = false;
         var lockPath = System.IO.Path.Combine(folder, InstallGuard.UpdaterLockFileName);
-        if (!File.Exists(lockPath)) return null;
         try
         {
-            if (new FileInfo(lockPath).LinkTarget is not null || (File.GetAttributes(lockPath) & FileAttributes.ReparsePoint) != 0)
+            if (new FileInfo(lockPath).LinkTarget is not null
+                || (File.Exists(lockPath) && (File.GetAttributes(lockPath) & FileAttributes.ReparsePoint) != 0))
+            {
                 return null;
-            return new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
-        }
-        catch (FileNotFoundException)
-        {
-            return null;
+            }
+            var stream = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
+            if (new FileInfo(lockPath).LinkTarget is not null
+                || (File.GetAttributes(lockPath) & FileAttributes.ReparsePoint) != 0)
+            {
+                stream.Dispose();
+                return null;
+            }
+            return stream;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            if (ReadFailure.Of(ex).Code == "file_in_use") busy = true;
             return null;
         }
     }

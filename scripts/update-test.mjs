@@ -170,6 +170,26 @@ function killApp() {
 		fail(`the app is not running: ${e.message}`);
 	}
 }
+/** True if any process running from a.exe is currently alive. */
+function isAppRunning() {
+	try {
+		if (a.platform === 'macos') {
+			execFileSync('pgrep', ['-f', a.exe], { stdio: 'ignore' });
+			return true;
+		}
+		if (a.platform === 'windows') {
+			const out = execFileSync(
+				'powershell.exe',
+				['-NoProfile', '-NonInteractive', '-Command', '$exe = [IO.Path]::GetFullPath($env:AUN_CHECK_EXE); $name = [IO.Path]::GetFileNameWithoutExtension($exe); $hit = @(Get-Process -Name $name -ErrorAction SilentlyContinue | Where-Object { try { $_.MainModule.FileName -ieq $exe } catch { $false } }).Count; Write-Output $hit'],
+				{ env: { ...process.env, AUN_CHECK_EXE: a.exe }, encoding: 'utf8' },
+			).trim();
+			return Number(out) > 0;
+		}
+		return false;
+	} catch {
+		return false;
+	}
+}
 async function until(what, ms, test) {
 	const end = Date.now() + ms;
 	while (Date.now() < end) {
@@ -220,6 +240,7 @@ async function unchanged() {
 	if (kind === 'zip') checkExeProductVersion(a.from);
 }
 function fail(why) {
+	try { setGuiEnv(false); } catch {}
 	console.error(`::error::update test (${kase}, ${close}): ${why}\nlog:\n${lines().join('\n')}\ncalls:\n${calls.join('\n')}\nreported: ${JSON.stringify(reported)}`);
 	process.exit(1);
 }
@@ -237,8 +258,9 @@ const first = start();
 if (!(await until('the app starts', 60_000, () => lines().some((l) => l === `started ${a.from} self=true`)))) fail(`the installed app is not a self-updating ${a.from}`);
 if (kase === 'ok') {
 	if (!(await until('the update is staged', 180_000, () => lines().some((l) => l === `Ready ${a.to}`)))) fail('never staged');
-	// Started by the updater, not by this script: macOS gives such an app the session's environment, not ours
-	if (close === 'restart') setGuiEnv(true);
+	// Started by the updater, not by this script: macOS gives such an app the session's environment, not ours.
+	// Set for both restart and quit so any erroneous relaunch during quit is also captured in the test log.
+	setGuiEnv(true);
 	await exited(first);
 	if (!lines().includes('stopped')) fail('the work was not stopped');
 	if (busy) await workEnded(true);
@@ -259,6 +281,11 @@ if (kase === 'ok') {
 		} else {
 			// Velopack's updater runs after the exit; starting again before it's done would race it
 			await sleep(20_000);
+		}
+		setGuiEnv(false);
+		if (isAppRunning()) {
+			try { killApp(); } catch {}
+			fail('the updater erroneously relaunched the app during quit (process running)');
 		}
 		if (lines().slice(before).some((l) => l.startsWith('started '))) fail('the updater erroneously relaunched the app during quit');
 		const afterWait = lines().length;

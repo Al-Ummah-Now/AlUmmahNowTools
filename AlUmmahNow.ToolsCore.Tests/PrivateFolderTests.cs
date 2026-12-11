@@ -205,6 +205,30 @@ public sealed class PrivateFolderTests : IDisposable
         Assert.True(File.Exists(lockPath));
     }
 
+    [Fact]
+    public void StagedPackage_clear_creates_applying_lock_when_absent_and_fails_closed_if_lock_cannot_be_opened()
+    {
+        PrivateFolder.Ensure(Folder, _root);
+        var lockPath = Path.Combine(Folder, "applying.lock");
+        var zipPath = Path.Combine(Folder, "tools-2026.12.12-x64.zip");
+        File.WriteAllText(zipPath, "old-pkg");
+        Assert.False(File.Exists(lockPath));
+
+        // Clear acquires & creates applying.lock even when previously absent
+        StagedPackage.Clear(Folder);
+        Assert.False(File.Exists(zipPath));
+        Assert.True(File.Exists(lockPath));
+
+        // If applying.lock cannot be opened (e.g., replaced by a directory or symlink), Clear fails closed and deletes nothing
+        File.Delete(lockPath);
+        Directory.CreateDirectory(lockPath);
+        File.WriteAllText(zipPath, "protected-pkg");
+        StagedPackage.Clear(Folder);
+        Assert.True(File.Exists(zipPath));
+        var artifact = new CoreArtifact("tools", "windows", "x64", "zip", "https://example.com/a", new string('0', 64), 10);
+        Assert.Throws<IOException>(() => StagedPackage.Prepare(Folder, "new.zip", artifact, _root));
+    }
+
     [SupportedOSPlatform("windows")]
     private static void OpenToEveryone(string path)
     {

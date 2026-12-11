@@ -8,10 +8,10 @@ namespace AlUmmahNow.ToolsCore.Updates;
 /// <summary>
 /// Self-updater for Linux portable <c>.tar.gz</c> installs (user-writable folders outside system paths).
 /// Stages and validates the verified <c>.tar.gz</c> inside <see cref="PrivateFolder"/> (rejecting tar-slip,
-/// escaping/chained symlinks, unsafe hardlinks, duplicate/case-colliding entries, special device files, archive
-/// bombs, and missing main executable), then applies on exit via a detached POSIX <c>/bin/sh</c> helper with
-/// mandatory exclusive <c>applying.lock</c>, SHA-256 re-verification, symlink containment, transactional
-/// backup/rollback swap preserving unrelated user files, and relaunch.
+/// escaping/dangling/chained symlinks, unsafe hardlinks, duplicate/case-colliding entries, special device files,
+/// archive bombs, and missing main executable), then applies on exit via a detached POSIX <c>/bin/sh</c> helper
+/// with mandatory exclusive <c>applying.lock</c>, SHA-256 re-verification, streaming bounded extraction, symlink
+/// containment, exclusive manifest replacement, transactional backup/rollback swap, and relaunch.
 /// </summary>
 public sealed class LinuxTarInstaller : IUpdateInstaller
 {
@@ -109,6 +109,7 @@ public sealed class LinuxTarInstaller : IUpdateInstaller
 
         var startInfo = BuildProcessStartInfo(scriptPath, restart, runId);
         using var process = Process.Start(startInfo) ?? throw new IOException("failed to start Linux tar.gz update helper");
+        StagedPackage.WaitForHelperLock(process, _stagingDir, TimeSpan.FromSeconds(3));
     }
 
     internal ProcessStartInfo BuildProcessStartInfo(string scriptPath, bool restart, string runId, int? parentPidOverride = null)
@@ -123,6 +124,8 @@ public sealed class LinuxTarInstaller : IUpdateInstaller
         };
         psi.ArgumentList.Add(scriptPath);
 
+        // Never allow an inherited AUN_UPD_LOCK_HELD to bypass locking in the child helper
+        psi.Environment.Remove("AUN_UPD_LOCK_HELD");
         psi.Environment["AUN_UPD_PID"] = (parentPidOverride ?? Environment.ProcessId).ToString(CultureInfo.InvariantCulture);
         psi.Environment["AUN_UPD_LOCK"] = Path.Combine(_stagingDir, InstallGuard.UpdaterLockFileName);
         psi.Environment["AUN_UPD_PKG"] = _package.Path;
@@ -140,24 +143,47 @@ public sealed class LinuxTarInstaller : IUpdateInstaller
     /// <summary>
     /// POSIX <c>/bin/sh</c> apply script with zero interpolated paths: every parameter comes from <c>AUN_UPD_*</c>
     /// environment variables. Enforces mandatory exclusive <c>applying.lock</c> (<c>flock</c> or <c>python3</c>
-    /// <c>fcntl.flock</c>; fails closed if neither is available), SHA-256 re-verification, archive entry/size/collision
-    /// limits, symlink containment on both payload and live target directory, pre-copy tracking of added files, and
-    /// rollback that preserves the backup directory and suppresses relaunch if any restore step fails.
+    /// <c>fcntl.flock</c>; verifies fd 9 if <c>AUN_UPD_LOCK_HELD=1</c>; fails closed if neither is available),
+    /// SHA-256 re-verification, streaming bounded extraction, existing-referent symlink containment on both payload
+    /// and live target directory, exclusive <c>noclobber</c> sibling manifest temp file, mandatory-backup rollback
+    /// preserving the backup directory and suppressing relaunch if any restore step fails.
     /// </summary>
     internal static string BuildApplyScript() => """
 #!/bin/sh
 set -u
 
-# Mandatory exclusive lock on applying.lock: never run unlocked.
+# Mandatory exclusive lock on applying.lock: never run unlocked and never trust a forged AUN_UPD_LOCK_HELD.
 LOCK_FD_OPEN=0
-if [ "${AUN_UPD_LOCK_HELD:-0}" = "1" ]; then
-    LOCK_FD_OPEN=1
-elif command -v flock >/dev/null 2>&1; then
+if command -v flock >/dev/null 2>&1; then
     exec 9>"$AUN_UPD_LOCK" || exit 0
     flock -n 9 || exit 0
     LOCK_FD_OPEN=1
 elif command -v python3 >/dev/null 2>&1; then
-    exec python3 -c '
+    if [ "${AUN_UPD_LOCK_HELD:-0}" = "1" ]; then
+        python3 -c '
+import fcntl, os, sys
+lock_path = os.environ["AUN_UPD_LOCK"]
+try:
+    s_fd = os.fstat(9)
+    s_path = os.stat(lock_path)
+    if (s_fd.st_dev, s_fd.st_ino) != (s_path.st_dev, s_path.st_ino):
+        sys.exit(1)
+    probe = os.open(lock_path, os.O_RDWR)
+    try:
+        try:
+            fcntl.flock(probe, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # Lock was NOT held: forged AUN_UPD_LOCK_HELD
+            sys.exit(1)
+        except BlockingIOError:
+            pass
+    finally:
+        os.close(probe)
+except OSError:
+    sys.exit(1)
+' || exit 1
+        LOCK_FD_OPEN=1
+    else
+        exec python3 -c '
 import fcntl, os, sys
 lock_path = os.environ["AUN_UPD_LOCK"]
 script_path = os.environ["AUN_UPD_SCRIPT"]
@@ -175,11 +201,13 @@ env = os.environ.copy()
 env["AUN_UPD_LOCK_HELD"] = "1"
 os.execve("/bin/sh", ["/bin/sh", script_path], env)
 '
+    fi
 else
     exit 1
 fi
 
 MAX_ENTRIES=10000
+MAX_TOTAL_BYTES=1073741824
 MAX_TOTAL_KB=1048576
 
 WORK_DIR="$AUN_UPD_STAGING_DIR/extract-$AUN_UPD_RUN_ID"
@@ -189,12 +217,15 @@ PRIOR_LIST="$WORK_DIR/prior.txt"
 TO_BACKUP_LIST="$WORK_DIR/to-backup.txt"
 BACKED_LIST="$WORK_DIR/backed.txt"
 ADDED_LIST="$WORK_DIR/added.txt"
+SYMLINK_TARGETS_LIST="$WORK_DIR/symlink-targets.txt"
 BACKUP_DIR="$AUN_UPD_TARGET_DIR/.aun-update-backup-$AUN_UPD_RUN_ID"
 MANIFEST_PATH="$AUN_UPD_TARGET_DIR/.aun-portable-files.txt"
+MANIFEST_TMP="$AUN_UPD_TARGET_DIR/.aun-portable-files-$AUN_UPD_RUN_ID.tmp"
 
 ABORT_NO_RELAUNCH=0
 SWAP_STARTED=0
 COMMITTED=0
+MANIFEST_TMP_CREATED=0
 ROLLBACK_OK=1
 
 assert_safe_target_path() {
@@ -256,6 +287,10 @@ rollback() {
     if [ -f "$BACKED_LIST" ]; then
         while IFS= read -r rel; do
             [ -n "$rel" ] || continue
+            if [ ! -f "$BACKUP_DIR/$rel" ] && [ ! -L "$BACKUP_DIR/$rel" ]; then
+                ROLLBACK_OK=0
+                continue
+            fi
             allow_link=0
             if [ -L "$BACKUP_DIR/$rel" ]; then allow_link=1; fi
             if ! assert_safe_target_path "$rel" "$allow_link"; then
@@ -268,7 +303,9 @@ rollback() {
             cp -P -p "$BACKUP_DIR/$rel" "$dst" 2>/dev/null || ROLLBACK_OK=0
         done < "$BACKED_LIST"
     fi
-    rm -f "$MANIFEST_PATH.tmp" 2>/dev/null
+    if [ "$MANIFEST_TMP_CREATED" -eq 1 ]; then
+        rm -f "$MANIFEST_TMP" 2>/dev/null
+    fi
     if [ "$ROLLBACK_OK" -eq 1 ]; then
         rm -rf "$BACKUP_DIR" 2>/dev/null
     else
@@ -353,76 +390,219 @@ if [ "$actual_sha" != "$AUN_UPD_SHA256" ]; then
     cleanup_and_exit 1
 fi
 
-# 4. Validate tar members (limits, collisions, tar-slip) and extract into fresh WORK_DIR/payload
+# 4. Bounded streaming extraction into fresh WORK_DIR/payload inside stagingDir
 rm -rf "$WORK_DIR" || cleanup_and_exit 1
 mkdir -p "$PAYLOAD_DIR" || cleanup_and_exit 1
+: > "$SYMLINK_TARGETS_LIST" || cleanup_and_exit 1
 
-tar -tzf "$AUN_UPD_PKG" > "$WORK_DIR/members.txt" || cleanup_and_exit 1
-member_count=$(wc -l < "$WORK_DIR/members.txt" | tr -d '[:space:]')
-if [ "$member_count" -gt "$MAX_ENTRIES" ]; then
-    cleanup_and_exit 1
+if command -v python3 >/dev/null 2>&1; then
+    python3 -c '
+import os, sys, tarfile
+
+pkg = sys.argv[1]
+payload = os.path.realpath(sys.argv[2])
+exe_name = sys.argv[3]
+max_entries = int(sys.argv[4])
+max_bytes = int(sys.argv[5])
+symlink_targets_out = sys.argv[6]
+
+def norm_rel(raw, allow_trailing):
+    if not raw or "\0" in raw or "\r" in raw or "\n" in raw or "\\" in raw:
+        return None
+    if raw.startswith("/"):
+        return None
+    u = raw.rstrip("/") if allow_trailing else raw
+    while u.startswith("./"):
+        u = u[2:]
+    if u in ("", "."):
+        return ""
+    if u.startswith("/"):
+        return None
+    parts = u.split("/")
+    for seg in parts:
+        if seg in ("", ".", "..") or ":" in seg:
+            return None
+    return "/".join(parts)
+
+seen_lower = set()
+non_dirs = set()
+regular_sizes = {}
+symlinks = []
+hardlinks = []
+all_paths = []
+entry_count = 0
+total_bytes = 0
+
+with tarfile.open(pkg, "r:gz") as tf:
+    for m in tf:
+        entry_count += 1
+        if entry_count > max_entries:
+            sys.exit(1)
+        is_dir = m.isdir()
+        if not (m.isreg() or is_dir or m.issym() or m.islnk()):
+            sys.exit(1)
+        if is_dir and m.name in (".", "./"):
+            continue
+        rel = norm_rel(m.name, is_dir)
+        if rel is None:
+            sys.exit(1)
+        if rel == "":
+            if is_dir:
+                continue
+            sys.exit(1)
+        low = rel.lower()
+        if low in seen_lower:
+            sys.exit(1)
+        seen_lower.add(low)
+        all_paths.append(rel)
+        parts = rel.split("/")
+        for i in range(1, len(parts)):
+            if "/".join(parts[:i]) in non_dirs:
+                sys.exit(1)
+        dst = os.path.join(payload, rel)
+        if is_dir:
+            os.makedirs(dst, exist_ok=True)
+            continue
+        non_dirs.add(rel)
+        if m.issym():
+            if not m.linkname or m.linkname.startswith("/") or "\0" in m.linkname or "\r" in m.linkname or "\n" in m.linkname or "\\" in m.linkname:
+                sys.exit(1)
+            symlinks.append((rel, m.linkname))
+            continue
+        if m.islnk():
+            if not m.linkname or m.linkname.startswith("/") or "\0" in m.linkname or "\r" in m.linkname or "\n" in m.linkname or "\\" in m.linkname:
+                sys.exit(1)
+            hardlinks.append((rel, m.linkname))
+            continue
+        if m.size < 0 or total_bytes + m.size > max_bytes:
+            sys.exit(1)
+        parent = os.path.dirname(dst)
+        if parent:
+            os.makedirs(parent, exist_ok=True)
+        src = tf.extractfile(m)
+        if src is None:
+            sys.exit(1)
+        written = 0
+        with src, open(dst, "wb") as out:
+            while True:
+                chunk = src.read(65536)
+                if not chunk:
+                    break
+                written += len(chunk)
+                total_bytes += len(chunk)
+                if total_bytes > max_bytes:
+                    sys.exit(1)
+                out.write(chunk)
+        os.chmod(dst, (m.mode & 0o777) or 0o644)
+        regular_sizes[rel] = written
+
+for p in all_paths:
+    parts = p.split("/")
+    for i in range(1, len(parts)):
+        if "/".join(parts[:i]) in non_dirs:
+            sys.exit(1)
+
+for rel, target_raw in hardlinks:
+    trel = norm_rel(target_raw, False)
+    if not trel or trel not in regular_sizes:
+        sys.exit(1)
+    total_bytes += regular_sizes[trel]
+    if total_bytes > max_bytes:
+        sys.exit(1)
+    dst = os.path.join(payload, rel)
+    parent = os.path.dirname(dst)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    os.link(os.path.join(payload, trel), dst)
+
+for rel, linkname in symlinks:
+    dst = os.path.join(payload, rel)
+    parent = os.path.dirname(dst)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    os.symlink(linkname, dst)
+
+resolved_targets = []
+for rel, _ in symlinks:
+    dst = os.path.join(payload, rel)
+    resolved = os.path.realpath(dst)
+    if resolved == payload or not resolved.startswith(payload + os.sep):
+        sys.exit(1)
+    if not os.path.exists(resolved):
+        sys.exit(1)
+    resolved_targets.append(os.path.relpath(resolved, payload).replace(os.sep, "/"))
+
+if exe_name not in regular_sizes:
+    sys.exit(1)
+
+with open(symlink_targets_out, "w", encoding="utf-8") as f:
+    for r in sorted(set(resolved_targets)):
+        f.write(r + "\n")
+' "$AUN_UPD_PKG" "$PAYLOAD_DIR" "$AUN_UPD_EXE_NAME" "$MAX_ENTRIES" "$MAX_TOTAL_BYTES" "$SYMLINK_TARGETS_LIST" || cleanup_and_exit 1
+else
+    # Shell-only fallback: pre-check member count, collisions, safe names, and declared byte budget before tar -xzf
+    tar -tvzf "$AUN_UPD_PKG" > "$WORK_DIR/verbose.txt" || cleanup_and_exit 1
+    tar -tzf "$AUN_UPD_PKG" > "$WORK_DIR/members.txt" || cleanup_and_exit 1
+    member_count=$(wc -l < "$WORK_DIR/members.txt" | tr -d '[:space:]')
+    if [ "$member_count" -gt "$MAX_ENTRIES" ]; then
+        cleanup_and_exit 1
+    fi
+    declared_bytes=$(awk '{ if ($3 ~ /^[0-9]+$/) sum += $3 } END { printf "%.0f", sum + 0 }' "$WORK_DIR/verbose.txt")
+    if [ "$declared_bytes" -gt "$MAX_TOTAL_BYTES" ]; then
+        cleanup_and_exit 1
+    fi
+    : > "$WORK_DIR/norm-lower.txt" || cleanup_and_exit 1
+    bad_member=0
+    while IFS= read -r member; do
+        case "$member" in
+            /*|..|../*|*/..|*/../*|*\\*|*:*)
+                bad_member=1
+                break
+                ;;
+        esac
+        norm=$(printf '%s' "$member" | sed -e 's|^\./||' -e 's|/$||')
+        if [ -z "$norm" ] || [ "$norm" = "." ]; then continue; fi
+        printf '%s\n' "$norm" | tr 'A-Z' 'a-z' >> "$WORK_DIR/norm-lower.txt"
+    done < "$WORK_DIR/members.txt"
+    if [ "$bad_member" -ne 0 ]; then
+        cleanup_and_exit 1
+    fi
+    raw_lines=$(wc -l < "$WORK_DIR/norm-lower.txt" | tr -d '[:space:]')
+    uniq_lines=$(LC_ALL=C sort -u "$WORK_DIR/norm-lower.txt" | wc -l | tr -d '[:space:]')
+    if [ "$raw_lines" != "$uniq_lines" ]; then
+        cleanup_and_exit 1
+    fi
+
+    tar -xzf "$AUN_UPD_PKG" -C "$PAYLOAD_DIR" || cleanup_and_exit 1
+    total_kb=$(du -sk "$PAYLOAD_DIR" | awk '{print $1}') || cleanup_and_exit 1
+    if [ "$total_kb" -gt "$MAX_TOTAL_KB" ]; then
+        cleanup_and_exit 1
+    fi
+
+    payload_real=$(cd "$PAYLOAD_DIR" && pwd -P) || cleanup_and_exit 1
+    find "$PAYLOAD_DIR" -type l > "$WORK_DIR/symlinks.txt" || cleanup_and_exit 1
+    while IFS= read -r sl; do
+        [ -n "$sl" ] || continue
+        sl_target=$(readlink "$sl" 2>/dev/null) || cleanup_and_exit 1
+        case "$sl_target" in
+            /*) cleanup_and_exit 1 ;;
+        esac
+        sl_parent=$(cd "$(dirname "$sl")" && cd "$(dirname "$sl_target")" 2>/dev/null && pwd -P) || cleanup_and_exit 1
+        sl_resolved="$sl_parent/$(basename "$sl_target")"
+        case "$sl_resolved" in
+            "$payload_real"/*) ;;
+            *) cleanup_and_exit 1 ;;
+        esac
+        if [ ! -e "$sl_resolved" ]; then
+            cleanup_and_exit 1
+        fi
+        printf '%s\n' "${sl_resolved#"$payload_real/"}" >> "$SYMLINK_TARGETS_LIST"
+    done < "$WORK_DIR/symlinks.txt"
 fi
 
-: > "$WORK_DIR/norm-lower.txt" || cleanup_and_exit 1
-bad_member=0
-while IFS= read -r member; do
-    case "$member" in
-        /*|..|../*|*/..|*/../*|*\\*|*:*)
-            bad_member=1
-            break
-            ;;
-    esac
-    norm=$(printf '%s' "$member" | sed -e 's|^\./||' -e 's|/$||')
-    if [ -z "$norm" ] || [ "$norm" = "." ]; then continue; fi
-    printf '%s\n' "$norm" | tr 'A-Z' 'a-z' >> "$WORK_DIR/norm-lower.txt"
-done < "$WORK_DIR/members.txt"
-if [ "$bad_member" -ne 0 ]; then
-    cleanup_and_exit 1
-fi
-raw_lines=$(wc -l < "$WORK_DIR/norm-lower.txt" | tr -d '[:space:]')
-uniq_lines=$(LC_ALL=C sort -u "$WORK_DIR/norm-lower.txt" | wc -l | tr -d '[:space:]')
-if [ "$raw_lines" != "$uniq_lines" ]; then
-    cleanup_and_exit 1
-fi
-
-tar -xzf "$AUN_UPD_PKG" -C "$PAYLOAD_DIR" || cleanup_and_exit 1
 if [ ! -f "$PAYLOAD_DIR/$AUN_UPD_EXE_NAME" ] || [ -L "$PAYLOAD_DIR/$AUN_UPD_EXE_NAME" ]; then
     cleanup_and_exit 1
 fi
-
-total_kb=$(du -sk "$PAYLOAD_DIR" | awk '{print $1}') || cleanup_and_exit 1
-if [ "$total_kb" -gt "$MAX_TOTAL_KB" ]; then
-    cleanup_and_exit 1
-fi
-
-# Verify no extracted directory is a symlink and every symlink resolves strictly inside PAYLOAD_DIR
-payload_real=$(cd "$PAYLOAD_DIR" && pwd -P) || cleanup_and_exit 1
-find "$PAYLOAD_DIR" -type l > "$WORK_DIR/symlinks.txt" || cleanup_and_exit 1
-while IFS= read -r sl; do
-    [ -n "$sl" ] || continue
-    if [ -d "$sl" ]; then
-        cleanup_and_exit 1
-    fi
-    sl_target=$(readlink "$sl" 2>/dev/null) || cleanup_and_exit 1
-    case "$sl_target" in
-        /*) cleanup_and_exit 1 ;;
-    esac
-    if command -v python3 >/dev/null 2>&1; then
-        python3 -c '
-import os, sys
-root = os.path.realpath(sys.argv[1])
-resolved = os.path.realpath(sys.argv[2])
-if resolved != root and not resolved.startswith(root + os.sep):
-    sys.exit(1)
-' "$payload_real" "$sl" || cleanup_and_exit 1
-    else
-        sl_parent=$(cd "$(dirname "$sl")" && cd "$(dirname "$sl_target")" 2>/dev/null && pwd -P) || cleanup_and_exit 1
-        case "$sl_parent/" in
-            "$payload_real/"*) ;;
-            *) cleanup_and_exit 1 ;;
-        esac
-    fi
-done < "$WORK_DIR/symlinks.txt"
 
 : > "$NEW_LIST" || cleanup_and_exit 1
 : > "$PRIOR_LIST" || cleanup_and_exit 1
@@ -430,6 +610,12 @@ done < "$WORK_DIR/symlinks.txt"
 : > "$ADDED_LIST" || cleanup_and_exit 1
 
 (cd "$PAYLOAD_DIR" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort) > "$NEW_LIST" || cleanup_and_exit 1
+
+# Verify every symlink's resolved target path is also safe inside live targetDir
+while IFS= read -r ref_rel; do
+    [ -n "$ref_rel" ] || continue
+    assert_safe_target_path "$ref_rel" 1 || cleanup_and_exit 1
+done < "$SYMLINK_TARGETS_LIST"
 
 # 5. Read prior manifest (rejecting symlink, ignoring any traversal/rooted entries)
 if [ -L "$MANIFEST_PATH" ]; then
@@ -475,9 +661,7 @@ while IFS= read -r rel; do
         cleanup_and_exit 1
     fi
     mkdir -p "$(dirname "$dst")" || cleanup_and_exit 1
-    existed=0
     if grep -Fxq -- "$rel" "$BACKED_LIST"; then
-        existed=1
         rm -f "$dst" || cleanup_and_exit 1
     else
         # Record newly added path BEFORE copy so a partial/interrupted copy is removed during rollback
@@ -498,11 +682,13 @@ while IFS= read -r rel; do
     fi
 done < "$PRIOR_LIST"
 
-if [ -L "$MANIFEST_PATH" ] || [ -L "$MANIFEST_PATH.tmp" ]; then
+if [ -L "$MANIFEST_PATH" ] || [ -e "$MANIFEST_TMP" ] || [ -L "$MANIFEST_TMP" ]; then
     cleanup_and_exit 1
 fi
-cp "$NEW_LIST" "$MANIFEST_PATH.tmp" || cleanup_and_exit 1
-mv -f "$MANIFEST_PATH.tmp" "$MANIFEST_PATH" || cleanup_and_exit 1
+(set -C; cat "$NEW_LIST" > "$MANIFEST_TMP") || cleanup_and_exit 1
+MANIFEST_TMP_CREATED=1
+mv -f "$MANIFEST_TMP" "$MANIFEST_PATH" || cleanup_and_exit 1
+MANIFEST_TMP_CREATED=0
 COMMITTED=1
 
 cleanup_and_exit 0
