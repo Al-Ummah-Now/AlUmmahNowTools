@@ -67,29 +67,61 @@ public sealed class StagedPackage
     /// throwing; if settlement cannot be confirmed, throws <see cref="HelperHandoffIndeterminateException"/> so the
     /// caller suppresses fallback relaunch rather than colliding with a still-running helper.
     /// </summary>
-    internal static void WaitForHelperLock(Process process, string stagingDir, string readyPath, string runId, TimeSpan timeout)
+    internal static void WaitForHelperLock(
+        Process process,
+        string stagingDir,
+        string readyPath,
+        string runId,
+        TimeSpan timeout,
+        Action<Process>? killOverride = null)
     {
-        var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline)
+        try
         {
-            if (process.HasExited)
+            var deadline = DateTime.UtcNow + timeout;
+            while (DateTime.UtcNow < deadline)
             {
-                TryDeleteFile(readyPath);
-                throw new IOException($"update helper exited before acquiring lock (code {process.ExitCode})");
+                if (process.HasExited)
+                {
+                    TryDeleteFile(readyPath);
+                    throw new IOException($"update helper exited before acquiring lock (code {process.ExitCode})");
+                }
+                if (IsReadyAck(readyPath, runId) && InstallGuard.IsUpdaterLockHeld(stagingDir) && !process.HasExited)
+                    return;
+                Thread.Sleep(20);
             }
-            if (IsReadyAck(readyPath, runId) && InstallGuard.IsUpdaterLockHeld(stagingDir) && !process.HasExited)
+            if (!process.HasExited && IsReadyAck(readyPath, runId) && InstallGuard.IsUpdaterLockHeld(stagingDir) && !process.HasExited)
                 return;
-            Thread.Sleep(20);
         }
-        if (!process.HasExited && IsReadyAck(readyPath, runId) && InstallGuard.IsUpdaterLockHeld(stagingDir) && !process.HasExited)
-            return;
+        catch (IOException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Fall through to confirmed settlement before deciding whether fallback relaunch is safe
+        }
 
         var settled = false;
         try
         {
             if (!process.HasExited)
             {
-                process.Kill(entireProcessTree: true);
+                if (killOverride is not null)
+                {
+                    killOverride(process);
+                }
+                else
+                {
+                    try
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
+                    catch (Exception)
+                    {
+                        // Tree kill can throw AggregateException (e.g. partial signal refusal on Unix); try killing the helper directly
+                        try { if (!process.HasExited) process.Kill(); } catch { }
+                    }
+                }
                 settled = process.WaitForExit(2000) || process.HasExited;
             }
             else
@@ -97,7 +129,7 @@ public sealed class StagedPackage
                 settled = true;
             }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        catch (Exception)
         {
             try { settled = process.HasExited; } catch { settled = false; }
         }
