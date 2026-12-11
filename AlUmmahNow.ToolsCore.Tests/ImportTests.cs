@@ -620,9 +620,14 @@ internal sealed class FakeServer : HttpMessageHandler
 internal sealed class RecordingContext : IStepContext
 {
     public readonly List<(LogLevel Level, string Text, string Code)> Lines = new();
+    public readonly List<(LogLevel Level, string Code, string Text, string[] Args)> Entries = new();
     public int Saves;
     public double LastProgress;
-    public void Log(LogLevel level, string code, string text, params string[] args) => Lines.Add((level, text, code));
+    public void Log(LogLevel level, string code, string text, params string[] args)
+    {
+        Lines.Add((level, text, code));
+        Entries.Add((level, code, text, args));
+    }
     public void Progress(double fraction) => LastProgress = fraction;
     public void Save() => Saves++;
     public TimeSpan? LaterDelay;
@@ -1171,12 +1176,102 @@ public class UploadStepTests
         Assert.Equal(4, server.Calls.Count(c => c.Path == "/api/admin/import/items/item-old/existing-sidecar"));
         Assert.Empty(server.Uploads);
         Assert.DoesNotContain(server.Calls, c => c.Path.Contains("/tus", StringComparison.Ordinal));
+        var log = resumed.LogLines(item.Id);
+        Assert.Contains(log, l => l.Code == "started" && l.Args is ["ExistingCaption:ar"]);
+        Assert.Contains(log, l => l.Code == "failed" && l.Args is ["ExistingCaption:ar", ..]);
+        Assert.Contains(log, l => l.Code == "retry" && l.Args is ["ExistingCaption:ar"]);
+        Assert.Contains(log, l => l.Code == "done" && l.Args is ["ExistingCaption:en"]);
+        Assert.Contains(log, l => l.Code == "sidecar_sending_thumbnail" && l.Args is ["5"]);
+        Assert.Contains(log, l => l.Code == "sidecar_thumbnail_outcome" && l.Args is ["added"]);
+        Assert.Contains(log, l => l.Code == "sidecar_sending_caption" && l.Args is ["en", "7"]);
+        Assert.Contains(log, l => l.Code == "sidecar_caption_outcome" && l.Args is ["en", "differs"]);
+        Assert.Contains(log, l => l.Code == "sidecar_caption_outcome" && l.Args is ["ar", "added"]);
 
         static Task RunUntil(ImportQueue queue, Func<bool> done) => Temp.WaitUntil(() =>
         {
             queue.Pump();
             return done();
         });
+    }
+
+    [Fact]
+    public async Task Existing_sidecar_validation_distinguishes_empty_and_oversized_files_with_actual_size()
+    {
+        var server = new FakeServer { AlreadyImportedSha = new string('a', 64) };
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
+        var (item, path) = Item(100, server.AlreadyImportedSha);
+        item.AlreadyImported = true;
+        item.ServerItemId = "item-old";
+        var dir = Path.GetDirectoryName(path)!;
+        var name = Path.GetFileNameWithoutExtension(path);
+
+        // Empty (0-byte) caption
+        var emptyCaption = Temp.Write(dir, name + ".en.srt", "");
+        item.Video = item.Video with { Captions = [new CaptionFile("en", emptyCaption)] };
+        item.Steps = [new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "en", Status = StepStatus.Running }];
+        var emptyErr = await Assert.ThrowsAsync<StepFailedException>(() =>
+            new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal("invalid_caption", emptyErr.Code);
+        Assert.Equal("The caption file is empty", emptyErr.Message);
+        Assert.False(emptyErr.Retryable);
+
+        // Whitespace-only caption
+        Temp.Write(dir, name + ".en.srt", "   \r\n\t  ");
+        var blankErr = await Assert.ThrowsAsync<StepFailedException>(() =>
+            new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal("invalid_caption", blankErr.Code);
+        Assert.Equal("The caption file is empty", blankErr.Message);
+
+        // Oversized caption (> 2 MB)
+        var bigCaptionBytes = new byte[2_621_440]; // 2.5 MB
+        Array.Fill(bigCaptionBytes, (byte)'a');
+        File.WriteAllBytes(emptyCaption, bigCaptionBytes);
+        var bigCaptionErr = await Assert.ThrowsAsync<StepFailedException>(() =>
+            new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal("invalid_caption", bigCaptionErr.Code);
+        Assert.Equal("The caption file is 2.5 MB (limit 2 MB)", bigCaptionErr.Message);
+        Assert.False(bigCaptionErr.Retryable);
+
+        // Oversized thumbnail (> 6 MB)
+        var bigThumb = Temp.Bytes(dir, name + ".jpg", 7_340_032); // 7 MB
+        item.Video = item.Video with { ThumbnailPath = bigThumb };
+        item.Steps = [new StepState { Kind = ImportStepKind.ExistingThumbnail, Status = StepStatus.Running }];
+        var bigThumbErr = await Assert.ThrowsAsync<StepFailedException>(() =>
+            new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal("thumbnail_unreadable", bigThumbErr.Code);
+        Assert.Equal("The thumbnail is 7 MB (limit 6 MB)", bigThumbErr.Message);
+        Assert.False(bigThumbErr.Retryable);
+    }
+
+    [Theory]
+    [InlineData("added", "Thumbnail added to the existing video", "Captions (en) added to the existing video")]
+    [InlineData("unchanged", "Thumbnail already matches the existing video", "Captions (en) already match the existing video")]
+    [InlineData("differs", "Existing thumbnail was kept; the local file differs", "Existing captions (en) were kept; the local file differs")]
+    [InlineData("kept", "Existing thumbnail was kept", "Existing captions (en) were kept")]
+    public async Task Existing_sidecar_logs_sending_size_and_server_outcome(string outcome, string expectedThumb, string expectedCaption)
+    {
+        var server = new FakeServer { ExistingSidecar = _ => (HttpStatusCode.OK, outcome) };
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
+        var (item, path) = Item(100, new string('a', 64));
+        item.AlreadyImported = true;
+        item.ServerItemId = "item-old";
+        var dir = Path.GetDirectoryName(path)!;
+        var name = Path.GetFileNameWithoutExtension(path);
+        var thumb = Temp.Bytes(dir, name + ".jpg", 131_072); // 128 KB
+        var caption = Temp.Write(dir, name + ".en.srt", new string('a', 43_008)); // 42 KB
+        item.Video = item.Video with { ThumbnailPath = thumb, Captions = [new CaptionFile("en", caption)] };
+
+        item.Steps = [new StepState { Kind = ImportStepKind.ExistingThumbnail, Status = StepStatus.Running }];
+        var thumbCtx = new RecordingContext();
+        Assert.Equal(StepResult.Done, await new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail).RunAsync(item, thumbCtx, default));
+        Assert.Contains(thumbCtx.Entries, l => l.Code == "sidecar_sending_thumbnail" && l.Text == "Sending thumbnail (128 KB)" && l.Args is ["131072"]);
+        Assert.Contains(thumbCtx.Entries, l => l.Code == "sidecar_thumbnail_outcome" && l.Text == expectedThumb && l.Args is [var o] && o == outcome);
+
+        item.Steps = [new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "en", Status = StepStatus.Running }];
+        var captionCtx = new RecordingContext();
+        Assert.Equal(StepResult.Done, await new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, captionCtx, default));
+        Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_sending_caption" && l.Text == "Sending captions (en, 42 KB)" && l.Args is ["en", "43008"]);
+        Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_caption_outcome" && l.Text == expectedCaption && l.Args is ["en", var o] && o == outcome);
     }
 
     [Fact]

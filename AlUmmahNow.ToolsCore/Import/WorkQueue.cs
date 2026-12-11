@@ -733,8 +733,18 @@ public sealed class ImportQueue : IDisposable
         step.ReadError = null;
         step.Retryable = null;
         step.WaitingOnServer = false;
-        AppendLog(item, LogLevel.Info, "retry", $"Retry: {step.Kind}", step.Kind.ToString());
+        AppendLog(item, LogLevel.Info, "retry", $"Retry: {StepLogText(step)}", StepLogKey(step));
     }
+
+    internal static string StepLogKey(StepState step) =>
+        step.Kind == ImportStepKind.ExistingCaption && !string.IsNullOrWhiteSpace(step.CaptionLanguage)
+            ? $"{step.Kind}:{step.CaptionLanguage}"
+            : step.Kind.ToString();
+
+    private static string StepLogText(StepState step) =>
+        step.Kind == ImportStepKind.ExistingCaption && !string.IsNullOrWhiteSpace(step.CaptionLanguage)
+            ? $"{step.Kind} ({step.CaptionLanguage})"
+            : step.Kind.ToString();
 
     /// <summary>Off this thread: what a step does when it is cancelled must not run under the queue's lock.</summary>
     private static void Cancel(CancellationTokenSource cts) =>
@@ -1079,8 +1089,8 @@ public sealed class ImportQueue : IDisposable
                 if (step.Kind == ImportStepKind.Encode) item.EncodeRun = item.ServerEncodes;
                 if (!step.WaitingOnServer)
                 {
-                    if (step.Attempts == 1) AppendLog(item, LogLevel.Info, "started", $"{step.Kind}: started", step.Kind.ToString());
-                    else AppendLog(item, LogLevel.Info, "attempt", $"{step.Kind}: attempt {step.Attempts}", step.Kind.ToString(), step.Attempts.ToString(CultureInfo.InvariantCulture));
+                    if (step.Attempts == 1) AppendLog(item, LogLevel.Info, "started", $"{StepLogText(step)}: started", StepLogKey(step));
+                    else AppendLog(item, LogLevel.Info, "attempt", $"{StepLogText(step)}: attempt {step.Attempts}", StepLogKey(step), step.Attempts.ToString(CultureInfo.InvariantCulture));
                 }
 
                 var cts = new CancellationTokenSource();
@@ -1162,7 +1172,7 @@ public sealed class ImportQueue : IDisposable
                 step.Status = StepStatus.Pending;
                 step.Attempts = Math.Max(0, step.Attempts - 1);
                 step.WaitingOnServer = wasWaiting;
-                if (Contains(item)) AppendLog(item, LogLevel.Info, "stopped", $"{step.Kind}: stopped", step.Kind.ToString());
+                if (Contains(item)) AppendLog(item, LogLevel.Info, "stopped", $"{StepLogText(step)}: stopped", StepLogKey(step));
                 Finish(item);
             }
             Notify(item.Id);
@@ -1195,7 +1205,7 @@ public sealed class ImportQueue : IDisposable
                 // Who encodes it was changed as this ended: it runs again for that, and gives up what this run made
                 step.Status = StepStatus.Pending;
                 step.Attempts = Math.Max(0, step.Attempts - 1);
-                AppendLog(item, LogLevel.Info, "stopped", $"{step.Kind}: stopped", step.Kind.ToString());
+                AppendLog(item, LogLevel.Info, "stopped", $"{StepLogText(step)}: stopped", StepLogKey(step));
             }
             else if (failure is null && result == StepResult.Later)
             {
@@ -1205,7 +1215,7 @@ public sealed class ImportQueue : IDisposable
                 step.Attempts = Math.Max(0, step.Attempts - 1);
                 step.WaitingOnServer = true;
                 step.NextAttemptAt = _time.GetUtcNow() + (context.LaterDelay ?? TimeSpan.FromSeconds(30));
-                if (first) AppendLog(item, LogLevel.Info, "server_working", $"{step.Kind}: the server is working on the file; the app looks again now and then", step.Kind.ToString());
+                if (first) AppendLog(item, LogLevel.Info, "server_working", $"{StepLogText(step)}: the server is working on the file; the app looks again now and then", StepLogKey(step));
             }
             else if (failure is null)
             {
@@ -1215,8 +1225,8 @@ public sealed class ImportQueue : IDisposable
                 step.ReadError = null;
                 step.Retryable = null;
                 item.Progress = 1;
-                if (result == StepResult.Skipped) AppendLog(item, LogLevel.Info, "skipped", $"{step.Kind}: nothing to do", step.Kind.ToString());
-                else AppendLog(item, LogLevel.Info, "done", $"{step.Kind}: done", step.Kind.ToString());
+                if (result == StepResult.Skipped) AppendLog(item, LogLevel.Info, "skipped", $"{StepLogText(step)}: nothing to do", StepLogKey(step));
+                else AppendLog(item, LogLevel.Info, "done", $"{StepLogText(step)}: done", StepLogKey(step));
                 if (result == StepResult.SkipRest)
                 {
                     foreach (var later in item.Steps.Where(s => s.Status == StepStatus.Pending)) later.Status = StepStatus.Skipped;
@@ -1246,7 +1256,7 @@ public sealed class ImportQueue : IDisposable
                     step.Status = StepStatus.Pending;
                     step.NextAttemptAt = _time.GetUtcNow() + wait;
                     var seconds = Math.Ceiling(wait.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    AppendLog(item, LogLevel.Warning, "attempt_failed", $"{step.Kind}: attempt {step.Attempts} failed: {message}. Next try in {seconds} s", [step.Kind.ToString(), attempts, code, seconds, message, .. read]);
+                    AppendLog(item, LogLevel.Warning, "attempt_failed", $"{StepLogText(step)}: attempt {step.Attempts} failed: {message}. Next try in {seconds} s", [StepLogKey(step), attempts, code, seconds, message, .. read]);
                 }
                 else
                 {
@@ -1254,7 +1264,7 @@ public sealed class ImportQueue : IDisposable
                     // Failed for good just as it was paused: it reads Failed, and Resume all has nothing to do with it
                     if (!step.CanTryAgain) item.Paused = false;
                     reference = StepFailedException.Answers(failure) ? "" : ErrorReport.NewRef();
-                    AppendLog(item, LogLevel.Error, "failed", $"{step.Kind}: failed after {step.Attempts} attempt(s): {message}" + (reference.Length > 0 ? $" (reference {reference})" : ""), [step.Kind.ToString(), attempts, code, reference, message, .. read]);
+                    AppendLog(item, LogLevel.Error, "failed", $"{StepLogText(step)}: failed after {step.Attempts} attempt(s): {message}" + (reference.Length > 0 ? $" (reference {reference})" : ""), [StepLogKey(step), attempts, code, reference, message, .. read]);
                     logSnapshot = HistoryLocked(item);
                 }
             }

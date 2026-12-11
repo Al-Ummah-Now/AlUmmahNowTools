@@ -368,4 +368,87 @@ public sealed class ImportLinesTests
         WithCulture("en-US", () => BulkImportViewModel.LogText(line).Should().Be("Sending the encoded video (700 MB) as 8 files, the form the server plays"));
         WithCulture("ar", () => BulkImportViewModel.LogText(line).Should().Be("إرسال المرئي المرمّز (٧٠٠ ميغابايت) في ملفات عددها ٨، بالشكل الذي يعرضه الخادم"));
     }
+
+    [Fact]
+    public void Existing_sidecar_log_lines_show_language_size_and_outcomes_in_English_and_Arabic()
+    {
+        LogLine L(string code, params string[] args) => new(DateTimeOffset.UtcNow, LogLevel.Info, "fallback", code, args);
+
+        WithCulture("en-US", () =>
+        {
+            BulkImportViewModel.LogText(L("started", "ExistingCaption:en")).Should().Be("Started captions (English)");
+            BulkImportViewModel.LogText(L("done", "ExistingCaption:ar")).Should().Be("Finished captions (Arabic)");
+            BulkImportViewModel.LogText(L("failed", "ExistingCaption:en", "1", "server", "ERR-83WB-2TDV", "The caption file could not be read (422 invalid_caption)"))
+                .Should().StartWith("Stopped captions (English) after 1 attempt\nThe server said no.\nThe caption file could not be read (422 invalid_caption)\nReference ERR-83WB-2TDV");
+            BulkImportViewModel.LogText(L("sidecar_sending_thumbnail", "131072")).Should().Be("Sending thumbnail (128 KB)");
+            BulkImportViewModel.LogText(L("sidecar_sending_caption", "en", "43008")).Should().Be("Sending captions (English, 42 KB)");
+            BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "added")).Should().Be("Thumbnail added to the existing video");
+            BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "kept")).Should().Be("Existing thumbnail was kept");
+            BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "unchanged")).Should().Be("Thumbnail already matches the existing video");
+            BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "differs")).Should().Be("Existing thumbnail was kept; the local file differs");
+            BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "added")).Should().Be("Captions (English) added to the existing video");
+            BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "unchanged")).Should().Be("Captions (English) already match the existing video");
+            BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "differs")).Should().Be("Existing captions (English) were kept; the local file differs");
+            BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "kept")).Should().Be("Existing captions (English) were kept");
+            BulkImportViewModel.ErrorText("invalid_caption", "The caption file is empty")
+                .Should().Be("The caption file couldn’t be used.\nThe caption file is empty");
+            BulkImportViewModel.ErrorText("invalid_caption", "The caption file is 2.5 MB (limit 2 MB)")
+                .Should().Be("The caption file couldn’t be used.\nThe caption file is 2.5 MB (limit 2 MB)");
+            BulkImportViewModel.ErrorText("thumbnail_unreadable", "The thumbnail is 7 MB (limit 6 MB)")
+                .Should().Be("The thumbnail couldn’t be used.\nThe thumbnail is 7 MB (limit 6 MB)");
+        });
+
+        WithCulture("ar", () =>
+        {
+            var arabicLines = new[]
+            {
+                BulkImportViewModel.LogText(L("started", "ExistingCaption:en")),
+                BulkImportViewModel.LogText(L("done", "ExistingCaption:ar")),
+                BulkImportViewModel.LogText(L("sidecar_sending_thumbnail", "131072")),
+                BulkImportViewModel.LogText(L("sidecar_sending_caption", "en", "43008")),
+                BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "added")),
+                BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "kept")),
+                BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "unchanged")),
+                BulkImportViewModel.LogText(L("sidecar_thumbnail_outcome", "differs")),
+                BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "added")),
+                BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "unchanged")),
+                BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "differs")),
+                BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "kept")),
+                BulkImportViewModel.ErrorText("invalid_caption", null),
+                BulkImportViewModel.ErrorText("thumbnail_unreadable", null),
+            };
+            foreach (var text in arabicLines)
+            {
+                text.Should().NotStartWith("ImportLog_").And.NotStartWith("ImportStep_").And.NotStartWith("ImportError_");
+                text.Should().NotMatchRegex("[A-Za-z]", "Arabic log lines must not mix Latin text");
+                text.Should().NotMatchRegex("[\u200E\u200F\u202A-\u202E\u2066-\u2069]", "no bidi control marks");
+                text.Should().NotMatchRegex("[\u064B-\u065F\u0670]", "no Arabic diacritics that Uno draws as boxes");
+            }
+            arabicLines[0].Should().Be("بدأ الترجمات (الإنجليزية)");
+            arabicLines[1].Should().Be("اكتمل الترجمات (العربية)");
+            arabicLines[2].Should().Be("إرسال الصورة المصغرة (١٢٨ كيلوبايت)");
+            arabicLines[3].Should().Be("إرسال الترجمات (الإنجليزية، ٤٢ كيلوبايت)");
+            BulkImportViewModel.ErrorText("invalid_caption", "The caption file is empty")
+                .Should().Be("لا يمكن استخدام ملف الترجمة.\nThe caption file is empty");
+        });
+    }
+
+    [Fact]
+    public void Queue_row_attaches_the_reference_for_a_failed_language_specific_existing_caption() => WithCulture("en", () =>
+    {
+        var step = new StepState
+        {
+            Kind = ImportStepKind.ExistingCaption,
+            CaptionLanguage = "en",
+            Status = StepStatus.Failed,
+            Attempts = 1,
+            LastErrorCode = "server",
+            LastError = "The caption file could not be read (422 invalid_caption)",
+        };
+        var item = new QueueItem { AlreadyImported = true, Steps = [step] };
+        item.Log.Add(new LogLine(DateTimeOffset.UtcNow, LogLevel.Error, "", "failed", ["ExistingCaption:en", "1", "server", "ERR-83WB-2TDV", step.LastError]));
+        var row = new QueueRow(item.Id, "lesson.mp4", "Lesson");
+        row.Update(item, null);
+        BulkImportViewModel.ErrorTextFor(row).Should().Contain("ERR-83WB-2TDV");
+    });
 }

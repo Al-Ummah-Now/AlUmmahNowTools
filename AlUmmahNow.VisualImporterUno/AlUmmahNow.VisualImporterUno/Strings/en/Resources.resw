@@ -2052,6 +2052,9 @@ Try again.</value>
   <data name="ImportStep_ExistingCaptionLanguage" xml:space="preserve">
     <value>captions {0}</value>
   </data>
+  <data name="ImportStep_ExistingCaptionLog" xml:space="preserve">
+    <value>captions ({0})</value>
+  </data>
   <data name="ImportPhase_Running_ExistingThumbnail" xml:space="preserve">
     <value>Adding thumbnail…</value>
   </data>
@@ -2238,6 +2241,12 @@ Try again.</value>
   <data name="ImportError_not_uploaded" xml:space="preserve">
     <value>The upload didn’t finish first. Try again.</value>
   </data>
+  <data name="ImportError_invalid_caption" xml:space="preserve">
+    <value>The caption file couldn’t be used.</value>
+  </data>
+  <data name="ImportError_thumbnail_unreadable" xml:space="preserve">
+    <value>The thumbnail couldn’t be used.</value>
+  </data>
   <data name="ImportError_unexpected" xml:space="preserve">
     <value>Something unexpected went wrong.</value>
   </data>
@@ -2357,6 +2366,36 @@ Try again.</value>
   </data>
   <data name="ImportLog_sent" xml:space="preserve">
     <value>Sent {0}; the server attaches them</value>
+  </data>
+  <data name="ImportLog_sidecar_sending_thumbnail" xml:space="preserve">
+    <value>Sending thumbnail ({0})</value>
+  </data>
+  <data name="ImportLog_sidecar_sending_caption" xml:space="preserve">
+    <value>Sending captions ({0}, {1})</value>
+  </data>
+  <data name="ImportLog_sidecar_thumbnail_added" xml:space="preserve">
+    <value>Thumbnail added to the existing video</value>
+  </data>
+  <data name="ImportLog_sidecar_thumbnail_kept" xml:space="preserve">
+    <value>Existing thumbnail was kept</value>
+  </data>
+  <data name="ImportLog_sidecar_thumbnail_unchanged" xml:space="preserve">
+    <value>Thumbnail already matches the existing video</value>
+  </data>
+  <data name="ImportLog_sidecar_thumbnail_differs" xml:space="preserve">
+    <value>Existing thumbnail was kept; the local file differs</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_added" xml:space="preserve">
+    <value>Captions ({0}) added to the existing video</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_unchanged" xml:space="preserve">
+    <value>Captions ({0}) already match the existing video</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_differs" xml:space="preserve">
+    <value>Existing captions ({0}) were kept; the local file differs</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_kept" xml:space="preserve">
+    <value>Existing captions ({0}) were kept</value>
   </data>
   <data name="ImportLog_left_out_size" xml:space="preserve">
     <value>Larger than {0} MB or empty, so left out:</value>
