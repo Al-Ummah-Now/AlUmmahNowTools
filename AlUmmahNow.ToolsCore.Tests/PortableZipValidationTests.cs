@@ -181,23 +181,40 @@ public sealed class PortableZipValidationTests : IDisposable
         Assert.Contains("$env:AUN_UPD_PKG", msiScript);
         Assert.Contains("$env:AUN_UPD_SHA256", msiScript);
         Assert.Contains("ReparsePoint", msiScript);
-        Assert.Contains("-EncodedCommand", msiScript);
+        Assert.Contains("-Command", msiScript);
+        Assert.DoesNotContain("-EncodedCommand", msiScript);
         Assert.Contains("SystemDirectory", msiScript);
-        Assert.Contains("'msiexec.exe'", msiScript);
+        Assert.Contains("msiexec.exe", msiScript);
         Assert.DoesNotContain("-FilePath 'msiexec.exe'", msiScript);
-        Assert.Contains("S-1-5-18", msiScript);
-        Assert.Contains("S-1-5-32-544", msiScript);
+        Assert.Contains("CreateDirectory($d,$sec)", msiScript);
+        Assert.Contains("CreateNew", msiScript);
+        Assert.Contains("FileShare]::None", msiScript);
+        Assert.Contains("TransformBlock", msiScript);
+        Assert.Contains("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", msiScript);
         Assert.Contains("INSTALLFOLDER=", msiScript);
         Assert.Contains("-Verb RunAs", msiScript);
         Assert.Contains("1223", msiScript);
         Assert.Contains("System.InvalidOperationException", msiScript);
+
+        // Verify elevated command template has zero inner double quotes and stays strictly < 2080 chars with long paths
+        Assert.DoesNotContain('"', WindowsMsiInstaller.ElevatedCommandTemplate);
+        var longPkg = @"C:\Users\AdministratorWithALongUserName\AppData\Local\AlUmmahNow\Tools\updates\staged\tools-2026.12.12-x64-extra-padding.msi";
+        var longTarget = @"C:\Program Files\Al Ummah Now Organization\Custom Install Directory With Spaces\Al Ummah Now Tools\v2026\Runtime";
+        Assert.True(longPkg.Length >= 120);
+        Assert.True(longTarget.Length >= 110);
+        var elevatedArgs = WindowsMsiInstaller.FormatElevatedArguments(longPkg, longTarget, 123_456_789, new string('a', 64));
+        Assert.True(elevatedArgs.Length < 2080, $"Elevated -ArgumentList length {elevatedArgs.Length} exceeds 2080-char ShellExecute limit");
+        // Only the two outer double quotes wrapping -Command "..." may appear
+        Assert.Equal(2, elevatedArgs.Count(c => c == '"'));
 
         var zipScript = PortableZipInstaller.BuildApplyScript();
         Assert.Contains("$env:AUN_UPD_PKG", zipScript);
         Assert.Contains("$env:AUN_UPD_SHA256", zipScript);
         Assert.Contains("ReparsePoint", zipScript);
         Assert.Contains("Assert-SafeTargetPath", zipScript);
-        Assert.Contains("[System.IO.File]::Replace(", zipScript);
+        Assert.Contains("[System.IO.File]::Replace($manifestTmp, $manifestPath, [System.Management.Automation.Language.NullString]::Value)", zipScript);
+        Assert.DoesNotContain("[System.IO.File]::Replace($manifestTmp, $manifestPath, $null)", zipScript);
+        Assert.Contains("[System.IO.FileMode]::CreateNew", zipScript);
         Assert.Contains("$rollbackOk", zipScript);
         Assert.Contains("$maxEntries", zipScript);
         Assert.Contains("$maxTotalBytes", zipScript);
@@ -308,5 +325,53 @@ public sealed class PortableZipValidationTests : IDisposable
         var backups = Directory.GetDirectories(target2, ".aun-update-backup-*");
         Assert.Single(backups);
         Assert.Equal("v1-exe", File.ReadAllText(Path.Combine(backups[0], ExeName)));
+    }
+
+    [Fact]
+    public void Portable_directory_swap_uses_exclusive_manifest_tmp_and_treats_missing_backup_as_rollback_failure()
+    {
+        // 1. Pre-existing file at .aun-portable-files-<runId>.tmp must NOT be overwritten or deleted
+        var target1 = Directory.CreateDirectory(Path.Combine(_root, "install-mtmp")).FullName;
+        var extract1 = Directory.CreateDirectory(Path.Combine(_root, "extract-mtmp")).FullName;
+        File.WriteAllText(Path.Combine(target1, ExeName), "v1-exe");
+        File.WriteAllText(Path.Combine(extract1, ExeName), "v2-exe");
+        var runId1 = "fixedrun1";
+        var preExistingTmp = Path.Combine(target1, $".aun-portable-files-{runId1}.tmp");
+        File.WriteAllText(preExistingTmp, "do-not-clobber");
+
+        Assert.Throws<IOException>(() => PortableDirectorySwap.Apply(extract1, target1, new[] { ExeName }, caseInsensitive: true, runId: runId1));
+        Assert.Equal("do-not-clobber", File.ReadAllText(preExistingTmp));
+        Assert.Equal("v1-exe", File.ReadAllText(Path.Combine(target1, ExeName)));
+
+        // 2. Missing backup entry during rollback must fail rollback and preserve remaining backups
+        var target2 = Directory.CreateDirectory(Path.Combine(_root, "install-missing-bak")).FullName;
+        var extract2 = Directory.CreateDirectory(Path.Combine(_root, "extract-missing-bak")).FullName;
+        File.WriteAllText(Path.Combine(target2, ExeName), "v1-exe");
+        File.WriteAllText(Path.Combine(target2, "keep-bak.dll"), "v1-dll");
+        File.WriteAllText(Path.Combine(extract2, ExeName), "v2-exe");
+        File.WriteAllText(Path.Combine(extract2, "keep-bak.dll"), "v2-dll");
+        File.WriteAllText(Path.Combine(extract2, "boom.dll"), "v2-boom");
+        var runId2 = "fixedrun2";
+
+        Assert.Throws<IOException>(() => PortableDirectorySwap.Apply(
+            extract2,
+            target2,
+            new[] { ExeName, "keep-bak.dll", "boom.dll" },
+            caseInsensitive: true,
+            runId: runId2,
+            beforeCopyFile: rel => { if (rel == "boom.dll") throw new IOException("copy failed"); },
+            beforeRestoreFile: rel =>
+            {
+                if (rel == ExeName)
+                {
+                    // Simulate missing backup file for ExeName while keep-bak.dll backup still exists
+                    var missing = Path.Combine(target2, $".aun-update-backup-{runId2}", ExeName);
+                    if (File.Exists(missing)) File.Delete(missing);
+                }
+            }));
+
+        var backupDir = Path.Combine(target2, $".aun-update-backup-{runId2}");
+        Assert.True(Directory.Exists(backupDir));
+        Assert.Equal("v1-dll", File.ReadAllText(Path.Combine(backupDir, "keep-bak.dll")));
     }
 }

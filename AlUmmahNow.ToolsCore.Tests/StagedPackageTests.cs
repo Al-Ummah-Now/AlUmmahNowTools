@@ -36,7 +36,7 @@ public sealed class StagedPackageTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "b.nupkg.partial"), "half");
         File.WriteAllText(Path.Combine(_dir, ".betaId"), "kept");
         var staged = StagedPackage.Prepare(_dir, "a-full.nupkg", Artifact, _dir);
-        Assert.Equal(new[] { ".betaId" }, Directory.GetFiles(_dir).Select(Path.GetFileName));
+        Assert.Equal(new[] { ".betaId", "applying.lock" }, Directory.GetFiles(_dir).Select(Path.GetFileName).Order());
         Assert.Equal("hash", Reason(staged));
     }
 

@@ -53,8 +53,13 @@ jobs:
             node scripts/no-test-hooks.mjs "out/publish$d" --expect
             scripts/vpk-pack.sh win-x64 "2026.1.${d}01" "out/publish$d" AlUmmahNow.VisualImporterUno.exe
             mkdir -p "keep/$d"; cp out/vpk/*-Setup.exe out/vpk/*-full.nupkg "keep/$d/"
+            if [ "$d" = "2" ]; then printf 'v2-only-stale-file\n' > "out/publish$d/v2-only.txt"; fi
             powershell -NoProfile -Command "Compress-Archive -Path out/publish$d/* -DestinationPath keep/$d/portable.zip -Force"
           done
+          dotnet publish "$APP" -f net9.0-desktop -c Release -r win-x64 --self-contained -p:UpdateTest=true -p:InformationalVersion="2026.01.03" -o "out/publish3"
+          node scripts/no-test-hooks.mjs "out/publish3" --expect
+          mkdir -p keep/3
+          powershell -NoProfile -Command "Compress-Archive -Path out/publish3/* -DestinationPath keep/3/portable.zip -Force"
       - name: Install 2026.01.01 for this user
         run: |
           powershell -Command "Start-Process (Resolve-Path keep/1/*-Setup.exe).Path -ArgumentList '--silent' -Wait"
@@ -89,6 +94,7 @@ jobs:
           state_file_win=$(cygpath -w "$LOCALAPPDATA/AlUmmahNow/Tools/updates.json")
           pkg1_win=$(cygpath -w "keep/1/portable.zip")
           pkg2_win=$(cygpath -w "keep/2/portable.zip")
+          pkg3_win=$(cygpath -w "keep/3/portable.zip")
           exe_win="$portable_dir_win\\AlUmmahNow.VisualImporterUno.exe"
 
           reset_portable() {
@@ -110,7 +116,16 @@ jobs:
             node scripts/update-test.mjs --kind zip --exe "$exe_win" --package "$pkg2_win" --packages "$staged_dir_win" --package-name tools-2026.01.02-x64.zip --state "$state_file_win" --platform windows --arch x64 --from 2026.01.01 --to 2026.01.02 --close "$c"
             grep -Fx 'keep this user file intact' "$portable_dir/keep-me.txt"
             test -f "$portable_dir/.aun-portable-files.txt"
+            test -f "$portable_dir/v2-only.txt"
           done
+
+          # Second consecutive update on the SAME portable folder (2026.01.02 -> 2026.01.03):
+          # exercises File.Replace(..., [NullString]::Value) on existing .aun-portable-files.txt,
+          # stale-file removal (v2-only.txt), and user-file preservation (keep-me.txt) under Windows PowerShell 5.1.
+          node scripts/update-test.mjs --kind zip --exe "$exe_win" --package "$pkg3_win" --packages "$staged_dir_win" --package-name tools-2026.01.03-x64.zip --state "$state_file_win" --platform windows --arch x64 --from 2026.01.02 --to 2026.01.03 --close quit
+          grep -Fx 'keep this user file intact' "$portable_dir/keep-me.txt"
+          test -f "$portable_dir/.aun-portable-files.txt"
+          test ! -e "$portable_dir/v2-only.txt"
 
   macos:
     runs-on: macos-15

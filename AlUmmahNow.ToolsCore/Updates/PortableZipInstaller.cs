@@ -9,7 +9,8 @@ namespace AlUmmahNow.ToolsCore.Updates;
 /// Self-updater for Windows portable <c>.zip</c> installs.
 /// Stages and validates the verified <c>.zip</c> in <see cref="PrivateFolder"/> (including zip-slip, collision,
 /// size/entry limits, and main exe checks), then applies on exit via a detached PowerShell helper with
-/// symlink/junction containment and transactional backup/rollback that preserves unrelated user files.
+/// symlink/junction containment, exclusive manifest replacement, and transactional backup/rollback that preserves
+/// unrelated user files.
 /// </summary>
 public sealed class PortableZipInstaller : IUpdateInstaller
 {
@@ -105,6 +106,7 @@ public sealed class PortableZipInstaller : IUpdateInstaller
 
         var startInfo = BuildProcessStartInfo(scriptPath, restart, runId);
         using var process = Process.Start(startInfo) ?? throw new IOException("failed to start portable ZIP update helper");
+        StagedPackage.WaitForHelperLock(process, _stagingDir, TimeSpan.FromSeconds(3));
     }
 
     internal ProcessStartInfo BuildProcessStartInfo(string scriptPath, bool restart, string runId)
@@ -147,8 +149,9 @@ public sealed class PortableZipInstaller : IUpdateInstaller
     /// <summary>
     /// Pure-ASCII PowerShell script with zero interpolated paths: every parameter comes from <c>AUN_UPD_*</c>
     /// environment variables. Enforces archive limits & collision checks, reparse-point containment across
-    /// target root and every path segment, pre-copy tracking of added files, atomic manifest replacement,
-    /// and rollback that preserves the backup directory and suppresses relaunch if any restore step fails.
+    /// target root and every path segment, pre-copy tracking of added files, exclusive sibling manifest temp file
+    /// with <c>File.Replace(..., [NullString]::Value)</c>, and mandatory-backup rollback that preserves the backup
+    /// directory and suppresses relaunch if any restore step fails.
     /// </summary>
     internal static string BuildApplyScript() => """
 $ErrorActionPreference = 'Stop'
@@ -284,9 +287,11 @@ $exeFull = [System.IO.Path]::GetFullPath((Join-Path $targetFull $exeName))
 $extractDir = Join-Path $stagingDir ("extract-" + $runId)
 $backupDir = Join-Path $targetFull (".aun-update-backup-" + $runId)
 $manifestPath = Join-Path $targetFull ".aun-portable-files.txt"
+$manifestTmp = Join-Path $targetFull (".aun-portable-files-" + $runId + ".tmp")
 
 $swapStarted = $false
 $committed = $false
+$manifestTmpCreated = $false
 $rollbackOk = $true
 $abortNoRelaunch = $false
 $backedUp = New-Object 'System.Collections.Generic.List[string]'
@@ -477,18 +482,25 @@ try {
         }
     }
 
-    if (Test-IsReparsePoint $manifestPath) {
-        throw "Manifest is a reparse point"
+    if ((Test-IsReparsePoint $manifestPath) -or (Test-IsReparsePoint $manifestTmp)) {
+        throw "Manifest or temp path is a reparse point"
     }
     $sorted = @($newFiles | Sort-Object)
-    $manifestTmp = $manifestPath + ".tmp"
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllText($manifestTmp, (($sorted -join "`n") + "`n"), $utf8NoBom)
+    $manifestBytes = $utf8NoBom.GetBytes((($sorted -join "`n") + "`n"))
+    $mfs = [System.IO.File]::Open($manifestTmp, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    $manifestTmpCreated = $true
+    try {
+        $mfs.Write($manifestBytes, 0, $manifestBytes.Length)
+    } finally {
+        $mfs.Dispose()
+    }
     if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
-        [System.IO.File]::Replace($manifestTmp, $manifestPath, $null)
+        [System.IO.File]::Replace($manifestTmp, $manifestPath, [System.Management.Automation.Language.NullString]::Value)
     } else {
         [System.IO.File]::Move($manifestTmp, $manifestPath)
     }
+    $manifestTmpCreated = $false
     $committed = $true
 } catch {
     if ($swapStarted -and -not $committed) {
@@ -508,14 +520,18 @@ try {
                 Assert-SafeTargetPath $targetFull $rel
                 $bakFile = Join-Path $backupDir ($rel.Replace('/', '\'))
                 $dstFile = Join-Path $targetFull ($rel.Replace('/', '\'))
-                if (Test-Path -LiteralPath $bakFile -PathType Leaf) {
-                    Copy-WithRetry $bakFile $dstFile
+                if (-not (Test-Path -LiteralPath $bakFile -PathType Leaf)) {
+                    $rollbackOk = $false
+                    continue
                 }
+                Copy-WithRetry $bakFile $dstFile
             } catch {
                 $rollbackOk = $false
             }
         }
-        Remove-Item -LiteralPath ($manifestPath + ".tmp") -Force -ErrorAction SilentlyContinue
+        if ($manifestTmpCreated) {
+            Remove-Item -LiteralPath $manifestTmp -Force -ErrorAction SilentlyContinue
+        }
         if ($rollbackOk) {
             Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue
         } else {

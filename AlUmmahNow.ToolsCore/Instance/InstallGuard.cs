@@ -103,12 +103,18 @@ public sealed class InstallGuard
         }
     }
 
-    private bool UpdaterLockHeld()
+    private bool UpdaterLockHeld() => !string.IsNullOrEmpty(_updaterLockPath) && IsLockFileHeld(_updaterLockPath);
+
+    /// <summary>True while an updater helper currently holds <c>applying.lock</c> exclusively inside <paramref name="stagingDir"/>.</summary>
+    public static bool IsUpdaterLockHeld(string stagingDir) =>
+        !string.IsNullOrEmpty(stagingDir) && IsLockFileHeld(Path.Combine(stagingDir, UpdaterLockFileName));
+
+    private static bool IsLockFileHeld(string lockPath)
     {
-        if (string.IsNullOrEmpty(_updaterLockPath) || !File.Exists(_updaterLockPath)) return false;
+        if (!File.Exists(lockPath)) return false;
         try
         {
-            using var probe = new FileStream(_updaterLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
+            using var probe = new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
             return false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

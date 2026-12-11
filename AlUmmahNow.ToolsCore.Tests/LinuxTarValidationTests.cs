@@ -297,6 +297,31 @@ public sealed class LinuxTarValidationTests : IDisposable
             AddFile(w, "big.so", new string('y', 600));
         });
         Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(large, ExeName, maxTotalUncompressedBytes: 1000)).Reason);
+
+        // Dangling symlink (target does not exist in archive) is rejected
+        var dangling = CreateTarGz("dangling.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "dangling-link") { LinkName = "nonexistent-target.so" });
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(dangling, ExeName)).Reason);
+
+        // Hardlink ancestor conflict (entry beneath a hardlink path) is rejected
+        var hardAncestor = CreateTarGz("hard-ancestor.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.HardLink, "alias") { LinkName = ExeName });
+            AddFile(w, "alias/child.so", "bad");
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(hardAncestor, ExeName)).Reason);
+
+        // Hardlink materialized size counts toward total uncompressed byte budget
+        var hardBudget = CreateTarGz("hard-budget.tar.gz", w =>
+        {
+            AddFile(w, ExeName, new string('x', 600));
+            w.WriteEntry(new PaxTarEntry(TarEntryType.HardLink, "alias") { LinkName = ExeName });
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(hardBudget, ExeName, maxTotalUncompressedBytes: 1000)).Reason);
     }
 
     [Fact]
@@ -414,5 +439,100 @@ public sealed class LinuxTarValidationTests : IDisposable
         Assert.True(File.Exists(Path.Combine(backups[0], ExeName)));
         await Task.Delay(300);
         Assert.False(File.Exists(relaunchMarker));
+    }
+
+    [Fact]
+    public async Task Posix_shell_apply_helper_rejects_dangling_symlink_preexisting_manifest_tmp_and_forged_lock_env()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var staging = Path.Combine(_root, "staging-r2");
+        var target = Directory.CreateDirectory(Path.Combine(_root, "install-r2")).FullName;
+        File.WriteAllText(Path.Combine(target, ExeName), "#!/bin/sh\necho v1\n");
+
+        // 1. Live helper rejects a dangling symlink even if manually placed in staged archive
+        var danglingTar = CreateTarGz("dangling-live.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "#!/bin/sh\necho v2\n");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "bad-link") { LinkName = "missing.so" });
+        });
+        var danglingArtifact = ArtifactFor(danglingTar);
+        PrivateFolder.Ensure(staging, _root);
+        var stagedDangling = Path.Combine(staging, "tools-dangling.tar.gz");
+        File.Copy(danglingTar, stagedDangling, overwrite: true);
+        var runId1 = Guid.NewGuid().ToString("N");
+        var scriptPath1 = Path.Combine(staging, $"apply-update-{runId1}.sh");
+        File.WriteAllText(scriptPath1, LinuxTarInstaller.BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(false));
+        File.SetUnixFileMode(scriptPath1, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var psi1 = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = staging };
+        psi1.ArgumentList.Add(scriptPath1);
+        psi1.Environment.Remove("AUN_UPD_LOCK_HELD");
+        psi1.Environment["AUN_UPD_PID"] = "0";
+        psi1.Environment["AUN_UPD_LOCK"] = Path.Combine(staging, "applying.lock");
+        psi1.Environment["AUN_UPD_PKG"] = stagedDangling;
+        psi1.Environment["AUN_UPD_SIZE"] = danglingArtifact.Size.ToString();
+        psi1.Environment["AUN_UPD_SHA256"] = danglingArtifact.Sha256;
+        psi1.Environment["AUN_UPD_TARGET_DIR"] = target;
+        psi1.Environment["AUN_UPD_EXE_NAME"] = ExeName;
+        psi1.Environment["AUN_UPD_STAGING_DIR"] = staging;
+        psi1.Environment["AUN_UPD_SCRIPT"] = scriptPath1;
+        psi1.Environment["AUN_UPD_RESTART"] = "0";
+        psi1.Environment["AUN_UPD_RUN_ID"] = runId1;
+        using (var p1 = Process.Start(psi1)!)
+        {
+            p1.WaitForExit(30_000);
+            Assert.NotEqual(0, p1.ExitCode);
+        }
+        Assert.Equal("#!/bin/sh\necho v1\n", File.ReadAllText(Path.Combine(target, ExeName)));
+
+        // 2. Pre-existing .aun-portable-files-<runId>.tmp is NOT overwritten/deleted and triggers clean rollback
+        var goodTar = CreateTarGz("good-r2.tar.gz", w => AddFile(w, ExeName, "#!/bin/sh\necho v2\n"));
+        var goodArtifact = ArtifactFor(goodTar);
+        var installer = new LinuxTarInstaller(staging, target, ExeName, "x64", privateRoot: _root);
+        await installer.StageAsync(goodTar, new CoreRelease("2026.12.12", "v2026.12.12", "", "", [goodArtifact]), goodArtifact, CancellationToken.None);
+
+        var runId2 = "fixedlinuxrun";
+        var preExistingTmp = Path.Combine(target, $".aun-portable-files-{runId2}.tmp");
+        File.WriteAllText(preExistingTmp, "do-not-clobber-linux");
+        var scriptPath2 = Path.Combine(staging, $"apply-update-{runId2}.sh");
+        File.WriteAllText(scriptPath2, LinuxTarInstaller.BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(false));
+        File.SetUnixFileMode(scriptPath2, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var psi2 = installer.BuildProcessStartInfo(scriptPath2, restart: false, runId2, parentPidOverride: 0);
+        using (var p2 = Process.Start(psi2)!)
+        {
+            p2.WaitForExit(30_000);
+            Assert.NotEqual(0, p2.ExitCode);
+        }
+        Assert.Equal("do-not-clobber-linux", File.ReadAllText(preExistingTmp));
+        Assert.Equal("#!/bin/sh\necho v1\n", File.ReadAllText(Path.Combine(target, ExeName)));
+
+        // 3. Forged inherited AUN_UPD_LOCK_HELD=1 without open fd 9 fails closed and BuildProcessStartInfo strips it
+        File.Delete(preExistingTmp);
+        await installer.StageAsync(goodTar, new CoreRelease("2026.12.12", "v2026.12.12", "", "", [goodArtifact]), goodArtifact, CancellationToken.None);
+        var runId3 = Guid.NewGuid().ToString("N");
+        var scriptPath3 = Path.Combine(staging, $"apply-update-{runId3}.sh");
+        File.WriteAllText(scriptPath3, LinuxTarInstaller.BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(false));
+        File.SetUnixFileMode(scriptPath3, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var prevEnv = Environment.GetEnvironmentVariable("AUN_UPD_LOCK_HELD");
+        try
+        {
+            Environment.SetEnvironmentVariable("AUN_UPD_LOCK_HELD", "1");
+            var checkedPsi = installer.BuildProcessStartInfo(scriptPath3, restart: false, runId3, parentPidOverride: 0);
+            Assert.False(checkedPsi.Environment.ContainsKey("AUN_UPD_LOCK_HELD"));
+
+            // Now explicitly forge AUN_UPD_LOCK_HELD=1 without fd 9 open: helper MUST exit non-zero and not touch target
+            checkedPsi.Environment["AUN_UPD_LOCK_HELD"] = "1";
+            using var p3 = Process.Start(checkedPsi)!;
+            p3.WaitForExit(30_000);
+            Assert.NotEqual(0, p3.ExitCode);
+            Assert.Equal("#!/bin/sh\necho v1\n", File.ReadAllText(Path.Combine(target, ExeName)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("AUN_UPD_LOCK_HELD", prevEnv);
+        }
     }
 }
