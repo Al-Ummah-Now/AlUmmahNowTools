@@ -139,11 +139,40 @@ public sealed class PrivateFolderTests : IDisposable
     [Theory]
     [InlineData(true, true, false, true)]
     [InlineData(true, false, true, true)]
-    [InlineData(true, false, false, false)] // Linux: notice and link
+    [InlineData(true, false, false, false)] // default isLinux = false preserves 3-arg compatibility
     [InlineData(false, true, false, false)]
     [InlineData(false, false, true, false)]
     public void Self_update_is_for_windows_and_macos_with_a_root_key(bool key, bool windows, bool mac, bool expected) =>
         Assert.Equal(expected, SelfUpdate.Supported(key, windows, mac));
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    public void Self_update_supports_linux_when_root_key_is_present(bool key, bool linux, bool expected) =>
+        Assert.Equal(expected, SelfUpdate.Supported(key, isWindows: false, isMacOS: false, isLinux: linux));
+
+    [Fact]
+    public void StagedPackage_clear_removes_all_installer_packages_helpers_and_extract_dirs_while_preserving_other_files()
+    {
+        PrivateFolder.Ensure(Folder, _root);
+        File.WriteAllText(Path.Combine(Folder, "old.nupkg"), "x");
+        File.WriteAllText(Path.Combine(Folder, "half.partial"), "x");
+        File.WriteAllText(Path.Combine(Folder, "tools-2026.01.01-x64.msi"), "x");
+        File.WriteAllText(Path.Combine(Folder, "tools-2026.01.01-x64.zip"), "x");
+        File.WriteAllText(Path.Combine(Folder, "tools-2026.01.01-x64.tar.gz"), "x");
+        File.WriteAllText(Path.Combine(Folder, "apply-update-1234.ps1"), "x");
+        File.WriteAllText(Path.Combine(Folder, "apply-update-5678.sh"), "x");
+        var extractDir = Directory.CreateDirectory(Path.Combine(Folder, "extract-abcdef")).FullName;
+        File.WriteAllText(Path.Combine(extractDir, "nested.dll"), "x");
+        File.WriteAllText(Path.Combine(Folder, ".betaId"), "keep");
+        File.WriteAllText(Path.Combine(Folder, "applying.lock"), "keep");
+
+        StagedPackage.Clear(Folder);
+
+        Assert.Equal(new[] { ".betaId", "applying.lock" }, Directory.GetFiles(Folder).Select(Path.GetFileName).Order());
+        Assert.Empty(Directory.GetDirectories(Folder));
+    }
 
     [SupportedOSPlatform("windows")]
     private static void OpenToEveryone(string path)

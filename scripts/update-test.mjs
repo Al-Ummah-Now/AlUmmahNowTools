@@ -3,9 +3,9 @@
  * The real update, end to end, on one machine (wiki AUN-APP-UPDATES §13): an installed test build N finds N+1 on a
  * local server, checks its signature and hash, installs it as it closes, and starts as N+1. Keys are made for the run.
  *
- *   update-test.mjs --exe <installed app> --package <N+1 nupkg> --platform windows|macos --arch x64|arm64
- *                   --from <version N> --to <version N+1> --packages <Velopack's package folder> --package-name <its file name there>
- *                   --state <the app's updates.json>
+ *   update-test.mjs --exe <installed app> --package <N+1 nupkg|zip> --platform windows|macos --arch x64|arm64
+ *                   --from <version N> --to <version N+1> --packages <staged package folder> --package-name <its file name there>
+ *                   --state <the app's updates.json> [--kind velopack-full|zip]
  *                   [--case ok|tampered|bad-signature|foreign-host|planted|swapped|yanked|second-copy|log-out|sigterm|restart-fails]
  *                   [--close quit|close-button|window-close|cmd-q|dock-quit|restart|ask-then-close|quit-confirm] [--busy true]
  *
@@ -33,6 +33,9 @@ import { generateKey, signBytes, buildKeyList } from './app-release.mjs';
 const a = {};
 for (let i = 2; i < process.argv.length; i += 2) a[process.argv[i].slice(2)] = process.argv[i + 1];
 const kase = a.case ?? 'ok';
+const kind = a.kind ?? 'velopack-full';
+if (kind !== 'velopack-full' && kind !== 'zip') throw new Error(`unsupported --kind: ${kind}`);
+const pkgFileName = kind === 'zip' ? 'update.zip' : 'update.nupkg';
 const busy = a.busy === 'true' || kase === 'sigterm';
 const close = kase === 'restart-fails' ? 'restart' : kase === 'log-out' ? 'log-out' : kase === 'sigterm' ? 'none' : (a.close ?? 'quit');
 const REPO = 'AlUmmahNowTools';
@@ -58,7 +61,7 @@ const manifest = Buffer.from(
 		channel: 'stable',
 		publishedAt: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
 		notes: { en: 'Test.', ar: 'اختبار.' },
-		artifacts: [{ app: 'tools', platform: a.platform, arch: a.arch, kind: 'velopack-full', url: `${base}update.nupkg`, sha256: createHash('sha256').update(pkg).digest('hex'), size: pkg.byteLength }],
+		artifacts: [{ app: 'tools', platform: a.platform, arch: a.arch, kind, url: `${base}${pkgFileName}`, sha256: createHash('sha256').update(pkg).digest('hex'), size: pkg.byteLength }],
 		stores: [],
 		yanked: [],
 	}),
@@ -66,7 +69,7 @@ const manifest = Buffer.from(
 const served = Buffer.from(pkg);
 if (kase === 'tampered') served[served.length >> 1] ^= 1;
 const sig = await signBytes(manifest, [kase === 'bad-signature' || kase === 'planted' ? stranger.privateKey : release.privateKey]);
-const asset = kase === 'foreign-host' ? 'https://downloads.example.com/update.nupkg' : 'https://release-assets.githubusercontent.com/update.nupkg';
+const asset = kase === 'foreign-host' ? `https://downloads.example.com/${pkgFileName}` : `https://release-assets.githubusercontent.com/${pkgFileName}`;
 const configWith = async (keys) => JSON.stringify({
 	update: { enabled: true, status: 'recommended', minimumVersion: '0.0.0', latestVersion: a.to, storeUrl: null, channel: 'stable', publishedAt: null, notes: null, message: null, action: 'install', url: null, manifestUrl: `${base}app-release.json`, tag, signed: true, available: true, checkHours: 6, keys: { list: keys.toString(), sig: await signBytes(keys, [root.privateKey]) } },
 });
@@ -87,8 +90,8 @@ const server = createServer((req, res) => {
 	const gh = `/github.com${new URL(base).pathname}`;
 	if (path === `${gh}app-release.json`) return ok(manifest);
 	if (path === `${gh}app-release.json.sig`) return ok(sig);
-	if (path === `${gh}update.nupkg`) return res.writeHead(302, { Location: asset }), res.end();
-	if (path === '/release-assets.githubusercontent.com/update.nupkg' || path === '/downloads.example.com/update.nupkg') return ok(served);
+	if (path === `${gh}${pkgFileName}`) return res.writeHead(302, { Location: asset }), res.end();
+	if (path === `/release-assets.githubusercontent.com/${pkgFileName}` || path === `/downloads.example.com/${pkgFileName}`) return ok(served);
 	res.writeHead(404);
 	res.end();
 });
@@ -176,6 +179,17 @@ async function until(what, ms, test) {
 	console.error(`timed out: ${what}\nlog:\n${lines().join('\n')}\ncalls:\n${calls.join('\n')}\nreported: ${JSON.stringify(reported)}`);
 	return false;
 }
+/** Verifies the PE ProductVersion directly on Windows (portable ZIP does not write Velopack's sq.version). */
+function checkExeProductVersion(expectedVersion) {
+	if (a.platform !== 'windows') return;
+	const raw = execFileSync(
+		'powershell.exe',
+		['-NoProfile', '-NonInteractive', '-Command', '(Get-Item -LiteralPath $env:AUN_CHECK_EXE).VersionInfo.ProductVersion'],
+		{ env: { ...process.env, AUN_CHECK_EXE: a.exe }, encoding: 'utf8' },
+	).trim();
+	const actual = raw.split('+')[0];
+	if (actual !== expectedVersion) fail(`exe ProductVersion is ${raw}, expected ${expectedVersion}`);
+}
 /** Through the updater's time and another start, the app is still N */
 async function unchanged() {
 	await sleep(10_000);
@@ -184,6 +198,7 @@ async function unchanged() {
 	if (!(await until('the app starts again', 60_000, () => lines().slice(before).some((l) => l.startsWith('started '))))) fail('did not start again');
 	second.kill();
 	if (lines().slice(before).find((l) => l.startsWith('started ')) !== `started ${a.from} self=true`) fail('the version changed');
+	if (kind === 'zip') checkExeProductVersion(a.from);
 }
 function fail(why) {
 	console.error(`::error::update test (${kase}, ${close}): ${why}\nlog:\n${lines().join('\n')}\ncalls:\n${calls.join('\n')}\nreported: ${JSON.stringify(reported)}`);
@@ -224,6 +239,7 @@ if (kase === 'ok') {
 	}
 	const started = lines().slice(before).find((l) => l.startsWith('started '));
 	if (started !== `started ${a.to} self=true`) fail(`after the update: ${started}`);
+	if (kind === 'zip') checkExeProductVersion(a.to);
 	if (reported) fail('a good update was reported as failed');
 } else if (kase === 'log-out') {
 	if (!(await until('the update is staged', 180_000, () => lines().some((l) => l === `Ready ${a.to}`)))) fail('never staged');

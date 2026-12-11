@@ -44,13 +44,33 @@ public sealed class StagedPackage
         return new StagedPackage(System.IO.Path.Combine(folder, fileName), root, artifact);
     }
 
-    /// <summary>Removes packages (and half-written ones) an earlier run or anything else left: nothing is installed from them.</summary>
+    /// <summary>Removes packages, half-written files, helper scripts, and temp extraction folders an earlier run left: nothing is installed from them.</summary>
     public static void Clear(string folder)
     {
         if (!Directory.Exists(folder)) return;
-        foreach (var file in Directory.EnumerateFiles(folder).Where(f => f.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".partial", StringComparison.OrdinalIgnoreCase)).ToList())
-            File.Delete(file);
+        foreach (var file in Directory.EnumerateFiles(folder).ToList())
+        {
+            var name = System.IO.Path.GetFileName(file);
+            if (IsStagedArtifactOrHelper(name))
+                File.Delete(file);
+        }
+        foreach (var dir in Directory.EnumerateDirectories(folder).ToList())
+        {
+            var name = System.IO.Path.GetFileName(dir);
+            if (!name.StartsWith("extract-", StringComparison.OrdinalIgnoreCase)) continue;
+            var isLink = new DirectoryInfo(dir).LinkTarget is not null || (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0;
+            Directory.Delete(dir, recursive: !isLink);
+        }
     }
+
+    private static bool IsStagedArtifactOrHelper(string name) =>
+        name.EndsWith(".nupkg", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".partial", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".msi", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+        || name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)
+        || (name.StartsWith("apply-update-", StringComparison.OrdinalIgnoreCase)
+            && (name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".sh", StringComparison.OrdinalIgnoreCase)));
 
     /// <exception cref="UpdateVerificationException">the file is missing or is not the one the signed manifest lists</exception>
     public void Verify()

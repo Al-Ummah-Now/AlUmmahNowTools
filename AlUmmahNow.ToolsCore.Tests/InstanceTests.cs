@@ -463,4 +463,19 @@ public class InstanceInstallGuardTests
         Assert.NotNull(guard);
         Assert.False(guard.UpdaterRunning());
     }
+
+    [Fact]
+    public void Applying_lock_reports_updater_running_while_exclusively_held()
+    {
+        var lockPath = Path.Combine(Temp.Folder(), InstallGuard.UpdaterLockFileName);
+        var guard = new InstallGuard(new Listed(), Windows, 1, ReadSystem.Windows, updaterLockPath: lockPath);
+        Assert.False(guard.UpdaterRunning());
+
+        using (var held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1))
+        {
+            Assert.True(guard.UpdaterRunning());
+        }
+
+        Assert.False(guard.UpdaterRunning());
+    }
 }

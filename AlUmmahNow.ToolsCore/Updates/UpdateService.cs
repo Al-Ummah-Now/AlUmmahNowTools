@@ -72,10 +72,12 @@ public interface IUpdateCore
     string StateJson();
 }
 
-/// <summary>Velopack (or nothing, in builds that can't update themselves).</summary>
+/// <summary>An installer backend (Velopack, Windows MSI, Windows portable ZIP, Linux portable tar.gz, or no-op).</summary>
 public interface IUpdateInstaller
 {
-    /// <summary>A build installed by our own installer (Velopack): it can update itself</summary>
+    /// <summary>The artifact kind in <c>app-release.json</c> this installer accepts (<c>velopack-full</c>, <c>msi</c>, <c>zip</c>, <c>tar</c>).</summary>
+    string ArtifactKind => "velopack-full";
+    /// <summary>A build that can install updates itself</summary>
     bool CanSelfUpdate { get; }
     /// <summary>Hands Velopack the downloaded, verified package; <see cref="ApplyOnExit"/> or <see cref="ApplyAndRestart"/> installs it</summary>
     Task StageAsync(string packagePath, CoreRelease release, CoreArtifact artifact, CancellationToken cancel);
@@ -234,7 +236,8 @@ public sealed class UpdateService : IDisposable
             try
             {
                 using var http = new HttpClient(_handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(20) };
-                var url = new Uri(_videosApi(), $"/api/v1/app-config?app=tools&platform={_platform}&version={Uri.EscapeDataString(_installedVersion)}&source={Source}&arch={_arch}&channel=stable");
+                var kindQuery = CanSelfUpdate ? $"&kind={Uri.EscapeDataString(_installer.ArtifactKind)}" : "";
+                var url = new Uri(_videosApi(), $"/api/v1/app-config?app=tools&platform={_platform}&version={Uri.EscapeDataString(_installedVersion)}&source={Source}&arch={_arch}&channel=stable{kindQuery}");
                 var json = await http.GetStringAsync(url, cancel).ConfigureAwait(false);
                 using (var answer = JsonDocument.Parse(json))
                 {
@@ -565,7 +568,7 @@ public sealed class UpdateService : IDisposable
         var signature = Encoding.UTF8.GetString(await FetchAsync(p.ManifestUrl + ".sig", 4096, null, cancel).ConfigureAwait(false));
         var release = Verify(manifest, signature, p.Tag);
         if (release.Version != p.Version) throw new UpdateVerificationException("wrong_tag");
-        var artifact = release.Artifacts.FirstOrDefault(a => a.App == "tools" && a.Platform == _platform && a.Kind == "velopack-full" && (a.Arch is null || a.Arch == _arch || a.Arch == "universal"))
+        var artifact = release.Artifacts.FirstOrDefault(a => a.App == "tools" && a.Platform == _platform && a.Kind == _installer.ArtifactKind && (a.Arch is null || a.Arch == _arch || a.Arch == "universal"))
             ?? throw new UpdateVerificationException("bad_manifest");
         return (release, new Staged(release.Version, p.Tag, manifest, signature), artifact);
     }
@@ -584,7 +587,7 @@ public sealed class UpdateService : IDisposable
                 return;
             }
             Directory.CreateDirectory(_downloadDir);
-            var fileName = $"tools-{release.Version}-{_arch}.nupkg";
+            var fileName = $"tools-{release.Version}-{_arch}{ExtensionFor(_installer.ArtifactKind)}";
             if (fileName.IndexOfAny(new[] { '/', '\\', '\0' }) >= 0 || fileName.Contains("..", StringComparison.Ordinal) || Path.GetFileName(fileName) != fileName)
                 throw new UpdateVerificationException("bad_manifest");
             var path = Path.Combine(_downloadDir, fileName);
@@ -750,6 +753,17 @@ public sealed class UpdateService : IDisposable
 
     public static string DefaultDownloadDir =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "Tools", "updates");
+
+    /// <summary>Private staging directory for non-Velopack installers (MSI, portable ZIP, Linux tar.gz).</summary>
+    public static string DefaultStagingDir => Path.Combine(DefaultDownloadDir, "staged");
+
+    internal static string ExtensionFor(string artifactKind) => artifactKind switch
+    {
+        "msi" => ".msi",
+        "zip" => ".zip",
+        "tar" => ".tar.gz",
+        _ => ".nupkg",
+    };
 
     /// <summary>The handler the app uses: HTTPS through the OS stack, redirects left to <see cref="UpdateService"/>.</summary>
     public static HttpMessageHandler CreateHandler() => new SocketsHttpHandler { AllowAutoRedirect = false, PooledConnectionLifetime = TimeSpan.FromMinutes(5) };

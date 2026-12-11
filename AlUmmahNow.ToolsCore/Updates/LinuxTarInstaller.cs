@@ -1,0 +1,362 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using AlUmmahNow.ToolsCore.Instance;
+
+namespace AlUmmahNow.ToolsCore.Updates;
+
+/// <summary>
+/// Self-updater for Linux portable <c>.tar.gz</c> installs (user-writable folders outside system paths).
+/// Stages and validates the verified <c>.tar.gz</c> inside <see cref="PrivateFolder"/> (rejecting tar-slip,
+/// escaping symlinks/hardlinks, special device files, and missing main executable), then applies on exit via a
+/// detached POSIX <c>/bin/sh</c> helper with <c>applying.lock</c>, SHA-256 re-verification, transactional
+/// backup/rollback swap preserving unrelated user files, and relaunch.
+/// </summary>
+public sealed class LinuxTarInstaller : IUpdateInstaller
+{
+    private readonly string _stagingDir;
+    private readonly string _targetDir;
+    private readonly string _exeName;
+    private readonly string _arch;
+    private readonly string _privateRoot;
+    private readonly Action<string>? _onHandOverLog;
+    private readonly bool _ready;
+    private StagedPackage? _package;
+    private CoreArtifact? _artifact;
+
+    public LinuxTarInstaller(
+        string stagingDir,
+        string targetDir,
+        string exeName,
+        string arch,
+        string? privateRoot = null,
+        Action<string>? onHandOverLog = null)
+    {
+        _stagingDir = stagingDir;
+        _targetDir = targetDir;
+        _exeName = exeName;
+        _arch = arch;
+        _privateRoot = privateRoot ?? PrivateFolder.UserRoot;
+        _onHandOverLog = onHandOverLog;
+        try
+        {
+            PrivateFolder.Ensure(_stagingDir, _privateRoot);
+            StagedPackage.Clear(_stagingDir);
+            _ready = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _ready = false;
+        }
+    }
+
+    public string ArtifactKind => "tar";
+    public bool CanSelfUpdate => _ready;
+
+    public Task StageAsync(string packagePath, CoreRelease release, CoreArtifact artifact, CancellationToken cancel)
+    {
+        if (!_ready) throw new InvalidOperationException("not a self-updating install");
+        cancel.ThrowIfCancellationRequested();
+        var fileName = $"tools-{release.Version}-{_arch}.tar.gz";
+        var package = StagedPackage.Prepare(_stagingDir, fileName, artifact, _privateRoot);
+        try
+        {
+            File.Copy(packagePath, package.Path, overwrite: true);
+            package.Verify();
+            PortableArchiveValidator.ValidateTarGz(package.Path, _exeName);
+            _package = package;
+            _artifact = artifact;
+            return Task.CompletedTask;
+        }
+        catch
+        {
+            package.Discard();
+            throw;
+        }
+    }
+
+    public void VerifyStaged()
+    {
+        if (_package is null || _artifact is null) throw new UpdateVerificationException("hash");
+        _package.Verify();
+    }
+
+    public void Discard()
+    {
+        _package?.Discard();
+        _package = null;
+        _artifact = null;
+    }
+
+    public void ApplyOnExit() => Apply(restart: false);
+    public void ApplyAndRestart() => Apply(restart: true);
+
+    private void Apply(bool restart)
+    {
+        if (!_ready || _package is null || _artifact is null) return;
+#if UPDATE_TEST
+        if (restart && Environment.GetEnvironmentVariable("TOOLS_UPDATE_TEST_NO_UPDATER") == "1")
+            throw new IOException("update test: the updater does not start");
+        _onHandOverLog?.Invoke($"handed over {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
+#endif
+        PrivateFolder.Ensure(_stagingDir, _privateRoot);
+        var runId = Guid.NewGuid().ToString("N");
+        var scriptPath = Path.Combine(_stagingDir, $"apply-update-{runId}.sh");
+        File.WriteAllText(scriptPath, BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var startInfo = BuildProcessStartInfo(scriptPath, restart, runId);
+        using var process = Process.Start(startInfo) ?? throw new IOException("failed to start Linux tar.gz update helper");
+    }
+
+    internal ProcessStartInfo BuildProcessStartInfo(string scriptPath, bool restart, string runId, int? parentPidOverride = null)
+    {
+        if (_package is null || _artifact is null)
+            throw new InvalidOperationException("no staged package");
+
+        var psi = new ProcessStartInfo("/bin/sh")
+        {
+            UseShellExecute = false,
+            WorkingDirectory = _stagingDir,
+        };
+        psi.ArgumentList.Add(scriptPath);
+
+        psi.Environment["AUN_UPD_PID"] = (parentPidOverride ?? Environment.ProcessId).ToString(CultureInfo.InvariantCulture);
+        psi.Environment["AUN_UPD_LOCK"] = Path.Combine(_stagingDir, InstallGuard.UpdaterLockFileName);
+        psi.Environment["AUN_UPD_PKG"] = _package.Path;
+        psi.Environment["AUN_UPD_SIZE"] = _artifact.Size.ToString(CultureInfo.InvariantCulture);
+        psi.Environment["AUN_UPD_SHA256"] = _artifact.Sha256.ToLowerInvariant();
+        psi.Environment["AUN_UPD_TARGET_DIR"] = _targetDir;
+        psi.Environment["AUN_UPD_EXE_NAME"] = _exeName;
+        psi.Environment["AUN_UPD_STAGING_DIR"] = _stagingDir;
+        psi.Environment["AUN_UPD_SCRIPT"] = scriptPath;
+        psi.Environment["AUN_UPD_RESTART"] = restart ? "1" : "0";
+        psi.Environment["AUN_UPD_RUN_ID"] = runId;
+        return psi;
+    }
+
+    /// <summary>
+    /// POSIX <c>/bin/sh</c> apply script with zero interpolated paths: every parameter comes from <c>AUN_UPD_*</c>
+    /// environment variables. Acquires <c>applying.lock</c>, waits for parent PID, re-verifies SHA-256, performs
+    /// transactional swap with rollback preserving unrelated user files, and relaunches when requested.
+    /// </summary>
+    internal static string BuildApplyScript() => """
+#!/bin/sh
+set -u
+
+LOCK_FD_OPEN=0
+if command -v flock >/dev/null 2>&1; then
+    exec 9>"$AUN_UPD_LOCK" || exit 0
+    flock -n 9 || exit 0
+    LOCK_FD_OPEN=1
+fi
+
+WORK_DIR="$AUN_UPD_STAGING_DIR/extract-$AUN_UPD_RUN_ID"
+PAYLOAD_DIR="$WORK_DIR/payload"
+NEW_LIST="$WORK_DIR/new.txt"
+PRIOR_LIST="$WORK_DIR/prior.txt"
+TO_BACKUP_LIST="$WORK_DIR/to-backup.txt"
+BACKED_LIST="$WORK_DIR/backed.txt"
+ADDED_LIST="$WORK_DIR/added.txt"
+BACKUP_DIR="$AUN_UPD_TARGET_DIR/.aun-update-backup-$AUN_UPD_RUN_ID"
+MANIFEST_PATH="$AUN_UPD_TARGET_DIR/.aun-portable-files.txt"
+
+ABORT_NO_RELAUNCH=0
+SWAP_STARTED=0
+COMMITTED=0
+
+prune_empty_parents() {
+    parent="$1"
+    while [ "$parent" != "$AUN_UPD_TARGET_DIR" ] && [ "$parent" != "/" ] && [ "$parent" != "." ]; do
+        rmdir "$parent" 2>/dev/null || break
+        parent=$(dirname "$parent")
+    done
+}
+
+rollback() {
+    if [ -f "$ADDED_LIST" ]; then
+        while IFS= read -r rel; do
+            [ -n "$rel" ] || continue
+            rm -f "$AUN_UPD_TARGET_DIR/$rel" 2>/dev/null
+            prune_empty_parents "$(dirname "$AUN_UPD_TARGET_DIR/$rel")"
+        done < "$ADDED_LIST"
+    fi
+    if [ -f "$BACKED_LIST" ]; then
+        while IFS= read -r rel; do
+            [ -n "$rel" ] || continue
+            dst="$AUN_UPD_TARGET_DIR/$rel"
+            mkdir -p "$(dirname "$dst")" 2>/dev/null
+            rm -f "$dst" 2>/dev/null
+            cp -P -p "$BACKUP_DIR/$rel" "$dst" 2>/dev/null
+        done < "$BACKED_LIST"
+    fi
+    rm -f "$MANIFEST_PATH.tmp" 2>/dev/null
+    rm -rf "$BACKUP_DIR" 2>/dev/null
+}
+
+cleanup_and_exit() {
+    code="$1"
+    if [ "$SWAP_STARTED" -eq 1 ] && [ "$COMMITTED" -eq 0 ]; then
+        rollback
+    fi
+    if [ "$COMMITTED" -eq 1 ]; then
+        rm -rf "$BACKUP_DIR" 2>/dev/null
+    fi
+    rm -rf "$WORK_DIR" 2>/dev/null
+    rm -f "$AUN_UPD_PKG" 2>/dev/null
+    rm -f "$AUN_UPD_SCRIPT" 2>/dev/null
+    if [ "$LOCK_FD_OPEN" -eq 1 ]; then
+        exec 9>&- 2>/dev/null
+    fi
+    if [ "$AUN_UPD_RESTART" = "1" ] && [ "$ABORT_NO_RELAUNCH" -eq 0 ]; then
+        exe_path="$AUN_UPD_TARGET_DIR/$AUN_UPD_EXE_NAME"
+        if [ -f "$exe_path" ] && [ -x "$exe_path" ]; then
+            target_cd="$AUN_UPD_TARGET_DIR"
+            unset AUN_UPD_PID AUN_UPD_LOCK AUN_UPD_PKG AUN_UPD_SIZE AUN_UPD_SHA256 \
+                  AUN_UPD_TARGET_DIR AUN_UPD_EXE_NAME AUN_UPD_STAGING_DIR \
+                  AUN_UPD_SCRIPT AUN_UPD_RESTART AUN_UPD_RUN_ID
+            (cd "$target_cd" && "$exe_path" >/dev/null 2>&1 &)
+        fi
+    fi
+    exit "$code"
+}
+
+# 1. Wait up to 60s for parent PID to exit
+wait_i=0
+while [ "$AUN_UPD_PID" -gt 0 ] && kill -0 "$AUN_UPD_PID" 2>/dev/null; do
+    if [ "$wait_i" -ge 240 ]; then
+        ABORT_NO_RELAUNCH=1
+        cleanup_and_exit 1
+    fi
+    sleep 0.25 2>/dev/null || sleep 1
+    wait_i=$((wait_i + 1))
+done
+
+# 2. Refuse and abort cleanly if another copy is still running from targetDir (Linux /proc)
+if [ -d /proc ]; then
+    target_real=$(cd "$AUN_UPD_TARGET_DIR" && pwd -P) || cleanup_and_exit 1
+    exe_real="$target_real/$AUN_UPD_EXE_NAME"
+    for p_exe in /proc/[0-9]*/exe; do
+        [ -L "$p_exe" ] || continue
+        p_target=$(readlink "$p_exe" 2>/dev/null || true)
+        if [ "$p_target" = "$exe_real" ]; then
+            ABORT_NO_RELAUNCH=1
+            cleanup_and_exit 0
+        fi
+    done
+fi
+
+# 3. Re-verify staged .tar.gz is a regular non-symlink file with exact size and SHA-256
+if [ ! -f "$AUN_UPD_PKG" ] || [ -L "$AUN_UPD_PKG" ]; then
+    cleanup_and_exit 1
+fi
+actual_size=$(wc -c < "$AUN_UPD_PKG" | tr -d '[:space:]')
+if [ "$actual_size" != "$AUN_UPD_SIZE" ]; then
+    cleanup_and_exit 1
+fi
+if command -v sha256sum >/dev/null 2>&1; then
+    actual_sha=$(sha256sum "$AUN_UPD_PKG" | awk '{print tolower($1)}')
+elif command -v shasum >/dev/null 2>&1; then
+    actual_sha=$(shasum -a 256 "$AUN_UPD_PKG" | awk '{print tolower($1)}')
+else
+    cleanup_and_exit 1
+fi
+if [ "$actual_sha" != "$AUN_UPD_SHA256" ]; then
+    cleanup_and_exit 1
+fi
+
+# 4. Validate tar members and extract into fresh WORK_DIR/payload inside stagingDir
+rm -rf "$WORK_DIR" || cleanup_and_exit 1
+mkdir -p "$PAYLOAD_DIR" || cleanup_and_exit 1
+
+bad_member=0
+tar -tzf "$AUN_UPD_PKG" > "$WORK_DIR/members.txt" || cleanup_and_exit 1
+while IFS= read -r member; do
+    case "$member" in
+        /*|..|../*|*/..|*/../*|*\\*)
+            bad_member=1
+            break
+            ;;
+    esac
+done < "$WORK_DIR/members.txt"
+if [ "$bad_member" -ne 0 ]; then
+    cleanup_and_exit 1
+fi
+
+tar -xzf "$AUN_UPD_PKG" -C "$PAYLOAD_DIR" || cleanup_and_exit 1
+if [ ! -f "$PAYLOAD_DIR/$AUN_UPD_EXE_NAME" ] || [ -L "$PAYLOAD_DIR/$AUN_UPD_EXE_NAME" ]; then
+    cleanup_and_exit 1
+fi
+
+: > "$NEW_LIST" || cleanup_and_exit 1
+: > "$PRIOR_LIST" || cleanup_and_exit 1
+: > "$BACKED_LIST" || cleanup_and_exit 1
+: > "$ADDED_LIST" || cleanup_and_exit 1
+
+(cd "$PAYLOAD_DIR" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort) > "$NEW_LIST" || cleanup_and_exit 1
+
+# 5. Read prior manifest, ignoring any traversal/rooted entries
+if [ -f "$MANIFEST_PATH" ] && [ ! -L "$MANIFEST_PATH" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        line=$(printf '%s' "$line" | tr -d '\r')
+        [ -n "$line" ] || continue
+        case "$line" in
+            /*|..|../*|*/..|*/../*|*:*|*\\*) continue ;;
+        esac
+        printf '%s\n' "$line" >> "$PRIOR_LIST"
+    done < "$MANIFEST_PATH"
+fi
+
+# 6. Transactional swap inside targetDir (preserves unrelated user files)
+LC_ALL=C sort -u "$NEW_LIST" "$PRIOR_LIST" > "$TO_BACKUP_LIST" || cleanup_and_exit 1
+mkdir -p "$BACKUP_DIR" || cleanup_and_exit 1
+SWAP_STARTED=1
+
+while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    target_file="$AUN_UPD_TARGET_DIR/$rel"
+    if [ -f "$target_file" ] || [ -L "$target_file" ]; then
+        bak_file="$BACKUP_DIR/$rel"
+        mkdir -p "$(dirname "$bak_file")" || cleanup_and_exit 1
+        cp -P -p "$target_file" "$bak_file" || cleanup_and_exit 1
+        printf '%s\n' "$rel" >> "$BACKED_LIST" || cleanup_and_exit 1
+    fi
+done < "$TO_BACKUP_LIST"
+
+while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    dst="$AUN_UPD_TARGET_DIR/$rel"
+    if [ -d "$dst" ] && [ ! -L "$dst" ]; then
+        cleanup_and_exit 1
+    fi
+    mkdir -p "$(dirname "$dst")" || cleanup_and_exit 1
+    existed=0
+    if grep -Fxq -- "$rel" "$BACKED_LIST"; then
+        existed=1
+        rm -f "$dst" || cleanup_and_exit 1
+    fi
+    cp -P -p "$PAYLOAD_DIR/$rel" "$dst" || cleanup_and_exit 1
+    if [ "$existed" -eq 0 ]; then
+        printf '%s\n' "$rel" >> "$ADDED_LIST" || cleanup_and_exit 1
+    fi
+done < "$NEW_LIST"
+
+while IFS= read -r rel; do
+    [ -n "$rel" ] || continue
+    if ! grep -Fxq -- "$rel" "$NEW_LIST"; then
+        stale="$AUN_UPD_TARGET_DIR/$rel"
+        if [ -f "$stale" ] || [ -L "$stale" ]; then
+            rm -f "$stale" || cleanup_and_exit 1
+            prune_empty_parents "$(dirname "$stale")"
+        fi
+    fi
+done < "$PRIOR_LIST"
+
+cp "$NEW_LIST" "$MANIFEST_PATH.tmp" || cleanup_and_exit 1
+mv -f "$MANIFEST_PATH.tmp" "$MANIFEST_PATH" || cleanup_and_exit 1
+COMMITTED=1
+
+cleanup_and_exit 0
+""";
+}
