@@ -345,30 +345,51 @@ public sealed class CoreAuthBackend : IAuthBackend
         return a is { NeedsReauth: false } ? new ToolsAccount(a.UserId, a.Email, a.DisplayName) : null;
     }
 
-    public async Task<string?> AccessTokenAsync()
-    {
-        var (userId, epoch) = ReadActiveAccountForToken();
-        if (userId is null) return null;
-
-        var token = await _manager.AccessToken().ConfigureAwait(false);
-        if (token is null) return null;
-
-        return IsStillActiveAccount(userId, epoch) ? token : null;
-    }
+    public Task<string?> AccessTokenAsync() => RunTokenLookupAsync(expireFirst: false);
 
     /// <summary>
     /// Forces a refresh via aun-core's <see cref="AuthManager.AccessToken"/> by expiring the active account's
     /// cached <c>expires_at_ms</c> in the store first (pinned aun-core 0.4.0-rc.7 does not expose a separate force-refresh FFI).
     /// </summary>
-    public async Task<string?> RefreshAccessTokenAsync()
+    public Task<string?> RefreshAccessTokenAsync() => RunTokenLookupAsync(expireFirst: true);
+
+    private async Task<string?> RunTokenLookupAsync(bool expireFirst)
     {
-        var (userId, epoch) = ExpireActiveToken();
-        if (userId is null) return null;
+        var (userId, epoch, tokenTask) = StartTokenLookupLocked(expireFirst);
+        if (userId is null || tokenTask is null) return null;
 
-        var token = await _manager.AccessToken().ConfigureAwait(false);
-        if (token is null) return null;
+        try
+        {
+            var token = await tokenTask.ConfigureAwait(false);
+            if (token is null) return null;
+            return IsStillActiveAccount(userId, epoch) ? token : null;
+        }
+        catch when (HasSignedOutSince(epoch))
+        {
+            return null;
+        }
+    }
 
-        return IsStillActiveAccount(userId, epoch) ? token : null;
+    private (string? UserId, long Epoch, Task<string?>? TokenTask) StartTokenLookupLocked(bool expireFirst) =>
+        SecureStorageAdapter.Guard(() =>
+        {
+            lock (_storeGate)
+            {
+                var epoch = _signOutEpoch;
+                if (_signingOut > 0) return ((string?)null, epoch, (Task<string?>?)null);
+                var activeBytes = _store.Get(ActiveKey);
+                if (activeBytes is not { Length: > 0 }) return ((string?)null, epoch, (Task<string?>?)null);
+                var userId = Encoding.UTF8.GetString(activeBytes);
+                if (string.IsNullOrEmpty(userId)) return ((string?)null, epoch, (Task<string?>?)null);
+                if (expireFirst && !ExpireAccountLocked(userId)) return ((string?)null, epoch, (Task<string?>?)null);
+                // Start the FFI lookup before releasing _storeGate so SignOutAsync cannot begin in between.
+                return (userId, epoch, _manager.AccessToken());
+            }
+        });
+
+    private bool HasSignedOutSince(long expectedEpoch)
+    {
+        lock (_storeGate) return _signingOut > 0 || _signOutEpoch != expectedEpoch;
     }
 
     public async Task SignOutAsync(string userId)
@@ -390,20 +411,6 @@ public sealed class CoreAuthBackend : IAuthBackend
 
     public void Dispose() => _manager.Dispose();
 
-    private (string? UserId, long Epoch) ReadActiveAccountForToken() =>
-        SecureStorageAdapter.Guard(() =>
-        {
-            lock (_storeGate)
-            {
-                var epoch = _signOutEpoch;
-                if (_signingOut > 0) return ((string?)null, epoch);
-                var activeBytes = _store.Get(ActiveKey);
-                if (activeBytes is not { Length: > 0 }) return ((string?)null, epoch);
-                var userId = Encoding.UTF8.GetString(activeBytes);
-                return string.IsNullOrEmpty(userId) ? ((string?)null, epoch) : (userId, epoch);
-            }
-        });
-
     private bool IsStillActiveAccount(string expectedUserId, long expectedEpoch) =>
         SecureStorageAdapter.Guard(() =>
         {
@@ -416,38 +423,28 @@ public sealed class CoreAuthBackend : IAuthBackend
             }
         });
 
-    private (string? UserId, long Epoch) ExpireActiveToken() =>
-        SecureStorageAdapter.Guard(() =>
+    private bool ExpireAccountLocked(string userId)
+    {
+        var accountKey = AccountPrefix + userId;
+        var accountBytes = _store.Get(accountKey);
+        if (accountBytes is not { Length: > 0 }) return false;
+        try
         {
-            lock (_storeGate)
-            {
-                var epoch = _signOutEpoch;
-                if (_signingOut > 0) return ((string?)null, epoch);
-                var activeBytes = _store.Get(ActiveKey);
-                if (activeBytes is not { Length: > 0 }) return ((string?)null, epoch);
-                var userId = Encoding.UTF8.GetString(activeBytes);
-                if (string.IsNullOrEmpty(userId)) return ((string?)null, epoch);
-                var accountKey = AccountPrefix + userId;
-                var accountBytes = _store.Get(accountKey);
-                if (accountBytes is not { Length: > 0 }) return ((string?)null, epoch);
-                try
-                {
-                    if (JsonNode.Parse(accountBytes) is not JsonObject root)
-                        throw new AunException.Storage("Invalid account record: expected JSON object");
-                    if (root["info"] is JsonObject info && info["needs_reauth"] is JsonValue nr && nr.TryGetValue<bool>(out var needsReauth) && needsReauth)
-                        return ((string?)null, epoch);
-                    if (root["tokens"] is not JsonObject tokens)
-                        throw new AunException.Storage("Invalid account record: missing tokens");
-                    if (tokens["refresh_token"] is not JsonValue rt || !rt.TryGetValue<string>(out var rtStr) || string.IsNullOrEmpty(rtStr))
-                        return ((string?)null, epoch);
-                    tokens["expires_at_ms"] = 0L;
-                    _store.Set(accountKey, JsonSerializer.SerializeToUtf8Bytes(root));
-                    return (userId, epoch);
-                }
-                catch (Exception ex) when (ex is JsonException or ArgumentException)
-                {
-                    throw new AunException.Storage(ex.GetType().Name + ": " + ex.Message);
-                }
-            }
-        });
+            if (JsonNode.Parse(accountBytes) is not JsonObject root)
+                throw new AunException.Storage("Invalid account record: expected JSON object");
+            if (root["info"] is JsonObject info && info["needs_reauth"] is JsonValue nr && nr.TryGetValue<bool>(out var needsReauth) && needsReauth)
+                return false;
+            if (root["tokens"] is not JsonObject tokens)
+                throw new AunException.Storage("Invalid account record: missing tokens");
+            if (tokens["refresh_token"] is not JsonValue rt || !rt.TryGetValue<string>(out var rtStr) || string.IsNullOrEmpty(rtStr))
+                return false;
+            tokens["expires_at_ms"] = 0L;
+            _store.Set(accountKey, JsonSerializer.SerializeToUtf8Bytes(root));
+            return true;
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException)
+        {
+            throw new AunException.Storage(ex.GetType().Name + ": " + ex.Message);
+        }
+    }
 }

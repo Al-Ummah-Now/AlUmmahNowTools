@@ -919,6 +919,253 @@ public class TokenRefreshTests
     }
 
     [Fact]
+    public async Task Delayed_G1_sibling_keeps_G1_429_outcome_even_after_G2_rotates_successfully()
+    {
+        var g1SiblingInHttp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseG1Sibling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refreshCalls = 0;
+
+        var handler = new AsyncHandler(async (req, ct) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            var auth = req.Headers.Authorization?.Parameter;
+            if (path.Contains("item-1b", StringComparison.Ordinal))
+            {
+                g1SiblingInHttp.TrySetResult();
+                await releaseG1Sibling.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                return FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Expired\"}");
+            }
+            if (auth == "tok-fresh-2") return TranslationsOk();
+            return FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Expired\"}");
+        });
+
+        var api = new ImportApiClient(
+            Admin,
+            _ => Task.FromResult<string?>("tok-old-1"),
+            handler,
+            refreshToken: _ =>
+            {
+                var n = Interlocked.Increment(ref refreshCalls);
+                return n == 1
+                    ? Task.FromException<string?>(new AunException.RateLimited(1000))
+                    : Task.FromResult<string?>("tok-fresh-2");
+            });
+
+        // Start G1 sibling paused in HTTP while G1 primary hits 401 -> 429 (1s)
+        var req1bTask = Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1b", "ar", ["en"]));
+        await g1SiblingInHttp.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var req1aErr = await Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1a", "ar", ["en"]));
+        Assert.Equal(429, req1aErr.Status);
+        Assert.Equal(TimeSpan.FromSeconds(1), req1aErr.RetryAfter);
+
+        // Later G2 rotates successfully to tok-fresh-2
+        var ok = await api.RequestTranslationsAsync("item-2", "ar", ["en"]);
+        Assert.Equal("job-1", Assert.Single(ok).JobId);
+        Assert.Equal(2, refreshCalls);
+
+        // Delayed G1 sibling 401 must still receive G1's 429 (1s) instead of silently replaying with G2's bearer
+        releaseG1Sibling.TrySetResult();
+        var req1bErr = await req1bTask;
+        Assert.Equal(429, req1bErr.Status);
+        Assert.Equal(TimeSpan.FromSeconds(1), req1bErr.RetryAfter);
+        Assert.Equal(2, refreshCalls);
+    }
+
+    [Fact]
+    public async Task Overlapping_token_read_during_inflight_refresh_joins_same_generation()
+    {
+        var tokenReadStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseSecondRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var g1FirstUnauthorized = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tokenCalls = 0;
+        var refreshCalls = 0;
+
+        var handler = new AsyncHandler(async (req, ct) =>
+        {
+            if (req.RequestUri!.AbsolutePath.Contains("item-1", StringComparison.Ordinal))
+            {
+                // Ensure item-2 is currently holding _tokenGate inside _token before we return 401
+                await tokenReadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                g1FirstUnauthorized.TrySetResult();
+            }
+            return FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Expired\"}");
+        });
+
+        var api = new ImportApiClient(
+            Admin,
+            async ct =>
+            {
+                var n = Interlocked.Increment(ref tokenCalls);
+                if (n == 2)
+                {
+                    tokenReadStarted.TrySetResult();
+                    await releaseSecondRead.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                }
+                return "tok-old-1";
+            },
+            handler,
+            refreshToken: _ =>
+            {
+                Interlocked.Increment(ref refreshCalls);
+                return Task.FromException<string?>(new AunException.RateLimited(5000));
+            });
+
+        var req1Task = Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1", "ar", ["en"]));
+        var req2Task = Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-2", "ar", ["en"]));
+
+        // Wait until item-1 has received 401 and installed G1.RefreshTask (blocked on _tokenGate held by item-2)
+        await g1FirstUnauthorized.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await Task.Delay(50);
+        releaseSecondRead.TrySetResult();
+
+        var err1 = await req1Task;
+        var err2 = await req2Task;
+        Assert.Equal(429, err1.Status);
+        Assert.Equal(429, err2.Status);
+        Assert.Equal(1, refreshCalls);
+    }
+
+    [Fact]
+    public async Task Observed_sign_out_invalidates_cached_refresh_outcome_for_delayed_sibling()
+    {
+        var g1SiblingInHttp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseG1Sibling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var signedOut = false;
+        var replayedWithFreshAfterSignOut = false;
+
+        var handler = new AsyncHandler(async (req, ct) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            var auth = req.Headers.Authorization?.Parameter;
+            if (path.Contains("item-1b", StringComparison.Ordinal))
+            {
+                if (auth == "tok-fresh-2")
+                {
+                    replayedWithFreshAfterSignOut = true;
+                    return TranslationsOk();
+                }
+                g1SiblingInHttp.TrySetResult();
+                await releaseG1Sibling.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                return FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Expired\"}");
+            }
+            return auth == "tok-fresh-2"
+                ? TranslationsOk()
+                : FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Expired\"}");
+        });
+
+        var api = new ImportApiClient(
+            Admin,
+            _ => Task.FromResult<string?>(signedOut ? null : "tok-old-1"),
+            handler,
+            refreshToken: _ => Task.FromResult<string?>(signedOut ? null : "tok-fresh-2"));
+
+        // Start delayed G1 sibling while G1 primary refreshes tok-old-1 -> tok-fresh-2
+        var req1bTask = Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1b", "ar", ["en"]));
+        await g1SiblingInHttp.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var ok = await api.RequestTranslationsAsync("item-1a", "ar", ["en"]);
+        Assert.Equal("job-1", Assert.Single(ok).JobId);
+
+        // Now user signs out and another call observes null -> 401 signed_out
+        signedOut = true;
+        var signOutErr = await Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-2", "ar", ["en"]));
+        Assert.Equal(401, signOutErr.Status);
+        Assert.Equal("signed_out", signOutErr.Code);
+
+        // Delayed G1 sibling must NOT replay with cached tok-fresh-2 after sign-out
+        releaseG1Sibling.TrySetResult();
+        var req1bErr = await req1bTask;
+        Assert.Equal(401, req1bErr.Status);
+        Assert.False(replayedWithFreshAfterSignOut);
+    }
+
+    [Fact]
+    public async Task CoreAuthBackend_refresh_fault_after_sign_out_returns_null_instead_of_throwing()
+    {
+        var tokenStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseTokenFault = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var port = FreeLoopbackPort();
+        var issuer = new Uri($"http://127.0.0.1:{port}");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(issuer.AbsoluteUri);
+        listener.Start();
+
+        using var serverCts = new CancellationTokenSource();
+        var serverTask = Task.Run(async () =>
+        {
+            while (!serverCts.IsCancellationRequested)
+            {
+                HttpListenerContext ctx;
+                try
+                {
+                    ctx = await listener.GetContextAsync().WaitAsync(serverCts.Token);
+                }
+                catch (Exception ex) when (ex is OperationCanceledException or HttpListenerException or ObjectDisposedException)
+                {
+                    break;
+                }
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        var path = ctx.Request.Url?.AbsolutePath ?? "";
+                        if (path == "/token/revoke")
+                        {
+                            ctx.Response.StatusCode = 200;
+                            ctx.Response.Close();
+                            return;
+                        }
+                        if (path == "/token")
+                        {
+                            tokenStarted.TrySetResult();
+                            await releaseTokenFault.Task.WaitAsync(serverCts.Token);
+                            var body = Encoding.UTF8.GetBytes("{\"error\":\"server_error\"}");
+                            ctx.Response.StatusCode = 500;
+                            ctx.Response.ContentType = "application/json";
+                            ctx.Response.ContentLength64 = body.Length;
+                            await ctx.Response.OutputStream.WriteAsync(body, serverCts.Token);
+                            ctx.Response.Close();
+                            return;
+                        }
+                        ctx.Response.StatusCode = 404;
+                        ctx.Response.Close();
+                    }
+                    catch { }
+                });
+            }
+        });
+
+        try
+        {
+            var store = new MemorySecureStore();
+            var futureExpiryMs = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
+            store.Set("aun/auth/active", Encoding.UTF8.GetBytes("usr_1"));
+            store.Set("aun/auth/account/usr_1", AccountRecord("usr_1", "tok-1", "rt-1", futureExpiryMs));
+
+            var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
+            using var backend = new CoreAuthBackend(env, store);
+
+            var refreshTask = backend.RefreshAccessTokenAsync();
+            await tokenStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            await backend.SignOutAsync("usr_1");
+            releaseTokenFault.TrySetResult();
+
+            // Must return null cleanly rather than throwing the post-sign-out HTTP 500 error
+            Assert.Null(await refreshTask);
+        }
+        finally
+        {
+            serverCts.Cancel();
+            listener.Stop();
+            await serverTask;
+        }
+    }
+
+    [Fact]
     public async Task TranslateStep_retries_transient_token_refresh_failure_instead_of_failing_signed_out()
     {
         var dir = Path.Combine(Path.GetTempPath(), "aun-tools-refresh-test-" + Guid.NewGuid().ToString("N"));
