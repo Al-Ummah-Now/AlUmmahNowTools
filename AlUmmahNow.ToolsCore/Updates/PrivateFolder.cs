@@ -103,8 +103,9 @@ public static class PrivateFolder
     }
 }
 
-/// <summary>Where an app may install updates itself (wiki AUN-APP-UPDATES §5.1, APPUPD-D9): Linux gets the notice and the link.</summary>
+/// <summary>Where an app may install updates itself (wiki AUN-APP-UPDATES §5.1).</summary>
 public static class SelfUpdate
 {
-    public static bool Supported(bool hasRootKey, bool isWindows, bool isMacOS) => hasRootKey && (isWindows || isMacOS);
+    public static bool Supported(bool hasRootKey, bool isWindows, bool isMacOS, bool isLinux = false) =>
+        hasRootKey && (isWindows || isMacOS || isLinux);
 }

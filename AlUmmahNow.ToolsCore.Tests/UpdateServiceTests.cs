@@ -30,6 +30,7 @@ public sealed class UpdateServiceTests : IDisposable
         public string Sha = Convert.ToHexStringLower(SHA256.HashData(Package));
         public ulong Size = (ulong)Package.Length;
         public string? Refuse;
+        public CoreArtifact[]? CustomArtifacts;
         public readonly List<string> Dismissed = new();
         public CorePrompt ApplyAnswer(string updateJson, bool? deviceHasUpdate) => Prompt;
         public CoreRelease VerifyManifest(byte[] manifest, string signature, string tag)
@@ -37,7 +38,8 @@ public sealed class UpdateServiceTests : IDisposable
             if (Refuse is not null) throw new UpdateVerificationException(Refuse);
             Assert.Equal(Tag, tag);
             Verified++;
-            return new CoreRelease("2026.11.23", Tag, "Faster.", "أسرع.", new[] { new CoreArtifact("tools", "windows", "x64", "velopack-full", PackageUrl, Sha, Size) });
+            var artifacts = CustomArtifacts ?? new[] { new CoreArtifact("tools", "windows", "x64", "velopack-full", PackageUrl, Sha, Size) };
+            return new CoreRelease("2026.11.23", Tag, "Faster.", "أسرع.", artifacts);
         }
         public bool AllowedDownloadUrl(string url) => url.StartsWith("https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/", StringComparison.Ordinal) || url.StartsWith("https://release-assets.githubusercontent.com/", StringComparison.Ordinal);
         public void Dismiss(string version) => Dismissed.Add(version);
@@ -51,14 +53,17 @@ public sealed class UpdateServiceTests : IDisposable
 
     private sealed class FakeInstaller : IUpdateInstaller
     {
+        public string ArtifactKind { get; set; } = "velopack-full";
         public bool CanSelfUpdate { get; set; } = true;
         public string? Staged;
+        public CoreArtifact? StagedArtifact;
         public int Restarts;
         public Task StageAsync(string packagePath, CoreRelease release, CoreArtifact artifact, CancellationToken cancel)
         {
             OnHandOver?.Invoke();
             if (Broken is not null) return Task.FromException(Broken);
             Staged = packagePath;
+            StagedArtifact = artifact;
             return Task.CompletedTask;
         }
         public Exception? Broken;
@@ -871,5 +876,95 @@ public sealed class UpdateServiceTests : IDisposable
     public void A_handler_that_follows_redirects_by_itself_is_refused()
     {
         Assert.Throws<ArgumentException>(() => new UpdateService(new SocketsHttpHandler(), () => new Uri("https://x"), new FakeCore(), new FakeInstaller(), Path.Combine(_dir, "s.json"), _dir, "1.0.0", "windows", "x64", () => false, true));
+    }
+
+    [Theory]
+    [InlineData("velopack-full", "windows", ".nupkg")]
+    [InlineData("msi", "windows", ".msi")]
+    [InlineData("zip", "windows", ".zip")]
+    [InlineData("tar", "linux", ".tar.gz")]
+    public async Task Picks_artifact_matching_installer_kind_verifies_hash_and_re_verifies_on_exit(string kind, string platform, string expectedExt)
+    {
+        var payload = Encoding.UTF8.GetBytes($"payload-for-{kind}");
+        var sha = Convert.ToHexStringLower(SHA256.HashData(payload));
+        var url = $"https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.23/pkg{expectedExt}";
+        var otherUrl = "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.23/other.bin";
+
+        var core = new FakeCore
+        {
+            CustomArtifacts = new[]
+            {
+                new CoreArtifact("tools", platform, "x64", kind == "zip" ? "msi" : "zip", otherUrl, new string('0', 64), 10),
+                new CoreArtifact("tools", platform, "x64", kind, url, sha, (ulong)payload.Length),
+            },
+        };
+        var installer = new FakeInstaller { ArtifactKind = kind };
+        var http = new FakeHttp();
+        http.Routes[ManifestUrl] = () => Ok(Encoding.UTF8.GetBytes("{}"));
+        http.Routes[ManifestUrl + ".sig"] = () => Ok(Encoding.UTF8.GetBytes("{\"signatures\":[]}"));
+        http.Routes[url] = () => Redirect(AssetUrl);
+        http.Routes[AssetUrl] = () => Ok(payload);
+
+        using var service = new UpdateService(http, () => new Uri("https://videos.api.alummahnow.net"), core, installer,
+            Path.Combine(_dir, $"updates-{kind}.json"), Path.Combine(_dir, $"dl-{kind}"), "2026.11.22", platform, "x64", () => false, hasRootKey: true);
+
+        Assert.True(await service.CheckNowAsync());
+        Assert.Equal(UpdateStage.Ready, service.View.Stage);
+        Assert.NotNull(installer.Staged);
+        Assert.EndsWith(expectedExt, installer.Staged, StringComparison.Ordinal);
+        Assert.Equal(kind, installer.StagedArtifact?.Kind);
+        Assert.DoesNotContain(otherUrl, http.Calls);
+
+        // Tampered on disk before exit -> VerifyStaged refuses and does not apply
+        installer.Bad = "hash";
+        Assert.False(service.OnExit());
+        Assert.Equal(0, installer.Exits);
+        Assert.Equal(1, installer.Discarded);
+
+        // Fresh check & clean exit -> applies
+        installer.Bad = null;
+        Assert.True(await service.CheckAsync(userAsked: false));
+        Assert.True(service.OnExit());
+        Assert.Equal(1, installer.Exits);
+    }
+
+    [Fact]
+    public async Task Refuses_manifest_with_bad_manifest_when_installer_artifact_kind_is_missing()
+    {
+        var (service, core, installer, http) = Make();
+        installer.ArtifactKind = "msi";
+        // FakeCore only serves velopack-full by default
+        Assert.False(await service.CheckNowAsync());
+        Assert.Equal(UpdateFailure.Verification, service.Failure);
+        Assert.Null(installer.Staged);
+        Assert.NotNull(http.Reported);
+        Assert.Contains("\"reason\":\"bad_manifest\"", http.Reported);
+    }
+
+    [Theory]
+    [InlineData("velopack-full")]
+    [InlineData("msi")]
+    [InlineData("zip")]
+    [InlineData("tar")]
+    public async Task Sends_kind_query_parameter_when_self_update_is_enabled_and_omits_it_when_disabled(string kind)
+    {
+        var (directService, directCore, directInstaller, directHttp) = Make();
+        directInstaller.ArtifactKind = kind;
+        directCore.Prompt = directCore.Prompt with { Kind = "None", Action = "none" };
+        directHttp.Routes["config"] = () => Json(CurrentAnswer);
+        await directService.CheckNowAsync();
+        Assert.Single(directHttp.Calls);
+        Assert.Contains("source=direct", directHttp.Calls[0]);
+        Assert.Contains($"&kind={kind}", directHttp.Calls[0]);
+
+        var (managedService, managedCore, managedInstaller, managedHttp) = Make();
+        managedInstaller.ArtifactKind = kind;
+        managedInstaller.CanSelfUpdate = false;
+        managedCore.Prompt = managedCore.Prompt with { Kind = "None", Action = "none" };
+        managedHttp.Routes["config"] = () => Json(CurrentAnswer);
+        await managedService.CheckNowAsync();
+        Assert.Single(managedHttp.Calls);
+        Assert.Contains("source=managed", managedHttp.Calls[0]);
+        Assert.DoesNotContain("&kind=", managedHttp.Calls[0]);
     }
 }

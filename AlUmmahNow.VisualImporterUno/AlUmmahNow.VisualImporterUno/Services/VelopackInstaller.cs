@@ -22,25 +22,32 @@ public sealed class VelopackInstaller : IUpdateInstaller
 
     public VelopackInstaller()
     {
-        if (OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("Linux updates are a notice and a link (APPUPD-D9)");
+        if (OperatingSystem.IsLinux()) return;
         try
         {
             var manager = new UpdateManager(new VerifiedFileSource());
-            // Only a build installed by Velopack's own installer can update itself; the MSI, the zip, the .deb and
-            // the .tar.gz can't (they get the notice with a download link instead).
-            if (!manager.IsInstalled || VelopackLocator.Current.PackagesDir is not { } folder) return;
-            // Others could swap what is staged here: then this build gets the notice with the link instead
+            if (!manager.IsInstalled) return;
+            IsVelopackInstall = true;
+            if (VelopackLocator.Current.PackagesDir is not { } folder)
+            {
+                Serilog.Log.Warning("[Update] Velopack install detected, but PackagesDir is missing");
+                return;
+            }
+            // Others could swap what is staged here: fail closed rather than falling back to portable zip
             PrivateFolder.Ensure(folder, PrivateFolder.UserRoot);
             // Nothing an earlier run left is ever installed
             StagedPackage.Clear(folder);
             _manager = manager;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Serilog.Log.Warning(ex, "[Update] Velopack self-update unavailable");
             _manager = null;
         }
     }
 
+    public bool IsVelopackInstall { get; }
+    public string ArtifactKind => "velopack-full";
     public bool CanSelfUpdate => _manager is not null;
 
     public async Task StageAsync(string packagePath, CoreRelease release, CoreArtifact artifact, CancellationToken cancel)

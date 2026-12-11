@@ -368,10 +368,16 @@ public partial class App : Application
 #if WINDOWS
             Shell.AppUpdates.Start(shellState, new NoSelfUpdate());
 #else
-            // No root key, or Linux: no updater at all (wiki §4.1.1, APPUPD-D9)
-            var selfUpdate = AlUmmahNow.ToolsCore.Updates.SelfUpdate.Supported(AlUmmahNow.ToolsCore.Updates.ToolsUpdateKeys.RootKeys.Length > 0, OperatingSystem.IsWindows(), OperatingSystem.IsMacOS());
-            // Only the copy that has the queue stages and installs updates: the package folder is one for all copies
-            Shell.AppUpdates.Start(shellState, selfUpdate && Shell.AppInstance.OwnsQueue ? new Services.VelopackInstaller() : new NoSelfUpdate());
+            var selfUpdate = AlUmmahNow.ToolsCore.Updates.SelfUpdate.Supported(
+                AlUmmahNow.ToolsCore.Updates.ToolsUpdateKeys.RootKeys.Length > 0,
+                OperatingSystem.IsWindows(),
+                OperatingSystem.IsMacOS(),
+                OperatingSystem.IsLinux());
+            // Only the copy that has the queue stages and installs updates: the staging folder is shared across copies
+            var installer = selfUpdate && Shell.AppInstance.OwnsQueue
+                ? AlUmmahNow.VisualImporterUno.Services.UpdateInstallerFactory.Create(Shell.AppUpdates.InstalledVersion)
+                : new NoSelfUpdate();
+            Shell.AppUpdates.Start(shellState, installer);
 #endif
 
             MainWindow = new MainWindow(shellState);

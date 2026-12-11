@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using AlUmmahNow.ToolsCore.Import.Sources;
+using AlUmmahNow.ToolsCore.Updates;
 
 namespace AlUmmahNow.ToolsCore.Instance;
 
@@ -22,26 +23,33 @@ public interface IRunningProcesses
 /// </summary>
 public sealed class InstallGuard
 {
+    /// <summary>Exclusive lock file held by non-Velopack self-updaters (MSI, portable ZIP, Linux tar.gz) while applying.</summary>
+    public const string UpdaterLockFileName = "applying.lock";
+
     private readonly IRunningProcesses _processes;
     private readonly int _pid;
     private readonly string _program;
     private readonly string? _root;
     private readonly StringComparison _same;
+    private readonly string? _updaterLockPath;
 
-    public InstallGuard(IRunningProcesses processes, string program, int pid, ReadSystem system)
+    public InstallGuard(IRunningProcesses processes, string program, int pid, ReadSystem system, string? updaterLockPath = null)
     {
         _processes = processes;
         _pid = pid;
         _program = processes.Final(program);
         _root = RootOf(_program, system == ReadSystem.MacOS);
         _same = system == ReadSystem.Linux ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+        _updaterLockPath = updaterLockPath;
     }
 
     /// <summary>For this process, or null where there is no self-update.</summary>
     public static InstallGuard? ForThisProcess()
     {
         var program = OperatingSystem.IsMacOS() ? SystemProcesses.MacPath(Environment.ProcessId) ?? Environment.ProcessPath : Environment.ProcessPath;
-        return program is null ? null : new InstallGuard(new SystemProcesses(), program, Environment.ProcessId, ReadFailure.ThisSystem);
+        if (program is null) return null;
+        var lockPath = Path.Combine(UpdateService.DefaultStagingDir, UpdaterLockFileName);
+        return new InstallGuard(new SystemProcesses(), program, Environment.ProcessId, ReadFailure.ThisSystem, lockPath);
     }
 
     /// <summary>
@@ -81,16 +89,31 @@ public sealed class InstallGuard
         }
     }
 
-    /// <summary>The updater is at work in this install (<c>Update.exe</c>, <c>UpdateMac</c>).</summary>
+    /// <summary>The updater is at work in this install (<c>Update.exe</c>, <c>UpdateMac</c>, or the <c>applying.lock</c> held by MSI/portable updaters).</summary>
     public bool UpdaterRunning()
     {
         try
         {
+            if (UpdaterLockHeld()) return true;
             return Ours(["Update.exe", "UpdateMac"]).Any();
         }
         catch (Exception)
         {
             return false;
+        }
+    }
+
+    private bool UpdaterLockHeld()
+    {
+        if (string.IsNullOrEmpty(_updaterLockPath) || !File.Exists(_updaterLockPath)) return false;
+        try
+        {
+            using var probe = new FileStream(_updaterLockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ReadFailure.Of(ex).Code == "file_in_use";
         }
     }
 

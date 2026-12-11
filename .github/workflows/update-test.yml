@@ -13,7 +13,8 @@ on:
       - scripts/mac-bundle.sh
       - AlUmmahNow.ToolsCore/Updates/**
       - AlUmmahNow.ToolsCore/Instance/**
-      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Services/VelopackInstaller.cs
+      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Services/**
+      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/App.xaml.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/AppUpdates.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/AppInstance.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/UpdateTestHandler.cs
@@ -52,6 +53,7 @@ jobs:
             node scripts/no-test-hooks.mjs "out/publish$d" --expect
             scripts/vpk-pack.sh win-x64 "2026.1.${d}01" "out/publish$d" AlUmmahNow.VisualImporterUno.exe
             mkdir -p "keep/$d"; cp out/vpk/*-Setup.exe out/vpk/*-full.nupkg "keep/$d/"
+            powershell -NoProfile -Command "Compress-Archive -Path out/publish$d/* -DestinationPath keep/$d/portable.zip -Force"
           done
       - name: Install 2026.01.01 for this user
         run: |
@@ -79,6 +81,36 @@ jobs:
             node scripts/update-test.mjs --exe "$LOCALAPPDATA/AlUmmahNow.Tools/current/AlUmmahNow.VisualImporterUno.exe" --package keep/2/*-full.nupkg --packages "$LOCALAPPDATA/AlUmmahNow.Tools/packages" --package-name AlUmmahNow.Tools-2026.1.201-full.nupkg --state "$LOCALAPPDATA/AlUmmahNow/Tools/updates.json" --platform windows --arch x64 --from 2026.01.01 --to 2026.01.02 --busy true --close $c || failed="$failed $c"
           done
           [ -z "$failed" ] || { echo "::error::failed:$failed"; exit 1; }
+      - name: Portable ZIP self-update (tampered, swapped, quit, restart)
+        run: |
+          portable_dir="$RUNNER_TEMP/tools-portable"
+          portable_dir_win=$(cygpath -w "$portable_dir")
+          staged_dir_win=$(cygpath -w "$LOCALAPPDATA/AlUmmahNow/Tools/updates/staged")
+          state_file_win=$(cygpath -w "$LOCALAPPDATA/AlUmmahNow/Tools/updates.json")
+          pkg1_win=$(cygpath -w "keep/1/portable.zip")
+          pkg2_win=$(cygpath -w "keep/2/portable.zip")
+          exe_win="$portable_dir_win\\AlUmmahNow.VisualImporterUno.exe"
+
+          reset_portable() {
+            powershell -NoProfile -Command "Get-Process AlUmmahNow.VisualImporterUno -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0"
+            rm -rf "$portable_dir"
+            mkdir -p "$portable_dir"
+            powershell -NoProfile -Command "Expand-Archive -LiteralPath '$pkg1_win' -DestinationPath '$portable_dir_win' -Force"
+            printf 'keep this user file intact\n' > "$portable_dir/keep-me.txt"
+          }
+
+          for c in tampered swapped; do
+            reset_portable
+            node scripts/update-test.mjs --kind zip --exe "$exe_win" --package "$pkg2_win" --packages "$staged_dir_win" --package-name tools-2026.01.02-x64.zip --state "$state_file_win" --platform windows --arch x64 --from 2026.01.01 --to 2026.01.02 --case "$c"
+            grep -Fx 'keep this user file intact' "$portable_dir/keep-me.txt"
+          done
+
+          for c in quit restart; do
+            reset_portable
+            node scripts/update-test.mjs --kind zip --exe "$exe_win" --package "$pkg2_win" --packages "$staged_dir_win" --package-name tools-2026.01.02-x64.zip --state "$state_file_win" --platform windows --arch x64 --from 2026.01.01 --to 2026.01.02 --close "$c"
+            grep -Fx 'keep this user file intact' "$portable_dir/keep-me.txt"
+            test -f "$portable_dir/.aun-portable-files.txt"
+          done
 
   macos:
     runs-on: macos-15
