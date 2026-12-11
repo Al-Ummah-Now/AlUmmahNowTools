@@ -73,7 +73,8 @@ public sealed class StagedPackage
         string readyPath,
         string runId,
         TimeSpan timeout,
-        Action<Process>? killOverride = null)
+        Action<Process>? killTreeOverride = null,
+        Action<Process>? killDirectOverride = null)
     {
         try
         {
@@ -106,20 +107,25 @@ public sealed class StagedPackage
         {
             if (!process.HasExited)
             {
-                if (killOverride is not null)
+                try
                 {
-                    killOverride(process);
+                    if (killTreeOverride is not null) killTreeOverride(process);
+                    else process.Kill(entireProcessTree: true);
                 }
-                else
+                catch (Exception)
                 {
+                    // Tree kill can throw AggregateException (e.g. partial signal refusal on Unix); try killing the helper directly
                     try
                     {
-                        process.Kill(entireProcessTree: true);
+                        if (!process.HasExited)
+                        {
+                            if (killDirectOverride is not null) killDirectOverride(process);
+                            else process.Kill();
+                        }
                     }
                     catch (Exception)
                     {
-                        // Tree kill can throw AggregateException (e.g. partial signal refusal on Unix); try killing the helper directly
-                        try { if (!process.HasExited) process.Kill(); } catch { }
+                        // Direct kill also failed; verify HasExited below
                     }
                 }
                 settled = process.WaitForExit(2000) || process.HasExited;
