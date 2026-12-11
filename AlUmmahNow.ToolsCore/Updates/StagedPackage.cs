@@ -61,21 +61,69 @@ public sealed class StagedPackage
     }
 
     /// <summary>
-    /// Waits briefly after spawning an out-of-process update helper until it acquires <c>applying.lock</c>,
-    /// eliminating the handoff race window before the parent exits.
+    /// Waits briefly after spawning an out-of-process update helper until THAT helper acknowledges owning
+    /// <c>applying.lock</c> via its per-run ready file (<paramref name="readyPath"/>), eliminating the handoff race
+    /// window before the parent exits. If the child exits early or times out, settles (terminates) the child before
+    /// throwing so the caller never relaunches while a stray helper is still alive.
     /// </summary>
-    internal static void WaitForHelperLock(Process process, string stagingDir, TimeSpan timeout)
+    internal static void WaitForHelperLock(Process process, string stagingDir, string readyPath, string runId, TimeSpan timeout)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)
         {
-            if (InstallGuard.IsUpdaterLockHeld(stagingDir)) return;
             if (process.HasExited)
+            {
+                TryDeleteFile(readyPath);
                 throw new IOException($"update helper exited before acquiring lock (code {process.ExitCode})");
+            }
+            if (IsReadyAck(readyPath, runId) && InstallGuard.IsUpdaterLockHeld(stagingDir) && !process.HasExited)
+                return;
             Thread.Sleep(20);
         }
-        if (!InstallGuard.IsUpdaterLockHeld(stagingDir))
-            throw new IOException("update helper did not acquire lock in time");
+        if (!process.HasExited && IsReadyAck(readyPath, runId) && InstallGuard.IsUpdaterLockHeld(stagingDir))
+            return;
+
+        try
+        {
+            if (!process.HasExited)
+            {
+                process.Kill(entireProcessTree: true);
+                process.WaitForExit(2000);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
+        {
+            // Best-effort child settlement
+        }
+        TryDeleteFile(readyPath);
+        throw new IOException("update helper did not acquire lock in time");
+    }
+
+    private static bool IsReadyAck(string readyPath, string runId)
+    {
+        try
+        {
+            if (!File.Exists(readyPath)) return false;
+            var info = new FileInfo(readyPath);
+            if (info.LinkTarget is not null || (info.Attributes & FileAttributes.ReparsePoint) != 0) return false;
+            return string.Equals(File.ReadAllText(readyPath, System.Text.Encoding.UTF8).Trim(), runId, StringComparison.Ordinal);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path)) File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Best-effort cleanup
+        }
     }
 
     private static void ClearCore(string folder)
@@ -128,7 +176,9 @@ public sealed class StagedPackage
         || name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
         || name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)
         || (name.StartsWith("apply-update-", StringComparison.OrdinalIgnoreCase)
-            && (name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".sh", StringComparison.OrdinalIgnoreCase)));
+            && (name.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".sh", StringComparison.OrdinalIgnoreCase)))
+        || (name.StartsWith("apply-ready-", StringComparison.OrdinalIgnoreCase)
+            && name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase));
 
     /// <exception cref="UpdateVerificationException">the file is missing or is not the one the signed manifest lists</exception>
     public void Verify()

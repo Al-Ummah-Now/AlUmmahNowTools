@@ -102,17 +102,20 @@ public sealed class PortableZipInstaller : IUpdateInstaller
         PrivateFolder.Ensure(_stagingDir, _privateRoot);
         var runId = Guid.NewGuid().ToString("N");
         var scriptPath = Path.Combine(_stagingDir, $"apply-update-{runId}.ps1");
+        var readyPath = Path.Combine(_stagingDir, $"apply-ready-{runId}.tmp");
         File.WriteAllText(scriptPath, BuildApplyScript(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-        var startInfo = BuildProcessStartInfo(scriptPath, restart, runId);
+        var startInfo = BuildProcessStartInfo(scriptPath, restart, runId, readyPath);
         using var process = Process.Start(startInfo) ?? throw new IOException("failed to start portable ZIP update helper");
-        StagedPackage.WaitForHelperLock(process, _stagingDir, TimeSpan.FromSeconds(3));
+        StagedPackage.WaitForHelperLock(process, _stagingDir, readyPath, runId, TimeSpan.FromSeconds(8));
     }
 
-    internal ProcessStartInfo BuildProcessStartInfo(string scriptPath, bool restart, string runId)
+    internal ProcessStartInfo BuildProcessStartInfo(string scriptPath, bool restart, string runId, string? readyPath = null)
     {
         if (_package is null || _artifact is null)
             throw new InvalidOperationException("no staged package");
+
+        readyPath ??= Path.Combine(_stagingDir, $"apply-ready-{runId}.tmp");
 
         var systemPowerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         var powerShell = File.Exists(systemPowerShell) ? systemPowerShell : "powershell.exe";
@@ -134,6 +137,7 @@ public sealed class PortableZipInstaller : IUpdateInstaller
 
         psi.Environment["AUN_UPD_PID"] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
         psi.Environment["AUN_UPD_LOCK"] = Path.Combine(_stagingDir, InstallGuard.UpdaterLockFileName);
+        psi.Environment["AUN_UPD_READY"] = readyPath;
         psi.Environment["AUN_UPD_PKG"] = _package.Path;
         psi.Environment["AUN_UPD_SIZE"] = _artifact.Size.ToString(CultureInfo.InvariantCulture);
         psi.Environment["AUN_UPD_SHA256"] = _artifact.Sha256.ToLowerInvariant();
@@ -160,6 +164,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $parentPid = [int]$env:AUN_UPD_PID
 $lockPath = $env:AUN_UPD_LOCK
+$readyPath = $env:AUN_UPD_READY
 $pkgPath = $env:AUN_UPD_PKG
 $expectedSize = [long]$env:AUN_UPD_SIZE
 $expectedSha = $env:AUN_UPD_SHA256.ToLowerInvariant()
@@ -279,6 +284,11 @@ try {
         [System.IO.FileShare]::None)
 } catch {
     exit 0
+}
+if ($readyPath -and $runId) {
+    try {
+        [System.IO.File]::WriteAllText($readyPath, $runId, (New-Object System.Text.UTF8Encoding($false)))
+    } catch { }
 }
 
 $targetFull = [System.IO.Path]::GetFullPath($targetDir).TrimEnd('\', '/')
@@ -546,6 +556,7 @@ try {
     Remove-Item -LiteralPath $extractDir -Recurse -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $pkgPath -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $scriptPath -Force -ErrorAction SilentlyContinue
+    if ($readyPath) { Remove-Item -LiteralPath $readyPath -Force -ErrorAction SilentlyContinue }
     if ($lockStream) {
         $lockStream.Dispose()
     }
