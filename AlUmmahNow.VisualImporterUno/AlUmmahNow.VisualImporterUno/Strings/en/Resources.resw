@@ -2055,6 +2055,9 @@ Try again.</value>
   <data name="ImportStep_ExistingCaptionLog" xml:space="preserve">
     <value>captions ({0})</value>
   </data>
+  <data name="ImportStep_ExistingCaptionLogPlain" xml:space="preserve">
+    <value>captions</value>
+  </data>
   <data name="ImportPhase_Running_ExistingThumbnail" xml:space="preserve">
     <value>Adding thumbnail…</value>
   </data>
@@ -2373,6 +2376,9 @@ Try again.</value>
   <data name="ImportLog_sidecar_sending_caption" xml:space="preserve">
     <value>Sending captions ({0}, {1})</value>
   </data>
+  <data name="ImportLog_sidecar_sending_caption_raw" xml:space="preserve">
+    <value>Sending captions ({0})</value>
+  </data>
   <data name="ImportLog_sidecar_thumbnail_added" xml:space="preserve">
     <value>Thumbnail added to the existing video</value>
   </data>
@@ -2396,6 +2402,18 @@ Try again.</value>
   </data>
   <data name="ImportLog_sidecar_caption_kept" xml:space="preserve">
     <value>Existing captions ({0}) were kept</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_raw_added" xml:space="preserve">
+    <value>Captions added to the existing video</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_raw_unchanged" xml:space="preserve">
+    <value>Captions already match the existing video</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_raw_differs" xml:space="preserve">
+    <value>Existing captions were kept; the local file differs</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_raw_kept" xml:space="preserve">
+    <value>Existing captions were kept</value>
   </data>
   <data name="ImportLog_left_out_size" xml:space="preserve">
     <value>Larger than {0} MB or empty, so left out:</value>

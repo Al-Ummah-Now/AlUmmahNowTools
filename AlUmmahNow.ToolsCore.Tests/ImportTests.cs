@@ -1222,25 +1222,79 @@ public class UploadStepTests
         Assert.Equal("invalid_caption", blankErr.Code);
         Assert.Equal("The caption file is empty", blankErr.Message);
 
-        // Oversized caption (> 2 MB)
+        // Oversized caption at limit + 1 (exact bytes shown when rounding would hide overage)
+        var limitPlusOneCaption = new byte[AttachStep.MaxCaptionChars + 1];
+        Array.Fill(limitPlusOneCaption, (byte)'a');
+        File.WriteAllBytes(emptyCaption, limitPlusOneCaption);
+        var limitPlusOneCaptionErr = await Assert.ThrowsAsync<StepFailedException>(() =>
+            new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal("invalid_caption", limitPlusOneCaptionErr.Code);
+        Assert.Equal("The caption file is 2,097,153 bytes, 2,097,153 characters (limit 2,097,152 characters)", limitPlusOneCaptionErr.Message);
+        Assert.False(limitPlusOneCaptionErr.Retryable);
+
+        // Oversized caption (2.5 MB)
         var bigCaptionBytes = new byte[2_621_440]; // 2.5 MB
         Array.Fill(bigCaptionBytes, (byte)'a');
         File.WriteAllBytes(emptyCaption, bigCaptionBytes);
         var bigCaptionErr = await Assert.ThrowsAsync<StepFailedException>(() =>
             new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
         Assert.Equal("invalid_caption", bigCaptionErr.Code);
-        Assert.Equal("The caption file is 2.5 MB (limit 2 MB)", bigCaptionErr.Message);
+        Assert.Equal("The caption file is 2.5 MB, 2,621,440 characters (limit 2,097,152 characters)", bigCaptionErr.Message);
         Assert.False(bigCaptionErr.Retryable);
 
-        // Oversized thumbnail (> 6 MB)
+        // Oversized caption above UTF-32 + BOM early byte guard (limit + 4 bytes)
+        var hugeCaptionBytes = new byte[(long)AttachStep.MaxCaptionChars * 4 + 8];
+        Array.Fill(hugeCaptionBytes, (byte)'a');
+        File.WriteAllBytes(emptyCaption, hugeCaptionBytes);
+        var hugeCaptionErr = await Assert.ThrowsAsync<StepFailedException>(() =>
+            new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal("invalid_caption", hugeCaptionErr.Code);
+        Assert.Equal("The caption file is 8,388,616 bytes (limit 2,097,152 characters)", hugeCaptionErr.Message);
+        Assert.False(hugeCaptionErr.Retryable);
+
+        // Oversized thumbnail at limit + 1 (exact bytes shown when rounding would hide overage)
+        var limitPlusOneThumb = Temp.Bytes(dir, name + ".jpg", (int)AttachStep.MaxThumbnailBytes + 1);
+        item.Video = item.Video with { ThumbnailPath = limitPlusOneThumb };
+        item.Steps = [new StepState { Kind = ImportStepKind.ExistingThumbnail, Status = StepStatus.Running }];
+        var limitPlusOneThumbErr = await Assert.ThrowsAsync<StepFailedException>(() =>
+            new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal("thumbnail_unreadable", limitPlusOneThumbErr.Code);
+        Assert.Equal("The thumbnail is 6,291,457 bytes (limit 6,291,456 bytes)", limitPlusOneThumbErr.Message);
+        Assert.False(limitPlusOneThumbErr.Retryable);
+
+        // Oversized thumbnail (7 MB)
         var bigThumb = Temp.Bytes(dir, name + ".jpg", 7_340_032); // 7 MB
         item.Video = item.Video with { ThumbnailPath = bigThumb };
-        item.Steps = [new StepState { Kind = ImportStepKind.ExistingThumbnail, Status = StepStatus.Running }];
         var bigThumbErr = await Assert.ThrowsAsync<StepFailedException>(() =>
             new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail).RunAsync(item, new RecordingContext(), default));
         Assert.Equal("thumbnail_unreadable", bigThumbErr.Code);
         Assert.Equal("The thumbnail is 7 MB (limit 6 MB)", bigThumbErr.Message);
         Assert.False(bigThumbErr.Retryable);
+    }
+
+    [Fact]
+    public async Task Existing_caption_allows_bom_encoded_utf32_right_at_character_limit()
+    {
+        var server = new FakeServer { ExistingSidecar = _ => (HttpStatusCode.OK, "added") };
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
+        var (item, path) = Item(100, new string('a', 64));
+        item.AlreadyImported = true;
+        item.ServerItemId = "item-old";
+        var dir = Path.GetDirectoryName(path)!;
+        var name = Path.GetFileNameWithoutExtension(path);
+        var utf32Path = Path.Combine(dir, name + ".en.srt");
+        var utf32WithBom = new UTF32Encoding(bigEndian: false, byteOrderMark: true);
+        using (var writer = new StreamWriter(utf32Path, append: false, utf32WithBom))
+            writer.Write(new string('a', AttachStep.MaxCaptionChars));
+        Assert.Equal((long)AttachStep.MaxCaptionChars * 4 + 4, new FileInfo(utf32Path).Length);
+
+        item.Video = item.Video with { Captions = [new CaptionFile("en", utf32Path)] };
+        item.Steps = [new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "en", Status = StepStatus.Running }];
+        var ctx = new RecordingContext();
+        Assert.Equal(StepResult.Done, await new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, ctx, default));
+        Assert.Equal("added", item.Steps[0].SidecarOutcome);
+        Assert.Contains(ctx.Entries, l => l.Code == "sidecar_sending_caption" && l.Args is ["en", "8388612"]);
+        Assert.Contains(ctx.Entries, l => l.Code == "sidecar_caption_outcome" && l.Args is ["en", "added"]);
     }
 
     [Theory]

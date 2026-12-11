@@ -7,6 +7,8 @@ namespace AlUmmahNow.ToolsCore.Import;
 /// <summary>One thumbnail or caption language for a video the server already received.</summary>
 public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind, SourceAccess? source = null) : IImportStep
 {
+    // A valid BOM-encoded UTF-32 file with MaxCaptionChars BMP characters is 4 bytes/char + 4-byte BOM.
+    private const long MaxCaptionEncodedBytes = (long)AttachStep.MaxCaptionChars * 4 + 4;
     private readonly SourceAccess _source = source ?? SourceAccess.Default;
 
     public ImportStepKind Kind => kind;
@@ -22,10 +24,10 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
             var path = item.Video.ThumbnailPath!;
             var stat = await _source.StatAsync(path, context, ct).ConfigureAwait(false);
             if (stat.Length > AttachStep.MaxThumbnailBytes)
-                throw new StepFailedException("thumbnail_unreadable", $"The thumbnail is {FormatLimitSize(stat.Length, AttachStep.MaxThumbnailBytes)} (limit 6 MB)", retryable: false);
+                throw new StepFailedException("thumbnail_unreadable", FormatThumbnailLimit(stat.Length), retryable: false);
             var bytes = await _source.ReadAllBytesAsync(path, context, ct).ConfigureAwait(false);
             if (bytes.Length > AttachStep.MaxThumbnailBytes)
-                throw new StepFailedException("thumbnail_unreadable", $"The thumbnail is {FormatLimitSize(bytes.Length, AttachStep.MaxThumbnailBytes)} (limit 6 MB)", retryable: false);
+                throw new StepFailedException("thumbnail_unreadable", FormatThumbnailLimit(bytes.Length), retryable: false);
             context.Log(LogLevel.Info, "sidecar_sending_thumbnail", $"Sending thumbnail ({FormatBytes(bytes.Length)})", bytes.Length.ToString(CultureInfo.InvariantCulture));
             thumbnail = new ThumbnailSidecar(Convert.ToBase64String(bytes), FolderScanner.ImageTypes[Path.GetExtension(path)]);
         }
@@ -39,8 +41,8 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
                 var size = await stream.SizeAsync(ct).ConfigureAwait(false);
                 if (size == 0)
                     throw new StepFailedException("invalid_caption", "The caption file is empty", retryable: false);
-                if (size > 4L * AttachStep.MaxCaptionChars)
-                    throw new StepFailedException("invalid_caption", $"The caption file is {FormatLimitSize(size, AttachStep.MaxCaptionChars)} (limit 2 MB)", retryable: false);
+                if (size > MaxCaptionEncodedBytes)
+                    throw new StepFailedException("invalid_caption", FormatCaptionLimit(size), retryable: false);
                 bytes = new byte[size];
                 await stream.ReadExactlyAsync(bytes, ct).ConfigureAwait(false);
             }
@@ -50,7 +52,7 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
             if (string.IsNullOrWhiteSpace(text))
                 throw new StepFailedException("invalid_caption", "The caption file is empty", retryable: false);
             if (text.Length > AttachStep.MaxCaptionChars)
-                throw new StepFailedException("invalid_caption", $"The caption file is {FormatLimitSize(bytes.Length, AttachStep.MaxCaptionChars)} (limit 2 MB)", retryable: false);
+                throw new StepFailedException("invalid_caption", FormatCaptionLimit(bytes.Length, text.Length), retryable: false);
             context.Log(LogLevel.Info, "sidecar_sending_caption", $"Sending captions ({file.Language}, {FormatBytes(bytes.Length)})", file.Language, bytes.Length.ToString(CultureInfo.InvariantCulture));
             caption = new CaptionSidecar(file.Language, text);
         }
@@ -95,11 +97,20 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         return $"{Math.Round(size, 1).ToString("0.#", CultureInfo.InvariantCulture)} {units[unit]}";
     }
 
-    private static string FormatLimitSize(long bytes, long limitBytes)
+    private static string FormatThumbnailLimit(long bytes) =>
+        FormatBytes(bytes) == FormatBytes(AttachStep.MaxThumbnailBytes)
+            ? $"The thumbnail is {bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes (limit {AttachStep.MaxThumbnailBytes.ToString("N0", CultureInfo.InvariantCulture)} bytes)"
+            : $"The thumbnail is {FormatBytes(bytes)} (limit 6 MB)";
+
+    private static string FormatCaptionLimit(long bytes, int? decodedChars = null)
     {
-        var formatted = FormatBytes(bytes);
-        if (bytes > limitBytes && formatted == FormatBytes(limitBytes))
-            return $"{(limitBytes / (1024d * 1024d) + 0.1).ToString("0.#", CultureInfo.InvariantCulture)} MB";
-        return formatted;
+        var limitChars = AttachStep.MaxCaptionChars.ToString("N0", CultureInfo.InvariantCulture);
+        var sizeLimit = decodedChars is null ? MaxCaptionEncodedBytes : AttachStep.MaxCaptionChars;
+        var size = FormatBytes(bytes) == FormatBytes(sizeLimit)
+            ? $"{bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes"
+            : FormatBytes(bytes);
+        return decodedChars is { } chars
+            ? $"The caption file is {size}, {chars.ToString("N0", CultureInfo.InvariantCulture)} characters (limit {limitChars} characters)"
+            : $"The caption file is {size} (limit {limitChars} characters)";
     }
 }
