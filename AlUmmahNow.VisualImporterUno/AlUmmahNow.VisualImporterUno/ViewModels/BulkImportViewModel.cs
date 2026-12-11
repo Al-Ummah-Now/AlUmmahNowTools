@@ -826,7 +826,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "cloud_download" => Loc.Get("ImportLog_cloud_download"),
             "read_failed" => Loc.WithDetail(Loc.WithDetail(ErrorText(Arg(0), null), ReadText(Arg(1), Arg(2), Arg(3), Arg(4))), Arg(5)),
             "sent" => Loc.Format("ImportLog_sent", Loc.Groups(a.Skip(1).Select(Part))),
-            "sidecar_sending_thumbnail" => Loc.Format("ImportLog_sidecar_sending_thumbnail", Bytes(Arg(0))),
+            "sidecar_sending_thumbnail" => Loc.Format("ImportLog_sidecar_sending_thumbnail", SidecarBytes(Arg(0))),
             "sidecar_sending_caption" => SidecarSendingCaptionText(Arg(0), Arg(1)),
             "sidecar_thumbnail_outcome" => SidecarThumbnailOutcomeText(Arg(0)),
             "sidecar_caption_outcome" => SidecarCaptionOutcomeText(Arg(0), Arg(1)),
@@ -871,7 +871,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private static string SidecarSendingCaptionText(string language, string rawBytes)
     {
-        var size = Bytes(rawBytes);
+        var size = SidecarBytes(rawBytes);
         var (name, raw) = ResolveLanguage(language);
         return name is not null
             ? Loc.Format("ImportLog_sidecar_sending_caption", name, size)
@@ -938,6 +938,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private static string Bytes(string value) =>
         long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes) ? Loc.Bytes(bytes) : value;
+
+    private static string SidecarBytes(string value) =>
+        long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var bytes) ? Loc.BinaryBytes(bytes) : value;
 
     /// <summary>The sizes to encode ("360p, 480p, 720p"): "360p, 480p and 720p", in Arabic «٣٦٠، ٤٨٠، ٧٢٠».</summary>
     internal static string RungList(string rungs)

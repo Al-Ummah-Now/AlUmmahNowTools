@@ -2359,7 +2359,7 @@
     <value>رُفع سابقًا — أُضيفت {0}</value>
   </data>
   <data name="ImportStep_ExistingThumbnail" xml:space="preserve">
-    <value>الصورة المصغّرة</value>
+    <value>الصورة المصغرة</value>
   </data>
   <data name="ImportStep_ExistingCaption" xml:space="preserve">
     <value>الترجمات</value>
@@ -2647,13 +2647,13 @@
     <value>اكتمل {0}</value>
   </data>
   <data name="ImportLog_skipped" xml:space="preserve">
-    <value>لا شيء لـ{0}</value>
+    <value>لا حاجة إلى {0}</value>
   </data>
   <data name="ImportLog_attempt" xml:space="preserve">
     <value>محاولة {0} من جديد، المحاولة {1}</value>
   </data>
   <data name="ImportLog_attempt_failed" xml:space="preserve">
-    <value>تعذّر إتمام {0} في المحاولة {1}، والتالية بعد {2} ث</value>
+    <value>تعذر إتمام {0} في المحاولة {1}، والتالية بعد {2} ث</value>
   </data>
   <data name="ImportCount_attempts_One" xml:space="preserve">
     <value>محاولة واحدة</value>
