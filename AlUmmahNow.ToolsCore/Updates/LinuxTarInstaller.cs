@@ -557,13 +557,13 @@ with open(symlink_targets_out, "w", encoding="utf-8") as f:
 ' "$AUN_UPD_PKG" "$PAYLOAD_DIR" "$AUN_UPD_EXE_NAME" "$MAX_ENTRIES" "$MAX_TOTAL_BYTES" "$SYMLINK_TARGETS_LIST" || cleanup_and_exit 1
 else
     # Shell-only fallback: pre-check member count, collisions, safe names, and declared byte budget before tar -xzf
-    tar -tvzf "$AUN_UPD_PKG" > "$WORK_DIR/verbose.txt" || cleanup_and_exit 1
+    (tar --numeric-owner -tvzf "$AUN_UPD_PKG" 2>/dev/null || tar -tvzf "$AUN_UPD_PKG") > "$WORK_DIR/verbose.txt" || cleanup_and_exit 1
     tar -tzf "$AUN_UPD_PKG" > "$WORK_DIR/members.txt" || cleanup_and_exit 1
     member_count=$(wc -l < "$WORK_DIR/members.txt" | tr -d '[:space:]')
     if [ "$member_count" -gt "$MAX_ENTRIES" ]; then
         cleanup_and_exit 1
     fi
-    declared_bytes=$(awk '{ sz = ($3 ~ /^[0-9]+$/ && $2 ~ /\//) ? $3 : ($5 ~ /^[0-9]+$/) ? $5 : ($3 ~ /^[0-9]+$/) ? $3 : 0; sum += sz } END { printf "%.0f", sum + 0 }' "$WORK_DIR/verbose.txt")
+    declared_bytes=$(awk '{ t = substr($1, 1, 1); if (t == "-") { if ($2 ~ /\// && $3 ~ /^[0-9]+$/) sz = $3; else if ($5 ~ /^[0-9]+$/) sz = $5; else exit 2; sum += sz } } END { printf "%.0f", sum + 0 }' "$WORK_DIR/verbose.txt") || cleanup_and_exit 1
     if [ "$declared_bytes" -gt "$MAX_TOTAL_BYTES" ]; then
         cleanup_and_exit 1
     fi
@@ -595,8 +595,9 @@ else
         cleanup_and_exit 1
     fi
 
-    # Prune empty directories so symlinks are checked against the exact committed file/link tree
-    find "$PAYLOAD_DIR" -mindepth 1 -depth -type d -empty -delete 2>/dev/null || true
+    # Prune empty directories (ensuring extracted dirs are owner-writable first) and abort if pruning fails
+    find "$PAYLOAD_DIR" -type d -exec chmod u+rwx {} + || cleanup_and_exit 1
+    find "$PAYLOAD_DIR" -mindepth 1 -depth -type d -empty -delete || cleanup_and_exit 1
     payload_real=$(cd "$PAYLOAD_DIR" && pwd -P) || cleanup_and_exit 1
     find "$PAYLOAD_DIR" -type l > "$WORK_DIR/symlinks.txt" || cleanup_and_exit 1
     while IFS= read -r sl; do

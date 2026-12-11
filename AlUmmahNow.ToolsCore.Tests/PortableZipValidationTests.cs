@@ -244,12 +244,28 @@ public sealed class PortableZipValidationTests : IDisposable
         Assert.Equal(artifact.Sha256, psi.Environment["AUN_UPD_SHA256"]);
         Assert.Equal("1", psi.Environment["AUN_UPD_RESTART"]);
         Assert.False(string.IsNullOrWhiteSpace(psi.Environment["AUN_UPD_READY"]));
+
+        // Verify overly long target path (> 2080-char elevated command) fails fast in Apply BEFORE spawning any helper
+        var oversizedTarget = @"D:\برامج\" + new string('أ', 240);
+        var oversizedStaging = Path.Combine(_root, "msi-oversized-staging");
+        var oversizedInstaller = new WindowsMsiInstaller(oversizedStaging, oversizedTarget, ExeName, "x64", privateRoot: _root);
+        await oversizedInstaller.StageAsync(msiPath, new CoreRelease("2026.12.12", "v2026.12.12", "", "", [artifact]), artifact, CancellationToken.None);
+        Assert.Throws<IOException>(() => oversizedInstaller.ApplyAndRestart());
+        Assert.Empty(Directory.GetFiles(oversizedStaging, "apply-update-*.ps1"));
     }
 
     [Fact]
     public void WaitForHelperLock_requires_per_run_ack_from_live_child_and_settles_stray_child_on_timeout()
     {
         if (OperatingSystem.IsWindows()) return; // uses /bin/sh for quick deterministic child processes
+
+        static System.Diagnostics.ProcessStartInfo Sh(string script)
+        {
+            var psi = new System.Diagnostics.ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+            psi.ArgumentList.Add("-c");
+            psi.ArgumentList.Add(script);
+            return psi;
+        }
 
         var staging = Path.Combine(_root, "handoff-staging");
         PrivateFolder.Ensure(staging, _root);
@@ -260,24 +276,47 @@ public sealed class PortableZipValidationTests : IDisposable
         // 1. Independent lock holder + already-exited child MUST throw (must not treat another holder as this helper)
         using (var otherHolder = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
-            using var exitedChild = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", "-c 'exit 0'") { UseShellExecute = false })!;
+            using var exitedChild = System.Diagnostics.Process.Start(Sh("exit 0"))!;
             exitedChild.WaitForExit(5000);
+            Assert.True(exitedChild.HasExited);
             Assert.Throws<IOException>(() => StagedPackage.WaitForHelperLock(exitedChild, staging, readyPath, runId, TimeSpan.FromMilliseconds(300)));
         }
 
         // 2. Live child that never writes ready ack MUST time out, terminate the stray child, and throw
-        using var stuckChild = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", "-c 'sleep 30'") { UseShellExecute = false })!;
+        using var stuckChild = System.Diagnostics.Process.Start(Sh("sleep 30"))!;
+        Thread.Sleep(50);
+        Assert.False(stuckChild.HasExited, "Stuck child must actually be alive before timeout");
         Assert.Throws<IOException>(() => StagedPackage.WaitForHelperLock(stuckChild, staging, readyPath, runId, TimeSpan.FromMilliseconds(200)));
         Assert.True(stuckChild.HasExited, "Stray helper process must be settled before throwing on handoff timeout");
 
-        // 3. Live child holding applying.lock AND writing matching readyPath succeeds
-        using var liveHolder = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        File.WriteAllText(readyPath, runId);
-        using var goodChild = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", "-c 'sleep 30'") { UseShellExecute = false })!;
+        // 3. Live child that acquires applying.lock itself AND writes matching readyPath succeeds
+        var childPsi = Sh(
+            """
+            if command -v flock >/dev/null 2>&1; then
+                exec 9>"$TEST_LOCK"
+                flock -n 9 || exit 1
+                printf '%s\n' "$TEST_RUN_ID" > "$TEST_READY"
+                sleep 30
+            else
+                exec python3 -c '
+            import fcntl, os, time
+            fd = os.open(os.environ["TEST_LOCK"], os.O_CREAT | os.O_RDWR, 0o600)
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with open(os.environ["TEST_READY"], "w") as f:
+                f.write(os.environ["TEST_RUN_ID"] + "\n")
+            time.sleep(30)
+            '
+            fi
+            """);
+        childPsi.Environment["TEST_LOCK"] = lockPath;
+        childPsi.Environment["TEST_READY"] = readyPath;
+        childPsi.Environment["TEST_RUN_ID"] = runId;
+        using var goodChild = System.Diagnostics.Process.Start(childPsi)!;
         try
         {
-            StagedPackage.WaitForHelperLock(goodChild, staging, readyPath, runId, TimeSpan.FromSeconds(2));
+            StagedPackage.WaitForHelperLock(goodChild, staging, readyPath, runId, TimeSpan.FromSeconds(5));
             Assert.False(goodChild.HasExited);
+            Assert.True(AlUmmahNow.ToolsCore.Instance.InstallGuard.IsUpdaterLockHeld(staging));
         }
         finally
         {
