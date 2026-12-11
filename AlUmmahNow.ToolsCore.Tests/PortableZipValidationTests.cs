@@ -289,7 +289,27 @@ public sealed class PortableZipValidationTests : IDisposable
         Assert.Throws<IOException>(() => StagedPackage.WaitForHelperLock(stuckChild, staging, readyPath, runId, TimeSpan.FromMilliseconds(200)));
         Assert.True(stuckChild.HasExited, "Stray helper process must be settled before throwing on handoff timeout");
 
-        // 2b. If Kill throws AggregateException and the child remains alive, MUST throw HelperHandoffIndeterminateException
+        // 2b. If tree-kill throws AggregateException, direct Kill() fallback MUST settle the child, remove readyPath,
+        //     and throw ordinary IOException (NOT HelperHandoffIndeterminateException)
+        File.WriteAllText(readyPath, "other-run");
+        using (var treeFailChild = System.Diagnostics.Process.Start(Sh("sleep 30"))!)
+        {
+            Thread.Sleep(50);
+            Assert.False(treeFailChild.HasExited);
+            var ex = Assert.Throws<IOException>(() =>
+                StagedPackage.WaitForHelperLock(
+                    treeFailChild,
+                    staging,
+                    readyPath,
+                    runId,
+                    TimeSpan.FromMilliseconds(150),
+                    killTreeOverride: _ => throw new AggregateException("simulated Kill(true) refusal")));
+            Assert.IsNotType<HelperHandoffIndeterminateException>(ex);
+            Assert.True(treeFailChild.HasExited, "Direct Kill() fallback must settle the helper");
+            Assert.False(File.Exists(readyPath), "Confirmed settlement should remove readyPath");
+        }
+
+        // 2c. If BOTH tree-kill and direct-kill fail and the child remains alive, MUST throw HelperHandoffIndeterminateException
         //     (so InstallOnQuit suppresses fallback relaunch) and MUST NOT delete readyPath
         File.WriteAllText(readyPath, "other-run");
         using var unkillableChild = System.Diagnostics.Process.Start(Sh("sleep 30"))!;
@@ -304,7 +324,8 @@ public sealed class PortableZipValidationTests : IDisposable
                     readyPath,
                     runId,
                     TimeSpan.FromMilliseconds(150),
-                    killOverride: _ => throw new AggregateException("simulated Kill(true) refusal")));
+                    killTreeOverride: _ => throw new AggregateException("simulated Kill(true) refusal"),
+                    killDirectOverride: _ => throw new System.ComponentModel.Win32Exception("simulated Kill() refusal")));
             Assert.False(unkillableChild.HasExited);
             Assert.True(File.Exists(readyPath));
         }
