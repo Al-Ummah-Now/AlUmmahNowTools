@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -356,8 +357,8 @@ public sealed class ImportApiException : Exception
     internal static bool IsMissingRouteAnswer(HttpStatusCode status, string? mediaType, string body) =>
         status == HttpStatusCode.NotFound && string.Equals(mediaType, "text/plain", StringComparison.OrdinalIgnoreCase) && body == "404 Not Found";
 
-    /// <summary>Worth trying again later: not answered, timed out, rate limited, busy or a server error.</summary>
-    public bool IsRetryable => Status is 0 or 408 or 429 or >= 500 || Code == "busy";
+    /// <summary>Worth trying again later: not answered, timed out, too early, rate limited, busy or a server error.</summary>
+    public bool IsRetryable => Status is 0 or 408 or 425 or 429 or >= 500 || Code == "busy";
 }
 
 /// <summary>The file is already in the channel (<c>409 already_imported</c>): nothing to upload.</summary>
@@ -380,7 +381,15 @@ public partial class ImportApiClient
     private readonly Func<CancellationToken, Task<string?>> _token;
     private readonly Func<CancellationToken, Task<string?>>? _refreshToken;
     private readonly SemaphoreSlim _tokenGate = new(1, 1);
+    private readonly object _refreshStateLock = new();
     private string? _lastToken;
+    private long _tokenGeneration;
+    private long _lastRefreshGeneration;
+    private RefreshOutcome? _lastRefreshOutcome;
+    private (long Generation, Task<RefreshOutcome> Task)? _inFlightRefresh;
+
+    private readonly record struct TokenTicket(string Token, long Generation);
+    private sealed record RefreshOutcome(string? FreshToken, Exception? Error);
 
     /// <summary>The app's language (<c>en</c> or <c>ar</c>), sent as <c>X-App-Locale</c> so the server's error messages come in it.</summary>
     public Func<string?>? AppLocale { get; set; }
@@ -746,7 +755,7 @@ public partial class ImportApiClient
         {
             return await fetch(ct).ConfigureAwait(false);
         }
-        catch (AunException ex) when (ToolsSession.IsTransientAuthError(ex))
+        catch (AunException ex) when (!ToolsSession.IsSignedOutAuthError(ex))
         {
             throw ToTokenException(ex);
         }
@@ -767,18 +776,29 @@ public partial class ImportApiClient
         return token;
     }
 
-    private async Task<string> GetTokenAsync(CancellationToken ct)
+    private async Task<TokenTicket> GetTokenAsync(CancellationToken ct)
     {
         await _tokenGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             var token = await InvokeTokenAsync(_token, ct).ConfigureAwait(false);
-            _lastToken = token;
-            return token;
+            lock (_refreshStateLock)
+            {
+                if (!string.Equals(_lastToken, token, StringComparison.Ordinal)
+                    || (_lastRefreshOutcome is not null && _lastRefreshGeneration == _tokenGeneration))
+                {
+                    _tokenGeneration++;
+                }
+                _lastToken = token;
+                return new TokenTicket(token, _tokenGeneration);
+            }
         }
         catch (ImportApiException ex) when (ex.Status == 401)
         {
-            _lastToken = null;
+            lock (_refreshStateLock)
+            {
+                _lastToken = null;
+            }
             throw;
         }
         finally
@@ -787,34 +807,116 @@ public partial class ImportApiClient
         }
     }
 
-    private async Task<string?> RefreshTokenAfterUnauthorizedAsync(string failedToken, CancellationToken ct)
+    private async Task<string?> RefreshTokenAfterUnauthorizedAsync(TokenTicket ticket, CancellationToken ct)
     {
-        await _tokenGate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        Task<RefreshOutcome> task;
+        TaskCompletionSource<RefreshOutcome>? owner = null;
+        lock (_refreshStateLock)
         {
-            // Another concurrent request already refreshed past the rejected token: reuse it without refreshing again.
-            if (!string.IsNullOrEmpty(_lastToken) && !string.Equals(_lastToken, failedToken, StringComparison.Ordinal))
+            if (!string.IsNullOrEmpty(_lastToken) && !string.Equals(_lastToken, ticket.Token, StringComparison.Ordinal))
                 return _lastToken;
 
-            var fresh = await FetchTokenOrThrowTransientAsync(_refreshToken ?? _token, ct).ConfigureAwait(false);
-            if (string.IsNullOrEmpty(fresh))
+            if (_inFlightRefresh is { } active && active.Generation == ticket.Generation)
             {
-                _lastToken = null;
-                return null;
+                task = active.Task;
             }
+            else if (_lastRefreshOutcome is { } completed && _lastRefreshGeneration == ticket.Generation)
+            {
+                return UnwrapRefreshOutcome(completed);
+            }
+            else
+            {
+                owner = new TaskCompletionSource<RefreshOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+                task = owner.Task;
+                _inFlightRefresh = (ticket.Generation, task);
+            }
+        }
 
-            _lastToken = fresh;
-            return string.Equals(fresh, failedToken, StringComparison.Ordinal) ? null : fresh;
-        }
-        finally
+        if (owner is not null)
         {
-            _tokenGate.Release();
+            // Detached from any single caller's cancellation so sibling waiters still receive the shared outcome.
+            _ = RunSingleFlightRefreshAsync(ticket, owner);
         }
+
+        var outcome = await task.WaitAsync(ct).ConfigureAwait(false);
+        return UnwrapRefreshOutcome(outcome);
+    }
+
+    private async Task RunSingleFlightRefreshAsync(TokenTicket ticket, TaskCompletionSource<RefreshOutcome> owner)
+    {
+        RefreshOutcome outcome;
+        try
+        {
+            await _tokenGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                string? alreadyRotated;
+                lock (_refreshStateLock)
+                {
+                    alreadyRotated = !string.IsNullOrEmpty(_lastToken) && !string.Equals(_lastToken, ticket.Token, StringComparison.Ordinal)
+                        ? _lastToken
+                        : null;
+                }
+
+                if (alreadyRotated is not null)
+                {
+                    outcome = new RefreshOutcome(alreadyRotated, null);
+                }
+                else
+                {
+                    var fresh = await FetchTokenOrThrowTransientAsync(_refreshToken ?? _token, CancellationToken.None).ConfigureAwait(false);
+                    lock (_refreshStateLock)
+                    {
+                        if (string.IsNullOrEmpty(fresh))
+                        {
+                            _lastToken = null;
+                            outcome = new RefreshOutcome(null, null);
+                        }
+                        else if (string.Equals(fresh, ticket.Token, StringComparison.Ordinal))
+                        {
+                            _lastToken = fresh;
+                            outcome = new RefreshOutcome(null, null);
+                        }
+                        else
+                        {
+                            _lastToken = fresh;
+                            _tokenGeneration++;
+                            outcome = new RefreshOutcome(fresh, null);
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                _tokenGate.Release();
+            }
+        }
+        catch (Exception ex)
+        {
+            outcome = new RefreshOutcome(null, ex);
+        }
+
+        lock (_refreshStateLock)
+        {
+            _lastRefreshGeneration = ticket.Generation;
+            _lastRefreshOutcome = outcome;
+            if (_inFlightRefresh?.Task == owner.Task)
+                _inFlightRefresh = null;
+        }
+        owner.TrySetResult(outcome);
+    }
+
+    private static string? UnwrapRefreshOutcome(RefreshOutcome outcome)
+    {
+        if (outcome.Error is not null)
+            ExceptionDispatchInfo.Capture(outcome.Error).Throw();
+        return outcome.FreshToken;
     }
 
     private async Task<JsonNode?> SendWithinAsync(HttpMethod method, string path, object? body, CancellationToken ct)
     {
-        var token = await GetTokenAsync(ct).ConfigureAwait(false);
+        var ticket = await GetTokenAsync(ct).ConfigureAwait(false);
+        var token = ticket.Token;
         var retriedAfter401 = false;
         while (true)
         {
@@ -839,7 +941,7 @@ public partial class ImportApiClient
                 if (response.StatusCode == HttpStatusCode.Unauthorized && !retriedAfter401 && body is not HttpContent)
                 {
                     retriedAfter401 = true;
-                    var fresh = await RefreshTokenAfterUnauthorizedAsync(token, ct).ConfigureAwait(false);
+                    var fresh = await RefreshTokenAfterUnauthorizedAsync(ticket, ct).ConfigureAwait(false);
                     if (!string.IsNullOrEmpty(fresh))
                     {
                         token = fresh;
