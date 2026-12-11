@@ -383,10 +383,12 @@ public partial class ImportApiClient
     private readonly SemaphoreSlim _tokenGate = new(1, 1);
     private readonly object _refreshStateLock = new();
     private TokenGeneration? _currentGeneration;
+    private long _authEpoch;
 
-    private sealed class TokenGeneration(string token)
+    private sealed class TokenGeneration(string token, long authEpoch)
     {
         public string Token { get; } = token;
+        public long AuthEpoch { get; } = authEpoch;
         public Task<RefreshOutcome>? RefreshTask;
     }
 
@@ -786,10 +788,11 @@ public partial class ImportApiClient
             lock (_refreshStateLock)
             {
                 if (_currentGeneration is null
+                    || _currentGeneration.AuthEpoch != _authEpoch
                     || !string.Equals(_currentGeneration.Token, token, StringComparison.Ordinal)
-                    || _currentGeneration.RefreshTask is not null)
+                    || _currentGeneration.RefreshTask is { IsCompleted: true })
                 {
-                    _currentGeneration = new TokenGeneration(token);
+                    _currentGeneration = new TokenGeneration(token, _authEpoch);
                 }
                 return _currentGeneration;
             }
@@ -798,6 +801,7 @@ public partial class ImportApiClient
         {
             lock (_refreshStateLock)
             {
+                _authEpoch++;
                 _currentGeneration = null;
             }
             throw;
@@ -814,13 +818,20 @@ public partial class ImportApiClient
         TaskCompletionSource<RefreshOutcome>? owner = null;
         lock (_refreshStateLock)
         {
-            if (_currentGeneration is { } current && !string.Equals(current.Token, generation.Token, StringComparison.Ordinal))
-                return current.Token;
+            if (generation.AuthEpoch != _authEpoch)
+                return null;
 
-            // Share this generation's in-flight or completed refresh outcome across all siblings, even if a newer generation ran meanwhile.
+            // Share this generation's in-flight or completed refresh outcome across all siblings first,
+            // even if a newer generation later rotated to another token.
             if (generation.RefreshTask is { } existing)
             {
                 task = existing;
+            }
+            else if (_currentGeneration is { } current
+                     && current.AuthEpoch == _authEpoch
+                     && !string.Equals(current.Token, generation.Token, StringComparison.Ordinal))
+            {
+                return current.Token;
             }
             else
             {
@@ -837,6 +848,11 @@ public partial class ImportApiClient
         }
 
         var outcome = await task.WaitAsync(ct).ConfigureAwait(false);
+        lock (_refreshStateLock)
+        {
+            if (generation.AuthEpoch != _authEpoch)
+                return null;
+        }
         return UnwrapRefreshOutcome(outcome);
     }
 
@@ -848,15 +864,25 @@ public partial class ImportApiClient
             await _tokenGate.WaitAsync().ConfigureAwait(false);
             try
             {
-                string? alreadyRotated;
+                bool signedOut;
+                string? alreadyRotated = null;
                 lock (_refreshStateLock)
                 {
-                    alreadyRotated = _currentGeneration is { } current && !string.Equals(current.Token, generation.Token, StringComparison.Ordinal)
-                        ? current.Token
-                        : null;
+                    signedOut = generation.AuthEpoch != _authEpoch;
+                    if (!signedOut
+                        && _currentGeneration is { } current
+                        && current.AuthEpoch == _authEpoch
+                        && !string.Equals(current.Token, generation.Token, StringComparison.Ordinal))
+                    {
+                        alreadyRotated = current.Token;
+                    }
                 }
 
-                if (alreadyRotated is not null)
+                if (signedOut)
+                {
+                    outcome = new RefreshOutcome(null, null);
+                }
+                else if (alreadyRotated is not null)
                 {
                     outcome = new RefreshOutcome(alreadyRotated, null);
                 }
@@ -865,10 +891,14 @@ public partial class ImportApiClient
                     var fresh = await FetchTokenOrThrowTransientAsync(_refreshToken ?? _token, CancellationToken.None).ConfigureAwait(false);
                     lock (_refreshStateLock)
                     {
-                        if (string.IsNullOrEmpty(fresh))
+                        if (generation.AuthEpoch != _authEpoch)
                         {
-                            if (ReferenceEquals(_currentGeneration, generation))
-                                _currentGeneration = null;
+                            outcome = new RefreshOutcome(null, null);
+                        }
+                        else if (string.IsNullOrEmpty(fresh))
+                        {
+                            _authEpoch++;
+                            _currentGeneration = null;
                             outcome = new RefreshOutcome(null, null);
                         }
                         else if (string.Equals(fresh, generation.Token, StringComparison.Ordinal))
@@ -877,7 +907,7 @@ public partial class ImportApiClient
                         }
                         else
                         {
-                            _currentGeneration = new TokenGeneration(fresh);
+                            _currentGeneration = new TokenGeneration(fresh, _authEpoch);
                             outcome = new RefreshOutcome(fresh, null);
                         }
                     }
