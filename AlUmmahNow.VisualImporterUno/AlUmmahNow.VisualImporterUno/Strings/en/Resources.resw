@@ -1692,6 +1692,9 @@ Try again.</value>
   <data name="Import_QueueTitle.Text" xml:space="preserve">
     <value>Upload queue</value>
   </data>
+  <data name="Import_RecheckAll.Text" xml:space="preserve">
+    <value>Recheck all</value>
+  </data>
   <data name="Import_PauseAll.Text" xml:space="preserve">
     <value>Pause all</value>
   </data>
@@ -1700,6 +1703,9 @@ Try again.</value>
   </data>
   <data name="Import_ClearFinished.Text" xml:space="preserve">
     <value>Clear finished</value>
+  </data>
+  <data name="Import_RowRecheck.Text" xml:space="preserve">
+    <value>Recheck</value>
   </data>
   <data name="Import_RowPause.Text" xml:space="preserve">
     <value>Pause</value>
@@ -2735,6 +2741,9 @@ Try again.</value>
   </data>
   <data name="ImportLog_check_gave_up" xml:space="preserve">
     <value>The server hasn’t processed it after a day; the videos admin shows where it is</value>
+  </data>
+  <data name="ImportLog_recheck" xml:space="preserve">
+    <value>{0}: checking the server again</value>
   </data>
   <data name="ImportLog_server_working" xml:space="preserve">
     <value>{0}: the server is working on it; Tools checks back now and then</value>

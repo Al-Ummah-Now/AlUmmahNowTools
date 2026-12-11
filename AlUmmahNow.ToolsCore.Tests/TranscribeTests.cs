@@ -283,6 +283,36 @@ public class TranscribeStepTests
     }
 
     [Fact]
+    public async Task Polling_for_the_quran_index_reports_the_wait_once_and_confirms_a_manual_recheck()
+    {
+        var (item, server, api, work) = Setup();
+        server.IndexUnavailable = true;
+        foreach (var earlier in item.Steps.TakeWhile(s => s.Kind != ImportStepKind.Transcribe)) earlier.Status = StepStatus.Done;
+        var clock = new ManualTime(DateTimeOffset.UtcNow);
+        var step = Step(api, work, new FakeTranscriber(), time: clock);
+        using var queue = new ImportQueue(Path.Combine(work, "queue.json"), [step], time: clock);
+        queue.Add([item]);
+
+        await Poll();
+        queue.Recheck(item.Id);
+        await Poll();
+        var afterManual = queue.LogLines(item.Id).ToArray();
+        Assert.Single(afterManual, l => l.Code == "quran_index_wait");
+        Assert.Equal(new[] { "recheck", "server_working" }, afterManual.TakeLast(2).Select(l => l.Code));
+
+        clock.Now += TranscribeStep.IndexRetry;
+        await Poll();
+        Assert.Equal(3, server.IndexCalls);
+        Assert.Equal(afterManual, queue.LogLines(item.Id));
+
+        async Task Poll()
+        {
+            Assert.Equal(1, queue.Pump());
+            await Temp.WaitUntil(() => !queue.HasRunningSteps);
+        }
+    }
+
+    [Fact]
     public async Task The_index_stays_in_memory_until_it_expires()
     {
         var (_, server, api, _) = Setup();

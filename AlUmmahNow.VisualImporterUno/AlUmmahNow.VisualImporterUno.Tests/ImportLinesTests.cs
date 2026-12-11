@@ -30,6 +30,15 @@ public sealed class ImportLinesTests
     }
 
     [Theory]
+    [InlineData("en-US", "the server’s check: checking the server again")]
+    [InlineData("ar", "فحص الخادم: إعادة التحقق من الخادم")]
+    public void A_manual_recheck_uses_the_localized_step_and_message(string culture, string expected) => WithCulture(culture, () =>
+    {
+        var line = new LogLine(DateTimeOffset.UnixEpoch, LogLevel.Info, "", "recheck", ["Check"]);
+        Assert.Equal(expected, BulkImportViewModel.LogText(line));
+    });
+
+    [Theory]
     [InlineData("en-US", "27 Nov 2026", "28 Nov 2026")]
     [InlineData("ar", "27 نوفمبر 2026", "28 نوفمبر 2026")]
     public void The_open_and_copied_log_include_local_dates_when_the_lines_span_days(string culture, string previous, string today)

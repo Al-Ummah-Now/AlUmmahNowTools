@@ -353,6 +353,13 @@
                                     <TextBlock x:Uid="Import_ResumeAll" Text="Resume all" />
                                 </StackPanel>
                             </Button>
+                            <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.RecheckAllCommand}"
+                                    Visibility="{x:Bind ViewModel.CanRecheckAll, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                                    <TextBlock x:Uid="Import_RecheckAll" Text="Recheck all" />
+                                </StackPanel>
+                            </Button>
                             <Button x:Name="RemoveAllButton" Style="{StaticResource ToolsSecondaryButton}" Click="RemoveAll_Click"
                                     IsEnabled="{x:Bind ViewModel.HasQueue, Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -409,6 +416,9 @@
                                                 </HyperlinkButton>
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Resume_Click" Visibility="{x:Bind CanResume, Mode=OneWay}">
                                                     <TextBlock x:Uid="Import_RowResume" Text="Resume" />
+                                                </HyperlinkButton>
+                                                <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Recheck_Click" Visibility="{x:Bind CanRecheck, Mode=OneWay}">
+                                                    <TextBlock x:Uid="Import_RowRecheck" Text="Recheck" />
                                                 </HyperlinkButton>
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Retry_Click" Visibility="{x:Bind CanRetry, Mode=OneWay}">
                                                     <TextBlock x:Uid="Import_RowRetry" Text="Try again now" />

@@ -22,6 +22,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     public static bool SpinnersMove => !(ImportWorkspace.IfStarted?.IsDemo ?? false);
     public bool SpinnerMovesHere => SpinnersMove;
 
+    private readonly ShellState _shell;
     private readonly ImportWorkspace _workspace;
     internal ImportQueueLogs Logs { get; }
     private readonly DispatcherQueue? _dispatcher;
@@ -29,12 +30,19 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private bool _attached;
     private bool _disposed;
 
-    public BulkImportViewModel()
+    public BulkImportViewModel() : this(ShellState.Current, ImportWorkspace.Current,
+        App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread())
     {
-        _workspace = ImportWorkspace.Current;
+    }
+
+    internal BulkImportViewModel(ShellState shell, ImportWorkspace workspace, DispatcherQueue? dispatcher)
+    {
+        _shell = shell;
+        _encodeHere = shell.Preferences.EncodeHere;
+        _workspace = workspace;
         QueueRows = new VirtualQueueRows(CreateQueueRow);
         Logs = new ImportQueueLogs(_workspace.Queue, _workspace.Api);
-        _dispatcher = App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread();
+        _dispatcher = dispatcher;
         ChannelSearch = new ChannelSearch(FindChannelsAsync, c => c.LocalizedName, Loc.Get("Import_ChannelNone"), TimeSpan.FromMilliseconds(300), ex => ChannelError = ex is null ? "" : ErrorText(ex));
         foreach (var c in DemoImport.Channels.Where(_ => _workspace.IsDemo)) _channelNames[c.Id] = c.LocalizedName;
         Attach();
@@ -61,7 +69,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     /// <summary>"Encode on this computer", as the admin chose it; remembered.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EncodeHereShown), nameof(EncodeBody))]
-    private bool _encodeHere = ShellState.Current.Preferences.EncodeHere;
+    private bool _encodeHere;
 
     /// <summary>How many files in the queue the last change of the switch changed, or empty.</summary>
     [ObservableProperty]
@@ -96,7 +104,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     internal void ChooseEncode(bool here)
     {
         EncodeHere = here;
-        if (!_workspace.IsDemo) ShellState.Current.SetEncodeHere(here);
+        if (!_workspace.IsDemo) _shell.SetEncodeHere(here);
         var changed = _workspace.Queue.SetServerEncodes(!here);
         EncodeChanged = changed == 0 ? "" : Loc.Plural(here ? "Import_EncodeNowHere" : "Import_EncodeNowServer", changed);
     }
@@ -166,7 +174,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             _models = Array.Empty<SpeechModel>();
         }
         foreach (var m in _models) ModelChoices.Add(Loc.Format("Import_TranscribeModelItem", ModelName(m.Id), Loc.Bytes(m.SizeBytes)));
-        var saved = ShellState.Current.Preferences.SpeechModel ?? CoreTranscriber.DefaultModel;
+        var saved = _shell.Preferences.SpeechModel ?? CoreTranscriber.DefaultModel;
         var index = _models.ToList().FindIndex(m => m.Id == saved);
         ModelIndex = _models.Count == 0 ? -1 : Math.Max(index, 0);
         if (!CanTranscribe) TranscribeHere = false;
@@ -174,7 +182,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     partial void OnModelIndexChanged(int value)
     {
-        if (value >= 0 && value < _models.Count && !_workspace.IsDemo) ShellState.Current.SetSpeechModel(_models[value].Id);
+        if (value >= 0 && value < _models.Count && !_workspace.IsDemo) _shell.SetSpeechModel(_models[value].Id);
     }
 
     partial void OnTranscribeHereChanged(bool value)
@@ -503,6 +511,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private bool _canResumeAll;
 
     [ObservableProperty]
+    private bool _canRecheckAll;
+
+    [ObservableProperty]
     private bool _hasFinished;
 
     /// <summary>The choices for how many run at once, written per language (1 to 8; encodes 1 to 4; uploads 1 to 5).</summary>
@@ -543,6 +554,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private Task ResumeAllAsync() => Task.Run(_workspace.Queue.ResumeAll);
 
     [RelayCommand]
+    private Task RecheckAllAsync() => Task.Run(_workspace.Queue.RecheckAll);
+
+    [RelayCommand]
     private async Task ClearFinishedAsync()
     {
         EncodeChanged = "";
@@ -551,6 +565,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     public void Pause(QueueRow row) => _workspace.Queue.Pause(row.Id);
     public void Resume(QueueRow row) => _workspace.Queue.Resume(row.Id);
+    public void Recheck(QueueRow row) => _workspace.Queue.Recheck(row.Id);
     public void Retry(QueueRow row) => _workspace.Queue.Retry(row.Id);
     public void LeaveToServer(QueueRow row) => _workspace.Queue.SetServerEncodes(true, row.Id);
     public void Remove(QueueRow row) => _workspace.Queue.Remove(row.Id);
@@ -660,6 +675,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         QueueCount = _queueStatuses.Count;
         CanPauseAll = _queueTotals.Pausable > 0;
         CanResumeAll = _queueTotals.Count(ItemPhase.Paused) > 0;
+        CanRecheckAll = _queueTotals.Count(ItemPhase.ServerWorking) > 0;
         HasFinished = _queueTotals.Count(ItemPhase.Done) > 0;
         QueueSummary = _queueTotals.Summary();
         if (_queueTotals.Count(ItemPhase.Done) + _queueTotals.Count(ItemPhase.NoVideo) == QueueCount) EncodeChanged = "";
@@ -851,6 +867,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "renditions_dropped" => Loc.WithDetail(Loc.WithDetail(Loc.Get("ImportLog_renditions_dropped"), DropText(Arg(0))), Arg(1)),
             "renditions_rejected" => Loc.WithDetail(Loc.WithDetail(Loc.Get("ImportLog_renditions_rejected"), ReasonText(Arg(0))), Arg(1)),
             "transcode_failed" => Loc.WithDetail(Loc.Get("ImportLog_transcode_failed"), Arg(0)),
+            "recheck" => Loc.Format("ImportLog_recheck", StepName(Arg(0))),
             "server_working" => StepLogLine("ImportLog_server_working", Arg(0)),
             // Speech to text here and translation on the server (TA-13); model ids, device names and raw words on their own lines
             "transcribe_off" or "transcribe_sidecar" or "transcribe_unavailable" or "quran_index_wait" or "transcribe_no_audio" or "transcribe_silent" => Loc.Get("ImportLog_" + line.Code),
@@ -1444,6 +1461,7 @@ public sealed partial class QueueRow : ObservableObject
     [ObservableProperty] private bool _isPaused;
     [ObservableProperty] private bool _canPause;
     [ObservableProperty] private bool _canResume;
+    [ObservableProperty] private bool _canRecheck;
     [ObservableProperty] private bool _canRetry;
     [ObservableProperty] private bool _canLeaveToServer;
     [ObservableProperty]
@@ -1532,6 +1550,7 @@ public sealed partial class QueueRow : ObservableObject
         Progress = Math.Round(item.Progress * 100, 1);
         CanPause = item.CanPause;
         CanResume = item.CanResume;
+        CanRecheck = item.CanRecheck;
         CanRetry = item.CanRetry;
         CanLeaveToServer = item.CanLeaveToServer;
         // There is nothing to try with until another file is in its place: removing it is what can be done

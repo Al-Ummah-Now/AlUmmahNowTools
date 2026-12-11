@@ -1941,6 +1941,9 @@
   <data name="Import_QueueTitle.Text" xml:space="preserve">
     <value>قائمة الرفع</value>
   </data>
+  <data name="Import_RecheckAll.Text" xml:space="preserve">
+    <value>إعادة فحص الكل</value>
+  </data>
   <data name="Import_PauseAll.Text" xml:space="preserve">
     <value>إيقاف الكل مؤقتًا</value>
   </data>
@@ -1949,6 +1952,9 @@
   </data>
   <data name="Import_ClearFinished.Text" xml:space="preserve">
     <value>إزالة ما اكتمل</value>
+  </data>
+  <data name="Import_RowRecheck.Text" xml:space="preserve">
+    <value>إعادة الفحص</value>
   </data>
   <data name="Import_RowPause.Text" xml:space="preserve">
     <value>إيقاف مؤقت</value>
@@ -3131,6 +3137,9 @@
   </data>
   <data name="ImportLog_check_gave_up" xml:space="preserve">
     <value>لم يعالجه الخادم بعد يوم، وتعرض إدارة المرئيات أين وصل</value>
+  </data>
+  <data name="ImportLog_recheck" xml:space="preserve">
+    <value>{0}: إعادة التحقق من الخادم</value>
   </data>
   <data name="ImportLog_server_working" xml:space="preserve">
     <value>{0}: الخادم يعمل عليه، وتتحقق الأدوات بين حين وآخر</value>

@@ -53,6 +53,9 @@ public sealed class StepState
     public ReadError? ReadError { get; set; }
     /// <summary>The step is waiting on the server's own work (its transcode), not on a retry</summary>
     public bool WaitingOnServer { get; set; }
+    /// <summary>The next server poll was requested by the user and should report its outcome.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RecheckRequested { get; set; }
     /// <summary>
     /// The step gave up on a failure that trying again may fix (the network, a busy server), so it can be paused and
     /// resumed. Null in queues saved by older apps: <see cref="CanTryAgain"/> then reads the failure's code.
@@ -264,6 +267,7 @@ public sealed class QueueItem
 
     /// <summary>What the row offers: exactly one of Pause and Resume for a file that is neither done nor failed.</summary>
     [JsonIgnore] public bool CanPause => Phase is ItemPhase.Waiting or ItemPhase.Running or ItemPhase.RetryWaiting or ItemPhase.ServerWorking;
+    [JsonIgnore] public bool CanRecheck => Phase == ItemPhase.ServerWorking;
     [JsonIgnore] public bool CanResume => Phase == ItemPhase.Paused;
     [JsonIgnore] public bool CanRetry => Phase == ItemPhase.RetryWaiting
         || (Phase == ItemPhase.NoVideo && OnDisk is not null)
@@ -629,6 +633,36 @@ public sealed class ImportQueue : IDisposable
 
     /// <summary>The file goes on from its step (an upload from its offset). Only this file: the others paused by Pause all stay paused.</summary>
     public void Resume(string id) => Update(id, item => ResumeLocked(item));
+
+    public void Recheck(string id) => Update(id, RecheckLocked);
+
+    public int RecheckAll()
+    {
+        var changed = 0;
+        lock (_gate)
+        {
+            foreach (var item in _items)
+            {
+                if (RecheckLocked(item)) changed++;
+            }
+            if (changed == 0) return 0;
+            SaveLocked();
+        }
+        Notify(null);
+        Wake();
+        return changed;
+    }
+
+    private bool RecheckLocked(QueueItem item)
+    {
+        if (!item.CanRecheck) return false;
+        var step = item.CurrentStep!;
+        if (step.RecheckRequested) return false;
+        step.NextAttemptAt = null;
+        step.RecheckRequested = true;
+        AppendLog(item, LogLevel.Info, "recheck", $"{step.Kind}: checking the server again", step.Kind.ToString());
+        return true;
+    }
 
     /// <summary>
     /// Pauses every file that is not finished: queued, running (its step and child processes stop), waiting to try again,
@@ -1151,8 +1185,6 @@ public sealed class ImportQueue : IDisposable
     private async Task RunStepAsync(QueueItem item, StepState step, CancellationTokenSource cts, (string, string)? uploadKey)
     {
         var context = new Context(this, item);
-        var wasWaiting = step.WaitingOnServer;
-        step.WaitingOnServer = false;
         Exception? failure = null;
         StepResult result = StepResult.Done;
         try
@@ -1171,7 +1203,6 @@ public sealed class ImportQueue : IDisposable
                 // Paused, stopped or removed: the attempt does not count, and the step waits to run again
                 step.Status = StepStatus.Pending;
                 step.Attempts = Math.Max(0, step.Attempts - 1);
-                step.WaitingOnServer = wasWaiting;
                 if (Contains(item)) AppendLog(item, LogLevel.Info, "stopped", $"{StepLogText(step)}: stopped", StepLogKey(step));
                 Finish(item);
             }
@@ -1195,6 +1226,9 @@ public sealed class ImportQueue : IDisposable
                 Wake();
                 return;
             }
+            var reportServerWorking = !step.WaitingOnServer || step.RecheckRequested;
+            step.WaitingOnServer = failure is null && result == StepResult.Later;
+            step.RecheckRequested = false;
             if (failure is null && result == StepResult.NoVideo)
             {
                 SkipNoVideo(item, step);
@@ -1210,12 +1244,10 @@ public sealed class ImportQueue : IDisposable
             else if (failure is null && result == StepResult.Later)
             {
                 // The server is still at it: look again later; the attempt does not count and no slot is held
-                var first = !wasWaiting;
                 step.Status = StepStatus.Pending;
                 step.Attempts = Math.Max(0, step.Attempts - 1);
-                step.WaitingOnServer = true;
                 step.NextAttemptAt = _time.GetUtcNow() + (context.LaterDelay ?? TimeSpan.FromSeconds(30));
-                if (first) AppendLog(item, LogLevel.Info, "server_working", $"{StepLogText(step)}: the server is working on the file; the app looks again now and then", StepLogKey(step));
+                if (reportServerWorking) AppendLog(item, LogLevel.Info, "server_working", $"{StepLogText(step)}: the server is working on the file; the app looks again now and then", StepLogKey(step));
             }
             else if (failure is null)
             {
