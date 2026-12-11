@@ -1081,6 +1081,62 @@ public class TokenRefreshTests
     }
 
     [Fact]
+    public async Task Delayed_G1_sibling_uses_latest_G3_bearer_after_two_successful_rotations()
+    {
+        var g1SiblingInHttp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseG1Sibling = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var refreshCalls = 0;
+
+        var handler = new AsyncHandler(async (req, ct) =>
+        {
+            var path = req.RequestUri!.AbsolutePath;
+            var auth = req.Headers.Authorization?.Parameter;
+            if (path.Contains("item-1b", StringComparison.Ordinal) && auth == "tok-1")
+            {
+                g1SiblingInHttp.TrySetResult();
+                await releaseG1Sibling.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                return FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Expired\"}");
+            }
+            if (path.Contains("item-1a", StringComparison.Ordinal) && auth == "tok-2")
+                return TranslationsOk();
+            if (auth == "tok-3")
+                return TranslationsOk();
+            return FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Expired\"}");
+        });
+
+        var currentToken = "tok-1";
+        var api = new ImportApiClient(
+            Admin,
+            _ => Task.FromResult<string?>(currentToken),
+            handler,
+            refreshToken: _ =>
+            {
+                var n = Interlocked.Increment(ref refreshCalls);
+                currentToken = n == 1 ? "tok-2" : "tok-3";
+                return Task.FromResult<string?>(currentToken);
+            });
+
+        // Start delayed G1 sibling (tok-1) while G1 primary rotates tok-1 -> tok-2
+        var req1bTask = api.RequestTranslationsAsync("item-1b", "ar", ["en"]);
+        await g1SiblingInHttp.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        var ok1a = await api.RequestTranslationsAsync("item-1a", "ar", ["en"]);
+        Assert.Equal("job-1", Assert.Single(ok1a).JobId);
+        Assert.Equal(1, refreshCalls);
+
+        // Next request gets tok-2 (G2), server rejects tok-2 -> rotates tok-2 -> tok-3 (G3)
+        var ok2 = await api.RequestTranslationsAsync("item-2", "ar", ["en"]);
+        Assert.Equal("job-1", Assert.Single(ok2).JobId);
+        Assert.Equal(2, refreshCalls);
+
+        // Delayed G1 sibling gets 401 on tok-1; its cached refresh succeeded, so it must retry with latest tok-3 (not stale tok-2)
+        releaseG1Sibling.TrySetResult();
+        var ok1b = await req1bTask;
+        Assert.Equal("job-1", Assert.Single(ok1b).JobId);
+        Assert.Equal(2, refreshCalls);
+    }
+
+    [Fact]
     public async Task CoreAuthBackend_refresh_fault_after_sign_out_returns_null_instead_of_throwing()
     {
         var tokenStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

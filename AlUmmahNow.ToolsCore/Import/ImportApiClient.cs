@@ -848,12 +848,18 @@ public partial class ImportApiClient
         }
 
         var outcome = await task.WaitAsync(ct).ConfigureAwait(false);
+        string? latestInEpoch = null;
         lock (_refreshStateLock)
         {
             if (generation.AuthEpoch != _authEpoch)
                 return null;
+            if (outcome.Error is null && outcome.FreshToken is not null
+                && _currentGeneration is { } latest && latest.AuthEpoch == generation.AuthEpoch)
+            {
+                latestInEpoch = latest.Token;
+            }
         }
-        return UnwrapRefreshOutcome(outcome);
+        return latestInEpoch ?? UnwrapRefreshOutcome(outcome);
     }
 
     private async Task RunSingleFlightRefreshAsync(TokenGeneration generation, TaskCompletionSource<RefreshOutcome> owner)
