@@ -65,9 +65,16 @@ public static class AppUpdates
     public static void InstallOnQuit()
     {
         var handedOver = false;
+        var suppressRelaunch = false;
         try
         {
             handedOver = Service?.OnExit() == true;
+        }
+        catch (HelperHandoffIndeterminateException ex)
+        {
+            // Helper could not be confirmed exited: do not relaunch alongside a potentially live updater
+            suppressRelaunch = true;
+            Serilog.Log.Warning(ex, "[Update] Update helper handoff indeterminate; suppressing fallback relaunch");
         }
         catch (Exception ex)
         {
@@ -75,7 +82,7 @@ public static class AppUpdates
             Serilog.Log.Warning(ex, "[Update] The staged update was not handed over");
         }
         // The updater would have started the app again: without it, the app does
-        if (!handedOver && Service?.RestartAsked == true) AppInstance.Relaunch();
+        if (!handedOver && !suppressRelaunch && Service?.RestartAsked == true) AppInstance.Relaunch();
     }
 
     private static UpdateView DemoView(string state)

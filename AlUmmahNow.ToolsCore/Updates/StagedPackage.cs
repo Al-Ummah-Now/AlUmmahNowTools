@@ -64,7 +64,8 @@ public sealed class StagedPackage
     /// Waits briefly after spawning an out-of-process update helper until THAT helper acknowledges owning
     /// <c>applying.lock</c> via its per-run ready file (<paramref name="readyPath"/>), eliminating the handoff race
     /// window before the parent exits. If the child exits early or times out, settles (terminates) the child before
-    /// throwing so the caller never relaunches while a stray helper is still alive.
+    /// throwing; if settlement cannot be confirmed, throws <see cref="HelperHandoffIndeterminateException"/> so the
+    /// caller suppresses fallback relaunch rather than colliding with a still-running helper.
     /// </summary>
     internal static void WaitForHelperLock(Process process, string stagingDir, string readyPath, string runId, TimeSpan timeout)
     {
@@ -80,21 +81,30 @@ public sealed class StagedPackage
                 return;
             Thread.Sleep(20);
         }
-        if (!process.HasExited && IsReadyAck(readyPath, runId) && InstallGuard.IsUpdaterLockHeld(stagingDir))
+        if (!process.HasExited && IsReadyAck(readyPath, runId) && InstallGuard.IsUpdaterLockHeld(stagingDir) && !process.HasExited)
             return;
 
+        var settled = false;
         try
         {
             if (!process.HasExited)
             {
                 process.Kill(entireProcessTree: true);
-                process.WaitForExit(2000);
+                settled = process.WaitForExit(2000) || process.HasExited;
+            }
+            else
+            {
+                settled = true;
             }
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or IOException)
         {
-            // Best-effort child settlement
+            try { settled = process.HasExited; } catch { settled = false; }
         }
+
+        if (!settled)
+            throw new HelperHandoffIndeterminateException("update helper did not settle after handoff timeout");
+
         TryDeleteFile(readyPath);
         throw new IOException("update helper did not acquire lock in time");
     }
@@ -208,4 +218,13 @@ public sealed class StagedPackage
             // Left behind: never installed, because nothing is without Verify, and cleared at the next start
         }
     }
+}
+
+/// <summary>
+/// Thrown when an out-of-process update helper timed out during handoff and could not be confirmed exited.
+/// Callers must suppress fallback relaunch so a newly started app instance cannot collide with the live helper.
+/// </summary>
+public sealed class HelperHandoffIndeterminateException : IOException
+{
+    public HelperHandoffIndeterminateException(string message) : base(message) { }
 }

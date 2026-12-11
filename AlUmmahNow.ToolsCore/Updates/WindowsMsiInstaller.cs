@@ -92,6 +92,11 @@ public sealed class WindowsMsiInstaller : IUpdateInstaller
         _onHandOverLog?.Invoke($"handed over {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
 #endif
         PrivateFolder.Ensure(_stagingDir, _privateRoot);
+        var targetTrim = _targetDir.TrimEnd('\\', '/');
+        var precheckedArgs = FormatElevatedArguments(_package.Path, targetTrim, (long)_artifact.Size, _artifact.Sha256);
+        if (precheckedArgs.Length > 2080)
+            throw new IOException($"MSI elevated command length ({precheckedArgs.Length}) exceeds 2080-char shell limit");
+
         var runId = Guid.NewGuid().ToString("N");
         var scriptPath = Path.Combine(_stagingDir, $"apply-update-{runId}.ps1");
         var readyPath = Path.Combine(_stagingDir, $"apply-ready-{runId}.tmp");
@@ -266,6 +271,7 @@ try {
     }
     $psArgs = '-NoProfile -NonInteractive -WindowStyle Hidden -Command "' + $elevatedCmd + '"'
     if ($psArgs.Length -gt 2080) {
+        $shouldRelaunch = $true
         throw "Elevated command exceeds shell length limit"
     }
     try {

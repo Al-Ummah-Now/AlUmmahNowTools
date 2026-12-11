@@ -366,10 +366,11 @@ public static class PortableArchiveValidator
             if (symlinks.TryGetValue(candidate, out var nestedTarget))
             {
                 currentSegments = ResolveTarSymlink(candidate, nestedTarget, symlinks, installedDirs, depth + 1);
+                candidate = string.Join('/', currentSegments);
             }
-            else if (hasMore && targetParts[i + 1] != ".." && !installedDirs.Contains(candidate))
+            if (hasMore && !installedDirs.Contains(candidate))
             {
-                // Non-terminal component that is neither a symlink nor a committed directory cannot be traversed.
+                // Any non-terminal component (whether direct or resolved through a nested symlink) must be a committed directory.
                 throw new UpdateVerificationException("bad_manifest");
             }
         }

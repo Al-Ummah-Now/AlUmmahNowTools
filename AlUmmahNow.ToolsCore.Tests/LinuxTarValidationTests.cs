@@ -542,7 +542,15 @@ public sealed class LinuxTarValidationTests : IDisposable
         });
         Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(missingParentLinkTar, ExeName)).Reason);
 
-        foreach (var badTar in new[] { emptyDirLinkTar, missingParentLinkTar })
+        var fileLinkDotTar = CreateTarGz("file-link-dot.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "#!/bin/sh\necho v2\n");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "file-link") { LinkName = ExeName });
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "dot-link") { LinkName = "file-link/." });
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(fileLinkDotTar, ExeName)).Reason);
+
+        foreach (var badTar in new[] { emptyDirLinkTar, missingParentLinkTar, fileLinkDotTar })
         {
             var badArt = ArtifactFor(badTar);
             var stagedBad = Path.Combine(staging, Path.GetFileName(badTar));
