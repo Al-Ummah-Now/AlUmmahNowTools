@@ -174,6 +174,37 @@ public sealed class PrivateFolderTests : IDisposable
         Assert.Empty(Directory.GetDirectories(Folder));
     }
 
+    [Fact]
+    public void StagedPackage_clear_and_prepare_respect_held_applying_lock()
+    {
+        PrivateFolder.Ensure(Folder, _root);
+        var lockPath = Path.Combine(Folder, "applying.lock");
+        var zipPath = Path.Combine(Folder, "tools-2026.12.12-x64.zip");
+        var scriptPath = Path.Combine(Folder, "apply-update-active.sh");
+        var extractDir = Directory.CreateDirectory(Path.Combine(Folder, "extract-active")).FullName;
+        File.WriteAllText(zipPath, "active-pkg");
+        File.WriteAllText(scriptPath, "#!/bin/sh");
+        File.WriteAllText(Path.Combine(extractDir, "app"), "payload");
+
+        var artifact = new CoreArtifact("tools", "linux", "x64", "tar", "https://example.com/a", new string('0', 64), 10);
+        using (var held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1))
+        {
+            // While an updater holds applying.lock, Clear must not delete active artifacts and Prepare must refuse
+            StagedPackage.Clear(Folder);
+            Assert.True(File.Exists(zipPath));
+            Assert.True(File.Exists(scriptPath));
+            Assert.True(Directory.Exists(extractDir));
+            Assert.Throws<IOException>(() => StagedPackage.Prepare(Folder, "new.tar.gz", artifact, _root));
+        }
+
+        // Once the updater releases applying.lock, Clear cleans everything up while keeping applying.lock
+        StagedPackage.Clear(Folder);
+        Assert.False(File.Exists(zipPath));
+        Assert.False(File.Exists(scriptPath));
+        Assert.False(Directory.Exists(extractDir));
+        Assert.True(File.Exists(lockPath));
+    }
+
     [SupportedOSPlatform("windows")]
     private static void OpenToEveryone(string path)
     {

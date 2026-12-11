@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using AlUmmahNow.ToolsCore.Import.Sources;
+using AlUmmahNow.ToolsCore.Instance;
 
 namespace AlUmmahNow.ToolsCore.Updates;
 
@@ -24,10 +26,10 @@ public sealed class StagedPackage
     public string Path { get; }
 
     /// <summary>
-    /// Makes the folder this user's alone (<see cref="PrivateFolder"/>), clears every package it holds and describes the
-    /// one about to be written there.
+    /// Makes the folder this user's alone (<see cref="PrivateFolder"/>), clears every package it holds (refusing if
+    /// an active updater helper holds <c>applying.lock</c>), and describes the one about to be written there.
     /// </summary>
-    /// <exception cref="IOException">the folder isn't private</exception>
+    /// <exception cref="IOException">the folder isn't private or an update is currently in progress</exception>
     public static StagedPackage Prepare(string folder, string fileName, CoreArtifact artifact, string? root = null)
     {
         if (string.IsNullOrEmpty(fileName)
@@ -40,12 +42,25 @@ public sealed class StagedPackage
 
         root ??= PrivateFolder.UserRoot;
         PrivateFolder.Ensure(folder, root);
-        Clear(folder);
+        using var lockStream = TryAcquireExistingUpdaterLock(folder, out var lockBusy);
+        if (lockBusy) throw new IOException("update in progress");
+        ClearCore(folder);
         return new StagedPackage(System.IO.Path.Combine(folder, fileName), root, artifact);
     }
 
-    /// <summary>Removes packages, half-written files, helper scripts, and temp extraction folders an earlier run left: nothing is installed from them.</summary>
+    /// <summary>
+    /// Removes packages, half-written files, helper scripts, and temp extraction folders an earlier run left.
+    /// Does nothing if an active updater helper currently holds <c>applying.lock</c>.
+    /// </summary>
     public static void Clear(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        using var lockStream = TryAcquireExistingUpdaterLock(folder, out var lockBusy);
+        if (lockBusy) return;
+        ClearCore(folder);
+    }
+
+    private static void ClearCore(string folder)
     {
         if (!Directory.Exists(folder)) return;
         foreach (var file in Directory.EnumerateFiles(folder).ToList())
@@ -60,6 +75,28 @@ public sealed class StagedPackage
             if (!name.StartsWith("extract-", StringComparison.OrdinalIgnoreCase)) continue;
             var isLink = new DirectoryInfo(dir).LinkTarget is not null || (File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0;
             Directory.Delete(dir, recursive: !isLink);
+        }
+    }
+
+    private static FileStream? TryAcquireExistingUpdaterLock(string folder, out bool busy)
+    {
+        busy = false;
+        var lockPath = System.IO.Path.Combine(folder, InstallGuard.UpdaterLockFileName);
+        if (!File.Exists(lockPath)) return null;
+        try
+        {
+            if (new FileInfo(lockPath).LinkTarget is not null || (File.GetAttributes(lockPath) & FileAttributes.ReparsePoint) != 0)
+                return null;
+            return new FileStream(lockPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1);
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            if (ReadFailure.Of(ex).Code == "file_in_use") busy = true;
+            return null;
         }
     }
 

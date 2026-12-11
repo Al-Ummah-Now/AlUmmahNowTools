@@ -7,8 +7,9 @@ namespace AlUmmahNow.ToolsCore.Updates;
 
 /// <summary>
 /// Self-updater for Windows portable <c>.zip</c> installs.
-/// Stages and validates the verified <c>.zip</c> in <see cref="PrivateFolder"/> (including zip-slip and main exe checks),
-/// then applies on exit via a detached PowerShell helper with transactional backup/rollback that preserves unrelated user files.
+/// Stages and validates the verified <c>.zip</c> in <see cref="PrivateFolder"/> (including zip-slip, collision,
+/// size/entry limits, and main exe checks), then applies on exit via a detached PowerShell helper with
+/// symlink/junction containment and transactional backup/rollback that preserves unrelated user files.
 /// </summary>
 public sealed class PortableZipInstaller : IUpdateInstaller
 {
@@ -145,7 +146,9 @@ public sealed class PortableZipInstaller : IUpdateInstaller
 
     /// <summary>
     /// Pure-ASCII PowerShell script with zero interpolated paths: every parameter comes from <c>AUN_UPD_*</c>
-    /// environment variables. Performs full verification, zip-slip-checked extraction, and transactional swap with rollback.
+    /// environment variables. Enforces archive limits & collision checks, reparse-point containment across
+    /// target root and every path segment, pre-copy tracking of added files, atomic manifest replacement,
+    /// and rollback that preserves the backup directory and suppresses relaunch if any restore step fails.
     /// </summary>
     internal static string BuildApplyScript() => """
 $ErrorActionPreference = 'Stop'
@@ -163,6 +166,44 @@ $stagingDir = $env:AUN_UPD_STAGING_DIR
 $scriptPath = $env:AUN_UPD_SCRIPT
 $restart = $env:AUN_UPD_RESTART
 $runId = $env:AUN_UPD_RUN_ID
+
+$maxEntries = 10000
+$maxTotalBytes = [long]1073741824
+
+function Test-IsReparsePoint([string]$path) {
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    try {
+        return (([System.IO.File]::GetAttributes($path) -band [System.IO.FileAttributes]::ReparsePoint) -ne 0)
+    } catch {
+        return $true
+    }
+}
+
+function Assert-SafeTargetPath([string]$root, [string]$rel) {
+    if (-not (Test-Path -LiteralPath $root -PathType Container) -or (Test-IsReparsePoint $root)) {
+        throw "Unsafe target root: $root"
+    }
+    $clean = Test-SafeRelativePath $rel $false
+    if ([string]::IsNullOrEmpty($clean)) { throw "Unsafe target relative path: $rel" }
+    $rootFull = [System.IO.Path]::GetFullPath($root).TrimEnd('\', '/')
+    $rootSep = $rootFull + '\'
+    $full = [System.IO.Path]::GetFullPath((Join-Path $rootFull ($clean.Replace('/', '\'))))
+    if (-not $full.StartsWith($rootSep, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "Target path escapes root: $rel"
+    }
+    $segments = $clean.Split('/')
+    $cur = $rootFull
+    for ($i = 0; $i -lt $segments.Length; $i++) {
+        $cur = Join-Path $cur $segments[$i]
+        $isLeaf = ($i -eq ($segments.Length - 1))
+        if (Test-Path -LiteralPath $cur) {
+            if (Test-IsReparsePoint $cur) { throw "Target path contains reparse point: $cur" }
+            if ((-not $isLeaf) -and (-not (Test-Path -LiteralPath $cur -PathType Container))) {
+                throw "Target intermediate component is not a directory: $cur"
+            }
+        }
+    }
+}
 
 function Copy-WithRetry([string]$src, [string]$dst) {
     $parent = [System.IO.Path]::GetDirectoryName($dst)
@@ -199,7 +240,7 @@ function Remove-EmptyParents([string]$dir, [string]$stopAt) {
     $stop = [System.IO.Path]::GetFullPath($stopAt).TrimEnd('\', '/')
     while (-not [string]::Equals($cur, $stop, [System.StringComparison]::OrdinalIgnoreCase) -and $cur.Length -gt $stop.Length) {
         try {
-            if (-not (Test-Path -LiteralPath $cur -PathType Container)) { break }
+            if ((Test-IsReparsePoint $cur) -or (-not (Test-Path -LiteralPath $cur -PathType Container))) { break }
             if (@(Get-ChildItem -LiteralPath $cur -Force).Count -gt 0) { break }
             [System.IO.Directory]::Delete($cur)
             $next = [System.IO.Path]::GetDirectoryName($cur)
@@ -246,12 +287,19 @@ $manifestPath = Join-Path $targetFull ".aun-portable-files.txt"
 
 $swapStarted = $false
 $committed = $false
+$rollbackOk = $true
 $abortNoRelaunch = $false
 $backedUp = New-Object 'System.Collections.Generic.List[string]'
 $backedUpSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
 $added = New-Object 'System.Collections.Generic.List[string]'
 
 try {
+    # 0. Verify targetDir itself is a real directory and not a reparse point / junction
+    if (-not (Test-Path -LiteralPath $targetFull -PathType Container) -or (Test-IsReparsePoint $targetFull)) {
+        $abortNoRelaunch = $true
+        throw "Unsafe target directory: $targetFull"
+    }
+
     # 1. Wait up to 60s for parent PID to exit
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
     while ($parentPid -gt 0 -and [DateTime]::UtcNow -lt $deadline) {
@@ -305,15 +353,23 @@ try {
     }
     if ($actualSha -ne $expectedSha) { throw "Staged ZIP SHA-256 mismatch" }
 
-    # 4. Extract ZIP into fresh extract-<runId> inside stagingDir, verifying every entry stays inside extractDir
+    # 4. Extract ZIP into fresh extract-<runId> inside stagingDir, enforcing entry limits, collisions, and zip-slip checks
     New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
     $extractRootSep = [System.IO.Path]::GetFullPath($extractDir).TrimEnd('\', '/') + '\'
     $newFiles = New-Object 'System.Collections.Generic.List[string]'
+    $seenEntries = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     $newSet = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $entryCount = 0
+    $totalBytes = [long]0
+    $copyBuf = New-Object byte[] 65536
 
     $zip = [System.IO.Compression.ZipFile]::OpenRead($pkgPath)
     try {
         foreach ($entry in $zip.Entries) {
+            $entryCount++
+            if ($entryCount -gt $maxEntries) { throw "ZIP exceeds max entry limit" }
+            $unixType = (([uint32]$entry.ExternalAttributes -shr 16) -band 0xF000)
+            if ($unixType -eq 0xA000) { throw "ZIP contains symlink entry" }
             $raw = $entry.FullName
             $isDir = $raw.EndsWith('/') -or $raw.EndsWith('\')
             $rel = Test-SafeRelativePath $raw $isDir
@@ -322,6 +378,7 @@ try {
                 if ($isDir) { continue }
                 throw "Empty ZIP entry"
             }
+            if (-not $seenEntries.Add($rel)) { throw "Duplicate or case-colliding ZIP entry: $raw" }
             $dest = [System.IO.Path]::GetFullPath((Join-Path $extractDir ($rel.Replace('/', '\'))))
             if (-not $dest.StartsWith($extractRootSep, [System.StringComparison]::OrdinalIgnoreCase)) {
                 throw "ZIP slip detected: $raw"
@@ -329,6 +386,9 @@ try {
             if ($isDir) {
                 New-Item -ItemType Directory -Path $dest -Force | Out-Null
                 continue
+            }
+            if ($entry.Length -lt 0 -or ($totalBytes + $entry.Length) -gt $maxTotalBytes) {
+                throw "ZIP exceeds max uncompressed size"
             }
             $parentDir = [System.IO.Path]::GetDirectoryName($dest)
             if ($parentDir -and -not (Test-Path -LiteralPath $parentDir -PathType Container)) {
@@ -338,16 +398,19 @@ try {
             try {
                 $outStream = [System.IO.File]::Create($dest)
                 try {
-                    $inStream.CopyTo($outStream)
+                    while (($n = $inStream.Read($copyBuf, 0, $copyBuf.Length)) -gt 0) {
+                        $totalBytes += $n
+                        if ($totalBytes -gt $maxTotalBytes) { throw "ZIP exceeds max uncompressed size" }
+                        $outStream.Write($copyBuf, 0, $n)
+                    }
                 } finally {
                     $outStream.Dispose()
                 }
             } finally {
                 $inStream.Dispose()
             }
-            if ($newSet.Add($rel)) {
-                $newFiles.Add($rel)
-            }
+            [void]$newSet.Add($rel)
+            $newFiles.Add($rel)
         }
     } finally {
         $zip.Dispose()
@@ -357,7 +420,10 @@ try {
         throw "Extracted archive missing main executable"
     }
 
-    # 5. Read prior manifest (ignoring any traversal paths)
+    # 5. Read prior manifest (rejecting reparse point, ignoring any traversal paths)
+    if (Test-IsReparsePoint $manifestPath) {
+        throw "Manifest is a reparse point"
+    }
     $priorFiles = New-Object 'System.Collections.Generic.List[string]'
     if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
         foreach ($line in @(Get-Content -LiteralPath $manifestPath -Encoding UTF8)) {
@@ -369,7 +435,7 @@ try {
         }
     }
 
-    # 6. Transactional swap inside targetDir (preserves unrelated user files)
+    # 6. Transactional swap inside targetDir (enforces reparse-point containment and preserves unrelated user files)
     $toBackup = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($rel in $newFiles) { [void]$toBackup.Add($rel) }
     foreach ($rel in $priorFiles) { [void]$toBackup.Add($rel) }
@@ -378,6 +444,7 @@ try {
     $swapStarted = $true
 
     foreach ($rel in $toBackup) {
+        Assert-SafeTargetPath $targetFull $rel
         $targetFile = Join-Path $targetFull ($rel.Replace('/', '\'))
         if (Test-Path -LiteralPath $targetFile -PathType Leaf) {
             $bakFile = Join-Path $backupDir ($rel.Replace('/', '\'))
@@ -388,17 +455,20 @@ try {
     }
 
     foreach ($rel in $newFiles) {
+        Assert-SafeTargetPath $targetFull $rel
         $srcFile = Join-Path $extractDir ($rel.Replace('/', '\'))
         $dstFile = Join-Path $targetFull ($rel.Replace('/', '\'))
         $existed = $backedUpSet.Contains($rel)
-        Copy-WithRetry $srcFile $dstFile
+        # Record newly added file BEFORE copy so a partial/interrupted copy is removed during rollback
         if (-not $existed) {
             $added.Add($rel)
         }
+        Copy-WithRetry $srcFile $dstFile
     }
 
     foreach ($rel in $priorFiles) {
         if (-not $newSet.Contains($rel)) {
+            Assert-SafeTargetPath $targetFull $rel
             $staleFile = Join-Path $targetFull ($rel.Replace('/', '\'))
             if (Test-Path -LiteralPath $staleFile -PathType Leaf) {
                 Remove-FileWithRetry $staleFile
@@ -407,35 +477,51 @@ try {
         }
     }
 
+    if (Test-IsReparsePoint $manifestPath) {
+        throw "Manifest is a reparse point"
+    }
     $sorted = @($newFiles | Sort-Object)
     $manifestTmp = $manifestPath + ".tmp"
     $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
     [System.IO.File]::WriteAllText($manifestTmp, (($sorted -join "`n") + "`n"), $utf8NoBom)
     if (Test-Path -LiteralPath $manifestPath -PathType Leaf) {
-        [System.IO.File]::Delete($manifestPath)
+        [System.IO.File]::Replace($manifestTmp, $manifestPath, $null)
+    } else {
+        [System.IO.File]::Move($manifestTmp, $manifestPath)
     }
-    [System.IO.File]::Move($manifestTmp, $manifestPath)
     $committed = $true
 } catch {
     if ($swapStarted -and -not $committed) {
+        $rollbackOk = $true
         foreach ($rel in $added) {
             try {
+                Assert-SafeTargetPath $targetFull $rel
                 $dstFile = Join-Path $targetFull ($rel.Replace('/', '\'))
                 Remove-FileWithRetry $dstFile
                 Remove-EmptyParents ([System.IO.Path]::GetDirectoryName($dstFile)) $targetFull
-            } catch { }
+            } catch {
+                $rollbackOk = $false
+            }
         }
         foreach ($rel in $backedUp) {
             try {
+                Assert-SafeTargetPath $targetFull $rel
                 $bakFile = Join-Path $backupDir ($rel.Replace('/', '\'))
                 $dstFile = Join-Path $targetFull ($rel.Replace('/', '\'))
                 if (Test-Path -LiteralPath $bakFile -PathType Leaf) {
                     Copy-WithRetry $bakFile $dstFile
                 }
-            } catch { }
+            } catch {
+                $rollbackOk = $false
+            }
         }
         Remove-Item -LiteralPath ($manifestPath + ".tmp") -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue
+        if ($rollbackOk) {
+            Remove-Item -LiteralPath $backupDir -Recurse -Force -ErrorAction SilentlyContinue
+        } else {
+            # Preserve backupDir and do not relaunch a partially rolled-back install
+            $abortNoRelaunch = $true
+        }
     }
 } finally {
     if ($committed) {

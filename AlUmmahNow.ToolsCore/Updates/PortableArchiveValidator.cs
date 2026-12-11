@@ -11,13 +11,21 @@ namespace AlUmmahNow.ToolsCore.Updates;
 public static class PortableArchiveValidator
 {
     public const string ManifestFileName = ".aun-portable-files.txt";
+    public const int MaxEntries = 10_000;
+    public const long MaxTotalUncompressedBytes = 1024L * 1024L * 1024L; // 1 GiB
+    private const int MaxSymlinkResolutionDepth = 16;
 
     /// <summary>
     /// Validates every entry in a Windows portable ZIP archive: rejects traversal, rooted paths, drive letters,
-    /// symlinks, control characters, and archives missing <paramref name="expectedExeName"/> at archive root.
+    /// symlinks, duplicate/case-colliding entries, file/directory conflicts, zip bombs (entry count and actual
+    /// decompressed bytes), control characters, and archives missing <paramref name="expectedExeName"/> at root.
     /// </summary>
     /// <exception cref="UpdateVerificationException">thrown with <c>bad_manifest</c> when validation fails</exception>
-    public static IReadOnlyList<string> ValidateZip(string zipPath, string expectedExeName)
+    public static IReadOnlyList<string> ValidateZip(
+        string zipPath,
+        string expectedExeName,
+        int maxEntries = MaxEntries,
+        long maxTotalUncompressedBytes = MaxTotalUncompressedBytes)
     {
         if (string.IsNullOrWhiteSpace(zipPath) || string.IsNullOrWhiteSpace(expectedExeName))
             throw new UpdateVerificationException("bad_manifest");
@@ -25,13 +33,23 @@ public static class PortableArchiveValidator
         var fakeRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "aun-zip-validate-root"));
         var fakeRootSep = fakeRoot.EndsWith(Path.DirectorySeparatorChar) ? fakeRoot : fakeRoot + Path.DirectorySeparatorChar;
         var files = new List<string>();
+        var seenAll = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var fileSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var allPaths = new List<string>();
         var foundMainExe = false;
+        var entryCount = 0;
+        long totalDeclaredBytes = 0;
+        long totalActualBytes = 0;
+        var buffer = new byte[65536];
 
         try
         {
             using var archive = ZipFile.OpenRead(zipPath);
             foreach (var entry in archive.Entries)
             {
+                if (++entryCount > maxEntries)
+                    throw new UpdateVerificationException("bad_manifest");
+
                 var raw = entry.FullName;
                 if (string.IsNullOrEmpty(raw)) throw new UpdateVerificationException("bad_manifest");
 
@@ -48,16 +66,46 @@ public static class PortableArchiveValidator
                     throw new UpdateVerificationException("bad_manifest");
                 }
 
+                if (!seenAll.Add(normalized))
+                    throw new UpdateVerificationException("bad_manifest");
+
                 var osRel = normalized.Replace('/', Path.DirectorySeparatorChar);
                 var dest = Path.GetFullPath(Path.Combine(fakeRoot, osRel));
                 if (!dest.StartsWith(fakeRootSep, StringComparison.Ordinal))
                     throw new UpdateVerificationException("bad_manifest");
 
+                allPaths.Add(normalized);
                 if (isDir) continue;
 
+                if (entry.Length < 0)
+                    throw new UpdateVerificationException("bad_manifest");
+                totalDeclaredBytes += entry.Length;
+                if (totalDeclaredBytes > maxTotalUncompressedBytes)
+                    throw new UpdateVerificationException("bad_manifest");
+
+                // Verify actual decompressed byte count to defeat lied ZIP central directory headers
+                using (var stream = entry.Open())
+                {
+                    int n;
+                    while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        totalActualBytes += n;
+                        if (totalActualBytes > maxTotalUncompressedBytes)
+                            throw new UpdateVerificationException("bad_manifest");
+                    }
+                }
+
+                fileSet.Add(normalized);
                 files.Add(normalized);
                 if (string.Equals(normalized, expectedExeName, StringComparison.OrdinalIgnoreCase))
                     foundMainExe = true;
+            }
+
+            // Reject any entry whose ancestor is also a regular file
+            foreach (var p in allPaths)
+            {
+                if (HasAncestorIn(p, fileSet))
+                    throw new UpdateVerificationException("bad_manifest");
             }
         }
         catch (UpdateVerificationException)
@@ -76,11 +124,16 @@ public static class PortableArchiveValidator
 
     /// <summary>
     /// Validates every entry in a Linux portable <c>.tar.gz</c> archive: rejects tar-slip, absolute paths,
-    /// symlinks/hardlinks escaping the archive root, special device/FIFO entries, and archives missing
-    /// <paramref name="expectedExeName"/> at archive root.
+    /// symlinks/hardlinks escaping the archive root (including chained symlinks and files beneath symlink dirs),
+    /// hardlinks to non-regular or missing entries, duplicate/case-colliding entries, special device/FIFO entries,
+    /// archive bombs (entry count and uncompressed size), and archives missing <paramref name="expectedExeName"/>.
     /// </summary>
     /// <exception cref="UpdateVerificationException">thrown with <c>bad_manifest</c> when validation fails</exception>
-    public static IReadOnlyList<string> ValidateTarGz(string tarGzPath, string expectedExeName)
+    public static IReadOnlyList<string> ValidateTarGz(
+        string tarGzPath,
+        string expectedExeName,
+        int maxEntries = MaxEntries,
+        long maxTotalUncompressedBytes = MaxTotalUncompressedBytes)
     {
         if (string.IsNullOrWhiteSpace(tarGzPath) || string.IsNullOrWhiteSpace(expectedExeName))
             throw new UpdateVerificationException("bad_manifest");
@@ -88,7 +141,16 @@ public static class PortableArchiveValidator
         var fakeRoot = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "aun-tar-validate-root"));
         var fakeRootSep = fakeRoot.EndsWith(Path.DirectorySeparatorChar) ? fakeRoot : fakeRoot + Path.DirectorySeparatorChar;
         var files = new List<string>();
+        var seenCaseInsensitive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var symlinks = new Dictionary<string, string>(StringComparer.Ordinal);
+        var regularFiles = new HashSet<string>(StringComparer.Ordinal);
+        var hardLinks = new List<(string Path, string LinkName)>();
+        var allEntries = new List<string>();
         var foundMainExe = false;
+        var entryCount = 0;
+        long totalDeclaredBytes = 0;
+        long totalActualBytes = 0;
+        var buffer = new byte[65536];
 
         try
         {
@@ -98,6 +160,9 @@ public static class PortableArchiveValidator
 
             while (reader.GetNextEntry(copyData: false) is { } entry)
             {
+                if (++entryCount > maxEntries)
+                    throw new UpdateVerificationException("bad_manifest");
+
                 switch (entry.EntryType)
                 {
                     case TarEntryType.RegularFile:
@@ -114,7 +179,7 @@ public static class PortableArchiveValidator
                 var raw = entry.Name;
                 if (string.IsNullOrEmpty(raw)) throw new UpdateVerificationException("bad_manifest");
 
-                // Reject backslashes in tar paths (could confuse cross-platform tools)
+                // Reject backslashes in tar paths
                 if (raw.Contains('\\')) throw new UpdateVerificationException("bad_manifest");
 
                 var isDir = entry.EntryType == TarEntryType.Directory;
@@ -128,23 +193,85 @@ public static class PortableArchiveValidator
                     throw new UpdateVerificationException("bad_manifest");
                 }
 
+                if (!seenCaseInsensitive.Add(normalized))
+                    throw new UpdateVerificationException("bad_manifest");
+
                 var osRel = normalized.Replace('/', Path.DirectorySeparatorChar);
                 var dest = Path.GetFullPath(Path.Combine(fakeRoot, osRel));
                 if (!dest.StartsWith(fakeRootSep, StringComparison.Ordinal))
                     throw new UpdateVerificationException("bad_manifest");
 
-                if (entry.EntryType is TarEntryType.SymbolicLink or TarEntryType.HardLink)
+                allEntries.Add(normalized);
+
+                if (entry.EntryType == TarEntryType.SymbolicLink)
                 {
-                    ValidateTarLinkTarget(entry.EntryType, entry.LinkName, dest, fakeRoot, fakeRootSep);
+                    if (string.IsNullOrEmpty(entry.LinkName)
+                        || entry.LinkName.IndexOfAny(['\0', '\r', '\n', '\\']) >= 0
+                        || entry.LinkName.StartsWith('/'))
+                        throw new UpdateVerificationException("bad_manifest");
+                    symlinks[normalized] = entry.LinkName;
+                    files.Add(normalized);
+                    continue;
+                }
+
+                if (entry.EntryType == TarEntryType.HardLink)
+                {
+                    if (string.IsNullOrEmpty(entry.LinkName)
+                        || entry.LinkName.IndexOfAny(['\0', '\r', '\n', '\\']) >= 0
+                        || entry.LinkName.StartsWith('/'))
+                        throw new UpdateVerificationException("bad_manifest");
+                    hardLinks.Add((normalized, entry.LinkName));
                     files.Add(normalized);
                     continue;
                 }
 
                 if (isDir) continue;
 
+                if (entry.Length < 0)
+                    throw new UpdateVerificationException("bad_manifest");
+                totalDeclaredBytes += entry.Length;
+                if (totalDeclaredBytes > maxTotalUncompressedBytes)
+                    throw new UpdateVerificationException("bad_manifest");
+
+                if (entry.DataStream is { } dataStream)
+                {
+                    int n;
+                    while ((n = dataStream.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        totalActualBytes += n;
+                        if (totalActualBytes > maxTotalUncompressedBytes)
+                            throw new UpdateVerificationException("bad_manifest");
+                    }
+                }
+
+                regularFiles.Add(normalized);
                 files.Add(normalized);
                 if (string.Equals(normalized, expectedExeName, StringComparison.Ordinal))
                     foundMainExe = true;
+            }
+
+            // 1. Reject any entry whose ancestor is a symlink or regular file (blocks dir->.. followed by dir/escape)
+            var symlinkKeySet = new HashSet<string>(symlinks.Keys, StringComparer.Ordinal);
+            foreach (var p in allEntries)
+            {
+                if (HasAncestorIn(p, symlinkKeySet) || HasAncestorIn(p, regularFiles))
+                    throw new UpdateVerificationException("bad_manifest");
+            }
+
+            // 2. Resolve every symlink step-by-step through the archive's symlink table (with cycle & depth guard)
+            foreach (var (linkPath, linkTarget) in symlinks)
+            {
+                ResolveTarSymlink(linkPath, linkTarget, symlinks, depth: 0);
+            }
+
+            // 3. Verify every hardlink targets an existing regular file inside the archive with no symlink ancestors
+            foreach (var (_, linkTarget) in hardLinks)
+            {
+                var normalizedTarget = NormalizeSafeRelativePath(linkTarget, allowTrailingSeparator: false, stripLeadingDotSlash: true);
+                if (string.IsNullOrEmpty(normalizedTarget))
+                    throw new UpdateVerificationException("bad_manifest");
+                if (!regularFiles.Contains(normalizedTarget) || HasAncestorIn(normalizedTarget, symlinkKeySet))
+                    throw new UpdateVerificationException("bad_manifest");
             }
         }
         catch (UpdateVerificationException)
@@ -161,28 +288,53 @@ public static class PortableArchiveValidator
         return files;
     }
 
-    private static void ValidateTarLinkTarget(TarEntryType entryType, string? linkName, string entryFullPath, string fakeRoot, string fakeRootSep)
+    private static List<string> ResolveTarSymlink(string linkPath, string linkTarget, Dictionary<string, string> symlinks, int depth)
     {
-        if (string.IsNullOrEmpty(linkName)
-            || linkName.IndexOfAny(['\0', '\r', '\n', '\\']) >= 0
-            || linkName.StartsWith('/'))
+        if (depth > MaxSymlinkResolutionDepth)
+            throw new UpdateVerificationException("bad_manifest");
+        if (string.IsNullOrEmpty(linkTarget)
+            || linkTarget.IndexOfAny(['\0', '\r', '\n', '\\']) >= 0
+            || linkTarget.StartsWith('/'))
             throw new UpdateVerificationException("bad_manifest");
 
-        if (entryType == TarEntryType.HardLink)
+        var currentSegments = linkPath.Split('/').ToList();
+        // Start from the symlink's parent directory
+        currentSegments.RemoveAt(currentSegments.Count - 1);
+
+        var targetParts = linkTarget.Split('/');
+        foreach (var part in targetParts)
         {
-            var normalizedTarget = NormalizeSafeRelativePath(linkName, allowTrailingSeparator: false, stripLeadingDotSlash: true);
-            if (string.IsNullOrEmpty(normalizedTarget)) throw new UpdateVerificationException("bad_manifest");
-            var hardTarget = Path.GetFullPath(Path.Combine(fakeRoot, normalizedTarget.Replace('/', Path.DirectorySeparatorChar)));
-            if (!hardTarget.StartsWith(fakeRootSep, StringComparison.Ordinal))
+            if (part.Length == 0 || part == ".") continue;
+            if (part == "..")
+            {
+                if (currentSegments.Count == 0)
+                    throw new UpdateVerificationException("bad_manifest");
+                currentSegments.RemoveAt(currentSegments.Count - 1);
+                continue;
+            }
+            if (part.Contains(':'))
                 throw new UpdateVerificationException("bad_manifest");
-            return;
+
+            currentSegments.Add(part);
+            var candidate = string.Join('/', currentSegments);
+            if (symlinks.TryGetValue(candidate, out var nestedTarget))
+            {
+                currentSegments = ResolveTarSymlink(candidate, nestedTarget, symlinks, depth + 1);
+            }
         }
 
-        // SymbolicLink: relative to the symlink's parent directory; resolve and verify it never escapes fakeRoot
-        var parentDir = Path.GetDirectoryName(entryFullPath) ?? fakeRoot;
-        var resolved = Path.GetFullPath(Path.Combine(parentDir, linkName.Replace('/', Path.DirectorySeparatorChar)));
-        if (!resolved.StartsWith(fakeRootSep, StringComparison.Ordinal))
-            throw new UpdateVerificationException("bad_manifest");
+        return currentSegments;
+    }
+
+    private static bool HasAncestorIn(string path, HashSet<string> set)
+    {
+        var idx = path.IndexOf('/');
+        while (idx > 0)
+        {
+            if (set.Contains(path[..idx])) return true;
+            idx = path.IndexOf('/', idx + 1);
+        }
+        return false;
     }
 
     /// <summary>
@@ -212,7 +364,6 @@ public static class PortableArchiveValidator
 
         var segments = unified.Split('/');
         if (segments.Length == 0) return null;
-        // Reject Windows drive letters like "C:" or "C:foo" in first segment (or colon anywhere in Windows paths)
         if (segments[0].Contains(':')) return null;
 
         foreach (var seg in segments)
@@ -246,8 +397,10 @@ public static class PortableArchiveValidator
 
 /// <summary>
 /// Cross-platform transactional swap implementation matching the PowerShell and POSIX sh apply helpers:
+/// enforces symlink/reparse-point containment across the target root and every intermediate directory/leaf,
 /// backs up overwritten/removed files, preserves unrelated user files, prunes stale files from
-/// <c>.aun-portable-files.txt</c>, and performs full rollback on any failure before commit.
+/// <c>.aun-portable-files.txt</c>, and performs full rollback on failure (preserving the backup directory
+/// if any rollback step fails).
 /// </summary>
 public static class PortableDirectorySwap
 {
@@ -257,13 +410,19 @@ public static class PortableDirectorySwap
         IReadOnlyList<string> newFiles,
         bool caseInsensitive,
         string? runId = null,
-        Action<string>? beforeCopyFile = null)
+        Action<string>? beforeCopyFile = null,
+        Action<string>? beforeRestoreFile = null)
     {
         runId ??= Guid.NewGuid().ToString("N");
         var targetFull = Path.GetFullPath(targetDir).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        AssertDirectoryNotReparse(targetFull);
+
         var backupDir = Path.Combine(targetFull, $".aun-update-backup-{runId}");
         var manifestPath = Path.Combine(targetFull, PortableArchiveValidator.ManifestFileName);
         var comparer = caseInsensitive ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+
+        if (IsReparseOrSymlink(manifestPath))
+            throw new IOException($"Unsafe manifest path (symlink/reparse point): {manifestPath}");
 
         var priorFiles = File.Exists(manifestPath)
             ? PortableArchiveValidator.SanitizeManifestEntries(File.ReadAllLines(manifestPath, Encoding.UTF8), targetFull)
@@ -280,9 +439,10 @@ public static class PortableDirectorySwap
         Directory.CreateDirectory(backupDir);
         try
         {
-            // 1. Back up existing files that will be overwritten or removed (unrelated user files are untouched)
+            // 1. Validate containment & back up existing files that will be overwritten or removed
             foreach (var rel in toBackup)
             {
+                AssertSafeTargetPath(targetFull, rel);
                 var targetFile = ToOsPath(targetFull, rel);
                 if (!File.Exists(targetFile)) continue;
                 var backupFile = ToOsPath(backupDir, rel);
@@ -292,22 +452,24 @@ public static class PortableDirectorySwap
                 backedUpSet.Add(rel);
             }
 
-            // 2. Copy new files from extractDir into targetDir
+            // 2. Copy new files from extractDir into targetDir (record added BEFORE copy so partial copies roll back)
             foreach (var rel in newFiles)
             {
-                beforeCopyFile?.Invoke(rel);
+                AssertSafeTargetPath(targetFull, rel);
                 var src = ToOsPath(extractDir, rel);
                 var dst = ToOsPath(targetFull, rel);
                 Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
                 var existed = backedUpSet.Contains(rel);
-                File.Copy(src, dst, overwrite: true);
                 if (!existed) added.Add(rel);
+                beforeCopyFile?.Invoke(rel);
+                File.Copy(src, dst, overwrite: true);
             }
 
             // 3. Remove stale files listed in prior manifest that are absent from newFiles, pruning empty dirs
             foreach (var rel in priorFiles)
             {
                 if (newSet.Contains(rel)) continue;
+                AssertSafeTargetPath(targetFull, rel);
                 var stale = ToOsPath(targetFull, rel);
                 if (File.Exists(stale))
                 {
@@ -316,32 +478,42 @@ public static class PortableDirectorySwap
                 }
             }
 
-            // 4. Commit sorted manifest atomically
+            // 4. Commit sorted manifest atomically without deleting previous manifest first
+            if (IsReparseOrSymlink(manifestPath))
+                throw new IOException($"Unsafe manifest path (symlink/reparse point): {manifestPath}");
             var sorted = newFiles.OrderBy(f => f, comparer).ToList();
             var manifestTmp = manifestPath + ".tmp";
             File.WriteAllText(manifestTmp, string.Join('\n', sorted) + (sorted.Count > 0 ? "\n" : ""), new UTF8Encoding(false));
-            File.Move(manifestTmp, manifestPath, overwrite: true);
+            if (File.Exists(manifestPath))
+                File.Replace(manifestTmp, manifestPath, destinationBackupFileName: null);
+            else
+                File.Move(manifestTmp, manifestPath);
         }
         catch
         {
-            // Full rollback: delete newly added files and restore every backed-up file
+            // Full rollback: delete newly added files and restore every backed-up file.
+            // If ANY rollback step fails, preserve backupDir so no data is permanently lost.
+            var rollbackOk = true;
             foreach (var rel in added)
             {
                 try
                 {
+                    AssertSafeTargetPath(targetFull, rel);
                     var dst = ToOsPath(targetFull, rel);
                     if (File.Exists(dst)) File.Delete(dst);
                     PruneEmptyParents(Path.GetDirectoryName(dst)!, targetFull);
                 }
                 catch
                 {
-                    // Best-effort rollback of added files
+                    rollbackOk = false;
                 }
             }
             foreach (var rel in backedUp)
             {
                 try
                 {
+                    AssertSafeTargetPath(targetFull, rel);
+                    beforeRestoreFile?.Invoke(rel);
                     var src = ToOsPath(backupDir, rel);
                     var dst = ToOsPath(targetFull, rel);
                     Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
@@ -349,14 +521,71 @@ public static class PortableDirectorySwap
                 }
                 catch
                 {
-                    // Best-effort restore of backed-up files
+                    rollbackOk = false;
                 }
             }
-            TryDeleteDirectory(backupDir);
+            try
+            {
+                var tmp = manifestPath + ".tmp";
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
+            catch
+            {
+                // Best-effort cleanup of temp manifest
+            }
+            if (rollbackOk) TryDeleteDirectory(backupDir);
             throw;
         }
 
         TryDeleteDirectory(backupDir);
+    }
+
+    internal static void AssertSafeTargetPath(string targetFull, string rel)
+    {
+        AssertDirectoryNotReparse(targetFull);
+        var normalized = PortableArchiveValidator.NormalizeSafeRelativePath(rel, allowTrailingSeparator: false, stripLeadingDotSlash: false)
+            ?? throw new IOException($"Unsafe relative path: {rel}");
+        if (normalized.Length == 0)
+            throw new IOException($"Empty relative path: {rel}");
+
+        var rootSep = targetFull + Path.DirectorySeparatorChar;
+        var fullTarget = Path.GetFullPath(Path.Combine(targetFull, normalized.Replace('/', Path.DirectorySeparatorChar)));
+        if (!fullTarget.StartsWith(rootSep, StringComparison.Ordinal))
+            throw new IOException($"Path escapes target directory: {rel}");
+
+        var segments = normalized.Split('/');
+        var cur = targetFull;
+        for (var i = 0; i < segments.Length; i++)
+        {
+            cur = Path.Combine(cur, segments[i]);
+            var isLeaf = i == segments.Length - 1;
+            if (IsReparseOrSymlink(cur))
+                throw new IOException($"Unsafe target path (symlink/reparse point): {rel}");
+            if (!isLeaf && File.Exists(cur) && !Directory.Exists(cur))
+                throw new IOException($"Intermediate path component is not a directory: {rel}");
+        }
+    }
+
+    private static void AssertDirectoryNotReparse(string dir)
+    {
+        if (!Directory.Exists(dir) || IsReparseOrSymlink(dir))
+            throw new IOException($"Unsafe target directory (missing or symlink/reparse point): {dir}");
+    }
+
+    private static bool IsReparseOrSymlink(string path)
+    {
+        try
+        {
+            if (new FileInfo(path).LinkTarget is not null) return true;
+            if (new DirectoryInfo(path).LinkTarget is not null) return true;
+            if (File.Exists(path) || Directory.Exists(path))
+                return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static string ToOsPath(string root, string rel) => Path.Combine(root, rel.Replace('/', Path.DirectorySeparatorChar));
@@ -369,7 +598,7 @@ public static class PortableDirectorySwap
         {
             try
             {
-                if (!Directory.Exists(current) || Directory.EnumerateFileSystemEntries(current).Any()) break;
+                if (IsReparseOrSymlink(current) || !Directory.Exists(current) || Directory.EnumerateFileSystemEntries(current).Any()) break;
                 Directory.Delete(current);
                 var next = Path.GetDirectoryName(current);
                 if (string.IsNullOrEmpty(next)) break;
@@ -386,7 +615,7 @@ public static class PortableDirectorySwap
     {
         try
         {
-            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
+            if (Directory.Exists(path) && !IsReparseOrSymlink(path)) Directory.Delete(path, recursive: true);
         }
         catch
         {

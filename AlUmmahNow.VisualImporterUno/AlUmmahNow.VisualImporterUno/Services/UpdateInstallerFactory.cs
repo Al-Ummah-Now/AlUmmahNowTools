@@ -44,6 +44,7 @@ public static class UpdateInstallerFactory
             ? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)
             : null;
         var hasMsiMarker = OperatingSystem.IsWindows() && InstallModeDetector.ReadWindowsMsiRegistryMarker();
+        var msiInstallDir = OperatingSystem.IsWindows() ? InstallModeDetector.ReadWindowsMsiInstallDir() : null;
         var isInstallDirWritable = !isVelopack && installDir is not null && InstallModeDetector.ProbeDirectoryWritable(installDir);
 
 #if UPDATE_TEST
@@ -66,7 +67,8 @@ public static class UpdateInstallerFactory
             ProgramFilesDir: programFilesDir,
             HasMsiRegistryMarker: hasMsiMarker,
             IsInstallDirWritable: isInstallDirWritable,
-            StagingFolderPrivate: stagingPrivate);
+            StagingFolderPrivate: stagingPrivate,
+            MsiInstallDir: msiInstallDir);
 
         var detected = InstallModeDetector.Detect(env);
         switch (detected.Mode)

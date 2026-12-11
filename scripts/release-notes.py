@@ -53,7 +53,9 @@ print(f"""## What's new
 | macOS 13+, Intel | `AlUmmahNow-Tools-macOS-{version}-x64{m}.dmg` | Automatic |
 | Ubuntu / Debian | `alummahnow-tools_{version}_amd64.deb` | Notifies and opens releases page (Linux `.tar.gz` updates automatically) |
 
-Already installed? Windows (`Setup`, `.msi`, portable `.zip`), macOS (`.dmg`), and Linux (`.tar.gz`) all update
-themselves automatically — nothing to download. Linux `.deb` installs notify you and open this page. MSI, portable
-zip, Linux tarball, checksums and licences are in the files below. Install help: [docs/INSTALL.md](https://github.com/Al-Ummah-Now/AlUmmahNowTools/blob/{tag}/docs/INSTALL.md).
+Already installed? Windows `Setup` and macOS `.dmg` update themselves automatically. If you are on an older Windows
+`.msi`, portable `.zip`, or Linux `.tar.gz` (`v2026.12.11` or earlier), download this release once manually — from this
+release onward, Windows (`Setup`, `.msi`, portable `.zip`), macOS (`.dmg`), and Linux (`.tar.gz`) all update
+themselves automatically in-app. Linux `.deb` installs notify you and open this page. MSI, portable zip, Linux tarball,
+checksums and licences are in the files below. Install help: [docs/INSTALL.md](https://github.com/Al-Ummah-Now/AlUmmahNowTools/blob/{tag}/docs/INSTALL.md).
 {unsigned_note}{changes}""")
