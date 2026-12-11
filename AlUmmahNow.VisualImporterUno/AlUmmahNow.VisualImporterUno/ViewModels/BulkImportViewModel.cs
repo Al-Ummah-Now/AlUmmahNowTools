@@ -777,11 +777,25 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     internal static string ErrorText(Exception ex) => ErrorText(ImportQueue.ErrorCode(ex), ex.Message);
 
-    internal static string StepName(string kind)
+    internal static string StepName(string kind) => StepDisplay(kind).Name;
+
+    private static (string Name, string? Detail) StepDisplay(string kind)
     {
         if (kind.StartsWith("ExistingCaption:", StringComparison.Ordinal) && kind["ExistingCaption:".Length..] is { Length: > 0 } language)
-            return Loc.Format("ImportStep_ExistingCaptionLog", LanguageName(language));
-        return Loc.Get("ImportStep_" + kind);
+        {
+            var (name, raw) = ResolveLanguage(language);
+            return name is not null
+                ? (Loc.Format("ImportStep_ExistingCaptionLog", name), null)
+                : (Loc.Get("ImportStep_ExistingCaptionLogPlain"), raw);
+        }
+        return (Loc.Get("ImportStep_" + kind), null);
+    }
+
+    private static string StepLogLine(string key, string stepKind, params object?[] extraArgs)
+    {
+        var (name, detail) = StepDisplay(stepKind);
+        object?[] args = extraArgs.Length == 0 ? [name] : [name, .. extraArgs];
+        return Loc.WithDetail(Loc.Format(key, args), detail);
     }
 
     /// <summary>A log line in the app's words, from its code and arguments; the English text when the code is new.</summary>
@@ -798,10 +812,10 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "upload_restarted" => Loc.RightToLeftLine(Loc.Get("ImportLog_upload_restarted")),
             "paused" or "resumed" or "finished" or "session_ended" or "video_unchecked" or "video_undecided" or "no_video" or "no_video_found" => Loc.Get("ImportLog_" + line.Code),
             "report_failed" => Loc.WithDetail(Loc.Get("ImportLog_report_failed"), ErrorText(Arg(0), Arg(1))),
-            "retry" or "started" or "stopped" or "done" or "skipped" => Loc.Format("ImportLog_" + line.Code, StepName(Arg(0))),
-            "attempt" => Loc.Format("ImportLog_attempt", StepName(Arg(0)), Num(1)),
-            "attempt_failed" => Loc.WithDetail(Loc.Format("ImportLog_attempt_failed", StepName(Arg(0)), Num(1), Num(3)), Loc.WithDetail(ErrorText(Arg(2), Arg(4)), ReadText(Arg(5), Arg(6), Arg(7), Arg(8)))),
-            "failed" => Loc.WithDetail(Loc.WithDetail(Loc.Format("ImportLog_failed", StepName(Arg(0)), Loc.Plural("ImportCount_attempts", Count(Arg(1)))), Loc.WithDetail(ErrorText(Arg(2), Arg(4)), ReadText(Arg(5), Arg(6), Arg(7), Arg(8)))), Reference(Arg(3))),
+            "retry" or "started" or "stopped" or "done" or "skipped" => StepLogLine("ImportLog_" + line.Code, Arg(0)),
+            "attempt" => StepLogLine("ImportLog_attempt", Arg(0), Num(1)),
+            "attempt_failed" => Loc.WithDetail(StepLogLine("ImportLog_attempt_failed", Arg(0), Num(1), Num(3)), Loc.WithDetail(ErrorText(Arg(2), Arg(4)), ReadText(Arg(5), Arg(6), Arg(7), Arg(8)))),
+            "failed" => Loc.WithDetail(Loc.WithDetail(StepLogLine("ImportLog_failed", Arg(0), Loc.Plural("ImportCount_attempts", Count(Arg(1)))), Loc.WithDetail(ErrorText(Arg(2), Arg(4)), ReadText(Arg(5), Arg(6), Arg(7), Arg(8)))), Reference(Arg(3))),
             // Reading the file itself: a share, a cloud placeholder
             "share_path" or "share_chosen" => Loc.WithDetail(Loc.Get("ImportLog_" + line.Code), Arg(0)),
             "share_back" or "hash_resumed" => Loc.Format("ImportLog_" + line.Code, Num(0)),
@@ -813,7 +827,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "read_failed" => Loc.WithDetail(Loc.WithDetail(ErrorText(Arg(0), null), ReadText(Arg(1), Arg(2), Arg(3), Arg(4))), Arg(5)),
             "sent" => Loc.Format("ImportLog_sent", Loc.Groups(a.Skip(1).Select(Part))),
             "sidecar_sending_thumbnail" => Loc.Format("ImportLog_sidecar_sending_thumbnail", Bytes(Arg(0))),
-            "sidecar_sending_caption" => Loc.Format("ImportLog_sidecar_sending_caption", LanguageName(Arg(0)), Bytes(Arg(1))),
+            "sidecar_sending_caption" => SidecarSendingCaptionText(Arg(0), Arg(1)),
             "sidecar_thumbnail_outcome" => SidecarThumbnailOutcomeText(Arg(0)),
             "sidecar_caption_outcome" => SidecarCaptionOutcomeText(Arg(0), Arg(1)),
             "left_out_size" => Loc.WithDetail(Loc.Format("ImportLog_left_out_size", Num(1)), Arg(0)),
@@ -833,7 +847,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "renditions_dropped" => Loc.WithDetail(Loc.WithDetail(Loc.Get("ImportLog_renditions_dropped"), DropText(Arg(0))), Arg(1)),
             "renditions_rejected" => Loc.WithDetail(Loc.WithDetail(Loc.Get("ImportLog_renditions_rejected"), ReasonText(Arg(0))), Arg(1)),
             "transcode_failed" => Loc.WithDetail(Loc.Get("ImportLog_transcode_failed"), Arg(0)),
-            "server_working" => Loc.Format("ImportLog_server_working", StepName(Arg(0))),
+            "server_working" => StepLogLine("ImportLog_server_working", Arg(0)),
             // Speech to text here and translation on the server (TA-13); model ids, device names and raw words on their own lines
             "transcribe_off" or "transcribe_sidecar" or "transcribe_unavailable" or "quran_index_wait" or "transcribe_no_audio" or "transcribe_silent" => Loc.Get("ImportLog_" + line.Code),
             "model_download" => Loc.Format("ImportLog_model_download", ModelName(Arg(0))),
@@ -855,6 +869,15 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private static long Count(string value) => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
 
+    private static string SidecarSendingCaptionText(string language, string rawBytes)
+    {
+        var size = Bytes(rawBytes);
+        var (name, raw) = ResolveLanguage(language);
+        return name is not null
+            ? Loc.Format("ImportLog_sidecar_sending_caption", name, size)
+            : Loc.WithDetail(Loc.Format("ImportLog_sidecar_sending_caption_raw", size), raw);
+    }
+
     private static string SidecarThumbnailOutcomeText(string outcome)
     {
         var key = "ImportLog_sidecar_thumbnail_" + outcome;
@@ -864,9 +887,16 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private static string SidecarCaptionOutcomeText(string language, string outcome)
     {
-        var key = "ImportLog_sidecar_caption_" + outcome;
-        var text = Loc.Get(key);
-        return text == key ? $"{LanguageName(language)}: {outcome}" : Loc.Format(key, LanguageName(language));
+        var (name, raw) = ResolveLanguage(language);
+        if (name is not null)
+        {
+            var key = "ImportLog_sidecar_caption_" + outcome;
+            var text = Loc.Get(key);
+            return text == key ? Loc.WithDetail(name, outcome) : Loc.Format(key, name);
+        }
+        var rawKey = "ImportLog_sidecar_caption_raw_" + outcome;
+        var rawText = Loc.Get(rawKey);
+        return rawText == rawKey ? Loc.WithDetail(outcome, raw) : Loc.WithDetail(rawText, raw);
     }
 
     /// <summary>Why transcription here stopped, in the app's words (TranscribeException and ffmpeg codes).</summary>
@@ -983,12 +1013,93 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     internal static string TitleFor(ImportMetadata metadata) =>
         Loc.IsArabic && !string.IsNullOrWhiteSpace(metadata.TitleAr) ? metadata.TitleAr! : metadata.Title;
 
-    internal static string LanguageName(string code) => code switch
+    internal static string LanguageName(string code) => ResolveLanguage(code).Name ?? code;
+
+    /// <summary>
+    /// Resolves a caption language tag to a localized name without inline Latin in Arabic.
+    /// When an Arabic line would otherwise have to show a raw Latin tag, returns it as <c>RawFallback</c>
+    /// so callers place it on its own line (<see cref="Loc.WithDetail"/>).
+    /// </summary>
+    private static (string? Name, string? RawFallback) ResolveLanguage(string code)
     {
-        "ar" => Loc.Get("Import_LanguageArabic"),
-        "en" => Loc.Get("Import_LanguageEnglish"),
-        _ => code,
+        var trimmed = code.Trim();
+        if (trimmed.Length == 0) return (null, null);
+        var lower = trimmed.ToLowerInvariant();
+        if (lower == "ar") return (Loc.Get("Import_LanguageArabic"), null);
+        if (lower == "en") return (Loc.Get("Import_LanguageEnglish"), null);
+
+        if (TryLocalizedCultureName(trimmed) is { } localized)
+            return (localized, null);
+
+        if (!lower.Contains('-') && TryKnownLanguageName(lower) is { } known)
+            return (known, null);
+
+        return Loc.IsArabic ? (null, trimmed) : (trimmed, null);
+    }
+
+    private static string? TryLocalizedCultureName(string tag)
+    {
+        try
+        {
+            var culture = CultureInfo.GetCultureInfo(tag);
+            var display = culture.DisplayName;
+            if (string.IsNullOrWhiteSpace(display) || string.Equals(display, tag, StringComparison.OrdinalIgnoreCase))
+                return null;
+            if (culture.LCID == 4096 && (
+                display.Contains("Unknown", StringComparison.OrdinalIgnoreCase)
+                || display.Contains("غير معروف", StringComparison.Ordinal)
+                || (!culture.IsNeutralCulture && string.Equals(culture.Parent.DisplayName, culture.Parent.Name, StringComparison.OrdinalIgnoreCase))))
+                return null;
+            if (Loc.IsArabic)
+            {
+                if (HasLatin(display) || !ShownLine.HasArabic(display)) return null;
+                return StripArabicDiacritics(display);
+            }
+            return display;
+        }
+        catch (CultureNotFoundException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryKnownLanguageName(string lowerCode) => (Loc.IsArabic, lowerCode) switch
+    {
+        (true, "fr") => "الفرنسية",
+        (false, "fr") => "French",
+        (true, "es") => "الإسبانية",
+        (false, "es") => "Spanish",
+        (true, "de") => "الألمانية",
+        (false, "de") => "German",
+        (true, "ur") => "الأوردية",
+        (false, "ur") => "Urdu",
+        (true, "tr") => "التركية",
+        (false, "tr") => "Turkish",
+        (true, "id") => "الإندونيسية",
+        (false, "id") => "Indonesian",
+        (true, "ms") => "الماليزية",
+        (false, "ms") => "Malay",
+        (true, "bn") => "البنغالية",
+        (false, "bn") => "Bengali",
+        (true, "fa") => "الفارسية",
+        (false, "fa") => "Persian",
+        (true, "ru") => "الروسية",
+        (false, "ru") => "Russian",
+        _ => null,
     };
+
+    private static bool HasLatin(string text) => text.Any(c => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z'));
+
+    private static bool IsArabicDiacritic(char c) => (c is >= '\u064B' and <= '\u065F') || c == '\u0670';
+
+    private static string StripArabicDiacritics(string text)
+    {
+        if (!text.Any(IsArabicDiacritic)) return text;
+        var sb = new System.Text.StringBuilder(text.Length);
+        foreach (var c in text)
+            if (!IsArabicDiacritic(c)) sb.Append(c);
+        return sb.ToString();
+    }
 
     /// <summary>"Arabic (detected)" when the scan read the language from the file's text, so the person can check it.</summary>
     internal static string LanguageName(CaptionFile caption) =>

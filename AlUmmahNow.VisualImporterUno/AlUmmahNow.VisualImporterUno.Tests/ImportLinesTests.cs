@@ -424,14 +424,60 @@ public sealed class ImportLinesTests
                 text.Should().NotMatchRegex("[\u200E\u200F\u202A-\u202E\u2066-\u2069]", "no bidi control marks");
                 text.Should().NotMatchRegex("[\u064B-\u065F\u0670]", "no Arabic diacritics that Uno draws as boxes");
             }
-            arabicLines[0].Should().Be("بدأ الترجمات (الإنجليزية)");
-            arabicLines[1].Should().Be("اكتمل الترجمات (العربية)");
+            arabicLines[0].Should().Be("بدأ إرسال الترجمات (الإنجليزية)");
+            arabicLines[1].Should().Be("اكتمل إرسال الترجمات (العربية)");
             arabicLines[2].Should().Be("إرسال الصورة المصغرة (١٢٨ كيلوبايت)");
             arabicLines[3].Should().Be("إرسال الترجمات (الإنجليزية، ٤٢ كيلوبايت)");
             BulkImportViewModel.ErrorText("invalid_caption", "The caption file is empty")
                 .Should().Be("لا يمكن استخدام ملف الترجمة.\nThe caption file is empty");
         });
     }
+
+    [Fact]
+    public void Arabic_existing_caption_logs_localize_other_and_regional_tags_and_isolate_raw_latin_fallbacks() => WithCulture("ar", () =>
+    {
+        LogLine L(string code, params string[] args) => new(DateTimeOffset.UtcNow, LogLevel.Info, "fallback", code, args);
+
+        // Common language ("fr") renders with a localized Arabic name, no inline Latin.
+        BulkImportViewModel.LogText(L("started", "ExistingCaption:fr")).Should().Be("بدأ إرسال الترجمات (الفرنسية)");
+        BulkImportViewModel.LogText(L("sidecar_sending_caption", "fr", "43008")).Should().Be("إرسال الترجمات (الفرنسية، ٤٢ كيلوبايت)");
+        BulkImportViewModel.LogText(L("sidecar_caption_outcome", "fr", "added")).Should().Be("أضيفت الترجمات (الفرنسية) إلى المرئي الموجود");
+
+        // Regional tags ("ar-EG", "en-US") and unknown/unrecognized tags ("zz", "xx-YY", "ar-ZZ")
+        // must never mix Arabic and Latin on the same line.
+        foreach (var tag in new[] { "fr", "ar-EG", "en-US", "zz", "xx-YY", "ar-ZZ" })
+        {
+            var entries = new[]
+            {
+                BulkImportViewModel.LogText(L("started", "ExistingCaption:" + tag)),
+                BulkImportViewModel.LogText(L("done", "ExistingCaption:" + tag)),
+                BulkImportViewModel.LogText(L("failed", "ExistingCaption:" + tag, "1", "server", "ERR-83WB-2TDV", "Bad caption")),
+                BulkImportViewModel.LogText(L("sidecar_sending_caption", tag, "43008")),
+                BulkImportViewModel.LogText(L("sidecar_caption_outcome", tag, "differs")),
+            };
+            foreach (var entry in entries)
+            {
+                entry.Should().NotMatchRegex("[\u200E\u200F\u202A-\u202E\u2066-\u2069]");
+                entry.Should().NotMatchRegex("[\u064B-\u065F\u0670]");
+                foreach (var physicalLine in entry.Split('\n'))
+                {
+                    var hasArabic = ShownLine.HasArabic(physicalLine);
+                    var hasLatin = physicalLine.Any(c => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z'));
+                    (hasArabic && hasLatin).Should().BeFalse($"line '{physicalLine}' for tag '{tag}' must not mix Arabic and Latin");
+                }
+            }
+        }
+
+        // Unknown raw Latin tags stand on their own LTR line after the pure-Arabic line.
+        var startedUnknown = BulkImportViewModel.LogText(L("started", "ExistingCaption:zz"));
+        startedUnknown.Should().Be("بدأ إرسال الترجمات\nzz");
+        var blocks = ShownLine.Of(startedUnknown);
+        blocks.Select(b => b.Text).Should().Equal("بدأ إرسال الترجمات", "zz");
+        blocks.Select(b => b.Direction).Should().Equal(FlowDirection.RightToLeft, FlowDirection.LeftToRight);
+
+        BulkImportViewModel.LogText(L("sidecar_sending_caption", "zz", "43008")).Should().Be("إرسال الترجمات (٤٢ كيلوبايت)\nzz");
+        BulkImportViewModel.LogText(L("sidecar_caption_outcome", "zz", "differs")).Should().Be("بقيت الترجمات الموجودة، والملف المحلي مختلف\nzz");
+    });
 
     [Fact]
     public void Queue_row_attaches_the_reference_for_a_failed_language_specific_existing_caption() => WithCulture("en", () =>
