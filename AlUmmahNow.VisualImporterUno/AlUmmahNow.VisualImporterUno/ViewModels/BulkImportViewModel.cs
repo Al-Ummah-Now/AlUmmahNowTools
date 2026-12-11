@@ -777,10 +777,14 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     internal static string ErrorText(Exception ex) => ErrorText(ImportQueue.ErrorCode(ex), ex.Message);
 
-    internal static string StepName(string kind) => StepDisplay(kind).Name;
+    internal static string StepName(string kind) => Loc.Get("ImportStep_" + kind);
 
-    private static (string Name, string? Detail) StepDisplay(string kind)
+    private static (string Name, string? Detail) StepLogDisplay(string kind)
     {
+        if (kind == "ExistingThumbnail")
+            return (Loc.Get("ImportStep_ExistingThumbnailLog"), null);
+        if (kind == "ExistingCaption")
+            return (Loc.Get("ImportStep_ExistingCaptionLogPlain"), null);
         if (kind.StartsWith("ExistingCaption:", StringComparison.Ordinal) && kind["ExistingCaption:".Length..] is { Length: > 0 } language)
         {
             var (name, raw) = ResolveLanguage(language);
@@ -793,7 +797,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private static string StepLogLine(string key, string stepKind, params object?[] extraArgs)
     {
-        var (name, detail) = StepDisplay(stepKind);
+        var (name, detail) = StepLogDisplay(stepKind);
         object?[] args = extraArgs.Length == 0 ? [name] : [name, .. extraArgs];
         return Loc.WithDetail(Loc.Format(key, args), detail);
     }
