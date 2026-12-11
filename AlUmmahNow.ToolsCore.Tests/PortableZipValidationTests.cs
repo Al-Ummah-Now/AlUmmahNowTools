@@ -289,6 +289,31 @@ public sealed class PortableZipValidationTests : IDisposable
         Assert.Throws<IOException>(() => StagedPackage.WaitForHelperLock(stuckChild, staging, readyPath, runId, TimeSpan.FromMilliseconds(200)));
         Assert.True(stuckChild.HasExited, "Stray helper process must be settled before throwing on handoff timeout");
 
+        // 2b. If Kill throws AggregateException and the child remains alive, MUST throw HelperHandoffIndeterminateException
+        //     (so InstallOnQuit suppresses fallback relaunch) and MUST NOT delete readyPath
+        File.WriteAllText(readyPath, "other-run");
+        using var unkillableChild = System.Diagnostics.Process.Start(Sh("sleep 30"))!;
+        try
+        {
+            Thread.Sleep(50);
+            Assert.False(unkillableChild.HasExited);
+            Assert.Throws<HelperHandoffIndeterminateException>(() =>
+                StagedPackage.WaitForHelperLock(
+                    unkillableChild,
+                    staging,
+                    readyPath,
+                    runId,
+                    TimeSpan.FromMilliseconds(150),
+                    killOverride: _ => throw new AggregateException("simulated Kill(true) refusal")));
+            Assert.False(unkillableChild.HasExited);
+            Assert.True(File.Exists(readyPath));
+        }
+        finally
+        {
+            try { unkillableChild.Kill(entireProcessTree: true); unkillableChild.WaitForExit(2000); } catch { }
+            if (File.Exists(readyPath)) File.Delete(readyPath);
+        }
+
         // 3. Live child that acquires applying.lock itself AND writes matching readyPath succeeds
         var childPsi = Sh(
             """
