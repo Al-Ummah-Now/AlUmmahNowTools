@@ -217,4 +217,202 @@ public sealed class LinuxTarValidationTests : IDisposable
         Assert.True(Directory.Exists(Path.Combine(target, "zzz-blocked.so")));
         Assert.Empty(Directory.GetDirectories(target, ".aun-update-backup-*"));
     }
+
+    [Fact]
+    public void Tar_rejects_chained_symlinks_file_under_symlink_dir_cycles_bad_hardlinks_collisions_and_limits()
+    {
+        // Chained symlinks escaping root: a/link1 -> ../b/link2 -> ../../outside
+        var chained = CreateTarGz("chained.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "a/link1") { LinkName = "../b/link2" });
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "b/link2") { LinkName = "../../outside" });
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(chained, ExeName)).Reason);
+
+        // File placed beneath a symlink directory
+        var underLink = CreateTarGz("under-link.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "dir") { LinkName = "realdir" });
+            AddFile(w, "dir/escape.txt", "pwn");
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(underLink, ExeName)).Reason);
+
+        // Symlink cycle: a -> b, b -> a
+        var cycle = CreateTarGz("cycle.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "a") { LinkName = "b" });
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "b") { LinkName = "a" });
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(cycle, ExeName)).Reason);
+
+        // Hardlink to missing file or symlink
+        var hardMissing = CreateTarGz("hard-missing.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.HardLink, "h") { LinkName = "does-not-exist" });
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(hardMissing, ExeName)).Reason);
+
+        var hardToLink = CreateTarGz("hard-to-link.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "sym") { LinkName = ExeName });
+            w.WriteEntry(new PaxTarEntry(TarEntryType.HardLink, "h") { LinkName = "sym" });
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(hardToLink, ExeName)).Reason);
+
+        // Valid hardlink to regular file passes
+        var hardValid = CreateTarGz("hard-valid.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.HardLink, "alias") { LinkName = ExeName });
+        });
+        Assert.Contains("alias", PortableArchiveValidator.ValidateTarGz(hardValid, ExeName));
+
+        // Duplicate / case-colliding entries
+        var dupCase = CreateTarGz("dup-case.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            AddFile(w, "Lib.so", "1");
+            AddFile(w, "lib.so", "2");
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(dupCase, ExeName)).Reason);
+
+        // Entry count & uncompressed size limits
+        var many = CreateTarGz("many.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "exe");
+            AddFile(w, "a.so", "1");
+            AddFile(w, "b.so", "2");
+            AddFile(w, "c.so", "3");
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(many, ExeName, maxEntries: 3)).Reason);
+
+        var large = CreateTarGz("large.tar.gz", w =>
+        {
+            AddFile(w, ExeName, new string('x', 500));
+            AddFile(w, "big.so", new string('y', 600));
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(large, ExeName, maxTotalUncompressedBytes: 1000)).Reason);
+    }
+
+    [Fact]
+    public async Task Posix_shell_apply_helper_enforces_symlink_containment_and_mandatory_lock()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var staging = Path.Combine(_root, "staging-sec");
+        var target = Directory.CreateDirectory(Path.Combine(_root, "install-sec")).FullName;
+        var outside = Directory.CreateDirectory(Path.Combine(_root, "outside-sec")).FullName;
+
+        File.WriteAllText(Path.Combine(outside, "victim.so"), "outside-untouched");
+        File.WriteAllText(Path.Combine(target, ExeName), "#!/bin/sh\necho v1\n");
+        Directory.CreateSymbolicLink(Path.Combine(target, "scanner"), outside);
+
+        var tar = CreateTarGz("v2-sec.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "#!/bin/sh\necho v2\n");
+            AddFile(w, "scanner/victim.so", "overwritten");
+        });
+        var artifact = ArtifactFor(tar);
+        var installer = new LinuxTarInstaller(staging, target, ExeName, "x64", privateRoot: _root);
+        await installer.StageAsync(tar, new CoreRelease("2026.12.12", "v2026.12.12", "", "", [artifact]), artifact, CancellationToken.None);
+
+        // 1. Live helper refuses symlinked scanner/ dir and does not touch outside file
+        var runId1 = Guid.NewGuid().ToString("N");
+        var scriptPath1 = Path.Combine(staging, $"apply-update-{runId1}.sh");
+        File.WriteAllText(scriptPath1, LinuxTarInstaller.BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(false));
+        File.SetUnixFileMode(scriptPath1, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var psi1 = installer.BuildProcessStartInfo(scriptPath1, restart: false, runId1, parentPidOverride: 0);
+        using (var p1 = Process.Start(psi1)!)
+        {
+            p1.WaitForExit(30_000);
+            Assert.NotEqual(0, p1.ExitCode);
+        }
+        Assert.Equal("outside-untouched", File.ReadAllText(Path.Combine(outside, "victim.so")));
+        Assert.Equal("#!/bin/sh\necho v1\n", File.ReadAllText(Path.Combine(target, ExeName)));
+
+        // Re-stage for lock tests (fix target to be clean)
+        Directory.Delete(Path.Combine(target, "scanner"));
+        await installer.StageAsync(tar, new CoreRelease("2026.12.12", "v2026.12.12", "", "", [artifact]), artifact, CancellationToken.None);
+
+        // 2. When applying.lock is held exclusively by C# FileStream, helper exits cleanly without touching target
+        var lockPath = Path.Combine(staging, "applying.lock");
+        var runId2 = Guid.NewGuid().ToString("N");
+        var scriptPath2 = Path.Combine(staging, $"apply-update-{runId2}.sh");
+        File.WriteAllText(scriptPath2, LinuxTarInstaller.BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(false));
+        File.SetUnixFileMode(scriptPath2, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        using (var held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1))
+        {
+            var psi2 = installer.BuildProcessStartInfo(scriptPath2, restart: false, runId2, parentPidOverride: 0);
+            using var p2 = Process.Start(psi2)!;
+            p2.WaitForExit(30_000);
+            Assert.Equal(0, p2.ExitCode);
+        }
+        Assert.Equal("#!/bin/sh\necho v1\n", File.ReadAllText(Path.Combine(target, ExeName)));
+        Assert.True(File.Exists(scriptPath2)); // did not run or consume staged files
+
+        // 3. When neither flock nor python3 is on PATH, helper fails closed (exit 1) and never runs unlocked
+        var emptyBin = Directory.CreateDirectory(Path.Combine(_root, "empty-bin")).FullName;
+        var psi3 = installer.BuildProcessStartInfo(scriptPath2, restart: false, runId2, parentPidOverride: 0);
+        psi3.Environment["PATH"] = emptyBin;
+        using (var p3 = Process.Start(psi3)!)
+        {
+            p3.WaitForExit(30_000);
+            Assert.NotEqual(0, p3.ExitCode);
+        }
+        Assert.Equal("#!/bin/sh\necho v1\n", File.ReadAllText(Path.Combine(target, ExeName)));
+    }
+
+    [Fact]
+    public async Task Posix_shell_apply_helper_preserves_backup_and_suppresses_relaunch_when_rollback_restore_fails()
+    {
+        if (OperatingSystem.IsWindows()) return;
+
+        var staging = Path.Combine(_root, "staging-rbfail");
+        var target = Directory.CreateDirectory(Path.Combine(_root, "install-rbfail")).FullName;
+        var relaunchMarker = Path.Combine(_root, "relaunch-marker.txt");
+
+        var exePath = Path.Combine(target, ExeName);
+        File.WriteAllText(exePath, $"#!/bin/sh\necho RELAUNCHED > \"{relaunchMarker}\"\n");
+        File.SetUnixFileMode(exePath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Directory.CreateDirectory(Path.Combine(target, "zzz-blocked.so"));
+
+        var tar = CreateTarGz("v2-rbfail.tar.gz", w =>
+        {
+            AddFile(w, ExeName, $"#!/bin/sh\necho V2 > \"{relaunchMarker}\"\n");
+            AddFile(w, "zzz-blocked.so", "cannot-overwrite-dir");
+        });
+        var artifact = ArtifactFor(tar);
+
+        var installer = new LinuxTarInstaller(staging, target, ExeName, "x64", privateRoot: _root);
+        await installer.StageAsync(tar, new CoreRelease("2026.12.12", "v2026.12.12", "", "", [artifact]), artifact, CancellationToken.None);
+
+        // Shim cp on PATH to fail ONLY when restoring from .aun-update-backup-* (source arg $3)
+        var shimBin = Directory.CreateDirectory(Path.Combine(_root, "shim-bin")).FullName;
+        var cpShim = Path.Combine(shimBin, "cp");
+        File.WriteAllText(cpShim, "#!/bin/sh\ncase \"${3:-}\" in */.aun-update-backup-*) exit 1 ;; esac\nexec /bin/cp \"$@\"\n", new UTF8Encoding(false));
+        File.SetUnixFileMode(cpShim, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var runId = Guid.NewGuid().ToString("N");
+        var scriptPath = Path.Combine(staging, $"apply-update-{runId}.sh");
+        File.WriteAllText(scriptPath, LinuxTarInstaller.BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(false));
+        File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+
+        var psi = installer.BuildProcessStartInfo(scriptPath, restart: true, runId, parentPidOverride: 0);
+        psi.Environment["PATH"] = shimBin + ":" + (Environment.GetEnvironmentVariable("PATH") ?? "/usr/bin:/bin");
+        using var proc = Process.Start(psi)!;
+        proc.WaitForExit(30_000);
+        Assert.NotEqual(0, proc.ExitCode);
+
+        // Backup directory MUST be preserved and relaunch MUST be suppressed
+        var backups = Directory.GetDirectories(target, ".aun-update-backup-*");
+        Assert.Single(backups);
+        Assert.True(File.Exists(Path.Combine(backups[0], ExeName)));
+        await Task.Delay(300);
+        Assert.False(File.Exists(relaunchMarker));
+    }
 }

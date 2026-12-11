@@ -7,8 +7,10 @@ namespace AlUmmahNow.ToolsCore.Updates;
 
 /// <summary>
 /// Self-updater for Windows per-machine <c>.msi</c> installs (<c>packaging/windows/tools.wxs</c>).
-/// Stages the verified <c>.msi</c> inside <see cref="PrivateFolder"/>, re-verifies SHA-256 and size right before
-/// running elevated <c>msiexec.exe /i ... /passive /norestart</c>, and relaunches the app unelevated when requested.
+/// Stages the verified <c>.msi</c> inside <see cref="PrivateFolder"/>, then launches an elevated PowerShell
+/// <c>-EncodedCommand</c> that copies the MSI into a fresh admin-only directory under <c>%SystemRoot%\Temp</c>,
+/// re-verifies exact byte size and SHA-256 on that admin-only copy, runs absolute <c>msiexec.exe</c> with
+/// <c>INSTALLFOLDER</c>, and relaunches the app unelevated when requested.
 /// </summary>
 public sealed class WindowsMsiInstaller : IUpdateInstaller
 {
@@ -132,8 +134,10 @@ public sealed class WindowsMsiInstaller : IUpdateInstaller
     }
 
     /// <summary>
-    /// Pure-ASCII PowerShell script with zero interpolated paths: every parameter comes from <c>AUN_UPD_*</c>
-    /// environment variables so special characters in user or install paths can never inject script code.
+    /// Pure-ASCII PowerShell script with zero interpolated raw paths: every parameter comes from <c>AUN_UPD_*</c>
+    /// environment variables. The elevated step runs via <c>-EncodedCommand</c> using absolute system binaries,
+    /// copies the staged MSI into a fresh admin-only directory under <c>%SystemRoot%\Temp</c>, re-verifies exact size
+    /// and SHA-256 on that admin-only copy to prevent UAC-window TOCTOU swaps, and invokes absolute <c>msiexec.exe</c>.
     /// </summary>
     internal static string BuildApplyScript() => """
 $ErrorActionPreference = 'Stop'
@@ -171,6 +175,20 @@ try {
         throw "Parent process did not exit in time"
     }
 
+    if ($expectedSha -notmatch '^[0-9a-f]{64}$') {
+        throw "Invalid expected SHA-256"
+    }
+    if ($expectedSize -le 0) {
+        throw "Invalid expected size"
+    }
+    $targetTrim = $targetDir.TrimEnd('\', '/')
+    if ([string]::IsNullOrWhiteSpace($targetTrim) -or $targetTrim.Contains('"') -or ($targetTrim -match '[\x00-\x1f]')) {
+        throw "Invalid target directory"
+    }
+    if ([string]::IsNullOrWhiteSpace($pkgPath) -or $pkgPath.Contains('"') -or ($pkgPath -match '[\x00-\x1f]')) {
+        throw "Invalid package path"
+    }
+
     if (-not (Test-Path -LiteralPath $pkgPath -PathType Leaf)) {
         throw "Staged MSI missing"
     }
@@ -181,27 +199,46 @@ try {
     if ($pkgInfo.Length -ne $expectedSize) {
         throw "Staged MSI size mismatch"
     }
-    $sha256 = [System.Security.Cryptography.SHA256]::Create()
-    try {
-        $fs = [System.IO.File]::Open($pkgPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
-        try {
-            $actualSha = ([System.BitConverter]::ToString($sha256.ComputeHash($fs)) -replace '-', '').ToLowerInvariant()
-        } finally {
-            $fs.Dispose()
-        }
-    } finally {
-        $sha256.Dispose()
-    }
-    if ($actualSha -ne $expectedSha) {
-        throw "Staged MSI SHA-256 mismatch"
-    }
 
-    if ($pkgPath.Contains('"')) {
-        throw "Invalid package path"
-    }
-    $msiArgs = '/i "' + $pkgPath + '" /passive /norestart'
+    $pkgB64 = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($pkgPath))
+    $tgtB64 = [System.Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($targetTrim))
+    $sysPs = Join-Path ([System.Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+
+    # Compact elevated command: creates an admin-only dir under %SystemRoot%\Temp, copies the MSI there,
+    # re-verifies exact byte size and SHA-256 on the admin-only copy, then invokes absolute msiexec.exe.
+    $elevated = @(
+        '$ErrorActionPreference=''Stop''',
+        ('$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(''' + $pkgB64 + '''))'),
+        ('$t=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String(''' + $tgtB64 + '''))'),
+        '$rp=[IO.FileAttributes]::ReparsePoint',
+        '$d=Join-Path (Join-Path $env:SystemRoot ''Temp'') (''aun-msi-''+[Guid]::NewGuid().ToString(''N''))',
+        '$ec=1',
+        'try{',
+        '$di=[IO.Directory]::CreateDirectory($d)',
+        '$acl=New-Object Security.AccessControl.DirectorySecurity',
+        '$acl.SetAccessRuleProtection($true,$false)',
+        'foreach($s in ''S-1-5-18'',''S-1-5-32-544''){$acl.AddAccessRule((New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier($s)),''FullControl'',''ContainerInherit,ObjectInherit'',''None'',''Allow'')))}',
+        '$di.SetAccessControl($acl)',
+        'if(([IO.File]::GetAttributes($d) -band $rp) -ne 0){throw ''rp''}',
+        'if(!(Test-Path -LiteralPath $p -PathType Leaf) -or (([IO.File]::GetAttributes($p) -band $rp) -ne 0)){throw ''src''}',
+        '$m=Join-Path $d ''u.msi''',
+        '[IO.File]::Copy($p,$m,$true)',
+        '$fi=[IO.FileInfo]::new($m)',
+        ('if(($fi.Attributes -band $rp) -ne 0 -or $fi.Length -ne ' + $expectedSize + '){throw ''sz''}'),
+        '$sh=[Security.Cryptography.SHA256]::Create()',
+        '$fs=[IO.File]::OpenRead($m)',
+        'try{$h=([BitConverter]::ToString($sh.ComputeHash($fs)) -replace ''-'','''').ToLowerInvariant()}finally{$fs.Dispose();$sh.Dispose()}',
+        ('if($h -ne ''' + $expectedSha + '''){throw ''sha''}'),
+        '$mx=Join-Path ([Environment]::SystemDirectory) ''msiexec.exe''',
+        '$pr=Start-Process -FilePath $mx -ArgumentList (''/i "''+$m+''" INSTALLFOLDER="''+$t+''" /passive /norestart'') -Wait -PassThru',
+        '$ec=$pr.ExitCode',
+        '}finally{Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue}',
+        'exit $ec'
+    ) -join "`n"
+
+    $encodedCmd = [System.Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($elevated))
     try {
-        $proc = Start-Process -FilePath 'msiexec.exe' -ArgumentList $msiArgs -Verb RunAs -Wait -PassThru
+        $proc = Start-Process -FilePath $sysPs -ArgumentList @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', $encodedCmd) -Verb RunAs -Wait -PassThru
         if ($proc -and ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010 -or $proc.ExitCode -eq 1602)) {
             $shouldRelaunch = $true
         }
@@ -210,6 +247,9 @@ try {
         if ($_.Exception.NativeErrorCode -eq 1223) {
             $shouldRelaunch = $true
         }
+    } catch [System.InvalidOperationException] {
+        # Windows PowerShell 5.1 can surface a cancelled UAC prompt as InvalidOperationException
+        $shouldRelaunch = $true
     }
 } finally {
     Remove-Item -LiteralPath $pkgPath -Force -ErrorAction SilentlyContinue

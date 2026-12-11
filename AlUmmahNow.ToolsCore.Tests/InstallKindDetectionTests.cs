@@ -19,7 +19,8 @@ public sealed class InstallKindDetectionTests : IDisposable
         string? programFilesDir = @"C:\Program Files",
         bool hasMsiMarker = false,
         bool isWritable = true,
-        bool stagingPrivate = true) => new(
+        bool stagingPrivate = true,
+        string? msiInstallDir = null) => new(
             IsWindows: true,
             IsMacOS: false,
             IsLinux: false,
@@ -31,7 +32,8 @@ public sealed class InstallKindDetectionTests : IDisposable
             ProgramFilesDir: programFilesDir,
             HasMsiRegistryMarker: hasMsiMarker,
             IsInstallDirWritable: isWritable,
-            StagingFolderPrivate: stagingPrivate);
+            StagingFolderPrivate: stagingPrivate,
+            MsiInstallDir: msiInstallDir);
 
     private static InstallEnvironment BaseLinux(
         string? exePath = "/home/user/apps/tools/AlUmmahNow.VisualImporterUno",
@@ -73,16 +75,18 @@ public sealed class InstallKindDetectionTests : IDisposable
     }
 
     [Theory]
-    [InlineData(@"C:\Program Files\Al Ummah Now Tools\AlUmmahNow.VisualImporterUno.exe", true, false)]
-    [InlineData(@"C:\Program Files\Al Ummah Now Tools\AlUmmahNow.VisualImporterUno.exe", true, true)]
-    [InlineData(@"C:\Program Files\Al Ummah Now Tools\AlUmmahNow.VisualImporterUno.exe", false, false)]
-    [InlineData(@"D:\Apps\Tools\AlUmmahNow.VisualImporterUno.exe", true, false)]
-    public void Windows_msi_is_detected_by_program_files_path_or_registry_marker(string exePath, bool hasMarker, bool writable)
+    [InlineData(@"C:\Program Files\Al Ummah Now Tools\AlUmmahNow.VisualImporterUno.exe", true, false, null)]
+    [InlineData(@"C:\Program Files\Al Ummah Now Tools\AlUmmahNow.VisualImporterUno.exe", true, true, null)]
+    [InlineData(@"C:\Program Files\Al Ummah Now Tools\AlUmmahNow.VisualImporterUno.exe", false, false, null)]
+    [InlineData(@"D:\Apps\Tools\AlUmmahNow.VisualImporterUno.exe", true, true, @"D:\Apps\Tools\")]
+    [InlineData(@"D:\Apps\Tools\AlUmmahNow.VisualImporterUno.exe", true, false, @"D:\Apps\Tools")]
+    public void Windows_msi_is_detected_by_msi_install_dir_or_legacy_program_files_path(string exePath, bool hasMarker, bool writable, string? msiInstallDir)
     {
         var result = InstallModeDetector.Detect(BaseWindows(
             exePath: exePath,
             hasMsiMarker: hasMarker,
-            isWritable: writable));
+            isWritable: writable,
+            msiInstallDir: msiInstallDir));
         Assert.Equal(InstallMode.WindowsMsi, result.Mode);
     }
 
@@ -92,8 +96,23 @@ public sealed class InstallKindDetectionTests : IDisposable
         var result = InstallModeDetector.Detect(BaseWindows(
             exePath: @"D:\Portable\AlUmmahNowTools\AlUmmahNow.VisualImporterUno.exe",
             hasMsiMarker: true,
-            isWritable: true));
+            isWritable: true,
+            msiInstallDir: @"C:\Program Files\Al Ummah Now Tools\"));
         Assert.Equal(InstallMode.WindowsPortableZip, result.Mode);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\Al Ummah Now Tools\")]
+    [InlineData(null)]
+    public void Read_only_portable_copy_outside_msi_dir_is_not_treated_as_msi(string? msiInstallDir)
+    {
+        var result = InstallModeDetector.Detect(BaseWindows(
+            exePath: @"D:\ReadOnlyPortable\AlUmmahNow.VisualImporterUno.exe",
+            hasMsiMarker: true,
+            isWritable: false,
+            msiInstallDir: msiInstallDir));
+        Assert.Equal(InstallMode.None, result.Mode);
+        Assert.Equal("install-dir-not-writable", result.Reason);
     }
 
     [Theory]

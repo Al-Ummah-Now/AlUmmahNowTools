@@ -8,8 +8,9 @@ namespace AlUmmahNow.ToolsCore.Updates;
 /// <summary>
 /// Self-updater for Linux portable <c>.tar.gz</c> installs (user-writable folders outside system paths).
 /// Stages and validates the verified <c>.tar.gz</c> inside <see cref="PrivateFolder"/> (rejecting tar-slip,
-/// escaping symlinks/hardlinks, special device files, and missing main executable), then applies on exit via a
-/// detached POSIX <c>/bin/sh</c> helper with <c>applying.lock</c>, SHA-256 re-verification, transactional
+/// escaping/chained symlinks, unsafe hardlinks, duplicate/case-colliding entries, special device files, archive
+/// bombs, and missing main executable), then applies on exit via a detached POSIX <c>/bin/sh</c> helper with
+/// mandatory exclusive <c>applying.lock</c>, SHA-256 re-verification, symlink containment, transactional
 /// backup/rollback swap preserving unrelated user files, and relaunch.
 /// </summary>
 public sealed class LinuxTarInstaller : IUpdateInstaller
@@ -138,19 +139,48 @@ public sealed class LinuxTarInstaller : IUpdateInstaller
 
     /// <summary>
     /// POSIX <c>/bin/sh</c> apply script with zero interpolated paths: every parameter comes from <c>AUN_UPD_*</c>
-    /// environment variables. Acquires <c>applying.lock</c>, waits for parent PID, re-verifies SHA-256, performs
-    /// transactional swap with rollback preserving unrelated user files, and relaunches when requested.
+    /// environment variables. Enforces mandatory exclusive <c>applying.lock</c> (<c>flock</c> or <c>python3</c>
+    /// <c>fcntl.flock</c>; fails closed if neither is available), SHA-256 re-verification, archive entry/size/collision
+    /// limits, symlink containment on both payload and live target directory, pre-copy tracking of added files, and
+    /// rollback that preserves the backup directory and suppresses relaunch if any restore step fails.
     /// </summary>
     internal static string BuildApplyScript() => """
 #!/bin/sh
 set -u
 
+# Mandatory exclusive lock on applying.lock: never run unlocked.
 LOCK_FD_OPEN=0
-if command -v flock >/dev/null 2>&1; then
+if [ "${AUN_UPD_LOCK_HELD:-0}" = "1" ]; then
+    LOCK_FD_OPEN=1
+elif command -v flock >/dev/null 2>&1; then
     exec 9>"$AUN_UPD_LOCK" || exit 0
     flock -n 9 || exit 0
     LOCK_FD_OPEN=1
+elif command -v python3 >/dev/null 2>&1; then
+    exec python3 -c '
+import fcntl, os, sys
+lock_path = os.environ["AUN_UPD_LOCK"]
+script_path = os.environ["AUN_UPD_SCRIPT"]
+fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+try:
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError:
+    os.close(fd)
+    sys.exit(0)
+if fd != 9:
+    os.dup2(fd, 9)
+    os.close(fd)
+os.set_inheritable(9, True)
+env = os.environ.copy()
+env["AUN_UPD_LOCK_HELD"] = "1"
+os.execve("/bin/sh", ["/bin/sh", script_path], env)
+'
+else
+    exit 1
 fi
+
+MAX_ENTRIES=10000
+MAX_TOTAL_KB=1048576
 
 WORK_DIR="$AUN_UPD_STAGING_DIR/extract-$AUN_UPD_RUN_ID"
 PAYLOAD_DIR="$WORK_DIR/payload"
@@ -165,34 +195,85 @@ MANIFEST_PATH="$AUN_UPD_TARGET_DIR/.aun-portable-files.txt"
 ABORT_NO_RELAUNCH=0
 SWAP_STARTED=0
 COMMITTED=0
+ROLLBACK_OK=1
+
+assert_safe_target_path() {
+    rel_check="$1"
+    allow_leaf_link="$2"
+    if [ -L "$AUN_UPD_TARGET_DIR" ] || [ ! -d "$AUN_UPD_TARGET_DIR" ]; then
+        return 1
+    fi
+    case "$rel_check" in
+        ""|/*|..|../*|*/..|*/../*|*:*|*\\*) return 1 ;;
+    esac
+    cur="$AUN_UPD_TARGET_DIR"
+    rem="$rel_check"
+    while :; do
+        case "$rem" in
+            */*)
+                seg="${rem%%/*}"
+                rem="${rem#*/}"
+                if [ -z "$seg" ] || [ "$seg" = "." ] || [ "$seg" = ".." ]; then return 1; fi
+                cur="$cur/$seg"
+                if [ -L "$cur" ]; then return 1; fi
+                if [ -e "$cur" ] && [ ! -d "$cur" ]; then return 1; fi
+                ;;
+            *)
+                if [ -z "$rem" ] || [ "$rem" = "." ] || [ "$rem" = ".." ]; then return 1; fi
+                cur="$cur/$rem"
+                if [ "$allow_leaf_link" -eq 0 ] && [ -L "$cur" ]; then return 1; fi
+                break
+                ;;
+        esac
+    done
+    return 0
+}
 
 prune_empty_parents() {
     parent="$1"
     while [ "$parent" != "$AUN_UPD_TARGET_DIR" ] && [ "$parent" != "/" ] && [ "$parent" != "." ]; do
+        if [ -L "$parent" ] || [ ! -d "$parent" ]; then break; fi
         rmdir "$parent" 2>/dev/null || break
         parent=$(dirname "$parent")
     done
 }
 
 rollback() {
+    ROLLBACK_OK=1
     if [ -f "$ADDED_LIST" ]; then
         while IFS= read -r rel; do
             [ -n "$rel" ] || continue
-            rm -f "$AUN_UPD_TARGET_DIR/$rel" 2>/dev/null
+            if ! assert_safe_target_path "$rel" 1; then
+                ROLLBACK_OK=0
+                continue
+            fi
+            if [ -e "$AUN_UPD_TARGET_DIR/$rel" ] || [ -L "$AUN_UPD_TARGET_DIR/$rel" ]; then
+                rm -f "$AUN_UPD_TARGET_DIR/$rel" 2>/dev/null || ROLLBACK_OK=0
+            fi
             prune_empty_parents "$(dirname "$AUN_UPD_TARGET_DIR/$rel")"
         done < "$ADDED_LIST"
     fi
     if [ -f "$BACKED_LIST" ]; then
         while IFS= read -r rel; do
             [ -n "$rel" ] || continue
+            allow_link=0
+            if [ -L "$BACKUP_DIR/$rel" ]; then allow_link=1; fi
+            if ! assert_safe_target_path "$rel" "$allow_link"; then
+                ROLLBACK_OK=0
+                continue
+            fi
             dst="$AUN_UPD_TARGET_DIR/$rel"
-            mkdir -p "$(dirname "$dst")" 2>/dev/null
-            rm -f "$dst" 2>/dev/null
-            cp -P -p "$BACKUP_DIR/$rel" "$dst" 2>/dev/null
+            mkdir -p "$(dirname "$dst")" 2>/dev/null || { ROLLBACK_OK=0; continue; }
+            rm -f "$dst" 2>/dev/null || { ROLLBACK_OK=0; continue; }
+            cp -P -p "$BACKUP_DIR/$rel" "$dst" 2>/dev/null || ROLLBACK_OK=0
         done < "$BACKED_LIST"
     fi
     rm -f "$MANIFEST_PATH.tmp" 2>/dev/null
-    rm -rf "$BACKUP_DIR" 2>/dev/null
+    if [ "$ROLLBACK_OK" -eq 1 ]; then
+        rm -rf "$BACKUP_DIR" 2>/dev/null
+    else
+        ABORT_NO_RELAUNCH=1
+    fi
 }
 
 cleanup_and_exit() {
@@ -211,9 +292,9 @@ cleanup_and_exit() {
     fi
     if [ "$AUN_UPD_RESTART" = "1" ] && [ "$ABORT_NO_RELAUNCH" -eq 0 ]; then
         exe_path="$AUN_UPD_TARGET_DIR/$AUN_UPD_EXE_NAME"
-        if [ -f "$exe_path" ] && [ -x "$exe_path" ]; then
+        if [ -f "$exe_path" ] && [ ! -L "$exe_path" ] && [ -x "$exe_path" ]; then
             target_cd="$AUN_UPD_TARGET_DIR"
-            unset AUN_UPD_PID AUN_UPD_LOCK AUN_UPD_PKG AUN_UPD_SIZE AUN_UPD_SHA256 \
+            unset AUN_UPD_PID AUN_UPD_LOCK AUN_UPD_LOCK_HELD AUN_UPD_PKG AUN_UPD_SIZE AUN_UPD_SHA256 \
                   AUN_UPD_TARGET_DIR AUN_UPD_EXE_NAME AUN_UPD_STAGING_DIR \
                   AUN_UPD_SCRIPT AUN_UPD_RESTART AUN_UPD_RUN_ID
             (cd "$target_cd" && "$exe_path" >/dev/null 2>&1 &)
@@ -221,6 +302,12 @@ cleanup_and_exit() {
     fi
     exit "$code"
 }
+
+# 0. Verify targetDir itself is a real directory and not a symlink
+if [ -L "$AUN_UPD_TARGET_DIR" ] || [ ! -d "$AUN_UPD_TARGET_DIR" ]; then
+    ABORT_NO_RELAUNCH=1
+    cleanup_and_exit 1
+fi
 
 # 1. Wait up to 60s for parent PID to exit
 wait_i=0
@@ -266,21 +353,35 @@ if [ "$actual_sha" != "$AUN_UPD_SHA256" ]; then
     cleanup_and_exit 1
 fi
 
-# 4. Validate tar members and extract into fresh WORK_DIR/payload inside stagingDir
+# 4. Validate tar members (limits, collisions, tar-slip) and extract into fresh WORK_DIR/payload
 rm -rf "$WORK_DIR" || cleanup_and_exit 1
 mkdir -p "$PAYLOAD_DIR" || cleanup_and_exit 1
 
-bad_member=0
 tar -tzf "$AUN_UPD_PKG" > "$WORK_DIR/members.txt" || cleanup_and_exit 1
+member_count=$(wc -l < "$WORK_DIR/members.txt" | tr -d '[:space:]')
+if [ "$member_count" -gt "$MAX_ENTRIES" ]; then
+    cleanup_and_exit 1
+fi
+
+: > "$WORK_DIR/norm-lower.txt" || cleanup_and_exit 1
+bad_member=0
 while IFS= read -r member; do
     case "$member" in
-        /*|..|../*|*/..|*/../*|*\\*)
+        /*|..|../*|*/..|*/../*|*\\*|*:*)
             bad_member=1
             break
             ;;
     esac
+    norm=$(printf '%s' "$member" | sed -e 's|^\./||' -e 's|/$||')
+    if [ -z "$norm" ] || [ "$norm" = "." ]; then continue; fi
+    printf '%s\n' "$norm" | tr 'A-Z' 'a-z' >> "$WORK_DIR/norm-lower.txt"
 done < "$WORK_DIR/members.txt"
 if [ "$bad_member" -ne 0 ]; then
+    cleanup_and_exit 1
+fi
+raw_lines=$(wc -l < "$WORK_DIR/norm-lower.txt" | tr -d '[:space:]')
+uniq_lines=$(LC_ALL=C sort -u "$WORK_DIR/norm-lower.txt" | wc -l | tr -d '[:space:]')
+if [ "$raw_lines" != "$uniq_lines" ]; then
     cleanup_and_exit 1
 fi
 
@@ -289,6 +390,40 @@ if [ ! -f "$PAYLOAD_DIR/$AUN_UPD_EXE_NAME" ] || [ -L "$PAYLOAD_DIR/$AUN_UPD_EXE_
     cleanup_and_exit 1
 fi
 
+total_kb=$(du -sk "$PAYLOAD_DIR" | awk '{print $1}') || cleanup_and_exit 1
+if [ "$total_kb" -gt "$MAX_TOTAL_KB" ]; then
+    cleanup_and_exit 1
+fi
+
+# Verify no extracted directory is a symlink and every symlink resolves strictly inside PAYLOAD_DIR
+payload_real=$(cd "$PAYLOAD_DIR" && pwd -P) || cleanup_and_exit 1
+find "$PAYLOAD_DIR" -type l > "$WORK_DIR/symlinks.txt" || cleanup_and_exit 1
+while IFS= read -r sl; do
+    [ -n "$sl" ] || continue
+    if [ -d "$sl" ]; then
+        cleanup_and_exit 1
+    fi
+    sl_target=$(readlink "$sl" 2>/dev/null) || cleanup_and_exit 1
+    case "$sl_target" in
+        /*) cleanup_and_exit 1 ;;
+    esac
+    if command -v python3 >/dev/null 2>&1; then
+        python3 -c '
+import os, sys
+root = os.path.realpath(sys.argv[1])
+resolved = os.path.realpath(sys.argv[2])
+if resolved != root and not resolved.startswith(root + os.sep):
+    sys.exit(1)
+' "$payload_real" "$sl" || cleanup_and_exit 1
+    else
+        sl_parent=$(cd "$(dirname "$sl")" && cd "$(dirname "$sl_target")" 2>/dev/null && pwd -P) || cleanup_and_exit 1
+        case "$sl_parent/" in
+            "$payload_real/"*) ;;
+            *) cleanup_and_exit 1 ;;
+        esac
+    fi
+done < "$WORK_DIR/symlinks.txt"
+
 : > "$NEW_LIST" || cleanup_and_exit 1
 : > "$PRIOR_LIST" || cleanup_and_exit 1
 : > "$BACKED_LIST" || cleanup_and_exit 1
@@ -296,8 +431,11 @@ fi
 
 (cd "$PAYLOAD_DIR" && find . \( -type f -o -type l \) | sed 's|^\./||' | LC_ALL=C sort) > "$NEW_LIST" || cleanup_and_exit 1
 
-# 5. Read prior manifest, ignoring any traversal/rooted entries
-if [ -f "$MANIFEST_PATH" ] && [ ! -L "$MANIFEST_PATH" ]; then
+# 5. Read prior manifest (rejecting symlink, ignoring any traversal/rooted entries)
+if [ -L "$MANIFEST_PATH" ]; then
+    cleanup_and_exit 1
+fi
+if [ -f "$MANIFEST_PATH" ]; then
     while IFS= read -r line || [ -n "$line" ]; do
         line=$(printf '%s' "$line" | tr -d '\r')
         [ -n "$line" ] || continue
@@ -308,13 +446,16 @@ if [ -f "$MANIFEST_PATH" ] && [ ! -L "$MANIFEST_PATH" ]; then
     done < "$MANIFEST_PATH"
 fi
 
-# 6. Transactional swap inside targetDir (preserves unrelated user files)
+# 6. Transactional swap inside targetDir (enforces symlink containment and preserves unrelated user files)
 LC_ALL=C sort -u "$NEW_LIST" "$PRIOR_LIST" > "$TO_BACKUP_LIST" || cleanup_and_exit 1
 mkdir -p "$BACKUP_DIR" || cleanup_and_exit 1
 SWAP_STARTED=1
 
 while IFS= read -r rel; do
     [ -n "$rel" ] || continue
+    allow_link=0
+    if [ -L "$PAYLOAD_DIR/$rel" ] || ! grep -Fxq -- "$rel" "$NEW_LIST"; then allow_link=1; fi
+    assert_safe_target_path "$rel" "$allow_link" || cleanup_and_exit 1
     target_file="$AUN_UPD_TARGET_DIR/$rel"
     if [ -f "$target_file" ] || [ -L "$target_file" ]; then
         bak_file="$BACKUP_DIR/$rel"
@@ -326,6 +467,9 @@ done < "$TO_BACKUP_LIST"
 
 while IFS= read -r rel; do
     [ -n "$rel" ] || continue
+    allow_link=0
+    if [ -L "$PAYLOAD_DIR/$rel" ]; then allow_link=1; fi
+    assert_safe_target_path "$rel" "$allow_link" || cleanup_and_exit 1
     dst="$AUN_UPD_TARGET_DIR/$rel"
     if [ -d "$dst" ] && [ ! -L "$dst" ]; then
         cleanup_and_exit 1
@@ -335,16 +479,17 @@ while IFS= read -r rel; do
     if grep -Fxq -- "$rel" "$BACKED_LIST"; then
         existed=1
         rm -f "$dst" || cleanup_and_exit 1
-    fi
-    cp -P -p "$PAYLOAD_DIR/$rel" "$dst" || cleanup_and_exit 1
-    if [ "$existed" -eq 0 ]; then
+    else
+        # Record newly added path BEFORE copy so a partial/interrupted copy is removed during rollback
         printf '%s\n' "$rel" >> "$ADDED_LIST" || cleanup_and_exit 1
     fi
+    cp -P -p "$PAYLOAD_DIR/$rel" "$dst" || cleanup_and_exit 1
 done < "$NEW_LIST"
 
 while IFS= read -r rel; do
     [ -n "$rel" ] || continue
     if ! grep -Fxq -- "$rel" "$NEW_LIST"; then
+        assert_safe_target_path "$rel" 1 || cleanup_and_exit 1
         stale="$AUN_UPD_TARGET_DIR/$rel"
         if [ -f "$stale" ] || [ -L "$stale" ]; then
             rm -f "$stale" || cleanup_and_exit 1
@@ -353,6 +498,9 @@ while IFS= read -r rel; do
     fi
 done < "$PRIOR_LIST"
 
+if [ -L "$MANIFEST_PATH" ] || [ -L "$MANIFEST_PATH.tmp" ]; then
+    cleanup_and_exit 1
+fi
 cp "$NEW_LIST" "$MANIFEST_PATH.tmp" || cleanup_and_exit 1
 mv -f "$MANIFEST_PATH.tmp" "$MANIFEST_PATH" || cleanup_and_exit 1
 COMMITTED=1

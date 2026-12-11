@@ -27,7 +27,8 @@ public sealed record InstallEnvironment(
     string? ProgramFilesDir,
     bool HasMsiRegistryMarker,
     bool IsInstallDirWritable,
-    bool StagingFolderPrivate);
+    bool StagingFolderPrivate,
+    string? MsiInstallDir = null);
 
 public sealed record InstallDetectionResult(InstallMode Mode, string Reason);
 
@@ -41,6 +42,8 @@ public static class InstallModeDetector
     public const string WindowsMsiFolderName = "Al Ummah Now Tools";
     public const string WindowsMsiRegistrySubKey = @"Software\Al Ummah Now\Al Ummah Now Tools";
     public const string WindowsMsiRegistryValueName = "installed";
+    public const string WindowsMsiInstallDirValueName = "InstallDir";
+    private const string WindowsUninstallSubKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
 
     private static readonly string[] LinuxSystemPrefixes = ["/usr", "/opt", "/bin", "/sbin", "/lib", "/lib64"];
 
@@ -67,18 +70,31 @@ public static class InstallModeDetector
         if (env.IsWindows)
         {
             var normalizedDir = NormalizeWindowsDir(installDir);
-            var normalizedPf = string.IsNullOrWhiteSpace(env.ProgramFilesDir) ? null : NormalizeWindowsDir(env.ProgramFilesDir);
-            var expectedMsiDir = normalizedPf is null ? null : normalizedPf + "\\" + WindowsMsiFolderName;
-            var matchesMsiDir = expectedMsiDir is not null && string.Equals(normalizedDir, expectedMsiDir, StringComparison.OrdinalIgnoreCase);
-            var insideProgramFiles = normalizedPf is not null && normalizedDir.StartsWith(normalizedPf + "\\", StringComparison.OrdinalIgnoreCase);
-
-            // Match either the standard WiX Program Files location or a non-writable / Program-Files install with the MSI registry marker.
-            // A writable portable folder outside Program Files stays portable even if an MSI is also installed on the same machine.
-            if (matchesMsiDir || (env.HasMsiRegistryMarker && (insideProgramFiles || !env.IsInstallDirWritable)))
+            if (!string.IsNullOrWhiteSpace(env.MsiInstallDir))
             {
-                if (!env.StagingFolderPrivate)
-                    return new(InstallMode.None, "staging-not-private");
-                return new(InstallMode.WindowsMsi, matchesMsiDir ? "msi-program-files" : "msi-registry");
+                var normalizedMsiDir = NormalizeWindowsDir(env.MsiInstallDir);
+                if (string.Equals(normalizedDir, normalizedMsiDir, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!env.StagingFolderPrivate)
+                        return new(InstallMode.None, "staging-not-private");
+                    return new(InstallMode.WindowsMsi, "msi-install-dir");
+                }
+                // Running exe is NOT in the registered MSI InstallDir: do not treat it as MSI even if read-only.
+            }
+            else
+            {
+                // Legacy MSI installs (v2026.12.11 and earlier) wrote installed=1 without InstallDir.
+                var normalizedPf = string.IsNullOrWhiteSpace(env.ProgramFilesDir) ? null : NormalizeWindowsDir(env.ProgramFilesDir);
+                var expectedMsiDir = normalizedPf is null ? null : normalizedPf + "\\" + WindowsMsiFolderName;
+                var matchesDefaultMsiDir = expectedMsiDir is not null
+                    && string.Equals(normalizedDir, expectedMsiDir, StringComparison.OrdinalIgnoreCase);
+
+                if (matchesDefaultMsiDir && (env.HasMsiRegistryMarker || !env.IsInstallDirWritable))
+                {
+                    if (!env.StagingFolderPrivate)
+                        return new(InstallMode.None, "staging-not-private");
+                    return new(InstallMode.WindowsMsi, "msi-program-files");
+                }
             }
 
             if (InstallGuard.RootOf(env.ExePath, mac: false) is null)
@@ -156,6 +172,23 @@ public static class InstallModeDetector
             || ReadHklmDword(WindowsMsiRegistrySubKey, WindowsMsiRegistryValueName, keyRead) == 1;
     }
 
+    /// <summary>
+    /// Reads the MSI install directory from <c>HKLM\Software\Al Ummah Now\Al Ummah Now Tools\InstallDir</c>,
+    /// falling back to the Windows Installer Uninstall entry's <c>InstallLocation</c>.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    public static string? ReadWindowsMsiInstallDir()
+    {
+        const uint keyRead64 = 0x20019 | 0x0100; // KEY_READ | KEY_WOW64_64KEY
+        const uint keyRead = 0x20019;
+
+        var direct = ReadHklmString(WindowsMsiRegistrySubKey, WindowsMsiInstallDirValueName, keyRead64)
+            ?? ReadHklmString(WindowsMsiRegistrySubKey, WindowsMsiInstallDirValueName, keyRead);
+        if (!string.IsNullOrWhiteSpace(direct)) return direct;
+
+        return FindUninstallInstallLocation(keyRead64) ?? FindUninstallInstallLocation(keyRead);
+    }
+
     internal static bool IsLinuxSystemPath(string directory)
     {
         var normalized = directory.Replace('\\', '/').TrimEnd('/');
@@ -178,6 +211,42 @@ public static class InstallModeDetector
     }
 
     private static string NormalizeWindowsDir(string dir) => dir.Replace('/', '\\').TrimEnd('\\');
+
+    [SupportedOSPlatform("windows")]
+    private static string? FindUninstallInstallLocation(uint access)
+    {
+        try
+        {
+            var hklm = new IntPtr(unchecked((int)0x80000002));
+            if (RegOpenKeyExW(hklm, WindowsUninstallSubKey, 0, access, out var rootKey) != 0) return null;
+            try
+            {
+                var nameBuf = new char[256];
+                for (uint idx = 0; ; idx++)
+                {
+                    uint nameLen = (uint)nameBuf.Length;
+                    var rc = RegEnumKeyExW(rootKey, idx, nameBuf, ref nameLen, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+                    if (rc != 0) break;
+                    var subName = new string(nameBuf, 0, (int)nameLen);
+                    var subPath = WindowsUninstallSubKey + "\\" + subName;
+                    if (ReadHklmDword(subPath, "WindowsInstaller", access) != 1) continue;
+                    if (!string.Equals(ReadHklmString(subPath, "DisplayName", access), WindowsMsiFolderName, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!string.Equals(ReadHklmString(subPath, "Publisher", access), "Al Ummah Now", StringComparison.OrdinalIgnoreCase)) continue;
+                    var loc = ReadHklmString(subPath, "InstallLocation", access);
+                    if (!string.IsNullOrWhiteSpace(loc)) return loc;
+                }
+                return null;
+            }
+            finally
+            {
+                RegCloseKey(rootKey);
+            }
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
 
     [SupportedOSPlatform("windows")]
     private static uint? ReadHklmDword(string subKey, string valueName, uint access)
@@ -205,11 +274,53 @@ public static class InstallModeDetector
         }
     }
 
+    [SupportedOSPlatform("windows")]
+    private static string? ReadHklmString(string subKey, string valueName, uint access)
+    {
+        try
+        {
+            var hklm = new IntPtr(unchecked((int)0x80000002));
+            if (RegOpenKeyExW(hklm, subKey, 0, access, out var hKey) != 0) return null;
+            try
+            {
+                uint size = 0;
+                const uint regSz = 1;
+                const uint regExpandSz = 2;
+                if (RegQueryValueExWString(hKey, valueName, IntPtr.Zero, out var type, null, ref size) != 0
+                    || (type != regSz && type != regExpandSz)
+                    || size < 2 || size > 65536)
+                    return null;
+
+                var buffer = new char[(size + 1) / 2];
+                if (RegQueryValueExWString(hKey, valueName, IntPtr.Zero, out _, buffer, ref size) != 0)
+                    return null;
+
+                var len = (int)(size / 2);
+                while (len > 0 && buffer[len - 1] == '\0') len--;
+                return len > 0 ? new string(buffer, 0, len) : null;
+            }
+            finally
+            {
+                RegCloseKey(hKey);
+            }
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int RegOpenKeyExW(IntPtr hKey, string lpSubKey, uint ulOptions, uint samDesired, out IntPtr phkResult);
 
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     private static extern int RegQueryValueExW(IntPtr hKey, string lpValueName, IntPtr lpReserved, out uint lpType, out uint lpData, ref uint lpcbData);
+
+    [DllImport("advapi32.dll", EntryPoint = "RegQueryValueExW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int RegQueryValueExWString(IntPtr hKey, string lpValueName, IntPtr lpReserved, out uint lpType, [Out] char[]? lpData, ref uint lpcbData);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int RegEnumKeyExW(IntPtr hKey, uint dwIndex, [Out] char[] lpName, ref uint lpcchName, IntPtr lpReserved, IntPtr lpClass, IntPtr lpcchClass, IntPtr lpftLastWriteTime);
 
     [DllImport("advapi32.dll", ExactSpelling = true)]
     private static extern int RegCloseKey(IntPtr hKey);

@@ -181,14 +181,26 @@ public sealed class PortableZipValidationTests : IDisposable
         Assert.Contains("$env:AUN_UPD_PKG", msiScript);
         Assert.Contains("$env:AUN_UPD_SHA256", msiScript);
         Assert.Contains("ReparsePoint", msiScript);
-        Assert.Contains("msiexec.exe", msiScript);
+        Assert.Contains("-EncodedCommand", msiScript);
+        Assert.Contains("SystemDirectory", msiScript);
+        Assert.Contains("'msiexec.exe'", msiScript);
+        Assert.DoesNotContain("-FilePath 'msiexec.exe'", msiScript);
+        Assert.Contains("S-1-5-18", msiScript);
+        Assert.Contains("S-1-5-32-544", msiScript);
+        Assert.Contains("INSTALLFOLDER=", msiScript);
         Assert.Contains("-Verb RunAs", msiScript);
         Assert.Contains("1223", msiScript);
+        Assert.Contains("System.InvalidOperationException", msiScript);
 
         var zipScript = PortableZipInstaller.BuildApplyScript();
         Assert.Contains("$env:AUN_UPD_PKG", zipScript);
         Assert.Contains("$env:AUN_UPD_SHA256", zipScript);
         Assert.Contains("ReparsePoint", zipScript);
+        Assert.Contains("Assert-SafeTargetPath", zipScript);
+        Assert.Contains("[System.IO.File]::Replace(", zipScript);
+        Assert.Contains("$rollbackOk", zipScript);
+        Assert.Contains("$maxEntries", zipScript);
+        Assert.Contains("$maxTotalBytes", zipScript);
         Assert.Contains("ZipFile", zipScript);
         Assert.Contains(".aun-portable-files.txt", zipScript);
         Assert.Contains(".aun-update-backup-", zipScript);
@@ -206,5 +218,95 @@ public sealed class PortableZipValidationTests : IDisposable
         var psi = installer.BuildProcessStartInfo(Path.Combine(staging, "apply-update-test.ps1"), restart: true);
         Assert.Equal(artifact.Sha256, psi.Environment["AUN_UPD_SHA256"]);
         Assert.Equal("1", psi.Environment["AUN_UPD_RESTART"]);
+    }
+
+    [Fact]
+    public void Zip_rejects_duplicate_case_collisions_file_dir_conflicts_and_size_or_entry_limits()
+    {
+        var dupCase = CreateZip("dup-case.zip", (ExeName, "exe"), ("Foo.dll", "a"), ("foo.dll", "b"));
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateZip(dupCase, ExeName)).Reason);
+
+        var fileDirConflict = CreateZip("conflict.zip", (ExeName, "exe"), ("scanner", "file"), ("scanner/scan.exe", "nested"));
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateZip(fileDirConflict, ExeName)).Reason);
+
+        var manyEntries = CreateZip("many.zip", (ExeName, "exe"), ("a.dll", "1"), ("b.dll", "2"), ("c.dll", "3"));
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateZip(manyEntries, ExeName, maxEntries: 3)).Reason);
+
+        var tooLarge = CreateZip("large.zip", (ExeName, new string('x', 500)), ("big.bin", new string('y', 600)));
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateZip(tooLarge, ExeName, maxTotalUncompressedBytes: 1000)).Reason);
+    }
+
+    [Fact]
+    public void Portable_directory_swap_rejects_symlinked_subdirectory_without_touching_outside_files()
+    {
+        if (OperatingSystem.IsWindows()) return; // creating directory symlinks requires Developer Mode / elevation on Windows
+
+        var target = Directory.CreateDirectory(Path.Combine(_root, "install-sym")).FullName;
+        var outside = Directory.CreateDirectory(Path.Combine(_root, "outside-dir")).FullName;
+        var extract = Directory.CreateDirectory(Path.Combine(_root, "extract-sym")).FullName;
+
+        File.WriteAllText(Path.Combine(outside, "victim.txt"), "untouched");
+        File.WriteAllText(Path.Combine(outside, "scan.exe"), "outside-original");
+        File.WriteAllText(Path.Combine(target, ExeName), "v1-exe");
+        Directory.CreateSymbolicLink(Path.Combine(target, "scanner"), outside);
+        File.WriteAllLines(Path.Combine(target, PortableArchiveValidator.ManifestFileName), new[] { ExeName, "scanner/victim.txt" });
+
+        File.WriteAllText(Path.Combine(extract, ExeName), "v2-exe");
+        Directory.CreateDirectory(Path.Combine(extract, "scanner"));
+        File.WriteAllText(Path.Combine(extract, "scanner", "scan.exe"), "v2-scanner");
+
+        Assert.Throws<IOException>(() => PortableDirectorySwap.Apply(extract, target, new[] { ExeName, "scanner/scan.exe" }, caseInsensitive: true));
+
+        Assert.Equal("untouched", File.ReadAllText(Path.Combine(outside, "victim.txt")));
+        Assert.Equal("outside-original", File.ReadAllText(Path.Combine(outside, "scan.exe")));
+        Assert.Equal("v1-exe", File.ReadAllText(Path.Combine(target, ExeName)));
+    }
+
+    [Fact]
+    public void Portable_directory_swap_cleans_partial_new_file_and_preserves_backup_when_restore_fails()
+    {
+        // 1. Failed partial copy of a newly added file must be removed on rollback
+        var target1 = Directory.CreateDirectory(Path.Combine(_root, "install-partial")).FullName;
+        var extract1 = Directory.CreateDirectory(Path.Combine(_root, "extract-partial")).FullName;
+        File.WriteAllText(Path.Combine(target1, ExeName), "v1-exe");
+        File.WriteAllText(Path.Combine(extract1, ExeName), "v2-exe");
+        File.WriteAllText(Path.Combine(extract1, "partial-new.dll"), "v2-full");
+
+        Assert.Throws<IOException>(() => PortableDirectorySwap.Apply(
+            extract1,
+            target1,
+            new[] { ExeName, "partial-new.dll" },
+            caseInsensitive: true,
+            beforeCopyFile: rel =>
+            {
+                if (rel == "partial-new.dll")
+                {
+                    File.WriteAllText(Path.Combine(target1, "partial-new.dll"), "partial-bytes");
+                    throw new IOException("interrupted mid-copy");
+                }
+            }));
+
+        Assert.Equal("v1-exe", File.ReadAllText(Path.Combine(target1, ExeName)));
+        Assert.False(File.Exists(Path.Combine(target1, "partial-new.dll")));
+        Assert.Empty(Directory.GetDirectories(target1, ".aun-update-backup-*"));
+
+        // 2. If a restore step fails during rollback, the backup directory must be preserved
+        var target2 = Directory.CreateDirectory(Path.Combine(_root, "install-rb-fail")).FullName;
+        var extract2 = Directory.CreateDirectory(Path.Combine(_root, "extract-rb-fail")).FullName;
+        File.WriteAllText(Path.Combine(target2, ExeName), "v1-exe");
+        File.WriteAllText(Path.Combine(extract2, ExeName), "v2-exe");
+        File.WriteAllText(Path.Combine(extract2, "boom.dll"), "v2-boom");
+
+        Assert.Throws<IOException>(() => PortableDirectorySwap.Apply(
+            extract2,
+            target2,
+            new[] { ExeName, "boom.dll" },
+            caseInsensitive: true,
+            beforeCopyFile: rel => { if (rel == "boom.dll") throw new IOException("copy failed"); },
+            beforeRestoreFile: rel => { if (rel == ExeName) throw new IOException("restore failed"); }));
+
+        var backups = Directory.GetDirectories(target2, ".aun-update-backup-*");
+        Assert.Single(backups);
+        Assert.Equal("v1-exe", File.ReadAllText(Path.Combine(backups[0], ExeName)));
     }
 }

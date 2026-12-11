@@ -12,6 +12,7 @@
     <MediaTemplate EmbedCab="yes" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/Al-Ummah-Now/AlUmmahNowTools" />
     <Property Id="ARPNOMODIFY" Value="1" />
+    <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLFOLDER]" After="CostFinalize" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Al Ummah Now Tools" />
@@ -23,6 +24,7 @@
       <Component Id="StartMenuShortcut" Directory="ProgramMenuFolder" Guid="*">
         <Shortcut Id="AppShortcut" Name="Al Ummah Now Tools" Target="[INSTALLFOLDER]AlUmmahNow.VisualImporterUno.exe" WorkingDirectory="INSTALLFOLDER" />
         <RegistryValue Root="HKLM" Key="Software\Al Ummah Now\Al Ummah Now Tools" Name="installed" Type="integer" Value="1" KeyPath="yes" />
+        <RegistryValue Root="HKLM" Key="Software\Al Ummah Now\Al Ummah Now Tools" Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" />
       </Component>
     </Feature>
   </Package>

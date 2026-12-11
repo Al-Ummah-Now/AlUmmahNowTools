@@ -24,7 +24,7 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { closeSync, mkdtempSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { basename, join } from 'node:path';
@@ -179,16 +179,35 @@ async function until(what, ms, test) {
 	console.error(`timed out: ${what}\nlog:\n${lines().join('\n')}\ncalls:\n${calls.join('\n')}\nreported: ${JSON.stringify(reported)}`);
 	return false;
 }
-/** Verifies the PE ProductVersion directly on Windows (portable ZIP does not write Velopack's sq.version). */
+/** Reads the PE ProductVersion directly on Windows (portable ZIP does not write Velopack's sq.version). */
+function getExeProductVersion() {
+	if (a.platform !== 'windows') return null;
+	try {
+		const raw = execFileSync(
+			'powershell.exe',
+			['-NoProfile', '-NonInteractive', '-Command', '(Get-Item -LiteralPath $env:AUN_CHECK_EXE).VersionInfo.ProductVersion'],
+			{ env: { ...process.env, AUN_CHECK_EXE: a.exe }, encoding: 'utf8' },
+		).trim();
+		return raw.split('+')[0] || null;
+	} catch {
+		return null;
+	}
+}
 function checkExeProductVersion(expectedVersion) {
 	if (a.platform !== 'windows') return;
-	const raw = execFileSync(
-		'powershell.exe',
-		['-NoProfile', '-NonInteractive', '-Command', '(Get-Item -LiteralPath $env:AUN_CHECK_EXE).VersionInfo.ProductVersion'],
-		{ env: { ...process.env, AUN_CHECK_EXE: a.exe }, encoding: 'utf8' },
-	).trim();
-	const actual = raw.split('+')[0];
-	if (actual !== expectedVersion) fail(`exe ProductVersion is ${raw}, expected ${expectedVersion}`);
+	const actual = getExeProductVersion();
+	if (actual !== expectedVersion) fail(`exe ProductVersion is ${actual}, expected ${expectedVersion}`);
+}
+function isUpdaterLockFree() {
+	const lockPath = join(a.packages, 'applying.lock');
+	if (!existsSync(lockPath)) return true;
+	try {
+		const fd = openSync(lockPath, 'r+');
+		closeSync(fd);
+		return true;
+	} catch {
+		return false;
+	}
 }
 /** Through the updater's time and another start, the app is still N */
 async function unchanged() {
@@ -224,20 +243,30 @@ if (kase === 'ok') {
 	if (!lines().includes('stopped')) fail('the work was not stopped');
 	if (busy) await workEnded(true);
 	const before = lines().indexOf('stopped') + 1;
+	let started;
 	if (close === 'restart') {
 		const again = await until('the updater starts the app', 120_000, () => lines().slice(before).some((l) => l.startsWith('started ')));
 		await sleep(5_000);
 		setGuiEnv(false);
 		killApp();
 		if (!again) fail('was not started again');
+		started = lines().slice(before).find((l) => l.startsWith('started '));
 	} else {
-		// Velopack's updater runs after the exit; starting again before it's done would race it
-		await sleep(20_000);
+		if (kind === 'zip') {
+			const done = await until('the portable ZIP updater finishes', 90_000, () => getExeProductVersion() === a.to && isUpdaterLockFree());
+			if (!done) fail(`portable ZIP updater did not finish applying ${a.to}`);
+			await sleep(2_000);
+		} else {
+			// Velopack's updater runs after the exit; starting again before it's done would race it
+			await sleep(20_000);
+		}
+		if (lines().slice(before).some((l) => l.startsWith('started '))) fail('the updater erroneously relaunched the app during quit');
+		const afterWait = lines().length;
 		const second = start(quiet);
-		if (!(await until('the app starts again', 60_000, () => lines().slice(before).some((l) => l.startsWith('started '))))) fail('did not start after the update');
+		if (!(await until('the app starts again', 60_000, () => lines().slice(afterWait).some((l) => l.startsWith('started '))))) fail('did not start after the update');
 		second.kill();
+		started = lines().slice(afterWait).find((l) => l.startsWith('started '));
 	}
-	const started = lines().slice(before).find((l) => l.startsWith('started '));
 	if (started !== `started ${a.to} self=true`) fail(`after the update: ${started}`);
 	if (kind === 'zip') checkExeProductVersion(a.to);
 	if (reported) fail('a good update was reported as failed');
