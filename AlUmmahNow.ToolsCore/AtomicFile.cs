@@ -10,13 +10,17 @@ internal static class AtomicFile
 {
     private static long _saves;
 
-    public static void Write(string path, string text)
+    public static void Write(string path, string text) => WriteWith(path, temp => File.WriteAllText(temp, text));
+
+    public static void WriteBytes(string path, byte[] bytes) => WriteWith(path, temp => File.WriteAllBytes(temp, bytes));
+
+    private static void WriteWith(string path, Action<string> write)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = $"{path}.{Environment.ProcessId.ToString(CultureInfo.InvariantCulture)}-{Interlocked.Increment(ref _saves).ToString(CultureInfo.InvariantCulture)}.tmp";
         try
         {
-            File.WriteAllText(temp, text);
+            write(temp);
             File.Move(temp, path, overwrite: true);
         }
         catch

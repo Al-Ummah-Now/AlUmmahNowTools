@@ -141,6 +141,7 @@ public abstract class SingleItemSecureStore : ISecureStore
 [SupportedOSPlatform("windows")]
 public sealed class DpapiSecureStore : ISecureStore
 {
+    private readonly object _gate = new();
     private readonly string _directory;
 
     public DpapiSecureStore(string directory)
@@ -151,20 +152,40 @@ public sealed class DpapiSecureStore : ISecureStore
 
     public byte[]? Get(string key)
     {
-        var path = PathFor(key);
-        return File.Exists(path) ? ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser) : null;
+        lock (_gate)
+        {
+            var path = PathFor(key);
+            return File.Exists(path) ? ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser) : null;
+        }
     }
 
-    public void Set(string key, byte[] value) =>
-        File.WriteAllBytes(PathFor(key), ProtectedData.Protect(value, null, DataProtectionScope.CurrentUser));
+    public void Set(string key, byte[] value)
+    {
+        lock (_gate)
+        {
+            AtomicFile.WriteBytes(PathFor(key), ProtectedData.Protect(value, null, DataProtectionScope.CurrentUser));
+        }
+    }
 
-    public void Delete(string key) => File.Delete(PathFor(key));
+    public void Delete(string key)
+    {
+        lock (_gate)
+        {
+            var path = PathFor(key);
+            if (File.Exists(path)) File.Delete(path);
+        }
+    }
 
-    public string[] List(string prefix) =>
-        Directory.EnumerateFiles(_directory, "*.bin")
-            .Select(f => Encoding.UTF8.GetString(Convert.FromHexString(Path.GetFileNameWithoutExtension(f))))
-            .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
-            .ToArray();
+    public string[] List(string prefix)
+    {
+        lock (_gate)
+        {
+            return Directory.EnumerateFiles(_directory, "*.bin")
+                .Select(f => Encoding.UTF8.GetString(Convert.FromHexString(Path.GetFileNameWithoutExtension(f))))
+                .Where(k => k.StartsWith(prefix, StringComparison.Ordinal))
+                .ToArray();
+        }
+    }
 
     private string PathFor(string key) => Path.Combine(_directory, Convert.ToHexString(Encoding.UTF8.GetBytes(key)) + ".bin");
 }
