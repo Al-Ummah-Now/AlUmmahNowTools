@@ -446,8 +446,8 @@ public sealed class UploadStep : IImportStep
         context.Save();
     }
 
-    private async Task<string> Token(CancellationToken ct) =>
-        await _token(ct).ConfigureAwait(false) ?? throw new ImportApiException(401, "signed_out", "Sign in again");
+    private Task<string> Token(CancellationToken ct) =>
+        ImportApiClient.InvokeTokenAsync(_token, ct);
 }
 
 /// <summary>

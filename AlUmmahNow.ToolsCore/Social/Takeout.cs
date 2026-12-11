@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
+using AlUmmahNow.Core;
 using AlUmmahNow.ToolsCore.Import;
 
 namespace AlUmmahNow.ToolsCore.Social;
@@ -277,7 +278,8 @@ public sealed class TakeoutUploader
     {
         var opened = await _api.OpenTakeoutUploadAsync(sourceId, file.Id, ct).ConfigureAwait(false);
         var upload = opened.Upload;
-        var token = await _token(ct).ConfigureAwait(false) ?? throw new TakeoutUploadException("signed_out", "Not signed in");
+        var token = await ImportApiClient.FetchTokenOrThrowTransientAsync(_token, ct).ConfigureAwait(false)
+            ?? throw new TakeoutUploadException("signed_out", "Not signed in");
         Uri url;
         if (!fresh && !string.IsNullOrEmpty(upload.TusUploadId))
         {
@@ -302,7 +304,14 @@ public sealed class TakeoutUploader
         while (offset < file.Size)
         {
             ct.ThrowIfCancellationRequested();
-            token = await _token(ct).ConfigureAwait(false) ?? token;
+            try
+            {
+                token = await _token(ct).ConfigureAwait(false) ?? token;
+            }
+            catch (AunException ex) when (ToolsSession.IsTransientAuthError(ex))
+            {
+                // Transient auth blip mid-upload: keep the current token for this chunk
+            }
             offset = await _tus.PatchAsync(url, token, stream, offset, (int)Math.Min(chunk, file.Size - offset), ct).ConfigureAwait(false);
             if (offset < 0 || offset > file.Size) throw new TusException(502, "The server returned an invalid upload offset");
             progress?.Report(file.Size == 0 ? 1 : (double)offset / file.Size);

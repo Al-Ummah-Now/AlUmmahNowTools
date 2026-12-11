@@ -28,8 +28,8 @@ public sealed class ImportWorkspace : IDisposable
         // The token of the session this workspace was made for, and none once the app has moved to another session:
         // a queue must never send one environment's token to another environment's APIs
         var session = Session = shell.Session;
-        Func<CancellationToken, Task<string?>> token = _ =>
-            _disposed || !ReferenceEquals(ShellState.Current.Session, session) ? Task.FromResult<string?>(null) : session.AccessTokenAsync();
+        Func<CancellationToken, Task<string?>> token = ct =>
+            _disposed || !ReferenceEquals(ShellState.Current.Session, session) ? Task.FromResult<string?>(null) : session.AccessTokenAsync(ct);
         HttpMessageHandler? adminHandler = IsDemo ? new DemoImportServer() : null;
         // The server's error messages come in the app's language (admin-api's error envelope reads X-App-Locale)
         Api = new ImportApiClient(Environment.AdminApi, token, adminHandler) { AppLocale = () => Loc.IsArabic ? "ar" : "en" };

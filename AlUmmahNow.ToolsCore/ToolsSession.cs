@@ -45,6 +45,7 @@ public sealed class ToolsSession : IDisposable
     private readonly IBrowserLauncher _browser;
     private readonly TimeSpan _timeout;
     private readonly (string En, string Ar) _successPage;
+    private readonly SemaphoreSlim _tokenGate = new(1, 1);
     private CancellationTokenSource? _signIn;
     private Uri? _pendingSignIn;
 
@@ -169,9 +170,9 @@ public sealed class ToolsSession : IDisposable
         string? token;
         try
         {
-            token = await _auth.AccessTokenAsync().ConfigureAwait(false);
+            token = await FetchAccessTokenAsync(ct).ConfigureAwait(false);
         }
-        catch (AunException.Network)
+        catch (AunException ex) when (IsTransientAuthError(ex))
         {
             Set(SessionState.Unreachable, null);
             return;
@@ -227,16 +228,40 @@ public sealed class ToolsSession : IDisposable
         Set(SessionState.SignedOut, null);
     }
 
-    /// <summary>A token for admin-api calls, or null when signed out.</summary>
-    public async Task<string?> AccessTokenAsync()
+    /// <summary>
+    /// A token for admin-api calls, or null when signed out.
+    /// Concurrent callers are serialized so a rotating refresh token is never spent twice.
+    /// Transient auth, network, or token-store failures propagate so callers can retry instead of treating them as signed out.
+    /// </summary>
+    public async Task<string?> AccessTokenAsync(CancellationToken ct = default)
     {
+        try
+        {
+            return await FetchAccessTokenAsync(ct).ConfigureAwait(false);
+        }
+        catch (AunException ex) when (!IsTransientAuthError(ex))
+        {
+            return null;
+        }
+    }
+
+    internal static bool IsTransientAuthError(AunException ex) => ex switch
+    {
+        AunException.Network or AunException.Offline or AunException.RateLimited or AunException.Storage => true,
+        AunException.Http http => http.status is 408 or 425 or >= 500,
+        _ => false,
+    };
+
+    private async Task<string?> FetchAccessTokenAsync(CancellationToken ct)
+    {
+        await _tokenGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             return await _auth.AccessTokenAsync().ConfigureAwait(false);
         }
-        catch (AunException)
+        finally
         {
-            return null;
+            _tokenGate.Release();
         }
     }
 

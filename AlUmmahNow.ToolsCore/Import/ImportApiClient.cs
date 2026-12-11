@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using AlUmmahNow.Core;
 using AlUmmahNow.ToolsCore.Transcription;
 
 namespace AlUmmahNow.ToolsCore.Import;
@@ -377,6 +378,9 @@ public partial class ImportApiClient
     private readonly HttpClient _http;
     private readonly Uri _base;
     private readonly Func<CancellationToken, Task<string?>> _token;
+    private readonly Func<CancellationToken, Task<string?>>? _refreshToken;
+    private readonly SemaphoreSlim _tokenGate = new(1, 1);
+    private string? _lastToken;
 
     /// <summary>The app's language (<c>en</c> or <c>ar</c>), sent as <c>X-App-Locale</c> so the server's error messages come in it.</summary>
     public Func<string?>? AppLocale { get; set; }
@@ -390,10 +394,11 @@ public partial class ImportApiClient
     /// </summary>
     public TimeSpan UploadTimeout { get; init; } = TimeSpan.FromMinutes(10);
 
-    public ImportApiClient(Uri adminApi, Func<CancellationToken, Task<string?>> token, HttpMessageHandler? handler = null)
+    public ImportApiClient(Uri adminApi, Func<CancellationToken, Task<string?>> token, HttpMessageHandler? handler = null, Func<CancellationToken, Task<string?>>? refreshToken = null)
     {
         _base = adminApi;
         _token = token;
+        _refreshToken = refreshToken;
         _http = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false }, disposeHandler: true) { Timeout = Timeout.InfiniteTimeSpan };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("AlUmmahNowTools/1.0");
     }
@@ -719,48 +724,150 @@ public partial class ImportApiClient
         }
     }
 
-    private async Task<JsonNode?> SendWithinAsync(HttpMethod method, string path, object? body, CancellationToken ct)
+    internal static ImportApiException ToTokenException(AunException ex) => ex switch
     {
-        var token = await _token(ct).ConfigureAwait(false);
-        if (string.IsNullOrEmpty(token)) throw new ImportApiException(401, "signed_out", "Sign in again");
-        using var request = new HttpRequestMessage(method, ResolveSameOrigin(_base, path));
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (AppLocale?.Invoke() is { Length: > 0 } locale && locale.All(c => c >= ' ' && c != '\u007F'))
-            request.Headers.TryAddWithoutValidation("X-App-Locale", locale);
-        if (body is HttpContent raw) request.Content = raw;
-        else if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: Json);
-        HttpResponseMessage response;
+        AunException.RateLimited rl => new ImportApiException(
+            429,
+            "auth_rate_limited",
+            "Auth server is busy",
+            retryAfter: rl.retryAfterMs is > 0 ? TimeSpan.FromMilliseconds(rl.retryAfterMs.Value) : null,
+            inner: rl),
+        AunException.Http http when http.status is 408 or 425 or >= 500 => new ImportApiException(
+            http.status,
+            "auth_unreachable",
+            "Auth server could not refresh the sign-in",
+            inner: http),
+        _ => new ImportApiException(0, "unreachable", "Auth server could not be reached", inner: ex),
+    };
+
+    internal static async Task<string?> FetchTokenOrThrowTransientAsync(Func<CancellationToken, Task<string?>> fetch, CancellationToken ct)
+    {
         try
         {
-            response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+            return await fetch(ct).ConfigureAwait(false);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+        catch (AunException ex) when (ToolsSession.IsTransientAuthError(ex))
         {
-            throw new ImportApiException(0, "unreachable", "admin-api could not be reached", inner: ex);
+            throw ToTokenException(ex);
         }
+        catch (HttpRequestException ex)
+        {
+            throw new ImportApiException(0, "unreachable", "Auth server could not be reached", inner: ex);
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            throw new ImportApiException(0, "unreachable", "Auth server did not answer in time", inner: ex);
+        }
+    }
 
-        using (response)
+    internal static async Task<string> InvokeTokenAsync(Func<CancellationToken, Task<string?>> fetch, CancellationToken ct)
+    {
+        var token = await FetchTokenOrThrowTransientAsync(fetch, ct).ConfigureAwait(false);
+        if (string.IsNullOrEmpty(token)) throw new ImportApiException(401, "signed_out", "Sign in again");
+        return token;
+    }
+
+    private async Task<string> GetTokenAsync(CancellationToken ct)
+    {
+        await _tokenGate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            JsonNode? json = null;
-            var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            var token = await InvokeTokenAsync(_token, ct).ConfigureAwait(false);
+            _lastToken = token;
+            return token;
+        }
+        catch (ImportApiException ex) when (ex.Status == 401)
+        {
+            _lastToken = null;
+            throw;
+        }
+        finally
+        {
+            _tokenGate.Release();
+        }
+    }
+
+    private async Task<string?> RefreshTokenAfterUnauthorizedAsync(string failedToken, CancellationToken ct)
+    {
+        await _tokenGate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // Another concurrent request already refreshed past the rejected token: reuse it without refreshing again.
+            if (!string.IsNullOrEmpty(_lastToken) && !string.Equals(_lastToken, failedToken, StringComparison.Ordinal))
+                return _lastToken;
+
+            var fresh = await FetchTokenOrThrowTransientAsync(_refreshToken ?? _token, ct).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(fresh))
+            {
+                _lastToken = null;
+                return null;
+            }
+
+            _lastToken = fresh;
+            return string.Equals(fresh, failedToken, StringComparison.Ordinal) ? null : fresh;
+        }
+        finally
+        {
+            _tokenGate.Release();
+        }
+    }
+
+    private async Task<JsonNode?> SendWithinAsync(HttpMethod method, string path, object? body, CancellationToken ct)
+    {
+        var token = await GetTokenAsync(ct).ConfigureAwait(false);
+        var retriedAfter401 = false;
+        while (true)
+        {
+            using var request = new HttpRequestMessage(method, ResolveSameOrigin(_base, path));
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            if (AppLocale?.Invoke() is { Length: > 0 } locale && locale.All(c => c >= ' ' && c != '\u007F'))
+                request.Headers.TryAddWithoutValidation("X-App-Locale", locale);
+            if (body is HttpContent raw) request.Content = raw;
+            else if (body is not null) request.Content = JsonContent.Create(body, body.GetType(), options: Json);
+            HttpResponseMessage response;
             try
             {
-                if (!string.IsNullOrWhiteSpace(text)) json = JsonNode.Parse(text);
+                response = await _http.SendAsync(request, ct).ConfigureAwait(false);
             }
-            catch (JsonException)
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
             {
-                json = null;
+                throw new ImportApiException(0, "unreachable", "admin-api could not be reached", inner: ex);
             }
 
-            if (response.IsSuccessStatusCode) return json?["result"];
-            // Any body may come with an error (a proxy's page, plain text): only an object's own text is read
-            var code = ImportApiException.IsMissingRouteAnswer(response.StatusCode, response.Content.Headers.ContentType?.MediaType, text)
-                ? ImportApiException.RouteMissing
-                : ErrorField(json, "code") ?? "http_" + (int)response.StatusCode;
-            var message = TextOf(json, "error") ?? TextOf((json as JsonObject)?["error"], "message") ?? response.ReasonPhrase ?? "Request failed";
-            if (response.StatusCode == HttpStatusCode.Conflict && code == "already_imported" && ItemOf(json) is { } item) throw new AlreadyImportedException(item);
-            var retryAfter = response.Headers.RetryAfter?.Delta;
-            throw new ImportApiException((int)response.StatusCode, code, message, retryAfter, body: json);
+            using (response)
+            {
+                if (response.StatusCode == HttpStatusCode.Unauthorized && !retriedAfter401 && body is not HttpContent)
+                {
+                    retriedAfter401 = true;
+                    var fresh = await RefreshTokenAfterUnauthorizedAsync(token, ct).ConfigureAwait(false);
+                    if (!string.IsNullOrEmpty(fresh))
+                    {
+                        token = fresh;
+                        continue;
+                    }
+                }
+
+                JsonNode? json = null;
+                var text = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    if (!string.IsNullOrWhiteSpace(text)) json = JsonNode.Parse(text);
+                }
+                catch (JsonException)
+                {
+                    json = null;
+                }
+
+                if (response.IsSuccessStatusCode) return json?["result"];
+                // Any body may come with an error (a proxy's page, plain text): only an object's own text is read
+                var code = ImportApiException.IsMissingRouteAnswer(response.StatusCode, response.Content.Headers.ContentType?.MediaType, text)
+                    ? ImportApiException.RouteMissing
+                    : ErrorField(json, "code") ?? "http_" + (int)response.StatusCode;
+                var message = TextOf(json, "error") ?? TextOf((json as JsonObject)?["error"], "message") ?? response.ReasonPhrase ?? "Request failed";
+                if (response.StatusCode == HttpStatusCode.Conflict && code == "already_imported" && ItemOf(json) is { } item) throw new AlreadyImportedException(item);
+                var retryAfter = response.Headers.RetryAfter?.Delta;
+                throw new ImportApiException((int)response.StatusCode, code, message, retryAfter, body: json);
+            }
         }
     }
 }
