@@ -220,6 +220,37 @@ public class TakeoutTests
     }
 
     [Fact]
+    public async Task Sign_out_between_chunks_stops_takeout_upload_as_signed_out()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "takeout-" + Guid.NewGuid().ToString("N") + ".mp4");
+        await File.WriteAllBytesAsync(path, new byte[4000]);
+        try
+        {
+            var matched = FileJson.Replace("\"state\":\"ambiguous\"", "\"state\":\"matched\"");
+            var (api, handler) = Client(r =>
+            {
+                var p = r.RequestUri!.AbsolutePath;
+                if (p.EndsWith("/upload")) return Ok("{\"file\":" + matched + ",\"upload\":{\"videoId\":\"vid_1\",\"tusSessionId\":\"tus_1\",\"tusUploadId\":null,\"chunkSize\":1500,\"resumable\":true,\"reused\":false}}");
+                return Ok("{\"file\":" + matched.Replace("\"state\":\"matched\"", "\"state\":\"uploaded\"") + "}", HttpStatusCode.Accepted);
+            });
+            var tus = new FakeTus();
+            var tokenCalls = 0;
+            // Initial lookup (call 1) + chunk 1 (call 2) have a valid token; sign-out happens before chunk 2 (call 3 -> null)
+            var uploader = new TakeoutUploader(api, tus, new Uri("https://videos.example"), _ => Task.FromResult<string?>(Interlocked.Increment(ref tokenCalls) <= 2 ? "tok" : null));
+            var file = JsonSerializer.Deserialize<TakeoutFile>(matched, ImportApiClient.Json)!;
+
+            var error = await Assert.ThrowsAsync<TakeoutUploadException>(() => uploader.UploadAsync(SourceId, file, path, null, CancellationToken.None));
+            Assert.Equal("signed_out", error.Code);
+            Assert.Equal(new long[] { 1500 }, tus.Offsets);
+            Assert.DoesNotContain(handler.Requests, r => r.RequestUri!.AbsolutePath.EndsWith("/uploaded", StringComparison.Ordinal));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task A_file_that_changed_since_it_was_listed_is_not_sent()
     {
         var path = Path.Combine(Path.GetTempPath(), "takeout-" + Guid.NewGuid().ToString("N") + ".mp4");

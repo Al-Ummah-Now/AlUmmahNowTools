@@ -306,7 +306,10 @@ public sealed class TakeoutUploader
             ct.ThrowIfCancellationRequested();
             try
             {
-                token = await _token(ct).ConfigureAwait(false) ?? token;
+                var nextToken = await _token(ct).ConfigureAwait(false);
+                if (string.IsNullOrEmpty(nextToken))
+                    throw new TakeoutUploadException("signed_out", "Not signed in");
+                token = nextToken;
             }
             catch (AunException ex) when (!ToolsSession.IsSignedOutAuthError(ex))
             {
