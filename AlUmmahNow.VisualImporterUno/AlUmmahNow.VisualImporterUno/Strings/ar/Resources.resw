@@ -2367,6 +2367,9 @@
   <data name="ImportStep_ExistingCaptionLanguage" xml:space="preserve">
     <value>ترجمات {0}</value>
   </data>
+  <data name="ImportStep_ExistingCaptionLog" xml:space="preserve">
+    <value>الترجمات ({0})</value>
+  </data>
   <data name="ImportPhase_Running_ExistingThumbnail" xml:space="preserve">
     <value>جار إضافة الصورة المصغّرة…</value>
   </data>
@@ -2553,6 +2556,12 @@
   <data name="ImportError_not_uploaded" xml:space="preserve">
     <value>لم يكتمل الرفع أولًا. أعد المحاولة.</value>
   </data>
+  <data name="ImportError_invalid_caption" xml:space="preserve">
+    <value>لا يمكن استخدام ملف الترجمة.</value>
+  </data>
+  <data name="ImportError_thumbnail_unreadable" xml:space="preserve">
+    <value>لا يمكن استخدام الصورة المصغرة.</value>
+  </data>
   <data name="ImportError_unexpected" xml:space="preserve">
     <value>حدث خطأ غير متوقع.</value>
   </data>
@@ -2684,6 +2693,36 @@
   </data>
   <data name="ImportLog_sent" xml:space="preserve">
     <value>أُرسلت {0}، ويُلحقها الخادم</value>
+  </data>
+  <data name="ImportLog_sidecar_sending_thumbnail" xml:space="preserve">
+    <value>إرسال الصورة المصغرة ({0})</value>
+  </data>
+  <data name="ImportLog_sidecar_sending_caption" xml:space="preserve">
+    <value>إرسال الترجمات ({0}، {1})</value>
+  </data>
+  <data name="ImportLog_sidecar_thumbnail_added" xml:space="preserve">
+    <value>أضيفت الصورة المصغرة إلى المرئي الموجود</value>
+  </data>
+  <data name="ImportLog_sidecar_thumbnail_kept" xml:space="preserve">
+    <value>بقيت الصورة المصغرة الموجودة كما هي</value>
+  </data>
+  <data name="ImportLog_sidecar_thumbnail_unchanged" xml:space="preserve">
+    <value>الصورة المصغرة مطابقة للموجودة، لم يتغير شيء</value>
+  </data>
+  <data name="ImportLog_sidecar_thumbnail_differs" xml:space="preserve">
+    <value>بقيت الصورة المصغرة الموجودة، والملف المحلي مختلف</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_added" xml:space="preserve">
+    <value>أضيفت الترجمات ({0}) إلى المرئي الموجود</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_unchanged" xml:space="preserve">
+    <value>الترجمات ({0}) مطابقة للموجودة، لم يتغير شيء</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_differs" xml:space="preserve">
+    <value>بقيت الترجمات ({0}) الموجودة، والملف المحلي مختلف</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_kept" xml:space="preserve">
+    <value>بقيت الترجمات ({0}) الموجودة كما هي</value>
   </data>
   <data name="ImportLog_left_out_size" xml:space="preserve">
     <value>أكبر من {0} ميغابايت أو فارغ، فتُرك:</value>

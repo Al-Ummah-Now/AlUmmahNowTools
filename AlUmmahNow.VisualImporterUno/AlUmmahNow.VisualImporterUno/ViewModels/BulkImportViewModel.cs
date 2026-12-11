@@ -753,7 +753,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         if (code == "upload_refused" && raw == "PATCH failed with 409") code = "upload_offset_conflict";
         var text = Loc.Get("ImportError_" + code);
         if (string.IsNullOrEmpty(text) || text == "ImportError_" + code) text = Loc.Get("ImportError_unexpected");
-        return code is "server" or "upload_refused" or "unexpected" ? Loc.WithDetail(text, raw) : text;
+        return code is "server" or "upload_refused" or "unexpected" or "invalid_caption" or "thumbnail_unreadable"
+            ? Loc.WithDetail(text, raw)
+            : text;
     }
 
     /// <summary>A failed read: the app's words, then the system's number and text and where it stopped, each on its own line.</summary>
@@ -775,7 +777,12 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     internal static string ErrorText(Exception ex) => ErrorText(ImportQueue.ErrorCode(ex), ex.Message);
 
-    internal static string StepName(string kind) => Loc.Get("ImportStep_" + kind);
+    internal static string StepName(string kind)
+    {
+        if (kind.StartsWith("ExistingCaption:", StringComparison.Ordinal) && kind["ExistingCaption:".Length..] is { Length: > 0 } language)
+            return Loc.Format("ImportStep_ExistingCaptionLog", LanguageName(language));
+        return Loc.Get("ImportStep_" + kind);
+    }
 
     /// <summary>A log line in the app's words, from its code and arguments; the English text when the code is new.</summary>
     internal static string LogText(LogLine line)
@@ -805,6 +812,10 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "cloud_download" => Loc.Get("ImportLog_cloud_download"),
             "read_failed" => Loc.WithDetail(Loc.WithDetail(ErrorText(Arg(0), null), ReadText(Arg(1), Arg(2), Arg(3), Arg(4))), Arg(5)),
             "sent" => Loc.Format("ImportLog_sent", Loc.Groups(a.Skip(1).Select(Part))),
+            "sidecar_sending_thumbnail" => Loc.Format("ImportLog_sidecar_sending_thumbnail", Bytes(Arg(0))),
+            "sidecar_sending_caption" => Loc.Format("ImportLog_sidecar_sending_caption", LanguageName(Arg(0)), Bytes(Arg(1))),
+            "sidecar_thumbnail_outcome" => SidecarThumbnailOutcomeText(Arg(0)),
+            "sidecar_caption_outcome" => SidecarCaptionOutcomeText(Arg(0), Arg(1)),
             "left_out_size" => Loc.WithDetail(Loc.Format("ImportLog_left_out_size", Num(1)), Arg(0)),
             "left_out_unreadable" => Loc.WithDetail(Loc.WithDetail(Loc.Get("ImportLog_left_out_unreadable"), Arg(0)), Arg(1)),
             // Encoding here and the server's verdict (TA-12); sizes, encoder names and the server's raw words on their own lines
@@ -843,6 +854,20 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         : Loc.IsArabic ? Loc.GetWithDetail("ImportLog_reference", reference) : Loc.Format("ImportLog_reference", reference);
 
     private static long Count(string value) => long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : 0;
+
+    private static string SidecarThumbnailOutcomeText(string outcome)
+    {
+        var key = "ImportLog_sidecar_thumbnail_" + outcome;
+        var text = Loc.Get(key);
+        return text == key ? outcome : text;
+    }
+
+    private static string SidecarCaptionOutcomeText(string language, string outcome)
+    {
+        var key = "ImportLog_sidecar_caption_" + outcome;
+        var text = Loc.Get(key);
+        return text == key ? $"{LanguageName(language)}: {outcome}" : Loc.Format(key, LanguageName(language));
+    }
 
     /// <summary>Why transcription here stopped, in the app's words (TranscribeException and ffmpeg codes).</summary>
     private static string TranscribeErrorText(string code)
@@ -1355,12 +1380,15 @@ public sealed partial class QueueRow : ObservableObject
     {
         var (start, _) = LogAttempts.Current(history);
         var expected = step.Status == StepStatus.Failed ? "failed" : "attempt_failed";
+        var stepKey = step.Kind == ImportStepKind.ExistingCaption && !string.IsNullOrWhiteSpace(step.CaptionLanguage)
+            ? $"{step.Kind}:{step.CaptionLanguage}"
+            : step.Kind.ToString();
         for (var i = history.Count - 1; i >= start; i--)
         {
             var line = history[i];
             if (line.Code is not ("failed" or "attempt_failed")) continue;
             return line.Code == expected && line.Args is { Length: >= 5 } args &&
-                args[0] == step.Kind.ToString() && args[1] == step.Attempts.ToString(CultureInfo.InvariantCulture) &&
+                (args[0] == stepKey || args[0] == step.Kind.ToString()) && args[1] == step.Attempts.ToString(CultureInfo.InvariantCulture) &&
                 args[2] == step.LastErrorCode && args[4] == step.LastError ? line : null;
         }
         return null;
