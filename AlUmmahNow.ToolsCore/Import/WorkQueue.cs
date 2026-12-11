@@ -1470,8 +1470,8 @@ public sealed class ImportQueue : IDisposable
             foreach (var step in item.Steps.Where(s => s.Status == StepStatus.Running))
             {
                 step.Status = StepStatus.Pending;
-                // The app closed while the paused step was stopping: that was no attempt
-                if (item.Paused) step.Attempts = Math.Max(0, step.Attempts - 1);
+                // The app closed while the paused step was stopping or while polling the server: that was no attempt
+                if (item.Paused || step.WaitingOnServer) step.Attempts = Math.Max(0, step.Attempts - 1);
             }
             item.AddMissingSteps();
             // Older queues also saved these flags for checks that did not get an answer.

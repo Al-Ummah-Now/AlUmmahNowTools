@@ -140,4 +140,51 @@ public class RecheckTests
             await Temp.WaitUntil(() => !restored.HasRunningSteps);
         }
     }
+
+    [Fact]
+    public async Task An_interrupted_manual_poll_does_not_consume_a_retry_attempt_after_restart()
+    {
+        var clock = new ManualTime(Now);
+        var path = Path.Combine(Temp.Folder(), "queue.json");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<StepResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocking = new ScriptedStep(ImportStepKind.Translate, async (_, _, _) =>
+        {
+            started.TrySetResult();
+            return await release.Task;
+        });
+
+        var item = FileAt(ImportStepKind.Translate, ItemPhase.ServerWorking);
+        item.AlreadyImported = true;
+        string id = item.Id;
+
+        // Start the manual poll so Running + incremented Attempts is persisted, then simulate an abrupt process exit
+        // by cloning the persisted SQLite queue store before the in-flight poll completes.
+        var crashDir = Temp.Folder();
+        var crashCopy = Path.Combine(crashDir, "queue.json");
+        using (var queue = new ImportQueue(path, [blocking], time: clock))
+        {
+            queue.Add([item]);
+            queue.Recheck(id);
+            Assert.Equal(1, queue.Pump());
+            await started.Task;
+            foreach (var file in Directory.GetFiles(Path.GetDirectoryName(path)!, "queue.json.db*"))
+                File.Copy(file, Path.Combine(crashDir, Path.GetFileName(file)));
+            release.TrySetResult(StepResult.Later);
+            await Temp.WaitUntil(() => !queue.HasRunningSteps);
+        }
+
+        var resumedPoll = new ScriptedStep(ImportStepKind.Translate, (_, _, _) => Task.FromResult(StepResult.Later));
+        using var restored = new ImportQueue(crashCopy, [resumedPoll], time: clock);
+        var restoredItem = restored.Find(id)!;
+        Assert.Equal(2, restoredItem.CurrentStep!.Attempts);
+        Assert.True(restoredItem.CurrentStep.WaitingOnServer);
+        Assert.True(restoredItem.CurrentStep.RecheckRequested);
+
+        Assert.Equal(1, restored.Pump());
+        await Temp.WaitUntil(() => !restored.HasRunningSteps);
+        Assert.Equal(2, restoredItem.CurrentStep.Attempts);
+        Assert.Equal(Now.AddSeconds(30), restoredItem.NextAttemptAt);
+        Assert.Contains(restored.LogLines(id), l => l.Code == "server_working");
+    }
 }
