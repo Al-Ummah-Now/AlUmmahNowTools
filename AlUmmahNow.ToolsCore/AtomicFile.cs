@@ -14,6 +14,33 @@ internal static class AtomicFile
 
     public static void WriteBytes(string path, byte[] bytes) => WriteWith(path, temp => File.WriteAllBytes(temp, bytes));
 
+    /// <summary>
+    /// Reads all bytes while allowing overlapping atomic replacements (<c>File.Move(..., overwrite: true)</c>) on Windows.
+    /// Returns null if the file does not exist.
+    /// </summary>
+    public static byte[]? TryReadBytes(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(
+                path,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete);
+            using var buffer = new MemoryStream(stream.CanSeek && stream.Length is > 0 and <= int.MaxValue ? (int)stream.Length : 0);
+            stream.CopyTo(buffer);
+            return buffer.ToArray();
+        }
+        catch (FileNotFoundException)
+        {
+            return null;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return null;
+        }
+    }
+
     private static void WriteWith(string path, Action<string> write)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);

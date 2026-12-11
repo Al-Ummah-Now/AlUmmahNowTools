@@ -308,7 +308,7 @@ public sealed class TakeoutUploader
             {
                 token = await _token(ct).ConfigureAwait(false) ?? token;
             }
-            catch (AunException ex) when (ToolsSession.IsTransientAuthError(ex))
+            catch (AunException ex) when (!ToolsSession.IsSignedOutAuthError(ex))
             {
                 // Transient auth blip mid-upload: keep the current token for this chunk
             }

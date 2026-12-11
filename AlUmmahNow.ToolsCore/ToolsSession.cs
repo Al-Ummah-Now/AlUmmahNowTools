@@ -1,3 +1,6 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using AlUmmahNow.Core;
 
 namespace AlUmmahNow.ToolsCore;
@@ -15,6 +18,8 @@ public interface IAuthBackend : IDisposable
     ToolsAccount? Active();
     /// <summary>A fresh access token (refreshed by the core), or null when signed out</summary>
     Task<string?> AccessTokenAsync();
+    /// <summary>Forces a refresh of the active account's access token (e.g. after HTTP 401), or null when signed out</summary>
+    Task<string?> RefreshAccessTokenAsync() => AccessTokenAsync();
     Task SignOutAsync(string userId);
 }
 
@@ -170,9 +175,9 @@ public sealed class ToolsSession : IDisposable
         string? token;
         try
         {
-            token = await FetchAccessTokenAsync(ct).ConfigureAwait(false);
+            token = await FetchTokenAsync(() => _auth.AccessTokenAsync(), ct).ConfigureAwait(false);
         }
-        catch (AunException ex) when (IsTransientAuthError(ex))
+        catch (AunException ex) when (!IsSignedOutAuthError(ex))
         {
             Set(SessionState.Unreachable, null);
             return;
@@ -231,33 +236,50 @@ public sealed class ToolsSession : IDisposable
     /// <summary>
     /// A token for admin-api calls, or null when signed out.
     /// Concurrent callers are serialized so a rotating refresh token is never spent twice.
-    /// Transient auth, network, or token-store failures propagate so callers can retry instead of treating them as signed out.
+    /// Non-sign-out failures (network, server, storage, internal) propagate so callers can retry instead of treating them as signed out.
     /// </summary>
     public async Task<string?> AccessTokenAsync(CancellationToken ct = default)
     {
         try
         {
-            return await FetchAccessTokenAsync(ct).ConfigureAwait(false);
+            return await FetchTokenAsync(() => _auth.AccessTokenAsync(), ct).ConfigureAwait(false);
         }
-        catch (AunException ex) when (!IsTransientAuthError(ex))
+        catch (AunException ex) when (IsSignedOutAuthError(ex))
         {
             return null;
         }
     }
 
-    internal static bool IsTransientAuthError(AunException ex) => ex switch
+    /// <summary>
+    /// Forces a refresh of the active account's access token (e.g. after an early HTTP 401), or null when signed out.
+    /// Serialized with <see cref="AccessTokenAsync"/> so concurrent callers never spend a rotating refresh token twice.
+    /// </summary>
+    public async Task<string?> RefreshAccessTokenAsync(CancellationToken ct = default)
     {
-        AunException.Network or AunException.Offline or AunException.RateLimited or AunException.Storage => true,
-        AunException.Http http => http.status is 408 or 425 or >= 500,
+        try
+        {
+            return await FetchTokenAsync(() => _auth.RefreshAccessTokenAsync(), ct).ConfigureAwait(false);
+        }
+        catch (AunException ex) when (IsSignedOutAuthError(ex))
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Only genuine auth rejections (401 / invalid_grant) mean the user is signed out; all other errors are retryable/unreachable.</summary>
+    internal static bool IsSignedOutAuthError(AunException ex) => ex switch
+    {
+        AunException.Unauthorized => true,
+        AunException.Http http => http.status == 401,
         _ => false,
     };
 
-    private async Task<string?> FetchAccessTokenAsync(CancellationToken ct)
+    private async Task<string?> FetchTokenAsync(Func<Task<string?>> fetch, CancellationToken ct)
     {
         await _tokenGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await _auth.AccessTokenAsync().ConfigureAwait(false);
+            return await fetch().ConfigureAwait(false);
         }
         finally
         {
@@ -293,10 +315,16 @@ public sealed class CoreAuthBackend : IAuthBackend
     /// <summary>The client's registered loopback redirect (no port); each sign-in passes its own port</summary>
     public const string RegisteredRedirect = "http://127.0.0.1" + LoopbackRedirect.CallbackPath;
 
+    private const string ActiveKey = "aun/auth/active";
+    private const string AccountPrefix = "aun/auth/account/";
     private readonly AuthManager _manager;
+    private readonly ISecureStore _store;
+    private readonly object _storeGate = new();
+    private int _signingOut;
 
     public CoreAuthBackend(ToolsEnvironment environment, ISecureStore store)
     {
+        _store = store;
         _manager = new AuthManager(
             new AuthConfig(environment.Issuer.AbsoluteUri.TrimEnd('/'), environment.ClientId, RegisteredRedirect, Scopes, null, null, null),
             new SecureStorageAdapter(store));
@@ -318,7 +346,64 @@ public sealed class CoreAuthBackend : IAuthBackend
 
     public async Task<string?> AccessTokenAsync() => await _manager.AccessToken().ConfigureAwait(false);
 
-    public Task SignOutAsync(string userId) => _manager.SignOutAndRevoke(userId);
+    /// <summary>
+    /// Forces a refresh via aun-core's <see cref="AuthManager.AccessToken"/> by expiring the active account's
+    /// cached <c>expires_at_ms</c> in the store first (pinned aun-core 0.4.0-rc.7 does not expose a separate force-refresh FFI).
+    /// </summary>
+    public async Task<string?> RefreshAccessTokenAsync()
+    {
+        ExpireActiveToken();
+        return await _manager.AccessToken().ConfigureAwait(false);
+    }
+
+    public async Task SignOutAsync(string userId)
+    {
+        lock (_storeGate) _signingOut++;
+        try
+        {
+            await _manager.SignOutAndRevoke(userId).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_storeGate) _signingOut--;
+        }
+    }
 
     public void Dispose() => _manager.Dispose();
+
+    private void ExpireActiveToken()
+    {
+        SecureStorageAdapter.Guard(() =>
+        {
+            lock (_storeGate)
+            {
+                if (_signingOut > 0) return 0;
+                var activeBytes = _store.Get(ActiveKey);
+                if (activeBytes is not { Length: > 0 }) return 0;
+                var userId = Encoding.UTF8.GetString(activeBytes);
+                if (string.IsNullOrEmpty(userId)) return 0;
+                var accountKey = AccountPrefix + userId;
+                var accountBytes = _store.Get(accountKey);
+                if (accountBytes is not { Length: > 0 }) return 0;
+                JsonNode? parsed;
+                try
+                {
+                    parsed = JsonNode.Parse(accountBytes);
+                }
+                catch (JsonException)
+                {
+                    return 0;
+                }
+                if (parsed is not JsonObject root) return 0;
+                if (root["info"] is JsonObject info && info["needs_reauth"] is JsonValue nr && nr.TryGetValue<bool>(out var needsReauth) && needsReauth)
+                    return 0;
+                if (root["tokens"] is not JsonObject tokens) return 0;
+                if (tokens["refresh_token"] is not JsonValue rt || !rt.TryGetValue<string>(out var rtStr) || string.IsNullOrEmpty(rtStr))
+                    return 0;
+                tokens["expires_at_ms"] = 0L;
+                _store.Set(accountKey, JsonSerializer.SerializeToUtf8Bytes(root));
+                return 0;
+            }
+        });
+    }
 }

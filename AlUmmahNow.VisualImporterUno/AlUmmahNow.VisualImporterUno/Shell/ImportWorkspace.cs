@@ -28,11 +28,12 @@ public sealed class ImportWorkspace : IDisposable
         // The token of the session this workspace was made for, and none once the app has moved to another session:
         // a queue must never send one environment's token to another environment's APIs
         var session = Session = shell.Session;
+        Func<bool> isActive = () => !_disposed && ReferenceEquals(ShellState.Current.Session, session);
         Func<CancellationToken, Task<string?>> token = ct =>
-            _disposed || !ReferenceEquals(ShellState.Current.Session, session) ? Task.FromResult<string?>(null) : session.AccessTokenAsync(ct);
+            isActive() ? session.AccessTokenAsync(ct) : Task.FromResult<string?>(null);
         HttpMessageHandler? adminHandler = IsDemo ? new DemoImportServer() : null;
         // The server's error messages come in the app's language (admin-api's error envelope reads X-App-Locale)
-        Api = new ImportApiClient(Environment.AdminApi, token, adminHandler) { AppLocale = () => Loc.IsArabic ? "ar" : "en" };
+        Api = CreateApiClient(Environment, session, isActive, adminHandler, () => Loc.IsArabic ? "ar" : "en");
         // A YouTube source's Takeout files go up through the record's own upload (wiki TOOLS-ADMIN TA-9/TA-13)
         Takeout = new AlUmmahNow.ToolsCore.Social.TakeoutUploader(Api, new TusClient(), Environment.VideosApi, token);
         Reporter = new ErrorReporter(Api.ReportErrorsAsync, Release, () => shell.Preferences.Language);
@@ -89,6 +90,20 @@ public sealed class ImportWorkspace : IDisposable
             Queue.Start();
         }
 #endif
+    }
+
+    internal static ImportApiClient CreateApiClient(
+        ToolsEnvironment environment,
+        ToolsSession session,
+        Func<bool> isActive,
+        HttpMessageHandler? handler = null,
+        Func<string?>? appLocale = null)
+    {
+        Func<CancellationToken, Task<string?>> token = ct =>
+            isActive() ? session.AccessTokenAsync(ct) : Task.FromResult<string?>(null);
+        Func<CancellationToken, Task<string?>> refreshToken = ct =>
+            isActive() ? session.RefreshAccessTokenAsync(ct) : Task.FromResult<string?>(null);
+        return new ImportApiClient(environment.AdminApi, token, handler, refreshToken) { AppLocale = appLocale };
     }
 
     public ToolsEnvironment Environment { get; }

@@ -43,7 +43,7 @@ internal sealed class SecureStorageAdapter : SecureStorage
     public void Delete(string key) => Guard(() => { _store.Delete(key); return 0; });
     public string[] List(string prefix) => Guard(() => _store.List(prefix));
 
-    private static T Guard<T>(Func<T> f)
+    internal static T Guard<T>(Func<T> f)
     {
         try
         {
@@ -154,8 +154,8 @@ public sealed class DpapiSecureStore : ISecureStore
     {
         lock (_gate)
         {
-            var path = PathFor(key);
-            return File.Exists(path) ? ProtectedData.Unprotect(File.ReadAllBytes(path), null, DataProtectionScope.CurrentUser) : null;
+            var bytes = AtomicFile.TryReadBytes(PathFor(key));
+            return bytes is null ? null : ProtectedData.Unprotect(bytes, null, DataProtectionScope.CurrentUser);
         }
     }
 

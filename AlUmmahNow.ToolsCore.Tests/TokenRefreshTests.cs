@@ -1,4 +1,7 @@
 using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
 using AlUmmahNow.Core;
 using AlUmmahNow.ToolsCore;
 using AlUmmahNow.ToolsCore.Import;
@@ -245,17 +248,29 @@ public class TokenRefreshTests
         try
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+            var writes = 0;
             var writer = Task.Run(() =>
             {
                 var i = 0;
                 while (!cts.IsCancellationRequested)
-                    AtomicFile.WriteBytes(path, (i++ & 1) == 0 ? payloadB : payloadA);
+                {
+                    try
+                    {
+                        AtomicFile.WriteBytes(path, (i++ & 1) == 0 ? payloadB : payloadA);
+                        Interlocked.Increment(ref writes);
+                    }
+                    catch (Exception ex) when (OperatingSystem.IsWindows() && ex is IOException or UnauthorizedAccessException)
+                    {
+                        // Windows may still briefly reject an overlapping replace while a reader handle is open
+                    }
+                }
             });
             var readers = Enumerable.Range(0, 4).Select(_ => Task.Run(() =>
             {
                 while (!cts.IsCancellationRequested)
                 {
-                    var bytes = File.ReadAllBytes(path);
+                    var bytes = AtomicFile.TryReadBytes(path);
+                    Assert.NotNull(bytes);
                     Assert.Equal(4096, bytes.Length);
                     var first = bytes[0];
                     Assert.True(first is 0xAA or 0xBB);
@@ -264,6 +279,7 @@ public class TokenRefreshTests
             })).ToArray();
 
             await Task.WhenAll(readers.Prepend(writer));
+            Assert.True(writes > 0);
         }
         finally
         {
@@ -322,6 +338,9 @@ public class TokenRefreshTests
             new AunException.Network("connection reset"),
             new AunException.Offline(),
             new AunException.Storage("IOException: sharing violation"),
+            new AunException.Internal("token response: expected value at line 1 column 1"),
+            new AunException.Platform("native callback failed"),
+            new AunException.Http(425, "too_early", "auth too early"),
             new AunException.Http(503, "unavailable", "auth temporarily down"),
             new AunException.RateLimited(3000),
         ];
@@ -333,16 +352,24 @@ public class TokenRefreshTests
             Assert.True(ex.IsRetryable, $"Expected {err.GetType().Name} to produce a retryable error, got {ex.Status} {ex.Code}");
             Assert.NotEqual(401, ex.Status);
             Assert.NotEqual("signed_out", ex.Code);
+            if (err is AunException.Http { status: 425 })
+                Assert.Equal(425, ex.Status);
             if (err is AunException.RateLimited)
                 Assert.Equal(TimeSpan.FromSeconds(3), ex.RetryAfter);
         }
 
-        // Genuine sign-out (null or Unauthorized) still produces non-retryable 401 signed_out
+        // Genuine sign-out (null, Unauthorized, or HTTP 401) still produces non-retryable 401 signed_out
         auth.TokenError = new AunException.Unauthorized("invalid_grant");
         var unauth = await Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1", "ar", ["en"]));
         Assert.Equal(401, unauth.Status);
         Assert.Equal("signed_out", unauth.Code);
         Assert.False(unauth.IsRetryable);
+
+        auth.TokenError = new AunException.Http(401, "unauthorized", "revoked");
+        var http401 = await Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1", "ar", ["en"]));
+        Assert.Equal(401, http401.Status);
+        Assert.Equal("signed_out", http401.Code);
+        Assert.False(http401.IsRetryable);
 
         auth.TokenError = null;
         auth.Token = null;
@@ -359,7 +386,10 @@ public class TokenRefreshTests
         [
             new AunException.Network("dns"),
             new AunException.Offline(),
+            new AunException.Storage("keyring locked"),
+            new AunException.Internal("token response: invalid json"),
             new AunException.RateLimited(2000),
+            new AunException.Http(425, "too_early", "too early"),
             new AunException.Http(503, "down", "auth unavailable"),
         ];
 
@@ -379,6 +409,272 @@ public class TokenRefreshTests
             Assert.NotNull(session.Account);
             Assert.Empty(auth.SignedOut);
         }
+
+        // Genuine auth rejection still transitions to SignedOut
+        var rejectedAuth = new FakeAuth
+        {
+            Saved = new ToolsAccount("usr_1", "staff@example.org", "Staff"),
+            TokenError = new AunException.Unauthorized("invalid_grant"),
+        };
+        using var rejectedSession = new ToolsSession(
+            ToolsEnvironment.Qa,
+            rejectedAuth,
+            new AdminApiClient(ToolsEnvironment.Qa.AdminApi, new FakeHandler()),
+            new FakeBrowser(),
+            ("Signed in", "تم"));
+        await rejectedSession.RestoreAsync();
+        Assert.Equal(SessionState.SignedOut, rejectedSession.State);
+        Assert.Null(rejectedSession.Account);
+    }
+
+    [Fact]
+    public void Http_425_ImportApiException_is_retryable()
+    {
+        var ex = new ImportApiException(425, "auth_unreachable", "Too early");
+        Assert.True(ex.IsRetryable);
+        Assert.True(ImportQueue.IsRetryable(ex));
+    }
+
+    [Fact]
+    public async Task Concurrent_401s_share_429_rate_limit_outcome_and_allow_later_independent_retry()
+    {
+        var initialGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var initialSeen = 0;
+        var refreshCalls = 0;
+        var failWith429 = true;
+        var currentToken = "tok-old";
+
+        var handler = new AsyncHandler(async (req, ct) =>
+        {
+            var auth = req.Headers.Authorization?.Parameter;
+            if (auth == "tok-old")
+            {
+                if (Interlocked.Increment(ref initialSeen) == 2)
+                    initialGate.TrySetResult();
+                if (initialSeen <= 2)
+                    await initialGate.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                return FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Expired\"}");
+            }
+            return auth == "tok-new" ? TranslationsOk() : FakeHandler.Json(HttpStatusCode.Unauthorized, "{}");
+        });
+
+        var api = new ImportApiClient(
+            Admin,
+            _ => Task.FromResult<string?>(Volatile.Read(ref currentToken)),
+            handler,
+            refreshToken: async _ =>
+            {
+                await Task.Delay(30);
+                Interlocked.Increment(ref refreshCalls);
+                if (Volatile.Read(ref failWith429))
+                    throw new AunException.RateLimited(3000);
+                Volatile.Write(ref currentToken, "tok-new");
+                return "tok-new";
+            });
+
+        var t1 = Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1", "ar", ["en"]));
+        var t2 = Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-2", "ar", ["en"]));
+        var errors = await Task.WhenAll(t1, t2);
+
+        Assert.Equal(1, refreshCalls);
+        Assert.All(errors, ex =>
+        {
+            Assert.Equal(429, ex.Status);
+            Assert.True(ex.IsRetryable);
+            Assert.Equal(TimeSpan.FromSeconds(3), ex.RetryAfter);
+        });
+
+        // A later independent retry starts a new generation and is allowed to refresh again
+        Volatile.Write(ref failWith429, false);
+        var recovered = await api.RequestTranslationsAsync("item-3", "ar", ["en"]);
+        Assert.Equal(2, refreshCalls);
+        Assert.Equal("job-1", Assert.Single(recovered).JobId);
+    }
+
+    [Fact]
+    public async Task Concurrent_401s_share_425_null_and_unchanged_outcomes()
+    {
+        async Task<(ImportApiException[] Errors, int RefreshCalls)> RunPairAsync(Func<Task<string?>> refresh)
+        {
+            var initialGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var initialSeen = 0;
+            var refreshCalls = 0;
+
+            var handler = new AsyncHandler(async (req, ct) =>
+            {
+                if (Interlocked.Increment(ref initialSeen) == 2)
+                    initialGate.TrySetResult();
+                await initialGate.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                return FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Expired\"}");
+            });
+
+            var api = new ImportApiClient(
+                Admin,
+                _ => Task.FromResult<string?>("tok-old"),
+                handler,
+                refreshToken: async _ =>
+                {
+                    await Task.Delay(30);
+                    Interlocked.Increment(ref refreshCalls);
+                    return await refresh();
+                });
+
+            var errors = await Task.WhenAll(
+                Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1", "ar", ["en"])),
+                Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-2", "ar", ["en"])));
+            return (errors, refreshCalls);
+        }
+
+        var (tooEarlyErrors, tooEarlyCalls) = await RunPairAsync(() => Task.FromException<string?>(new AunException.Http(425, "too_early", "retry")));
+        Assert.Equal(1, tooEarlyCalls);
+        Assert.All(tooEarlyErrors, ex =>
+        {
+            Assert.Equal(425, ex.Status);
+            Assert.True(ex.IsRetryable);
+        });
+
+        var (nullErrors, nullCalls) = await RunPairAsync(() => Task.FromResult<string?>(null));
+        Assert.Equal(1, nullCalls);
+        Assert.All(nullErrors, ex => Assert.Equal(401, ex.Status));
+
+        var (unchangedErrors, unchangedCalls) = await RunPairAsync(() => Task.FromResult<string?>("tok-old"));
+        Assert.Equal(1, unchangedCalls);
+        Assert.All(unchangedErrors, ex => Assert.Equal(401, ex.Status));
+    }
+
+    [Fact]
+    public async Task CoreAuthBackend_forces_real_refresh_on_early_401_even_outside_skew_window()
+    {
+        var tokenRequests = new List<string>();
+        var port = FreeLoopbackPort();
+        var issuer = new Uri($"http://127.0.0.1:{port}");
+        using var listener = new HttpListener();
+        listener.Prefixes.Add(issuer.AbsoluteUri);
+        listener.Start();
+
+        using var serverCts = new CancellationTokenSource();
+        var serverTask = Task.Run(async () =>
+        {
+            while (!serverCts.IsCancellationRequested)
+            {
+                HttpListenerContext ctx;
+                try
+                {
+                    ctx = await listener.GetContextAsync().WaitAsync(serverCts.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (HttpListenerException)
+                {
+                    break;
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+
+                using var reader = new StreamReader(ctx.Request.InputStream, Encoding.UTF8);
+                var body = await reader.ReadToEndAsync(serverCts.Token);
+                lock (tokenRequests) tokenRequests.Add(body);
+
+                var reply = Encoding.UTF8.GetBytes("{\"access_token\":\"tok-refreshed-2\",\"refresh_token\":\"rt-2\",\"expires_in\":3600}");
+                ctx.Response.StatusCode = 200;
+                ctx.Response.ContentType = "application/json";
+                ctx.Response.ContentLength64 = reply.Length;
+                await ctx.Response.OutputStream.WriteAsync(reply, serverCts.Token);
+                ctx.Response.Close();
+            }
+        });
+
+        try
+        {
+            var store = new MemorySecureStore();
+            var futureExpiryMs = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
+            var storedAccount = JsonSerializer.SerializeToUtf8Bytes(new
+            {
+                info = new
+                {
+                    user_id = "usr_1",
+                    email = "staff@example.org",
+                    display_name = "Staff",
+                    avatar_url = (string?)null,
+                    active_channel_id = (string?)null,
+                    needs_reauth = false,
+                    added_at_ms = 1_000L,
+                    last_used_at_ms = 1_000L,
+                },
+                tokens = new
+                {
+                    access_token = "tok-cached-1",
+                    refresh_token = "rt-1",
+                    id_token = (string?)null,
+                    expires_at_ms = futureExpiryMs,
+                    scope = "openid profile email offline_access",
+                },
+            });
+            store.Set("aun/auth/active", Encoding.UTF8.GetBytes("usr_1"));
+            store.Set("aun/auth/account/usr_1", storedAccount);
+
+            var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
+            using var backend = new CoreAuthBackend(env, store);
+            using var session = new ToolsSession(
+                env,
+                backend,
+                new AdminApiClient(Admin, new FakeHandler()),
+                new FakeBrowser(),
+                ("Signed in", "تم"));
+
+            // Confirm cached token is outside skew and does NOT hit /token on normal AccessTokenAsync
+            Assert.Equal("tok-cached-1", await session.AccessTokenAsync());
+            Assert.Empty(tokenRequests);
+
+            var initialGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var initialSeen = 0;
+            var handler = new AsyncHandler(async (req, ct) =>
+            {
+                var auth = req.Headers.Authorization?.Parameter;
+                if (auth == "tok-cached-1")
+                {
+                    if (Interlocked.Increment(ref initialSeen) == 2)
+                        initialGate.TrySetResult();
+                    await initialGate.Task.WaitAsync(TimeSpan.FromSeconds(5), ct);
+                    return FakeHandler.Json(HttpStatusCode.Unauthorized, "{\"success\":false,\"code\":\"unauthorized\",\"error\":\"Early reject\"}");
+                }
+                if (auth == "tok-refreshed-2")
+                    return TranslationsOk();
+                return FakeHandler.Json(HttpStatusCode.Unauthorized, "{}");
+            });
+
+            // Wire ImportApiClient identically to ImportWorkspace
+            var api = new ImportApiClient(Admin, session.AccessTokenAsync, handler, session.RefreshAccessTokenAsync);
+            var results = await Task.WhenAll(
+                api.RequestTranslationsAsync("item-1", "ar", ["en"]),
+                api.RequestTranslationsAsync("item-2", "ar", ["en"]));
+
+            Assert.All(results, r => Assert.Equal("job-1", Assert.Single(r).JobId));
+            Assert.Single(tokenRequests);
+            Assert.Contains("grant_type=refresh_token", tokenRequests[0]);
+            Assert.Contains("refresh_token=rt-1", tokenRequests[0]);
+
+            // Refreshed token is persisted with a fresh expiry, so subsequent AccessTokenAsync uses cache without hitting /token
+            Assert.Equal("tok-refreshed-2", await session.AccessTokenAsync());
+            Assert.Single(tokenRequests);
+        }
+        finally
+        {
+            serverCts.Cancel();
+            listener.Stop();
+            await serverTask;
+        }
+    }
+
+    private static int FreeLoopbackPort()
+    {
+        using var tcp = new TcpListener(IPAddress.Loopback, 0);
+        tcp.Start();
+        return ((IPEndPoint)tcp.LocalEndpoint).Port;
     }
 
     [Fact]
