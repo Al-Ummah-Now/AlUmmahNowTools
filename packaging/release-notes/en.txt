@@ -1,3 +1,2 @@
-Imports waiting on the server now have Recheck and Recheck all actions so you can check status immediately instead of waiting for the next poll.
-Caption and thumbnail steps on already-uploaded videos now log the language, file size, and server outcome, and clear local rejection reasons.
-Fixed concurrent sign-in refreshes during translation and credential storage on Windows so active imports no longer fail with false sign-out errors.
+Al Ummah Now Tools now updates itself automatically inside the app regardless of how you installed it — including Windows Setup, Windows MSI, Windows portable ZIP, macOS DMG, and Linux tar.gz.
+Portable ZIP and tar.gz updates verify the signed release and replace the app files cleanly while keeping your own files in the folder untouched.
