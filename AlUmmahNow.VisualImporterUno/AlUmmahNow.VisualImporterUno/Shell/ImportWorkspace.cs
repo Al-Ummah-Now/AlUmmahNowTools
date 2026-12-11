@@ -21,7 +21,7 @@ public sealed class ImportWorkspace : IDisposable
     private static readonly Queue<(string Kind, Exception Error)> ScannerFailures = new();
     private volatile bool _disposed;
 
-    private ImportWorkspace(ShellState shell)
+    internal ImportWorkspace(ShellState shell)
     {
         Environment = shell.Session.Environment;
         IsDemo = shell.Demo is not null;

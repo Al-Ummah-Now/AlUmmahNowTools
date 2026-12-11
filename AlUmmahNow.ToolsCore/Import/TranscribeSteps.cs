@@ -138,7 +138,8 @@ public sealed class TranscribeStep : IImportStep
         }
         catch (ImportApiException ex) when (ex.Code == "quran_index_unavailable" || ex.IsRetryable)
         {
-            context.Log(LogLevel.Info, "quran_index_wait", "Waiting for the server's Quran index before transcribing", ex.Code);
+            if (item.CurrentStep?.WaitingOnServer != true)
+                context.Log(LogLevel.Info, "quran_index_wait", "Waiting for the server's Quran index before transcribing", ex.Code);
             context.Later(IndexRetry);
             return StepResult.Later;
         }

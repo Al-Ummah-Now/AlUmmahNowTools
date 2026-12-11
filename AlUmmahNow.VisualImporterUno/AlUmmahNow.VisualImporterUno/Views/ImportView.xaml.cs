@@ -253,7 +253,7 @@ public sealed partial class ImportView : Page
             row.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : GridLength.Auto;
             row.ColumnSpacing = narrow ? 0 : 12;
         }
-        // Pause all, Resume all, Remove all and Clear finished: under the title unless there is room beside it
+        // Stack the queue actions under the title unless there is room beside it
         var under = e.NewSize.Width < 960;
         Grid.SetRow(QueueActions, under ? 1 : 0);
         Grid.SetColumn(QueueActions, under ? 0 : 1);
@@ -515,6 +515,11 @@ public sealed partial class ImportView : Page
     private void Resume_Click(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { } row) ViewModel.Resume(row);
+    }
+
+    private void Recheck_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) ViewModel.Recheck(row);
     }
 
     private void Retry_Click(object sender, RoutedEventArgs e)
