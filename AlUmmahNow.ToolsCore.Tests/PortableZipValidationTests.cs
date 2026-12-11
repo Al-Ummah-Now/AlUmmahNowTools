@@ -186,17 +186,18 @@ public sealed class PortableZipValidationTests : IDisposable
         Assert.Contains("SystemDirectory", msiScript);
         Assert.Contains("msiexec.exe", msiScript);
         Assert.DoesNotContain("-FilePath 'msiexec.exe'", msiScript);
-        Assert.Contains("CreateDirectory($d,$sec)", msiScript);
-        Assert.Contains("CreateNew", msiScript);
-        Assert.Contains("FileShare]::None", msiScript);
+        Assert.Contains("CreateDirectory($d,$s)", msiScript);
+        Assert.Contains("$f::Open($m,1,2,0)", msiScript);
         Assert.Contains("TransformBlock", msiScript);
         Assert.Contains("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)", msiScript);
         Assert.Contains("INSTALLFOLDER=", msiScript);
+        Assert.Contains("AUN_UPD_READY", msiScript);
         Assert.Contains("-Verb RunAs", msiScript);
         Assert.Contains("1223", msiScript);
         Assert.Contains("System.InvalidOperationException", msiScript);
 
-        // Verify elevated command template has zero inner double quotes and stays strictly < 2080 chars with long paths
+        // Verify elevated command template has zero inner double quotes and stays strictly < 2080 chars
+        // even with long paths including a 173-character Arabic installation path (which expands ~2.67x in UTF-8 Base64)
         Assert.DoesNotContain('"', WindowsMsiInstaller.ElevatedCommandTemplate);
         var longPkg = @"C:\Users\AdministratorWithALongUserName\AppData\Local\AlUmmahNow\Tools\updates\staged\tools-2026.12.12-x64-extra-padding.msi";
         var longTarget = @"C:\Program Files\Al Ummah Now Organization\Custom Install Directory With Spaces\Al Ummah Now Tools\v2026\Runtime";
@@ -204,8 +205,15 @@ public sealed class PortableZipValidationTests : IDisposable
         Assert.True(longTarget.Length >= 110);
         var elevatedArgs = WindowsMsiInstaller.FormatElevatedArguments(longPkg, longTarget, 123_456_789, new string('a', 64));
         Assert.True(elevatedArgs.Length < 2080, $"Elevated -ArgumentList length {elevatedArgs.Length} exceeds 2080-char ShellExecute limit");
-        // Only the two outer double quotes wrapping -Command "..." may appear
         Assert.Equal(2, elevatedArgs.Count(c => c == '"'));
+
+        var arabicStaging = @"C:\Users\user\AppData\Local\AlUmmahNow\Tools\updates\tools-2026.12.12.99-x64-staging-pad.msi";
+        var arabicTarget = @"D:\برامج\" + new string('أ', 164);
+        Assert.Equal(92, arabicStaging.Length);
+        Assert.Equal(173, arabicTarget.Length);
+        var arabicElevatedArgs = WindowsMsiInstaller.FormatElevatedArguments(arabicStaging, arabicTarget, 123_456_789, new string('a', 64));
+        Assert.True(arabicElevatedArgs.Length < 2080, $"Arabic elevated -ArgumentList length {arabicElevatedArgs.Length} exceeds 2080-char ShellExecute limit");
+        Assert.Equal(2, arabicElevatedArgs.Count(c => c == '"'));
 
         var zipScript = PortableZipInstaller.BuildApplyScript();
         Assert.Contains("$env:AUN_UPD_PKG", zipScript);
@@ -235,6 +243,46 @@ public sealed class PortableZipValidationTests : IDisposable
         var psi = installer.BuildProcessStartInfo(Path.Combine(staging, "apply-update-test.ps1"), restart: true);
         Assert.Equal(artifact.Sha256, psi.Environment["AUN_UPD_SHA256"]);
         Assert.Equal("1", psi.Environment["AUN_UPD_RESTART"]);
+        Assert.False(string.IsNullOrWhiteSpace(psi.Environment["AUN_UPD_READY"]));
+    }
+
+    [Fact]
+    public void WaitForHelperLock_requires_per_run_ack_from_live_child_and_settles_stray_child_on_timeout()
+    {
+        if (OperatingSystem.IsWindows()) return; // uses /bin/sh for quick deterministic child processes
+
+        var staging = Path.Combine(_root, "handoff-staging");
+        PrivateFolder.Ensure(staging, _root);
+        var lockPath = Path.Combine(staging, AlUmmahNow.ToolsCore.Instance.InstallGuard.UpdaterLockFileName);
+        var runId = Guid.NewGuid().ToString("N");
+        var readyPath = Path.Combine(staging, $"apply-ready-{runId}.tmp");
+
+        // 1. Independent lock holder + already-exited child MUST throw (must not treat another holder as this helper)
+        using (var otherHolder = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            using var exitedChild = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", "-c 'exit 0'") { UseShellExecute = false })!;
+            exitedChild.WaitForExit(5000);
+            Assert.Throws<IOException>(() => StagedPackage.WaitForHelperLock(exitedChild, staging, readyPath, runId, TimeSpan.FromMilliseconds(300)));
+        }
+
+        // 2. Live child that never writes ready ack MUST time out, terminate the stray child, and throw
+        using var stuckChild = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", "-c 'sleep 30'") { UseShellExecute = false })!;
+        Assert.Throws<IOException>(() => StagedPackage.WaitForHelperLock(stuckChild, staging, readyPath, runId, TimeSpan.FromMilliseconds(200)));
+        Assert.True(stuckChild.HasExited, "Stray helper process must be settled before throwing on handoff timeout");
+
+        // 3. Live child holding applying.lock AND writing matching readyPath succeeds
+        using var liveHolder = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        File.WriteAllText(readyPath, runId);
+        using var goodChild = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("/bin/sh", "-c 'sleep 30'") { UseShellExecute = false })!;
+        try
+        {
+            StagedPackage.WaitForHelperLock(goodChild, staging, readyPath, runId, TimeSpan.FromSeconds(2));
+            Assert.False(goodChild.HasExited);
+        }
+        finally
+        {
+            try { goodChild.Kill(entireProcessTree: true); goodChild.WaitForExit(2000); } catch { }
+        }
     }
 
     [Fact]

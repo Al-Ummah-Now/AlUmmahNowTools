@@ -103,19 +103,22 @@ public sealed class LinuxTarInstaller : IUpdateInstaller
         PrivateFolder.Ensure(_stagingDir, _privateRoot);
         var runId = Guid.NewGuid().ToString("N");
         var scriptPath = Path.Combine(_stagingDir, $"apply-update-{runId}.sh");
+        var readyPath = Path.Combine(_stagingDir, $"apply-ready-{runId}.tmp");
         File.WriteAllText(scriptPath, BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(scriptPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
-        var startInfo = BuildProcessStartInfo(scriptPath, restart, runId);
+        var startInfo = BuildProcessStartInfo(scriptPath, restart, runId, readyPath: readyPath);
         using var process = Process.Start(startInfo) ?? throw new IOException("failed to start Linux tar.gz update helper");
-        StagedPackage.WaitForHelperLock(process, _stagingDir, TimeSpan.FromSeconds(3));
+        StagedPackage.WaitForHelperLock(process, _stagingDir, readyPath, runId, TimeSpan.FromSeconds(8));
     }
 
-    internal ProcessStartInfo BuildProcessStartInfo(string scriptPath, bool restart, string runId, int? parentPidOverride = null)
+    internal ProcessStartInfo BuildProcessStartInfo(string scriptPath, bool restart, string runId, int? parentPidOverride = null, string? readyPath = null)
     {
         if (_package is null || _artifact is null)
             throw new InvalidOperationException("no staged package");
+
+        readyPath ??= Path.Combine(_stagingDir, $"apply-ready-{runId}.tmp");
 
         var psi = new ProcessStartInfo("/bin/sh")
         {
@@ -128,6 +131,7 @@ public sealed class LinuxTarInstaller : IUpdateInstaller
         psi.Environment.Remove("AUN_UPD_LOCK_HELD");
         psi.Environment["AUN_UPD_PID"] = (parentPidOverride ?? Environment.ProcessId).ToString(CultureInfo.InvariantCulture);
         psi.Environment["AUN_UPD_LOCK"] = Path.Combine(_stagingDir, InstallGuard.UpdaterLockFileName);
+        psi.Environment["AUN_UPD_READY"] = readyPath;
         psi.Environment["AUN_UPD_PKG"] = _package.Path;
         psi.Environment["AUN_UPD_SIZE"] = _artifact.Size.ToString(CultureInfo.InvariantCulture);
         psi.Environment["AUN_UPD_SHA256"] = _artifact.Sha256.ToLowerInvariant();
@@ -204,6 +208,10 @@ os.execve("/bin/sh", ["/bin/sh", script_path], env)
     fi
 else
     exit 1
+fi
+
+if [ -n "${AUN_UPD_READY:-}" ] && [ -n "${AUN_UPD_RUN_ID:-}" ]; then
+    printf '%s\n' "$AUN_UPD_RUN_ID" > "$AUN_UPD_READY" 2>/dev/null || true
 fi
 
 MAX_ENTRIES=10000
@@ -324,6 +332,9 @@ cleanup_and_exit() {
     rm -rf "$WORK_DIR" 2>/dev/null
     rm -f "$AUN_UPD_PKG" 2>/dev/null
     rm -f "$AUN_UPD_SCRIPT" 2>/dev/null
+    if [ -n "${AUN_UPD_READY:-}" ]; then
+        rm -f "$AUN_UPD_READY" 2>/dev/null
+    fi
     if [ "$LOCK_FD_OPEN" -eq 1 ]; then
         exec 9>&- 2>/dev/null
     fi
@@ -331,7 +342,7 @@ cleanup_and_exit() {
         exe_path="$AUN_UPD_TARGET_DIR/$AUN_UPD_EXE_NAME"
         if [ -f "$exe_path" ] && [ ! -L "$exe_path" ] && [ -x "$exe_path" ]; then
             target_cd="$AUN_UPD_TARGET_DIR"
-            unset AUN_UPD_PID AUN_UPD_LOCK AUN_UPD_LOCK_HELD AUN_UPD_PKG AUN_UPD_SIZE AUN_UPD_SHA256 \
+            unset AUN_UPD_PID AUN_UPD_LOCK AUN_UPD_READY AUN_UPD_LOCK_HELD AUN_UPD_PKG AUN_UPD_SIZE AUN_UPD_SHA256 \
                   AUN_UPD_TARGET_DIR AUN_UPD_EXE_NAME AUN_UPD_STAGING_DIR \
                   AUN_UPD_SCRIPT AUN_UPD_RESTART AUN_UPD_RUN_ID
             (cd "$target_cd" && "$exe_path" >/dev/null 2>&1 &)
@@ -397,7 +408,7 @@ mkdir -p "$PAYLOAD_DIR" || cleanup_and_exit 1
 
 if command -v python3 >/dev/null 2>&1; then
     python3 -c '
-import os, sys, tarfile
+import os, stat, sys, tarfile
 
 pkg = sys.argv[1]
 payload = os.path.realpath(sys.argv[2])
@@ -461,7 +472,8 @@ with tarfile.open(pkg, "r:gz") as tf:
                 sys.exit(1)
         dst = os.path.join(payload, rel)
         if is_dir:
-            os.makedirs(dst, exist_ok=True)
+            # Do not materialize explicit empty directories: NEW_LIST installs only files and links,
+            # so omitting empty directories ensures symlink resolution checks the exact committed tree.
             continue
         non_dirs.add(rel)
         if m.issym():
@@ -525,10 +537,14 @@ for rel, linkname in symlinks:
 resolved_targets = []
 for rel, _ in symlinks:
     dst = os.path.join(payload, rel)
+    try:
+        st = os.stat(dst)
+    except OSError:
+        sys.exit(1)
+    if not stat.S_ISREG(st.st_mode):
+        sys.exit(1)
     resolved = os.path.realpath(dst)
     if resolved == payload or not resolved.startswith(payload + os.sep):
-        sys.exit(1)
-    if not os.path.exists(resolved):
         sys.exit(1)
     resolved_targets.append(os.path.relpath(resolved, payload).replace(os.sep, "/"))
 
@@ -547,7 +563,7 @@ else
     if [ "$member_count" -gt "$MAX_ENTRIES" ]; then
         cleanup_and_exit 1
     fi
-    declared_bytes=$(awk '{ if ($3 ~ /^[0-9]+$/) sum += $3 } END { printf "%.0f", sum + 0 }' "$WORK_DIR/verbose.txt")
+    declared_bytes=$(awk '{ sz = ($3 ~ /^[0-9]+$/ && $2 ~ /\//) ? $3 : ($5 ~ /^[0-9]+$/) ? $5 : ($3 ~ /^[0-9]+$/) ? $3 : 0; sum += sz } END { printf "%.0f", sum + 0 }' "$WORK_DIR/verbose.txt")
     if [ "$declared_bytes" -gt "$MAX_TOTAL_BYTES" ]; then
         cleanup_and_exit 1
     fi
@@ -579,21 +595,27 @@ else
         cleanup_and_exit 1
     fi
 
+    # Prune empty directories so symlinks are checked against the exact committed file/link tree
+    find "$PAYLOAD_DIR" -mindepth 1 -depth -type d -empty -delete 2>/dev/null || true
     payload_real=$(cd "$PAYLOAD_DIR" && pwd -P) || cleanup_and_exit 1
     find "$PAYLOAD_DIR" -type l > "$WORK_DIR/symlinks.txt" || cleanup_and_exit 1
     while IFS= read -r sl; do
         [ -n "$sl" ] || continue
         sl_target=$(readlink "$sl" 2>/dev/null) || cleanup_and_exit 1
         case "$sl_target" in
-            /*) cleanup_and_exit 1 ;;
+            /*|*/) cleanup_and_exit 1 ;;
         esac
+        # Kernel stat(2) check on the link itself rejects dangling links, missing/.. hops, and directory targets
+        if [ ! -f "$sl" ]; then
+            cleanup_and_exit 1
+        fi
         sl_parent=$(cd "$(dirname "$sl")" && cd "$(dirname "$sl_target")" 2>/dev/null && pwd -P) || cleanup_and_exit 1
         sl_resolved="$sl_parent/$(basename "$sl_target")"
         case "$sl_resolved" in
             "$payload_real"/*) ;;
             *) cleanup_and_exit 1 ;;
         esac
-        if [ ! -e "$sl_resolved" ]; then
+        if [ ! -f "$sl_resolved" ]; then
             cleanup_and_exit 1
         fi
         printf '%s\n' "${sl_resolved#"$payload_real/"}" >> "$SYMLINK_TARGETS_LIST"
@@ -617,8 +639,8 @@ while IFS= read -r ref_rel; do
     assert_safe_target_path "$ref_rel" 1 || cleanup_and_exit 1
 done < "$SYMLINK_TARGETS_LIST"
 
-# 5. Read prior manifest (rejecting symlink, ignoring any traversal/rooted entries)
-if [ -L "$MANIFEST_PATH" ]; then
+# 5. Read prior manifest (rejecting symlink or directory, ignoring any traversal/rooted entries)
+if [ -L "$MANIFEST_PATH" ] || [ -d "$MANIFEST_PATH" ]; then
     cleanup_and_exit 1
 fi
 if [ -f "$MANIFEST_PATH" ]; then
@@ -682,11 +704,13 @@ while IFS= read -r rel; do
     fi
 done < "$PRIOR_LIST"
 
-if [ -L "$MANIFEST_PATH" ] || [ -e "$MANIFEST_TMP" ] || [ -L "$MANIFEST_TMP" ]; then
+if [ -L "$MANIFEST_PATH" ] || [ -d "$MANIFEST_PATH" ] || [ -e "$MANIFEST_TMP" ] || [ -L "$MANIFEST_TMP" ]; then
     cleanup_and_exit 1
 fi
-(set -C; cat "$NEW_LIST" > "$MANIFEST_TMP") || cleanup_and_exit 1
+# Exclusively create MANIFEST_TMP first and mark ownership immediately so a short write still cleans up on rollback
+(set -C; : > "$MANIFEST_TMP") || cleanup_and_exit 1
 MANIFEST_TMP_CREATED=1
+cat "$NEW_LIST" > "$MANIFEST_TMP" || cleanup_and_exit 1
 mv -f "$MANIFEST_TMP" "$MANIFEST_PATH" || cleanup_and_exit 1
 MANIFEST_TMP_CREATED=0
 COMMITTED=1

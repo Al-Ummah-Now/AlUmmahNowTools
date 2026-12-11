@@ -92,18 +92,23 @@ public sealed class WindowsMsiInstaller : IUpdateInstaller
         _onHandOverLog?.Invoke($"handed over {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}");
 #endif
         PrivateFolder.Ensure(_stagingDir, _privateRoot);
-        var scriptPath = Path.Combine(_stagingDir, $"apply-update-{Guid.NewGuid():N}.ps1");
+        var runId = Guid.NewGuid().ToString("N");
+        var scriptPath = Path.Combine(_stagingDir, $"apply-update-{runId}.ps1");
+        var readyPath = Path.Combine(_stagingDir, $"apply-ready-{runId}.tmp");
         File.WriteAllText(scriptPath, BuildApplyScript(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
 
-        var startInfo = BuildProcessStartInfo(scriptPath, restart);
+        var startInfo = BuildProcessStartInfo(scriptPath, restart, runId, readyPath);
         using var process = Process.Start(startInfo) ?? throw new IOException("failed to start MSI update helper");
-        StagedPackage.WaitForHelperLock(process, _stagingDir, TimeSpan.FromSeconds(3));
+        StagedPackage.WaitForHelperLock(process, _stagingDir, readyPath, runId, TimeSpan.FromSeconds(8));
     }
 
-    internal ProcessStartInfo BuildProcessStartInfo(string scriptPath, bool restart)
+    internal ProcessStartInfo BuildProcessStartInfo(string scriptPath, bool restart, string? runId = null, string? readyPath = null)
     {
         if (_package is null || _artifact is null)
             throw new InvalidOperationException("no staged package");
+
+        runId ??= Guid.NewGuid().ToString("N");
+        readyPath ??= Path.Combine(_stagingDir, $"apply-ready-{runId}.tmp");
 
         var systemPowerShell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
         var powerShell = File.Exists(systemPowerShell) ? systemPowerShell : "powershell.exe";
@@ -125,6 +130,8 @@ public sealed class WindowsMsiInstaller : IUpdateInstaller
 
         psi.Environment["AUN_UPD_PID"] = Environment.ProcessId.ToString(CultureInfo.InvariantCulture);
         psi.Environment["AUN_UPD_LOCK"] = Path.Combine(_stagingDir, InstallGuard.UpdaterLockFileName);
+        psi.Environment["AUN_UPD_READY"] = readyPath;
+        psi.Environment["AUN_UPD_RUN_ID"] = runId;
         psi.Environment["AUN_UPD_PKG"] = _package.Path;
         psi.Environment["AUN_UPD_SIZE"] = _artifact.Size.ToString(CultureInfo.InvariantCulture);
         psi.Environment["AUN_UPD_SHA256"] = _artifact.Sha256.ToLowerInvariant();
@@ -141,28 +148,22 @@ public sealed class WindowsMsiInstaller : IUpdateInstaller
     /// </summary>
     internal const string ElevatedCommandTemplate =
         "$ErrorActionPreference='Stop';"
-        + "$u=[Text.Encoding]::UTF8;$p=$u.GetString([Convert]::FromBase64String('__PKG__'));$t=$u.GetString([Convert]::FromBase64String('__TGT__'));"
-        + "$f=[IO.File];$d=$env:SystemRoot+'\\Temp\\aun-'+[Guid]::NewGuid().ToString('N');"
+        + "$g={param($v)[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($v))};"
+        + "$p=&$g '__PKG__';$t=&$g '__TGT__';$f=[IO.File];$z=[long]__SIZE__;"
+        + "$d=$env:SystemRoot+'\\Temp\\aun-'+[Guid]::NewGuid().ToString('N');"
         + "if(Test-Path -LiteralPath $d){exit 2};"
-        + "$sec=New-Object Security.AccessControl.DirectorySecurity;"
-        + "$sec.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)');"
-        + "$ec=1;"
-        + "try{"
-        + "[void][IO.Directory]::CreateDirectory($d,$sec);"
-        + "if(($f::GetAttributes($d) -band 1024) -ne 0){throw 'rp'};"
-        + "if(!(Test-Path -LiteralPath $p -PathType Leaf) -or (($f::GetAttributes($p) -band 1024) -ne 0)){throw 'src'};"
-        + "$m=$d+'\\u.msi';"
-        + "$sh=[Security.Cryptography.SHA256]::Create();"
-        + "$n=[long]0;$b=New-Object byte[] 65536;"
-        + "$in=$f::Open($p,[IO.FileMode]::Open,1,1);"
-        + "try{$out=$f::Open($m,[IO.FileMode]::CreateNew,2,[IO.FileShare]::None);"
-        + "try{while(($r=$in.Read($b,0,$b.Length)) -gt 0){$n+=$r;if($n -gt __SIZE__){throw 'sz'};$out.Write($b,0,$r);[void]$sh.TransformBlock($b,0,$r,$b,0)};[void]$sh.TransformFinalBlock($b,0,0)}finally{$out.Dispose()}}finally{$in.Dispose()};"
-        + "$h=([BitConverter]::ToString($sh.Hash) -replace '-','').ToLowerInvariant();$sh.Dispose();"
-        + "if($n -ne __SIZE__ -or $h -ne '__SHA__'){throw 'sha'};"
-        + "$q=[char]34;$mx=[Environment]::SystemDirectory+'\\msiexec.exe';"
-        + "$ec=(Start-Process -FilePath $mx -ArgumentList ('/i '+$q+$m+$q+' INSTALLFOLDER='+$q+$t+$q+' /passive /norestart') -Wait -PassThru).ExitCode"
-        + "}finally{try{[IO.Directory]::Delete($d,$true)}catch{}};"
-        + "exit $ec";
+        + "$s=[Security.AccessControl.DirectorySecurity]::new();"
+        + "$s.SetSecurityDescriptorSddlForm('D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)');"
+        + "$x=1;$h=$null;try{"
+        + "[void][IO.Directory]::CreateDirectory($d,$s);"
+        + "if(($f::GetAttributes($d) -band 1024) -or !$f::Exists($p) -or ($f::GetAttributes($p) -band 1024)){throw 1};"
+        + "$m=$d+'\\u.msi';$h=[Security.Cryptography.SHA256]::Create();$n=[long]0;$b=[byte[]]::new(65536);"
+        + "$i=$f::Open($p,3,1,1);try{$o=$f::Open($m,1,2,0);"
+        + "try{while(($r=$i.Read($b,0,65536)) -gt 0){if(($n+=$r) -gt $z){throw 2};$o.Write($b,0,$r);[void]$h.TransformBlock($b,0,$r,$b,0)};[void]$h.TransformFinalBlock($b,0,0)}finally{$o.Dispose()}}finally{$i.Dispose()};"
+        + "$a=-join($h.Hash|%{'{0:x2}' -f $_});"
+        + "if($n -ne $z -or $a -ne '__SHA__'){throw 3};"
+        + "$q=[char]34;$x=(Start-Process ([Environment]::SystemDirectory+'\\msiexec.exe') ('/i '+$q+$m+$q+' INSTALLFOLDER='+$q+$t+$q+' /passive /norestart') -Wait -PassThru).ExitCode"
+        + "}finally{if($h){$h.Dispose()};try{[IO.Directory]::Delete($d,$true)}catch{}};exit $x";
 
     /// <summary>Formats the exact elevated <c>-ArgumentList</c> string for unit-testing length and quoting invariants.</summary>
     internal static string FormatElevatedArguments(string pkgPath, string targetDirTrimmed, long expectedSize, string expectedSha)
@@ -191,6 +192,8 @@ $ErrorActionPreference = 'Stop'
 
 $parentPid = [int]$env:AUN_UPD_PID
 $lockPath = $env:AUN_UPD_LOCK
+$readyPath = $env:AUN_UPD_READY
+$runId = $env:AUN_UPD_RUN_ID
 $pkgPath = $env:AUN_UPD_PKG
 $expectedSize = [long]$env:AUN_UPD_SIZE
 $expectedSha = $env:AUN_UPD_SHA256.ToLowerInvariant()
@@ -208,6 +211,11 @@ try {
         [System.IO.FileShare]::None)
 } catch {
     exit 0
+}
+if ($readyPath -and $runId) {
+    try {
+        [System.IO.File]::WriteAllText($readyPath, $runId, (New-Object System.Text.UTF8Encoding($false)))
+    } catch { }
 }
 
 $shouldRelaunch = $false
@@ -257,6 +265,9 @@ try {
         throw "Unexpected quote in elevated command"
     }
     $psArgs = '-NoProfile -NonInteractive -WindowStyle Hidden -Command "' + $elevatedCmd + '"'
+    if ($psArgs.Length -gt 2080) {
+        throw "Elevated command exceeds shell length limit"
+    }
     try {
         $proc = Start-Process -FilePath $sysPs -ArgumentList $psArgs -Verb RunAs -Wait -PassThru
         if ($proc -and ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq 3010 -or $proc.ExitCode -eq 1602)) {
@@ -274,6 +285,7 @@ try {
 } finally {
     Remove-Item -LiteralPath $pkgPath -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $scriptPath -Force -ErrorAction SilentlyContinue
+    if ($readyPath) { Remove-Item -LiteralPath $readyPath -Force -ErrorAction SilentlyContinue }
     if ($lockStream) {
         $lockStream.Dispose()
     }

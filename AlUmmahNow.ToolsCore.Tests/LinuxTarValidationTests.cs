@@ -508,8 +508,70 @@ public sealed class LinuxTarValidationTests : IDisposable
         Assert.Equal("do-not-clobber-linux", File.ReadAllText(preExistingTmp));
         Assert.Equal("#!/bin/sh\necho v1\n", File.ReadAllText(Path.Combine(target, ExeName)));
 
-        // 3. Forged inherited AUN_UPD_LOCK_HELD=1 without open fd 9 fails closed and BuildProcessStartInfo strips it
+        // 3. Existing directory named .aun-portable-files.txt must fail and roll back cleanly (never move temp inside dir)
         File.Delete(preExistingTmp);
+        var manifestAsDir = Path.Combine(target, PortableArchiveValidator.ManifestFileName);
+        Directory.CreateDirectory(manifestAsDir);
+        await installer.StageAsync(goodTar, new CoreRelease("2026.12.12", "v2026.12.12", "", "", [goodArtifact]), goodArtifact, CancellationToken.None);
+        var runIdDir = Guid.NewGuid().ToString("N");
+        var scriptPathDir = Path.Combine(staging, $"apply-update-{runIdDir}.sh");
+        File.WriteAllText(scriptPathDir, LinuxTarInstaller.BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(false));
+        File.SetUnixFileMode(scriptPathDir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        using (var pDir = Process.Start(installer.BuildProcessStartInfo(scriptPathDir, restart: false, runIdDir, parentPidOverride: 0))!)
+        {
+            pDir.WaitForExit(30_000);
+            Assert.NotEqual(0, pDir.ExitCode);
+        }
+        Assert.Empty(Directory.GetFiles(manifestAsDir));
+        Assert.Equal("#!/bin/sh\necho v1\n", File.ReadAllText(Path.Combine(target, ExeName)));
+        Directory.Delete(manifestAsDir);
+
+        // 4. Symlinks to explicit empty directories OR missing/../exe must be rejected by BOTH C# validator and live POSIX helper
+        var emptyDirLinkTar = CreateTarGz("empty-dir-link.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "#!/bin/sh\necho v2\n");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "empty-dir/"));
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "dir-link") { LinkName = "empty-dir" });
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(emptyDirLinkTar, ExeName)).Reason);
+
+        var missingParentLinkTar = CreateTarGz("missing-parent-link.tar.gz", w =>
+        {
+            AddFile(w, ExeName, "#!/bin/sh\necho v2\n");
+            w.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "bad-hop") { LinkName = $"missing/../{ExeName}" });
+        });
+        Assert.Equal("bad_manifest", Assert.Throws<UpdateVerificationException>(() => PortableArchiveValidator.ValidateTarGz(missingParentLinkTar, ExeName)).Reason);
+
+        foreach (var badTar in new[] { emptyDirLinkTar, missingParentLinkTar })
+        {
+            var badArt = ArtifactFor(badTar);
+            var stagedBad = Path.Combine(staging, Path.GetFileName(badTar));
+            File.Copy(badTar, stagedBad, overwrite: true);
+            var badRun = Guid.NewGuid().ToString("N");
+            var badScript = Path.Combine(staging, $"apply-update-{badRun}.sh");
+            File.WriteAllText(badScript, LinuxTarInstaller.BuildApplyScript().Replace("\r\n", "\n"), new UTF8Encoding(false));
+            File.SetUnixFileMode(badScript, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var badPsi = new ProcessStartInfo("/bin/sh") { UseShellExecute = false, WorkingDirectory = staging };
+            badPsi.ArgumentList.Add(badScript);
+            badPsi.Environment.Remove("AUN_UPD_LOCK_HELD");
+            badPsi.Environment["AUN_UPD_PID"] = "0";
+            badPsi.Environment["AUN_UPD_LOCK"] = Path.Combine(staging, "applying.lock");
+            badPsi.Environment["AUN_UPD_PKG"] = stagedBad;
+            badPsi.Environment["AUN_UPD_SIZE"] = badArt.Size.ToString();
+            badPsi.Environment["AUN_UPD_SHA256"] = badArt.Sha256;
+            badPsi.Environment["AUN_UPD_TARGET_DIR"] = target;
+            badPsi.Environment["AUN_UPD_EXE_NAME"] = ExeName;
+            badPsi.Environment["AUN_UPD_STAGING_DIR"] = staging;
+            badPsi.Environment["AUN_UPD_SCRIPT"] = badScript;
+            badPsi.Environment["AUN_UPD_RESTART"] = "0";
+            badPsi.Environment["AUN_UPD_RUN_ID"] = badRun;
+            using var pBad = Process.Start(badPsi)!;
+            pBad.WaitForExit(30_000);
+            Assert.NotEqual(0, pBad.ExitCode);
+            Assert.Equal("#!/bin/sh\necho v1\n", File.ReadAllText(Path.Combine(target, ExeName)));
+        }
+
+        // 5. BuildProcessStartInfo strips inherited AUN_UPD_LOCK_HELD; forged AUN_UPD_LOCK_HELD=1 fails closed on python3 fallback (PATH without flock)
         await installer.StageAsync(goodTar, new CoreRelease("2026.12.12", "v2026.12.12", "", "", [goodArtifact]), goodArtifact, CancellationToken.None);
         var runId3 = Guid.NewGuid().ToString("N");
         var scriptPath3 = Path.Combine(staging, $"apply-update-{runId3}.sh");
@@ -523,7 +585,25 @@ public sealed class LinuxTarValidationTests : IDisposable
             var checkedPsi = installer.BuildProcessStartInfo(scriptPath3, restart: false, runId3, parentPidOverride: 0);
             Assert.False(checkedPsi.Environment.ContainsKey("AUN_UPD_LOCK_HELD"));
 
-            // Now explicitly forge AUN_UPD_LOCK_HELD=1 without fd 9 open: helper MUST exit non-zero and not touch target
+            // Build a restricted PATH containing python3 and core tools but excluding flock so Linux exercises the python3 branch too
+            var noFlockBin = Path.Combine(_root, "no-flock-bin");
+            Directory.CreateDirectory(noFlockBin);
+            foreach (var tool in new[] { "python3", "sh", "rm", "mkdir", "cp", "mv", "cat", "find", "sed", "sort", "wc", "tr", "awk", "grep", "dirname", "basename", "tar", "du", "sha256sum", "shasum", "readlink", "sleep", "kill" })
+            {
+                foreach (var dir in new[] { "/usr/bin", "/bin", "/usr/local/bin", "/opt/homebrew/bin" })
+                {
+                    var candidate = Path.Combine(dir, tool);
+                    var link = Path.Combine(noFlockBin, tool);
+                    if (File.Exists(candidate) && !File.Exists(link))
+                    {
+                        File.CreateSymbolicLink(link, candidate);
+                        break;
+                    }
+                }
+            }
+
+            // Explicitly forge AUN_UPD_LOCK_HELD=1 without fd 9 open under the python3 fallback: MUST exit non-zero and not touch target
+            checkedPsi.Environment["PATH"] = noFlockBin;
             checkedPsi.Environment["AUN_UPD_LOCK_HELD"] = "1";
             using var p3 = Process.Start(checkedPsi)!;
             p3.WaitForExit(30_000);

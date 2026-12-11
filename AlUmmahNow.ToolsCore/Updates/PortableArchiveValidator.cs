@@ -145,7 +145,6 @@ public static class PortableArchiveValidator
         var seenCaseInsensitive = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var symlinks = new Dictionary<string, string>(StringComparer.Ordinal);
         var regularFiles = new Dictionary<string, long>(StringComparer.Ordinal);
-        var directories = new HashSet<string>(StringComparer.Ordinal);
         var hardLinkPaths = new HashSet<string>(StringComparer.Ordinal);
         var hardLinks = new List<(string Path, string LinkName)>();
         var allEntries = new List<string>();
@@ -231,7 +230,6 @@ public static class PortableArchiveValidator
 
                 if (isDir)
                 {
-                    directories.Add(normalized);
                     continue;
                 }
 
@@ -270,13 +268,15 @@ public static class PortableArchiveValidator
                     throw new UpdateVerificationException("bad_manifest");
             }
 
-            // Record implicit parent directories created by valid entries (none of which can be in nonDirAncestors)
-            foreach (var p in allEntries)
+            // Record directories that will actually exist in the committed installation (parents of installed files/links;
+            // explicit empty directories are not part of NEW_LIST and therefore must not be symlink referents or traversal hops).
+            var installedDirs = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var p in files)
             {
                 var idx = p.IndexOf('/');
                 while (idx > 0)
                 {
-                    directories.Add(p[..idx]);
+                    installedDirs.Add(p[..idx]);
                     idx = p.IndexOf('/', idx + 1);
                 }
             }
@@ -296,20 +296,17 @@ public static class PortableArchiveValidator
                     throw new UpdateVerificationException("bad_manifest");
             }
 
-            // 3. Resolve every symlink step-by-step through the archive's symlink table (with cycle & depth guard)
-            //    and require the resolved target to be a known existing regular file, hardlink, or directory in the archive
+            // 3. Resolve every symlink step-by-step through the archive's symlink table (with cycle & depth guard),
+            //    requiring every intermediate traversed directory to exist in the committed installation and the
+            //    final target to be an existing regular file or hardlink in the archive (never a directory or dangling path).
             foreach (var (linkPath, linkTarget) in symlinks)
             {
-                var resolvedSegments = ResolveTarSymlink(linkPath, linkTarget, symlinks, depth: 0);
+                var resolvedSegments = ResolveTarSymlink(linkPath, linkTarget, symlinks, installedDirs, depth: 0);
                 if (resolvedSegments.Count == 0)
                     throw new UpdateVerificationException("bad_manifest");
                 var resolvedPath = string.Join('/', resolvedSegments);
-                if (!regularFiles.ContainsKey(resolvedPath)
-                    && !hardLinkPaths.Contains(resolvedPath)
-                    && !directories.Contains(resolvedPath))
-                {
+                if (!regularFiles.ContainsKey(resolvedPath) && !hardLinkPaths.Contains(resolvedPath))
                     throw new UpdateVerificationException("bad_manifest");
-                }
             }
         }
         catch (UpdateVerificationException)
@@ -326,25 +323,37 @@ public static class PortableArchiveValidator
         return files;
     }
 
-    private static List<string> ResolveTarSymlink(string linkPath, string linkTarget, Dictionary<string, string> symlinks, int depth)
+    private static List<string> ResolveTarSymlink(
+        string linkPath,
+        string linkTarget,
+        Dictionary<string, string> symlinks,
+        HashSet<string> installedDirs,
+        int depth)
     {
         if (depth > MaxSymlinkResolutionDepth)
             throw new UpdateVerificationException("bad_manifest");
         if (string.IsNullOrEmpty(linkTarget)
             || linkTarget.IndexOfAny(['\0', '\r', '\n', '\\']) >= 0
-            || linkTarget.StartsWith('/'))
+            || linkTarget.StartsWith('/')
+            || linkTarget.EndsWith('/'))
             throw new UpdateVerificationException("bad_manifest");
 
         var currentSegments = linkPath.Split('/').ToList();
         currentSegments.RemoveAt(currentSegments.Count - 1);
 
         var targetParts = linkTarget.Split('/');
-        foreach (var part in targetParts)
+        for (var i = 0; i < targetParts.Length; i++)
         {
+            var part = targetParts[i];
+            var hasMore = i < targetParts.Length - 1;
             if (part.Length == 0 || part == ".") continue;
             if (part == "..")
             {
                 if (currentSegments.Count == 0)
+                    throw new UpdateVerificationException("bad_manifest");
+                // The OS kernel requires the directory being ascended from to actually exist on disk.
+                var curDir = string.Join('/', currentSegments);
+                if (!installedDirs.Contains(curDir))
                     throw new UpdateVerificationException("bad_manifest");
                 currentSegments.RemoveAt(currentSegments.Count - 1);
                 continue;
@@ -356,7 +365,12 @@ public static class PortableArchiveValidator
             var candidate = string.Join('/', currentSegments);
             if (symlinks.TryGetValue(candidate, out var nestedTarget))
             {
-                currentSegments = ResolveTarSymlink(candidate, nestedTarget, symlinks, depth + 1);
+                currentSegments = ResolveTarSymlink(candidate, nestedTarget, symlinks, installedDirs, depth + 1);
+            }
+            else if (hasMore && targetParts[i + 1] != ".." && !installedDirs.Contains(candidate))
+            {
+                // Non-terminal component that is neither a symlink nor a committed directory cannot be traversed.
+                throw new UpdateVerificationException("bad_manifest");
             }
         }
 
