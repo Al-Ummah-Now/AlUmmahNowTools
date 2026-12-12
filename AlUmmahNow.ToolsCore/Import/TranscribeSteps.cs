@@ -315,7 +315,7 @@ public sealed class TranslateStep : IImportStep
         {
             (source, done, since) = (transcript.Language, transcript.Translations, transcript.SentAt ?? _time.GetUtcNow());
         }
-        else if (SiteLanguages.FirstOrDefault(captions.Contains) is { } own)
+        else if (ImportMetadata.TranslationSource(captions, SiteLanguages) is { } own)
         {
             // The file's own captions, published by the Attach step: the server translates from the published track
             if (item.TranslateSince is null)
@@ -330,7 +330,8 @@ public sealed class TranslateStep : IImportStep
             return StepResult.Skipped;
         }
         // Never over a language the file already brings captions in
-        var wanted = SiteLanguages.Where(l => l != source && !captions.Contains(l) && !done.Contains(l)).ToList();
+        var present = captions.Select(ImportMetadata.BaseLanguage).ToHashSet();
+        var wanted = SiteLanguages.Where(l => l != ImportMetadata.BaseLanguage(source) && !present.Contains(l) && !done.Contains(l)).ToList();
         if (wanted.Count == 0) return done.Count > 0 ? StepResult.Done : StepResult.Skipped;
 
         var results = await _api.RequestTranslationsAsync(item.ServerItemId, source, wanted, ct).ConfigureAwait(false);

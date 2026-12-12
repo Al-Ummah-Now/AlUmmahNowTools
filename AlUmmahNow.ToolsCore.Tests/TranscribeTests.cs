@@ -472,18 +472,20 @@ public class TranslateStepTests
         "/videos/a.mp4", 1, 0, "video/mp4", languages.Select(l => new CaptionFile(l, "/videos/a." + l + ".srt")).ToArray(),
         null, null, null, new ImportMetadata { FallbackTitle = "a" }, Array.Empty<ScanNote>());
 
-    [Fact]
-    public async Task The_files_own_arabic_captions_are_translated_into_english_from_the_published_track()
+    [Theory]
+    [InlineData("ar")]
+    [InlineData("ar-eg-orig")]
+    public async Task The_files_own_arabic_captions_are_translated_into_english_from_the_published_track(string language)
     {
         var (item, server, api, time) = Setup();
         item.Transcript = null;
-        item.Video = WithCaptions("ar");
+        item.Video = WithCaptions(language);
         server.Translations["en"] = new Queue<string?>(["video_not_ready", null]);
         var step = new TranslateStep(api, time);
 
         var context = new RecordingContext();
         Assert.Equal(StepResult.Later, await step.RunAsync(item, context, default));
-        Assert.Equal("ar", server.TranslationBody!["sourceLanguage"]!.GetValue<string>());
+        Assert.Equal(language, server.TranslationBody!["sourceLanguage"]!.GetValue<string>());
         Assert.Equal(["en"], server.TranslationBody["languages"]!.AsArray().Select(n => n!.GetValue<string>()));
         Assert.Equal(time.Now, item.TranslateSince);
 

@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using AlUmmahNow.ToolsCore.Import.Sources;
 
 namespace AlUmmahNow.ToolsCore.Import;
@@ -7,8 +6,6 @@ namespace AlUmmahNow.ToolsCore.Import;
 /// <summary>One thumbnail or caption language for a video the server already received.</summary>
 public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind, SourceAccess? source = null) : IImportStep
 {
-    // A valid BOM-encoded UTF-32 file with MaxCaptionChars BMP characters is 4 bytes/char + 4-byte BOM.
-    private const long MaxCaptionEncodedBytes = (long)AttachStep.MaxCaptionChars * 4 + 4;
     private readonly SourceAccess _source = source ?? SourceAccess.Default;
 
     public ImportStepKind Kind => kind;
@@ -34,27 +31,16 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         else
         {
             var file = item.Video.Captions.Single(c => c.Language == step.CaptionLanguage);
-            byte[] bytes;
-            var stream = _source.Open(file.Path, null, null, context);
-            await using (stream.ConfigureAwait(false))
+            try
             {
-                var size = await stream.SizeAsync(ct).ConfigureAwait(false);
-                if (size == 0)
-                    throw new StepFailedException("invalid_caption", "The caption file is empty", retryable: false);
-                if (size > MaxCaptionEncodedBytes)
-                    throw new StepFailedException("invalid_caption", FormatCaptionLimit(size), retryable: false);
-                bytes = new byte[size];
-                await stream.ReadExactlyAsync(bytes, ct).ConfigureAwait(false);
+                var (text, size) = await CaptionText.ReadAsync(_source, file.Path, context, ct).ConfigureAwait(false);
+                context.Log(LogLevel.Info, "sidecar_sending_caption", $"Sending captions ({file.Language}, {FormatBytes(size)})", file.Language, size.ToString(CultureInfo.InvariantCulture));
+                caption = new CaptionSidecar(file.Language, text);
             }
-            string text;
-            using (var reader = new StreamReader(new MemoryStream(bytes), Encoding.UTF8))
-                text = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-            if (string.IsNullOrWhiteSpace(text))
-                throw new StepFailedException("invalid_caption", "The caption file is empty", retryable: false);
-            if (text.Length > AttachStep.MaxCaptionChars)
-                throw new StepFailedException("invalid_caption", FormatCaptionLimit(bytes.Length, text.Length), retryable: false);
-            context.Log(LogLevel.Info, "sidecar_sending_caption", $"Sending captions ({file.Language}, {FormatBytes(bytes.Length)})", file.Language, bytes.Length.ToString(CultureInfo.InvariantCulture));
-            caption = new CaptionSidecar(file.Language, text);
+            catch (FormatException error)
+            {
+                throw new StepFailedException("invalid_caption", error.Message, retryable: false);
+            }
         }
 
         var outcome = await api.AttachExistingSidecarAsync(item.ServerItemId, item.Id, caption, thumbnail, ct).ConfigureAwait(false);
@@ -101,16 +87,4 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         FormatBytes(bytes) == FormatBytes(AttachStep.MaxThumbnailBytes)
             ? $"The thumbnail is {bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes (limit {AttachStep.MaxThumbnailBytes.ToString("N0", CultureInfo.InvariantCulture)} bytes)"
             : $"The thumbnail is {FormatBytes(bytes)} (limit 6 MiB)";
-
-    private static string FormatCaptionLimit(long bytes, int? decodedChars = null)
-    {
-        var limitChars = AttachStep.MaxCaptionChars.ToString("N0", CultureInfo.InvariantCulture);
-        var sizeLimit = decodedChars is null ? MaxCaptionEncodedBytes : AttachStep.MaxCaptionChars;
-        var size = FormatBytes(bytes) == FormatBytes(sizeLimit)
-            ? $"{bytes.ToString("N0", CultureInfo.InvariantCulture)} bytes"
-            : FormatBytes(bytes);
-        return decodedChars is { } chars
-            ? $"The caption file is {size}, {chars.ToString("N0", CultureInfo.InvariantCulture)} characters (limit {limitChars} characters)"
-            : $"The caption file is {size} (limit {limitChars} characters)";
-    }
 }
