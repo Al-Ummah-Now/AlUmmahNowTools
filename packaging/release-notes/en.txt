@@ -1,2 +1,3 @@
-Al Ummah Now Tools now updates itself automatically inside the app regardless of how you installed it — including Windows Setup, Windows MSI, Windows portable ZIP, macOS DMG, and Linux tar.gz.
-Portable ZIP and tar.gz updates verify the signed release and replace the app files cleanly while keeping your own files in the folder untouched.
+Caption files next to your videos are now read correctly whatever their text encoding, including older Arabic files, and their size is checked the same way the site checks it.
+Translating captions keeps each track's full language, and skips languages a video already has in a regional form.
+A large batch of caption languages that stops part way now resumes where it left off instead of starting again.
