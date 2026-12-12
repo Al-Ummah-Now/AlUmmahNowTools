@@ -149,6 +149,8 @@ public class ImportBulkRetryTests : IDisposable
         Assert.Contains(first, status);
         Assert.Contains(second, status);
         Assert.DoesNotMatch("[a-zA-Z0-9·]", status);
+        Assert.Equal("جُدولت إعادة رفع مرئيين، وتُخطّي مرئي واحد",
+            BulkImportViewModel.RetryStatus("Import_BulkRetryQueued", 2, 1));
     }
 
     private static ShellState DemoShell() =>

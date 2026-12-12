@@ -2110,7 +2110,7 @@ Try again.</value>
     <value>You’re signed out. Sign in again and it carries on.</value>
   </data>
   <data name="ImportError_server" xml:space="preserve">
-    <value>The server said no.</value>
+    <value>The server refused the request.</value>
   </data>
   <data name="ImportError_videos_unreachable" xml:space="preserve">
     <value>Couldn’t reach the Al Ummah Now videos service. Check the connection.</value>
@@ -2122,7 +2122,7 @@ Try again.</value>
     <value>The server says this upload is complete. Try again to verify it and finish.</value>
   </data>
   <data name="ImportError_upload_refused" xml:space="preserve">
-    <value>The upload was refused.</value>
+    <value>The server refused the upload.</value>
   </data>
   <data name="ImportError_upload_gone" xml:space="preserve">
     <value>The upload session ended. It opens a new one.</value>
@@ -2170,7 +2170,7 @@ Try again.</value>
     <value>This file has sound but no picture. Choose the file that has the video, or remove it from the list.</value>
   </data>
   <data name="ImportError_not_video" xml:space="preserve">
-    <value>This file can’t be read as a video. Copy it to its folder again; Try again now then appears here.</value>
+    <value>This file can’t be read as a video. Copy it into its folder again, then choose Try again now.</value>
   </data>
   <data name="ImportError_content_changed" xml:space="preserve">
     <value>The file wasn’t read the same for the upload as when it was checked, so the upload was stopped. Try again. If it happens again, copy the file again, then scan the folder again.</value>
@@ -4012,5 +4012,8 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Import_BulkRetryQueued_Zero" xml:space="preserve">
     <value>No retries queued</value>
+  </data>
+  <data name="ImportError_server_unreachable" xml:space="preserve">
+    <value>The server could not be reached.</value>
   </data>
 </root>

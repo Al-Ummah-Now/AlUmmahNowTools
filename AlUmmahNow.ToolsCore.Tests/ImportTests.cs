@@ -1841,6 +1841,7 @@ public class ImportQueueTests
         Assert.Equal("videos_unreachable", ImportQueue.ErrorCode(new TusException(0, "x")));
         Assert.Equal("upload_refused", ImportQueue.ErrorCode(new TusException(413, "x")));
         Assert.Equal("upload_gone", ImportQueue.ErrorCode(new TusGoneException("x")));
+        Assert.Equal("server_unreachable", ImportQueue.ErrorCode(new HttpRequestException("Socket closed")));
         Assert.Equal("file_missing", ImportQueue.ErrorCode(new FileNotFoundException("x")));
         Assert.Equal("file_denied", ImportQueue.ErrorCode(new UnauthorizedAccessException("x")));
         Assert.Equal("file_read", ImportQueue.ErrorCode(new IOException("x")));

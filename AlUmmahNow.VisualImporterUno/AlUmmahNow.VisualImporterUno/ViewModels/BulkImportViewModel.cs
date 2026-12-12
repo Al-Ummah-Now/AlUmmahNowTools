@@ -869,10 +869,24 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             : text;
     }
 
-    /// <summary>A failed read: the app's words, then the system's number and text and where it stopped, each on its own line.</summary>
     internal static string ErrorText(string? code, string? raw, ReadError? read) => read is null
         ? ErrorText(code, raw)
         : Loc.WithDetail(ErrorText(code, raw), ReadText(read.System, read.Number?.ToString(CultureInfo.InvariantCulture) ?? "", read.Text, read.Offset?.ToString(CultureInfo.InvariantCulture) ?? ""));
+
+    internal static string RowErrorReason(StepState step)
+    {
+        var code = step.LastErrorCode switch
+        {
+            // Older queue snapshots may have saved the connectivity failure under the generic server code.
+            "server" when step.LastError is "The server could not be reached" or "The server could not be reached." => "server_unreachable",
+            "server" when step.Kind == ImportStepKind.Upload => "upload_refused",
+            "upload_refused" when step.LastError == "PATCH failed with 409" => "upload_offset_conflict",
+            var known => known,
+        };
+        var key = "ImportError_" + code;
+        var reason = Loc.Get(key);
+        return reason == key || string.IsNullOrEmpty(reason) ? Loc.Get("ImportError_unexpected") : reason;
+    }
 
     /// <summary>"Windows error 59", the system's own text, and the byte the reading stopped at; a line each, empty ones left out.</summary>
     internal static string ReadText(string system, string number, string text, string offset)
@@ -1127,7 +1141,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         ? Loc.Format("ImportPart_captions", Loc.Languages(part["captions=".Length..].Split(',').Select(LanguageName)))
         : Loc.Get("ImportPart_" + part);
 
-    public static string ErrorTextFor(QueueRow row) => row.Detail.Replace('\u00A0', ' ');
+    public static string ErrorTextFor(QueueRow row) => (row.CopyDetail ?? row.Detail).Replace('\u00A0', ' ');
 
     internal static string TitleFor(ImportMetadata metadata) =>
         Loc.IsArabic && !string.IsNullOrWhiteSpace(metadata.TitleAr) ? metadata.TitleAr! : metadata.Title;
@@ -1566,6 +1580,7 @@ public sealed partial class QueueRow : ObservableObject
     [ObservableProperty] private IReadOnlyList<ShownLine> _detailLines = [];
 
     [ObservableProperty] private bool _errorCopied;
+    internal string? CopyDetail { get; private set; }
 
     partial void OnDetailChanged(string value)
     {
@@ -1709,6 +1724,7 @@ public sealed partial class QueueRow : ObservableObject
         };
         StatusTip = phase == ItemPhase.RetryWaiting && retryAt is { } due ? Loc.UtcText(due) : null;
         var detail = "";
+        string? diagnostics = null;
         (StepState? Step, int Attempt, LogLine? Event) failure = default;
         if (!IsNoVideo && item.NeedsOtherFile && item.CanRetry)
         {
@@ -1718,20 +1734,27 @@ public sealed partial class QueueRow : ObservableObject
         {
             var entry = CurrentFailure(recentLog ?? item.Log, step);
             failure = (step, step.Attempts, entry);
-            detail = BulkImportViewModel.ErrorText(step.LastErrorCode, step.LastError, step.ReadError);
+            detail = BulkImportViewModel.RowErrorReason(step);
+            diagnostics = Loc.WithDetail(detail, step.LastError == detail ? null : step.LastError);
+            if (step.ReadError is { } read)
+                diagnostics = Loc.WithDetail(diagnostics, BulkImportViewModel.ReadText(read.System,
+                    read.Number?.ToString(CultureInfo.InvariantCulture) ?? "", read.Text == step.LastError ? "" : read.Text,
+                    read.Offset?.ToString(CultureInfo.InvariantCulture) ?? ""));
             if (step is { Kind: ImportStepKind.ExistingCaption, CaptionLanguage: { } captionLanguage }
                 && item.Video?.Captions?.FirstOrDefault(c => c.Language == captionLanguage) is { } captionFile)
-                detail = BulkImportViewModel.WithCaptionFile(detail, Path.GetFileName(captionFile.Path));
+                diagnostics = BulkImportViewModel.WithCaptionFile(diagnostics, Path.GetFileName(captionFile.Path));
             if (entry is { Code: "failed", Args: [_, _, _, { Length: > 0 } reference, ..] } &&
-                !detail.Contains(reference, StringComparison.Ordinal))
-                detail = Loc.WithDetail(detail, BulkImportViewModel.Reference(reference));
+                !diagnostics.Contains(reference, StringComparison.Ordinal))
+                diagnostics = Loc.WithDetail(diagnostics, BulkImportViewModel.Reference(reference));
         }
         if (item.RetrySourceUnrecorded && (IsNoVideo || item.IsFailedRetryCandidate))
         {
             var reason = Loc.Get("Import_RetrySourceUnrecorded");
-            detail = detail.Length == 0 ? reason : Loc.WithDetail(detail, reason);
+            detail = reason;
+            if (diagnostics is not null) diagnostics = Loc.WithDetail(diagnostics, reason);
         }
-        if (failure != _shownFailure) ErrorCopied = false;
+        if (failure != _shownFailure || diagnostics != CopyDetail) ErrorCopied = false;
+        CopyDetail = diagnostics;
         _shownFailure = failure;
         Detail = detail.Length > 0 ? Loc.KeepLastWords(detail) : "";
         HasDetail = Detail.Length > 0;
