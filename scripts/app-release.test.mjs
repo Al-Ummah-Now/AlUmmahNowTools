@@ -21,14 +21,14 @@ function sampleFiles(v, winSuffix = '-unsigned', macSuffix = '-unsigned') {
 	];
 }
 
-describe('app-release osSigned emission', () => {
-	it('emits osSigned per artifact from Windows and macOS signing flags into app-release.json', () => {
+describe('app-release compatibility', () => {
+	it('emits only schema-1 artifact fields for installed updaters', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'tools-release-'));
 		try {
 			const v = '2026.12.02';
 			const files = sampleFiles(v, '', '-unsigned');
 			for (const f of files) writeFileSync(join(dir, f), 'binary');
-			const spec = buildReleaseArtifactsSpec(files, dir, v, { winSigned: true, macSigned: false });
+			const spec = buildReleaseArtifactsSpec(files, dir, v);
 			const manifest = buildManifest({
 				repo: 'AlUmmahNowTools',
 				tag: `v${v}`,
@@ -38,12 +38,10 @@ describe('app-release osSigned emission', () => {
 				artifacts: spec,
 			});
 
-			const winMsi = manifest.artifacts.find((a) => a.platform === 'windows' && a.kind === 'msi');
-			const macDmg = manifest.artifacts.find((a) => a.platform === 'macos' && a.kind === 'dmg');
-			const linuxDeb = manifest.artifacts.find((a) => a.platform === 'linux' && a.kind === 'deb');
-			assert.equal(winMsi?.osSigned, true);
-			assert.equal(macDmg?.osSigned, false);
-			assert.equal(linuxDeb?.osSigned, true);
+			assert.equal(manifest.artifacts.length, files.length);
+			for (const artifact of manifest.artifacts) {
+				assert.deepEqual(Object.keys(artifact).sort(), ['app', 'arch', 'kind', 'platform', 'sha256', 'size', 'url']);
+			}
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}

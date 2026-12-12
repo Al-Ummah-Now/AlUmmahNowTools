@@ -1,0 +1,106 @@
+{
+  "schema": 1,
+  "repo": "AlUmmahNowTools",
+  "tag": "v2026.11.30.7",
+  "version": "2026.11.30.7",
+  "channel": "stable",
+  "publishedAt": "2026-12-01T04:17:52Z",
+  "notes": {
+    "en": "Title suggestions now say why they could not be made, such as no captions yet, not enough speech, or the daily limit, and offer Retry when trying again can help. Suggestions for videos whose speech starts late now use the opening topic.",
+    "ar": "صار اقتراح العناوين يوضّح سبب تعذّره، مثل عدم وجود ترجمة نصية بعد أو قلّة الكلام أو بلوغ الحد اليومي، ويعرض «أعد المحاولة» حين تفيد المحاولة مجددًا. وصارت الاقتراحات للمرئيات التي يتأخر الكلام في بدايتها تعتمد على موضوعها الافتتاحي."
+  },
+  "artifacts": [
+    {
+      "app": "tools",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "velopack-full",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/AlUmmahNow-Tools-Windows-2026.11.30.7-x64-update.nupkg",
+      "sha256": "ee3ad766445fc921a841b025fa8cb84e4c39174215442cf8616dd1f53c1001f8",
+      "size": 184968700
+    },
+    {
+      "app": "tools",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "exe",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/AlUmmahNow-Tools-Windows-2026.11.30.7-x64-Setup-unsigned.exe",
+      "sha256": "4b843e4664cefdc8f810b0f58af7b28655391f2261d4e7cb4f5285f5f60a0543",
+      "size": 192482812
+    },
+    {
+      "app": "tools",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "msi",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/AlUmmahNow-Tools-Windows-2026.11.30.7-x64-unsigned.msi",
+      "sha256": "5ef0a0dcda64291925d80e5db3e58376710bb2bd6e1b79019a101fedd8f4689a",
+      "size": 165524548
+    },
+    {
+      "app": "tools",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "zip",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/AlUmmahNow-Tools-Windows-2026.11.30.7-x64-portable-unsigned.zip",
+      "sha256": "6fb6aa782d2fd9a3f384a53be4d6f5b7e839b133f35ecb2e1ef84b0b027f0ecb",
+      "size": 208571707
+    },
+    {
+      "app": "tools",
+      "platform": "macos",
+      "arch": "arm64",
+      "kind": "velopack-full",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/AlUmmahNow-Tools-macOS-2026.11.30.7-arm64-update.nupkg",
+      "sha256": "b4e55e8a289e11416abfadbd8da74eec9719ef81c90a36301a4a03f79ed79655",
+      "size": 119278381
+    },
+    {
+      "app": "tools",
+      "platform": "macos",
+      "arch": "x64",
+      "kind": "velopack-full",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/AlUmmahNow-Tools-macOS-2026.11.30.7-x64-update.nupkg",
+      "sha256": "65cfccc36ba1d76d8ceda5886fdce3fb321e002e8b1c9379ddc00ebdac469424",
+      "size": 123676553
+    },
+    {
+      "app": "tools",
+      "platform": "macos",
+      "arch": "arm64",
+      "kind": "dmg",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/AlUmmahNow-Tools-macOS-2026.11.30.7-arm64-unsigned.dmg",
+      "sha256": "7d2132240d631b9f0522a6969505e0cc3590649173e84ef3f1c6741d02e55620",
+      "size": 130405199
+    },
+    {
+      "app": "tools",
+      "platform": "macos",
+      "arch": "x64",
+      "kind": "dmg",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/AlUmmahNow-Tools-macOS-2026.11.30.7-x64-unsigned.dmg",
+      "sha256": "2573cd7ec949655c8ee04ad5d21b70885cfd82b3b391a36643f216f79d800d17",
+      "size": 133543706
+    },
+    {
+      "app": "tools",
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "tar",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/AlUmmahNow-Tools-Linux-2026.11.30.7-x64.tar.gz",
+      "sha256": "46e9a9db691d0775ff56c6d2c5fd787099d7d2c0197d744396dc96ce5dd796bb",
+      "size": 136814230
+    },
+    {
+      "app": "tools",
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "deb",
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.11.30.7/alummahnow-tools_2026.11.30.7_amd64.deb",
+      "sha256": "dfddbfc2402905be84685afd63bad9ad8538a2156f45a9706e57b77fbd1e7f99",
+      "size": 105284920
+    }
+  ],
+  "stores": [],
+  "yanked": []
+}

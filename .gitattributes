@@ -66,3 +66,5 @@
 AlUmmahNow.ToolsCore/Updates/keys/* -text
 # The server's HDR tables, byte for byte
 *.cube.gz binary
+
+AlUmmahNow.ToolsCore.Tests/fixtures/published-manifests/*/app-release.json* -text
