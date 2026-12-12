@@ -2005,7 +2005,7 @@ Try again.</value>
     <value>Remove 1 file from the queue?</value>
   </data>
   <data name="Import_RemoveAllTitle_Other" xml:space="preserve">
-    <value>Remove all {0} files from the queue?</value>
+    <value>Remove {0} files from the queue?</value>
   </data>
   <data name="Import_RemoveAllBody" xml:space="preserve">
     <value>Videos already uploaded stay on the site. Files on your computer aren’t touched.</value>
@@ -3962,4 +3962,55 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportTitle_Accepted" xml:space="preserve"><value>Title accepted for this import.</value></data>
   <data name="ImportLog_title_suggest_updated" xml:space="preserve"><value>Accepted title saved to the uploaded video.</value></data>
   <data name="ImportLog_title_suggest_changed" xml:space="preserve"><value>The uploaded title changed during review. The accepted title was skipped.</value></data>
+  <data name="Import_SelectQueue.Text" xml:space="preserve">
+    <value>Select all</value>
+  </data>
+  <data name="Import_ClearQueueSelection.Text" xml:space="preserve">
+    <value>Clear selection</value>
+  </data>
+  <data name="Import_RetrySelected.Text" xml:space="preserve">
+    <value>Retry selected</value>
+  </data>
+  <data name="Import_RemoveSelected.Text" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Import_RemoveSelectedName" xml:space="preserve">
+    <value>Remove selected</value>
+  </data>
+  <data name="Import_RetryAllFailed" xml:space="preserve">
+    <value>Retry all failed ({0})</value>
+  </data>
+  <data name="Import_QueueSelected_One" xml:space="preserve">
+    <value>{0} video selected</value>
+  </data>
+  <data name="Import_QueueSelected_Other" xml:space="preserve">
+    <value>{0} videos selected</value>
+  </data>
+  <data name="Import_BulkRetrying_One" xml:space="preserve">
+    <value>Retrying {0} video</value>
+  </data>
+  <data name="Import_BulkRetrying_Other" xml:space="preserve">
+    <value>Retrying {0} videos</value>
+  </data>
+  <data name="Import_BulkRetryQueued_One" xml:space="preserve">
+    <value>Queued {0} video for retry</value>
+  </data>
+  <data name="Import_BulkRetryQueued_Other" xml:space="preserve">
+    <value>Queued {0} videos for retry</value>
+  </data>
+  <data name="Import_BulkRetrySkipped_One" xml:space="preserve">
+    <value>{0} skipped</value>
+  </data>
+  <data name="Import_BulkRetrySkipped_Other" xml:space="preserve">
+    <value>{0} skipped</value>
+  </data>
+  <data name="Import_BulkRetryWithSkipped" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="Import_RetrySourceUnrecorded" xml:space="preserve">
+    <value>The original file path was not saved. Add the video from its folder to try again.</value>
+  </data>
+  <data name="Import_BulkRetryQueued_Zero" xml:space="preserve">
+    <value>No retries queued</value>
+  </data>
 </root>

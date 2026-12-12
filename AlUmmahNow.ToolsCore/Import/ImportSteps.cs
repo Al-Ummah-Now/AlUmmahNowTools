@@ -91,7 +91,8 @@ public sealed class UploadStep : IImportStep
         if (await VideoCheck.RunAsync(item, _source, _media, context, ct).ConfigureAwait(false) == StepResult.NoVideo)
             return StepResult.NoVideo;
         if (item.StartOver) await DropAsync(item, context, ct).ConfigureAwait(false);
-        if (item.ServerItemId is null || item.TusSessionId is null || item.UploadCreatePending)
+        if (item.ServerItemId is null || item.VideoId is null || item.TusSessionId is null ||
+            item.UploadCreatePending || (item.UploadUrl is null && item.UploadOffset > 0))
         {
             if (!await OpenAsync(_api, _tusEndpoint, item, context, ct).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
         }
