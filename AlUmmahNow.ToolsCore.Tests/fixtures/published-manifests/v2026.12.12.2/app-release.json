@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "repo": "AlUmmahNowTools",
+  "tag": "v2026.12.12.2",
+  "version": "2026.12.12.2",
+  "channel": "stable",
+  "publishedAt": "2026-12-12T14:40:20Z",
+  "notes": {
+    "en": "Caption files saved with older Western punctuation (such as curly quotes and dashes) now import cleanly alongside older Arabic encodings.\nWhen a caption file cannot be read, the queue names the file and why once, keeps importing the rest of the batch, and enables Retry once the file is fixed.\nFolder scanner recovery now handles timeouts cleanly and stays quiet when you close the app or turn the scanner off.",
+    "ar": "ملفات الترجمة المحفوظة بعلامات ترقيم قديمة مثل علامات الاقتباس والشرطات تستورد الآن بسلاسة إلى جانب ترميزات العربية القديمة.\nعند تعذر قراءة ملف ترجمة يعرض الصف اسم الملف وسبب المشكلة مرة واحدة، ويكمل استيراد بقية الدفعة، ويتيح إعادة المحاولة فور إصلاح الملف.\nاستعادة فاحص المجلدات تتعامل الآن مع انتهاء المهلة بوضوح، ولا تبلغ عن أخطاء عند إغلاق التطبيق أو إيقاف الفاحص."
+  },
+  "artifacts": [
+    {
+      "app": "tools",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "velopack-full",
+      "osSigned": false,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/AlUmmahNow-Tools-Windows-2026.12.12.2-x64-update.nupkg",
+      "sha256": "92e0e65e7d13aaa67270b6f144b1513e026722f2e9ce61739e32d8f34bc5ad7a",
+      "size": 185036426
+    },
+    {
+      "app": "tools",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "exe",
+      "osSigned": false,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/AlUmmahNow-Tools-Windows-2026.12.12.2-x64-Setup-unsigned.exe",
+      "sha256": "997cd8420ce76f48c1af22961b8a5bad8ecc8d97da39ff8c2c6b59eb773bfc24",
+      "size": 192550538
+    },
+    {
+      "app": "tools",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "msi",
+      "osSigned": false,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/AlUmmahNow-Tools-Windows-2026.12.12.2-x64-unsigned.msi",
+      "sha256": "5913400a3a40bfa1302227af4841089c3a8c559fe4057f6bcf5a2f607621f72c",
+      "size": 165631546
+    },
+    {
+      "app": "tools",
+      "platform": "windows",
+      "arch": "x64",
+      "kind": "zip",
+      "osSigned": false,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/AlUmmahNow-Tools-Windows-2026.12.12.2-x64-portable-unsigned.zip",
+      "sha256": "c88a5359d5819ce7935b147ab737c3f3e86a35211b35170cdc7630de6ba7fe74",
+      "size": 208660483
+    },
+    {
+      "app": "tools",
+      "platform": "macos",
+      "arch": "arm64",
+      "kind": "velopack-full",
+      "osSigned": false,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/AlUmmahNow-Tools-macOS-2026.12.12.2-arm64-update.nupkg",
+      "sha256": "096855d5dd1ceb110084ec7fa2ab72d64924150ef9d156dc2c7af48043d6fa7e",
+      "size": 119346362
+    },
+    {
+      "app": "tools",
+      "platform": "macos",
+      "arch": "x64",
+      "kind": "velopack-full",
+      "osSigned": false,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/AlUmmahNow-Tools-macOS-2026.12.12.2-x64-update.nupkg",
+      "sha256": "10f4f64e13580281ac7fb2a62bc00e8a32537f9871c11057e16d7e11871a9607",
+      "size": 123744540
+    },
+    {
+      "app": "tools",
+      "platform": "macos",
+      "arch": "arm64",
+      "kind": "dmg",
+      "osSigned": false,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/AlUmmahNow-Tools-macOS-2026.12.12.2-arm64-unsigned.dmg",
+      "sha256": "cec3a123eacca57c12ad2c62b588e6234dc5ebdbae6c1f3f1f4b9e6cf3e01979",
+      "size": 129925384
+    },
+    {
+      "app": "tools",
+      "platform": "macos",
+      "arch": "x64",
+      "kind": "dmg",
+      "osSigned": false,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/AlUmmahNow-Tools-macOS-2026.12.12.2-x64-unsigned.dmg",
+      "sha256": "8c038de6a32e204819132379b2363cef45c29bb8daba1f73373ce405fa724818",
+      "size": 133902770
+    },
+    {
+      "app": "tools",
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "tar",
+      "osSigned": true,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/AlUmmahNow-Tools-Linux-2026.12.12.2-x64.tar.gz",
+      "sha256": "2697d0dc472246cdd333008d5f422cdea69bbf844dd79853c3d405c6614a044b",
+      "size": 136908546
+    },
+    {
+      "app": "tools",
+      "platform": "linux",
+      "arch": "x64",
+      "kind": "deb",
+      "osSigned": true,
+      "url": "https://github.com/Al-Ummah-Now/AlUmmahNowTools/releases/download/v2026.12.12.2/alummahnow-tools_2026.12.12.2_amd64.deb",
+      "sha256": "5e9242821ba665d35cc1f9f1dc53bb4351ed9b8d4a76abd0f9aa5f6b1b37ddab",
+      "size": 105383598
+    }
+  ],
+  "stores": [],
+  "yanked": []
+}

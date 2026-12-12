@@ -1,3 +1,1 @@
-Caption files saved with older Western punctuation (such as curly quotes and dashes) now import cleanly alongside older Arabic encodings.
-When a caption file cannot be read, the queue names the file and why once, keeps importing the rest of the batch, and enables Retry once the file is fixed.
-Folder scanner recovery now handles timeouts cleanly and stays quiet when you close the app or turn the scanner off.
+Restored automatic updates for installed versions of Tools.
