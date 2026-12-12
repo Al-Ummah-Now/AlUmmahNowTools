@@ -193,7 +193,7 @@ public sealed class ImportLinesTests
     [Fact]
     public void An_English_error_and_log_entry_each_form_one_selectable_block() => WithCulture("en", () =>
     {
-        var detail = "The server said no.\n" + ServerDetail;
+        var detail = "The server refused the request.\n" + ServerDetail;
         var row = new QueueRow("id", "video.mp4", "Video") { Detail = detail };
         row.DetailLines.Should().ContainSingle().Which.Text.Should().Be(detail);
         new LogEntry("", "", detail.Split('\n'), true).Shown.Should().Equal(row.DetailLines);
@@ -219,8 +219,8 @@ public sealed class ImportLinesTests
     [Fact]
     public void Copy_error_preserves_the_full_detail_and_feedback_tracks_changes()
     {
-        var row = new QueueRow("id", "video.mp4", "Video") { Detail = "The server said\u00A0no.\n" + ServerDetail };
-        BulkImportViewModel.ErrorTextFor(row).Should().Be("The server said no.\n" + ServerDetail);
+        var row = new QueueRow("id", "video.mp4", "Video") { Detail = "The server refused the\u00A0request.\n" + ServerDetail };
+        BulkImportViewModel.ErrorTextFor(row).Should().Be("The server refused the request.\n" + ServerDetail);
         row.ErrorCopied = true;
         row.Detail = row.Detail;
         row.ErrorCopied.Should().BeTrue();
@@ -284,12 +284,52 @@ public sealed class ImportLinesTests
         }
     }
 
+    [Theory]
+    [InlineData("server", "The server could not be reached", "server_unreachable")]
+    [InlineData("server_unreachable", "socket error 42", "server_unreachable")]
+    [InlineData("server", "Unrecognized server response ABC123", "upload_refused")]
+    [InlineData("upload_refused", "PATCH failed with 409", "upload_offset_conflict")]
+    [InlineData("future_code", "Raw failure ABC123", "unexpected")]
+    [InlineData("not_video", "Raw failure ABC123", "not_video")]
+    public void Queue_rows_show_one_catalogue_reason_and_keep_diagnostics_for_copy(string code, string raw, string reason)
+    {
+        foreach (var language in new[] { "en", "ar" })
+        {
+            WithCulture(language, () =>
+            {
+                var step = new StepState
+                {
+                    Kind = ImportStepKind.Upload,
+                    Status = StepStatus.Failed,
+                    LastErrorCode = code,
+                    LastError = raw,
+                    ReadError = new ReadError("Windows", 59, "System read error", 100),
+                };
+                var item = new QueueItem { Steps = [step] };
+                item.Log.Add(new LogLine(DateTimeOffset.UtcNow, LogLevel.Error, "", "failed",
+                    ["Upload", "0", code, "ERR-83WB-2TDV", raw]));
+                var row = new QueueRow(item.Id, "lesson.mp4", "Lesson");
+                row.Update(item, null);
+
+                row.Detail.Replace('\u00A0', ' ').Should().Be(Loc.Get("ImportError_" + reason));
+                if (language == "ar") row.Detail.Should().NotMatchRegex("[A-Za-z0-9]");
+                BulkImportViewModel.ErrorTextFor(row).Should().Contain(raw).And.Contain("System read error").And.Contain("ERR-83WB-2TDV");
+            });
+        }
+    }
+
     [Fact]
     public void An_identical_failure_on_a_fast_manual_retry_can_be_copied_again()
     {
         // A manual retry resets the attempt number to one. The row sees only the two failures.
-        var step = new StepState { Kind = ImportStepKind.Upload, Status = StepStatus.Failed, Attempts = 1,
-            LastErrorCode = "server", LastError = "Same message" };
+        var step = new StepState
+        {
+            Kind = ImportStepKind.Upload,
+            Status = StepStatus.Failed,
+            Attempts = 1,
+            LastErrorCode = "server",
+            LastError = "Same message"
+        };
         var item = new QueueItem { Steps = [step] };
         var row = new QueueRow(item.Id, "a.mp4", "Video");
         var failed = new LogLine(DateTimeOffset.UnixEpoch, LogLevel.Error, "", "failed", ["Upload", "1", "server", "", "Same message"]);
@@ -308,8 +348,14 @@ public sealed class ImportLinesTests
     public void A_reference_already_in_the_message_is_copied_once_and_never_carried_to_a_later_attempt()
     {
         const string reference = "ERR-X4Q9-2PZA";
-        var step = new StepState { Kind = ImportStepKind.Upload, Status = StepStatus.Failed, Attempts = 1,
-            LastErrorCode = "server", LastError = "Refused: " + reference };
+        var step = new StepState
+        {
+            Kind = ImportStepKind.Upload,
+            Status = StepStatus.Failed,
+            Attempts = 1,
+            LastErrorCode = "server",
+            LastError = "Refused: " + reference
+        };
         var item = new QueueItem { Steps = [step] };
         item.Log.Add(new(DateTimeOffset.UnixEpoch, LogLevel.Error, "", "failed", ["Upload", "1", "server", reference, step.LastError]));
         var row = new QueueRow(item.Id, "a.mp4", "Video");
@@ -388,7 +434,7 @@ public sealed class ImportLinesTests
             BulkImportViewModel.LogText(L("started", "ExistingCaption:en")).Should().Be("Started captions (English)");
             BulkImportViewModel.LogText(L("done", "ExistingCaption:ar")).Should().Be("Finished captions (Arabic)");
             BulkImportViewModel.LogText(L("failed", "ExistingCaption:en", "1", "server", "ERR-83WB-2TDV", "The caption file could not be read (422 invalid_caption)"))
-                .Should().StartWith("Stopped captions (English) after 1 attempt\nThe server said no.\nThe caption file could not be read (422 invalid_caption)\nReference ERR-83WB-2TDV");
+                .Should().StartWith("Stopped captions (English) after 1 attempt\nThe server refused the request.\nThe caption file could not be read (422 invalid_caption)\nReference ERR-83WB-2TDV");
             BulkImportViewModel.LogText(L("sidecar_sending_thumbnail", "131072")).Should().Be("Sending thumbnail (128 KiB)");
             BulkImportViewModel.LogText(L("sidecar_sending_thumbnail", "6000000")).Should().Be("Sending thumbnail (5.7 MiB)");
             BulkImportViewModel.LogText(L("sidecar_sending_caption", "en", "43008")).Should().Be("Sending captions (English, 42 KiB)");
@@ -543,6 +589,7 @@ public sealed class ImportLinesTests
             var row = new QueueRow(item.Id, video.FileName, "Lesson 1");
             row.Update(item, null);
             row.Status.Should().Be("Stopped at captions ar");
+            row.Detail.Should().NotContain("lesson-01.ar.srt").And.NotContain("Invalid timing");
             var detail = BulkImportViewModel.ErrorTextFor(row);
             detail.Should().Contain("lesson-01.ar.srt");
             detail.Should().Contain("Invalid timing for cue 1");
@@ -554,6 +601,7 @@ public sealed class ImportLinesTests
             var row = new QueueRow(item.Id, video.FileName, "الدرس الأول");
             row.Update(item, null);
             row.Status.Should().NotMatchRegex("[A-Za-z0-9]", "Arabic status line must not contain Latin or ASCII digits");
+            row.Detail.Should().NotContain("lesson-01.ar.srt").And.NotContain("Invalid timing");
             var detail = BulkImportViewModel.ErrorTextFor(row);
             detail.Should().Contain("lesson-01.ar.srt");
             detail.Should().Contain("Invalid timing for cue 1");

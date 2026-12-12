@@ -1423,7 +1423,7 @@ public sealed class ImportQueue : IDisposable
     private static bool Refused(StepState step, Exception error) => step.Kind == ImportStepKind.Encode && error is StepFailedException { Code: "not_video" };
 
     /// <summary>
-    /// The kind of failure, for the app's words: the step's own code, admin_unreachable, videos_unreachable,
+    /// The kind of failure, for the app's words: the step's own code, admin_unreachable, videos_unreachable, server_unreachable,
     /// signed_out, already_imported, upload_gone, upload_refused, file_missing, file_denied, server (admin-api's own words
     /// follow), one of <see cref="ReadFailure"/>'s for a file that could not be read, or unexpected.
     /// </summary>
@@ -1438,6 +1438,7 @@ public sealed class ImportQueue : IDisposable
         TusException { Code: "offset_mismatch" } or TusException { Status: 409, Code: not null } => "upload_offset_conflict",
         TusException => "upload_refused",
         TusGoneException => "upload_gone",
+        HttpRequestException { StatusCode: null } => "server_unreachable",
         AlreadyImportedException => "already_imported",
         FileNotFoundException or DirectoryNotFoundException => "file_missing",
         UnauthorizedAccessException => "file_denied",

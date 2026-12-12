@@ -374,7 +374,7 @@ internal static class DemoImport
                 upload.Status = StepStatus.Failed;
                 upload.Attempts = 2;
                 upload.Retryable = false;
-                upload.LastErrorCode = index == 5 ? "not_video" : "server";
+                upload.LastErrorCode = index == 5 ? "not_video" : "server_unreachable";
                 upload.LastError = index == 5 ? "The file cannot be read as a video" : "The server could not be reached";
             }
         }

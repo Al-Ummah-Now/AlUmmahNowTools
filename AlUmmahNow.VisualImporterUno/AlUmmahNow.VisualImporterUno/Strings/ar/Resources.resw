@@ -2437,7 +2437,7 @@
     <value>يشير الخادم إلى اكتمال الرفع. أعد المحاولة للتحقق منه والمتابعة.</value>
   </data>
   <data name="ImportError_upload_refused" xml:space="preserve">
-    <value>رُفض الرفع.</value>
+    <value>رفض الخادم الرفع.</value>
   </data>
   <data name="ImportError_upload_gone" xml:space="preserve">
     <value>انتهت جلسة الرفع، وتُفتح جلسة جديدة.</value>
@@ -2485,7 +2485,7 @@
     <value>هذا الملف فيه صوت بلا صورة. يلزم اختيار الملف الذي فيه المرئي، أو إزالة هذا الملف من القائمة.</value>
   </data>
   <data name="ImportError_not_video" xml:space="preserve">
-    <value>لا يمكن قراءة هذا الملف كمرئي. يلزم نسخه إلى مجلده مجددًا، وعندها يظهر هنا زر إعادة المحاولة.</value>
+    <value>لا يمكن قراءة هذا الملف كمرئي. انسخه إلى مجلده مجددًا، ثم اختر «أعد المحاولة الآن».</value>
   </data>
   <data name="ImportError_content_changed" xml:space="preserve">
     <value>قُرئ الملف للرفع على غير ما كان عند فحصه، فأُوقف الرفع. يمكن إعادة المحاولة، وإن تكرر ذلك يلزم نسخ الملف مجددًا، ثم البحث في المجلد مجددًا.</value>
@@ -4422,7 +4422,7 @@
     <value>إعادة محاولة كل ما تعذّر رفعه ({0})</value>
   </data>
   <data name="Import_BulkRetryWithSkipped" xml:space="preserve">
-    <value>{0}، {1}</value>
+    <value>{0}، و{1}</value>
   </data>
   <data name="Import_BulkRetryQueued_Zero" xml:space="preserve">
     <value>لم تُجدوَل أي محاولة جديدة</value>
@@ -4458,19 +4458,19 @@
     <value>جارٍ إعادة محاولة رفع {0} مرئي</value>
   </data>
   <data name="Import_BulkRetryQueued_One" xml:space="preserve">
-    <value>جُدولت إعادة محاولة رفع مرئي واحد</value>
+    <value>جُدولت إعادة رفع مرئي واحد</value>
   </data>
   <data name="Import_BulkRetryQueued_Two" xml:space="preserve">
-    <value>جُدولت إعادة محاولة رفع مرئيين</value>
+    <value>جُدولت إعادة رفع مرئيين</value>
   </data>
   <data name="Import_BulkRetryQueued_Few" xml:space="preserve">
-    <value>جُدولت إعادة محاولة رفع {0} مرئيات</value>
+    <value>جُدولت إعادة رفع {0} مرئيات</value>
   </data>
   <data name="Import_BulkRetryQueued_Many" xml:space="preserve">
-    <value>جُدولت إعادة محاولة رفع {0} مرئيًا</value>
+    <value>جُدولت إعادة رفع {0} مرئيًا</value>
   </data>
   <data name="Import_BulkRetryQueued_Other" xml:space="preserve">
-    <value>جُدولت إعادة محاولة رفع {0} مرئي</value>
+    <value>جُدولت إعادة رفع {0} مرئي</value>
   </data>
   <data name="Import_BulkRetrySkipped_One" xml:space="preserve">
     <value>تُخطّي مرئي واحد</value>
@@ -4489,5 +4489,8 @@
   </data>
   <data name="Import_RetrySourceUnrecorded" xml:space="preserve">
     <value>لم يُحفَظ مسار الملف الأصلي. أضف المرئي من مجلده لإعادة المحاولة.</value>
+  </data>
+  <data name="ImportError_server_unreachable" xml:space="preserve">
+    <value>تعذّر الوصول إلى الخادم.</value>
   </data>
 </root>
