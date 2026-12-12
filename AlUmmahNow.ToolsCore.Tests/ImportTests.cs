@@ -1337,6 +1337,57 @@ public class UploadStepTests
         Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_caption_outcome" && l.Text == expectedCaption && l.Args is ["en", var o] && o == outcome);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Long_existing_caption_can_retry_unchanged_after_the_server_is_fixed(bool persistedFailure)
+    {
+        const string oldRejection = "Invalid subtitle file: Text too long for cue 1: 10904 characters (max 10000)";
+        var (item, path) = Item(100);
+        var captionPath = Temp.Write(Path.GetDirectoryName(path)!, "long.en.srt",
+            "1\n00:00:01,000 --> 00:10:00,000\n" + string.Concat(Enumerable.Repeat("word ", 2181)).TrimEnd());
+        item.Video = item.Video with { Captions = [new CaptionFile("en", captionPath)] };
+        item.AlreadyImported = true;
+        item.ServerItemId = "item-old";
+        item.Steps = [new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "en" }];
+        var step = item.Steps[0];
+        var oldServer = true;
+        var server = new FakeServer
+        {
+            ExistingSidecar = _ => oldServer
+                ? (HttpStatusCode.UnprocessableEntity, JsonSerializer.Serialize(new { code = "invalid_caption", error = oldRejection }))
+                : (HttpStatusCode.OK, "added"),
+        };
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
+        var caption = new ExistingSidecarStep(api, ImportStepKind.ExistingCaption);
+        if (persistedFailure)
+        {
+            step.Status = StepStatus.Failed;
+            step.Attempts = 1;
+            step.Retryable = false;
+            step.LastErrorCode = "invalid_caption";
+            step.LastError = oldRejection;
+            step.FailedFile = new AlUmmahNow.ToolsCore.Import.Sources.SourceStat(new FileInfo(captionPath).Length, 1000);
+        }
+
+        using var queue = new ImportQueue(Path.Combine(Path.GetDirectoryName(path)!, "queue.json"), [caption], new RecordingSink());
+        queue.Add([item]);
+        queue.Start();
+        await Temp.WaitUntil(() => item.Phase == ItemPhase.Failed, 20_000);
+        Assert.Equal(1, step.Attempts);
+        Assert.False(item.NeedsOtherFile);
+        Assert.True(item.CanRetry);
+        if (!persistedFailure) Assert.Null(step.FailedFile);
+
+        oldServer = false;
+        queue.Retry(item.Id);
+        await Temp.WaitUntil(() => item.Phase == ItemPhase.Done, 20_000);
+        Assert.Equal("added", step.SidecarOutcome);
+        Assert.Null(step.FailedFile);
+        Assert.Equal(persistedFailure ? 1 : 2, server.Calls.Count(c => c.Path.EndsWith("/existing-sidecar")));
+        await queue.StopAsync();
+    }
+
     [Fact]
     public async Task Unreadable_existing_caption_fails_once_without_error_report_continues_batch_and_retries_only_after_file_changes()
     {

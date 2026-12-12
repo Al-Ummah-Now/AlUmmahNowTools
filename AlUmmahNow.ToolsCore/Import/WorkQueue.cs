@@ -280,7 +280,8 @@ public sealed class QueueItem
     /// <summary>The file itself is what is wrong: trying again helps only once there is another one in its place.</summary>
     [JsonIgnore] public bool NeedsOtherFile => Phase == ItemPhase.NoVideo
         || CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "not_video" }
-        || CurrentStep is { Kind: ImportStepKind.ExistingCaption, Status: StepStatus.Failed, LastErrorCode: "invalid_caption", FailedFile: not null };
+        || (CurrentStep is { Kind: ImportStepKind.ExistingCaption, Status: StepStatus.Failed, LastErrorCode: "invalid_caption", FailedFile: not null } caption
+            && !ExistingSidecarStep.IsLegacyCueLengthError(caption.LastError));
 
     /// <summary>The other file in its place, once there is one (not saved)</summary>
     [JsonIgnore] internal Sources.SourceStat? OnDisk { get; set; }
