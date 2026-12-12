@@ -51,6 +51,9 @@ public sealed class StepState
     public string? LastErrorCode { get; set; }
     /// <summary>A failed read: the system's number and text and the offset, for the app's words</summary>
     public ReadError? ReadError { get; set; }
+    /// <summary>The sidecar's size and modified time when it was refused as unreadable: Retry waits until the file changes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SourceStat? FailedFile { get; set; }
     /// <summary>The step is waiting on the server's own work (its transcode), not on a retry</summary>
     public bool WaitingOnServer { get; set; }
     /// <summary>The next server poll was requested by the user and should report its outcome.</summary>
@@ -275,7 +278,9 @@ public sealed class QueueItem
         || (Phase == ItemPhase.Failed && (!NeedsOtherFile || OnDisk is not null));
 
     /// <summary>The file itself is what is wrong: trying again helps only once there is another one in its place.</summary>
-    [JsonIgnore] public bool NeedsOtherFile => Phase == ItemPhase.NoVideo || CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "not_video" };
+    [JsonIgnore] public bool NeedsOtherFile => Phase == ItemPhase.NoVideo
+        || CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "not_video" }
+        || CurrentStep is { Kind: ImportStepKind.ExistingCaption, Status: StepStatus.Failed, LastErrorCode: "invalid_caption", FailedFile: not null };
 
     /// <summary>The other file in its place, once there is one (not saved)</summary>
     [JsonIgnore] internal Sources.SourceStat? OnDisk { get; set; }
@@ -371,7 +376,7 @@ public sealed class StepFailedException : Exception
     /// What the app was asked to find out about a file, told to the admin on its row: not a fault of the app's, so the Errors page
     /// gets no report and the log no reference to one.
     /// </summary>
-    public bool IsAnswer => Code is "no_video" or "not_video" or "content_changed" or "file_changed" or "file_writing" or "file_missing" or "file_link";
+    public bool IsAnswer => Code is "no_video" or "not_video" or "content_changed" or "file_changed" or "file_writing" or "file_missing" or "file_link" or "invalid_caption";
 
     /// <summary>Also a file that went while it was read (only the file itself: the app's own work missing is the app's failure).</summary>
     public static bool Answers(Exception error) => error is StepFailedException { IsAnswer: true } or Sources.SourceReadException { Failure.Code: "file_missing" };
@@ -766,6 +771,7 @@ public sealed class ImportQueue : IDisposable
         step.LastError = null;
         step.LastErrorCode = null;
         step.ReadError = null;
+        step.FailedFile = null;
         step.Retryable = null;
         step.WaitingOnServer = false;
         AppendLog(item, LogLevel.Info, "retry", $"Retry: {StepLogText(step)}", StepLogKey(step));
@@ -794,8 +800,16 @@ public sealed class ImportQueue : IDisposable
         if (item.NeedsOtherFile)
         {
             if (item.OnDisk is not { } other) return false;
-            TakeOther(item, other);
-            step = item.CurrentStep;
+            if (step is { Kind: ImportStepKind.ExistingCaption, LastErrorCode: "invalid_caption" })
+            {
+                item.OnDisk = null;
+                step.FailedFile = null;
+            }
+            else
+            {
+                TakeOther(item, other);
+                step = item.CurrentStep;
+            }
         }
         if (step is null) return false;
         item.Paused = false;
@@ -834,6 +848,16 @@ public sealed class ImportQueue : IDisposable
     private DateTimeOffset _nextLook;
     private Task _looking = Task.CompletedTask;
 
+    private static (string Path, long Length, long ModifiedMs)? WatchedFile(QueueItem item)
+    {
+        if (item.CurrentStep is { Kind: ImportStepKind.ExistingCaption, Status: StepStatus.Failed, LastErrorCode: "invalid_caption", FailedFile: { } failed, CaptionLanguage: { } lang }
+            && item.Video?.Captions?.FirstOrDefault(c => c.Language == lang) is { } caption)
+            return (caption.Path, failed.Length, failed.ModifiedMs);
+        if (item.Video is { } video && (item.Phase == ItemPhase.NoVideo || item.CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "not_video" }))
+            return (video.Path, video.Size, video.LastModifiedMs);
+        return null;
+    }
+
     /// <summary>Now and then, for the files that wait for another one in their place.</summary>
     private void LookAtFiles(CancellationToken ct)
     {
@@ -848,12 +872,15 @@ public sealed class ImportQueue : IDisposable
             {
                 try
                 {
-                    var found = await look(item.Video.Path, ct).ConfigureAwait(false);
+                    (string Path, long Length, long ModifiedMs)? watched;
+                    lock (_gate) watched = WatchedFile(item);
+                    if (watched is null) continue;
+                    var found = await look(watched.Value.Path, ct).ConfigureAwait(false);
                     var changed = false;
                     lock (_gate)
                     {
-                        if (!item.NeedsOtherFile) continue;
-                        var other = found is { IsLink: false } && (found.Length != item.Video.Size || found.ModifiedMs != item.Video.LastModifiedMs) ? found : null;
+                        if (WatchedFile(item) is not { } current || current != watched.Value) continue;
+                        var other = found is { IsLink: false } && (found.Length != current.Length || found.ModifiedMs != current.ModifiedMs) ? found : null;
                         changed = (other is null) != (item.OnDisk is null);
                         item.OnDisk = other;
                     }

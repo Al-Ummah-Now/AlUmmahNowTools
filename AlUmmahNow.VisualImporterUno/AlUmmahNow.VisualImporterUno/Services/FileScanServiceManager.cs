@@ -241,6 +241,12 @@ namespace AlUmmahNow.VisualImporterUno.Services
         /// Stops the managed FileScanService if it's running
         /// </summary>
         /// <returns>True if service was stopped successfully, false otherwise</returns>
+        /// <summary>The app is ending or this manager was disposed: no new scanner start or recovery error should be reported.</summary>
+        internal bool IsClosed
+        {
+            get { lock (_lockObject) return _closed || _isDisposed; }
+        }
+
         /// <summary>The app is ending: the service is not started any more.</summary>
         public void Close()
         {

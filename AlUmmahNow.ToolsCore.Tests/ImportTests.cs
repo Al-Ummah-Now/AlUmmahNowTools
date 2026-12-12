@@ -544,7 +544,7 @@ internal sealed class FakeServer : HttpMessageHandler
             var (status, outcome) = ExistingSidecar(part);
             return status == HttpStatusCode.OK
                 ? Json(status, JsonSerializer.Serialize(new { success = true, result = new { outcome } }))
-                : Json(status, """{"success":false,"code":"internal_error","error":"Storage unavailable"}""");
+                : Json(status, outcome.StartsWith('{') ? outcome : """{"success":false,"code":"internal_error","error":"Storage unavailable"}""");
         }
         if (path.EndsWith("/failed") || path.EndsWith("/errors")) return Json(HttpStatusCode.OK, "{\"success\":true,\"result\":{}}");
 
@@ -1335,6 +1335,98 @@ public class UploadStepTests
         Assert.Equal(StepResult.Done, await new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, captionCtx, default));
         Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_sending_caption" && l.Text == "Sending captions (en, 42 KiB)" && l.Args is ["en", "43008"]);
         Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_caption_outcome" && l.Text == expectedCaption && l.Args is ["en", var o] && o == outcome);
+    }
+
+    [Fact]
+    public async Task Unreadable_existing_caption_fails_once_without_error_report_continues_batch_and_retries_only_after_file_changes()
+    {
+        var server = new FakeServer { AlreadyImportedSha = new string('b', 64) };
+        var badCaptionCalls = 0;
+        var rejectAr = true;
+        server.ExistingSidecar = part => part switch
+        {
+            "ar" when rejectAr => (HttpStatusCode.UnprocessableEntity, JsonSerializer.Serialize(new
+            {
+                success = false,
+                code = "invalid_caption",
+                error = "Invalid subtitle file: Invalid timing for cue 1: start=5s, end=2s",
+            })),
+            _ => (HttpStatusCode.OK, "added"),
+        };
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
+        using var reporter = new ErrorReporter(api.ReportErrorsAsync, "1", () => "en", TimeSpan.FromHours(1));
+        var sink = new ServerFailureSink(api, reporter);
+        var steps = new IImportStep[]
+        {
+            Step(server),
+            new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail),
+            new ExistingSidecarStep(api, ImportStepKind.ExistingCaption),
+        };
+
+        var dir = Temp.Folder();
+        var video1Path = Temp.Bytes(dir, "lesson-01.mp4", 100);
+        var badArPath = Temp.Write(dir, "lesson-01.ar.srt", "1\n00:00:05,000 --> 00:00:02,000\nمرحبا\n");
+        Temp.Write(dir, "lesson-01.en.srt", "1\n00:00:01,000 --> 00:00:02,000\nHello\n");
+
+        var video2Path = Temp.Bytes(dir, "lesson-02.mp4", 100);
+        Temp.Write(dir, "lesson-02.en.srt", "1\n00:00:01,000 --> 00:00:02,000\nSecond video\n");
+
+        var scanned = FolderScanner.Scan(dir, false, null).Videos;
+        var item1 = QueueItem.For(scanned.Single(v => v.Path == video1Path), "b1", "ch1", DateTimeOffset.UtcNow);
+        var item2 = QueueItem.For(scanned.Single(v => v.Path == video2Path), "b1", "ch1", DateTimeOffset.UtcNow.AddSeconds(1));
+        foreach (var item in new[] { item1, item2 })
+        {
+            item.Sha256 = server.AlreadyImportedSha;
+            item.FingerprintHash = new string('f', 64);
+            foreach (var step in item.Steps.Where(s => s.Kind is ImportStepKind.Hash or ImportStepKind.Encode))
+                step.Status = StepStatus.Skipped;
+        }
+
+        using var look = new SemaphoreSlim(0);
+        using var queue = new ImportQueue(Path.Combine(dir, "queue.json"), steps, sink)
+        {
+            LookAtFile = async (p, ct) =>
+            {
+                await look.WaitAsync(ct);
+                return await AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default.LookAsync(p, ct);
+            },
+        };
+        queue.Add([item1, item2]);
+        queue.Start();
+
+        await Temp.WaitUntil(() => item1.Phase == ItemPhase.Failed && item2.Phase == ItemPhase.Done, 20_000);
+
+        // The unreadable caption failed once, did not spam the Errors page, and let both the sibling caption and the next video finish.
+        var failedStep = item1.Steps.Single(s => s.Kind == ImportStepKind.ExistingCaption && s.CaptionLanguage == "ar");
+        Assert.Equal(StepStatus.Failed, failedStep.Status);
+        Assert.Equal(1, failedStep.Attempts);
+        Assert.Equal("invalid_caption", failedStep.LastErrorCode);
+        Assert.Contains("Invalid timing for cue 1", failedStep.LastError);
+        Assert.NotNull(failedStep.FailedFile);
+        Assert.Equal("added", item1.Steps.Single(s => s.Kind == ImportStepKind.ExistingCaption && s.CaptionLanguage == "en").SidecarOutcome);
+        Assert.Equal("added", item2.Steps.Single(s => s.Kind == ImportStepKind.ExistingCaption && s.CaptionLanguage == "en").SidecarOutcome);
+        Assert.Equal(0, reporter.Waiting);
+        Assert.DoesNotContain(server.Calls, c => c.Path.EndsWith("/errors"));
+
+        // Unchanged broken file cannot be retried repeatedly.
+        Assert.True(item1.NeedsOtherFile);
+        Assert.False(item1.CanRetry);
+        badCaptionCalls = server.Calls.Count(c => c.Path.EndsWith("/existing-sidecar") && c.Body.Contains("\"language\":\"ar\""));
+        Assert.Equal(1, badCaptionCalls);
+        queue.Retry(item1.Id);
+        Assert.Equal(ItemPhase.Failed, item1.Phase);
+
+        // Once the caption file is fixed on disk, LookAtFiles enables Retry and only the failed caption step re-runs.
+        rejectAr = false;
+        File.WriteAllText(badArPath, "1\n00:00:01,000 --> 00:00:04,000\nمرحبا بكم في الدرس\n");
+        look.Release(10);
+        await Temp.WaitUntil(() => item1.CanRetry, 40_000);
+        queue.Retry(item1.Id);
+        await Temp.WaitUntil(() => item1.Phase == ItemPhase.Done, 20_000);
+        Assert.Equal("added", failedStep.SidecarOutcome);
+        Assert.Null(failedStep.FailedFile);
+        Assert.Equal(1, server.Calls.Count(c => c.Path.EndsWith("/existing-sidecar") && c.Body.Contains("\"language\":\"en\"") && c.Body.Contains("Hello")));
+        await queue.StopAsync();
     }
 
     [Fact]

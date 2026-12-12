@@ -15,6 +15,7 @@ internal static class CaptionText
         new UTF32Encoding(false, true, true), new UTF32Encoding(true, true, true),
         new UnicodeEncoding(false, true, true), new UnicodeEncoding(true, true, true), new UTF8Encoding(true, true)
     ];
+    private static readonly Encoding Western = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
     private static readonly Encoding Arabic = CodePagesEncodingProvider.Instance.GetEncoding(1256)!;
     private static readonly Regex ArabicWord = new(@"(?<![A-Za-z])[\p{IsArabic}]{2,}(?![A-Za-z])");
     private static readonly Regex WesternWord = new(@"[A-Za-z][\u00c0-\u00ff]|[\u00c0-\u00ff][A-Za-z]");
@@ -82,7 +83,7 @@ internal static class CaptionText
         catch (DecoderFallbackException)
         {
             if (encoding is not null) throw UnknownEncoding();
-            var western = Encoding.Latin1.GetString(bytes);
+            var western = Western.GetString(bytes);
             var arabic = Arabic.GetString(bytes);
             if (western == arabic) text = western;
             else if (ArabicWord.IsMatch(arabic)) text = arabic;

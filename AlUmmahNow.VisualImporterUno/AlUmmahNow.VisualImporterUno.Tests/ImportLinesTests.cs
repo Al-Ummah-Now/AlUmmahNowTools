@@ -518,4 +518,67 @@ public sealed class ImportLinesTests
         row.Update(item, null);
         BulkImportViewModel.ErrorTextFor(row).Should().Contain("ERR-83WB-2TDV");
     });
+
+    [Fact]
+    public void Queue_row_names_the_unreadable_caption_file_and_localizes_status_without_mixed_latin_in_Arabic()
+    {
+        var video = new ScannedVideo(
+            "/videos/lesson-01.mp4", 100, 0, "video/mp4",
+            [new CaptionFile("ar", "/videos/lesson-01.ar.srt"), new CaptionFile("en", "/videos/lesson-01.en.srt")],
+            null, null, null, new ImportMetadata { FallbackTitle = "lesson-01" }, []);
+        var failedStep = new StepState
+        {
+            Kind = ImportStepKind.ExistingCaption,
+            CaptionLanguage = "ar",
+            Status = StepStatus.Failed,
+            Attempts = 1,
+            LastErrorCode = "invalid_caption",
+            LastError = "Invalid subtitle file: Invalid timing for cue 1: start=5s, end=2s",
+            FailedFile = new AlUmmahNow.ToolsCore.Import.Sources.SourceStat(42, 1000),
+        };
+        var item = new QueueItem { AlreadyImported = true, Video = video, Steps = [failedStep] };
+
+        WithCulture("en-US", () =>
+        {
+            var row = new QueueRow(item.Id, video.FileName, "Lesson 1");
+            row.Update(item, null);
+            row.Status.Should().Be("Stopped at captions ar");
+            var detail = BulkImportViewModel.ErrorTextFor(row);
+            detail.Should().Contain("lesson-01.ar.srt");
+            detail.Should().Contain("Invalid timing for cue 1");
+            row.CanRetry.Should().BeFalse();
+        });
+
+        WithCulture("ar", () =>
+        {
+            var row = new QueueRow(item.Id, video.FileName, "الدرس الأول");
+            row.Update(item, null);
+            row.Status.Should().NotMatchRegex("[A-Za-z0-9]", "Arabic status line must not contain Latin or ASCII digits");
+            var detail = BulkImportViewModel.ErrorTextFor(row);
+            detail.Should().Contain("lesson-01.ar.srt");
+            detail.Should().Contain("Invalid timing for cue 1");
+            foreach (var physicalLine in detail.Split('\n'))
+            {
+                var hasArabic = ShownLine.HasArabic(physicalLine);
+                var hasLatin = physicalLine.Any(c => c is (>= 'A' and <= 'Z') or (>= 'a' and <= 'z'));
+                (hasArabic && hasLatin).Should().BeFalse($"line '{physicalLine}' must not mix Arabic and Latin");
+            }
+
+            // Done / differs states must also avoid mixing Latin tags into Arabic lines.
+            var doneItem = new QueueItem
+            {
+                AlreadyImported = true,
+                Video = video,
+                Steps =
+                [
+                    new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "ar", Status = StepStatus.Done, SidecarOutcome = "added" },
+                    new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "en", Status = StepStatus.Done, SidecarOutcome = "differs" },
+                ],
+            };
+            var doneRow = new QueueRow(doneItem.Id, video.FileName, "الدرس الأول");
+            doneRow.Update(doneItem, null);
+            doneRow.Status.Should().NotMatchRegex("[A-Za-z0-9]");
+            doneRow.Note.Should().NotMatchRegex("[A-Za-z0-9]");
+        });
+    }
 }
