@@ -15,8 +15,13 @@ public class FileScanSignalRClient : IAsyncDisposable
 {
     private readonly HubConnection _connection;
     private readonly string _hubUrl;
-    private static readonly TimeSpan[] RetryDelays =
+    private static readonly TimeSpan[] DefaultRetryDelays =
         [TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
+    private static readonly TimeSpan DefaultRecoveryTimeout = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan DefaultAttemptTimeout = TimeSpan.FromSeconds(30);
+    private readonly TimeSpan[] _retryDelays;
+    private readonly TimeSpan _recoveryTimeout;
+    private readonly TimeSpan _attemptTimeout;
     private readonly SemaphoreSlim _lifecycle = new(1, 1);
     private readonly object _intentLock = new();
     private CancellationTokenSource? _enabled;
@@ -74,16 +79,21 @@ public class FileScanSignalRClient : IAsyncDisposable
     }
 
     internal FileScanSignalRClient(string serviceUrl, FileScanServiceManager? manager,
-        ILogger<FileScanSignalRClient>? logger, Action<string, Exception>? report)
+        ILogger<FileScanSignalRClient>? logger, Action<string, Exception>? report,
+        TimeSpan? recoveryTimeout = null, TimeSpan? attemptTimeout = null, TimeSpan[]? retryDelays = null)
     {
         _manager = manager;
         _logger = logger;
         _report = report;
+        _recoveryTimeout = recoveryTimeout ?? DefaultRecoveryTimeout;
+        _attemptTimeout = attemptTimeout ?? DefaultAttemptTimeout;
+        _retryDelays = retryDelays ?? DefaultRetryDelays;
         _hubUrl = $"{serviceUrl.TrimEnd('/')}/scanHub";
 
         _connection = new HubConnectionBuilder()
             .WithUrl(_hubUrl)
             .Build();
+        _connection.HandshakeTimeout = _attemptTimeout;
 
         SetupEventHandlers();
     }
@@ -247,12 +257,12 @@ public class FileScanSignalRClient : IAsyncDisposable
     private async Task RecoverAsync(Exception? error)
     {
         var intent = GetIntent();
-        if (intent == null || _status != ServiceStatus.Connected) return;
+        if (intent == null || IsStopping(intent) || _status != ServiceStatus.Connected) return;
 
         await _lifecycle.WaitAsync();
         try
         {
-            if (!IsCurrent(intent) || _status != ServiceStatus.Connected ||
+            if (IsStopping(intent) || _status != ServiceStatus.Connected ||
                 _connection.State != HubConnectionState.Disconnected) return;
 
             PublishServiceStatus(ServiceStatus.Reconnecting);
@@ -272,6 +282,10 @@ public class FileScanSignalRClient : IAsyncDisposable
 
     private bool IsCurrent(CancellationTokenSource intent) => ReferenceEquals(GetIntent(), intent);
 
+    /// <summary>Expected cancellation: scanner was turned off, disposed, or the app is closing.</summary>
+    private bool IsStopping(CancellationTokenSource intent) =>
+        !IsCurrent(intent) || intent.IsCancellationRequested || _manager?.IsClosed == true;
+
     internal Task StartWhenConfiguredAsync() =>
         _manager?.StartAutomatically == true ? EnableAsync() : Task.CompletedTask;
 
@@ -290,13 +304,13 @@ public class FileScanSignalRClient : IAsyncDisposable
         await turn;
         try
         {
-            if (!IsCurrent(intent) || IsConnected) return IsConnected;
+            if (IsStopping(intent) || IsConnected) return IsConnected;
             var retry = _status == ServiceStatus.NotAvailable;
             PublishServiceStatus(retry ? ServiceStatus.Reconnecting : ServiceStatus.Starting);
             if (retry && _manager is { } manager &&
                 !await manager.StopServiceAsync(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3)))
             {
-                if (IsCurrent(intent))
+                if (!IsStopping(intent))
                 {
                     RecordFailure("scanner_recovery_failed", new InvalidOperationException("Scanner process could not be stopped"), "Scanner_ReasonStart");
                     PublishServiceStatus(ServiceStatus.NotAvailable, "Scanner_ReasonStart");
@@ -316,21 +330,39 @@ public class FileScanSignalRClient : IAsyncDisposable
         Exception? failure = null;
         var reason = "Scanner_ReasonConnection";
         using var recovery = CancellationTokenSource.CreateLinkedTokenSource(intent.Token);
-        recovery.CancelAfter(TimeSpan.FromSeconds(45));
-        foreach (var delay in RetryDelays)
+        recovery.CancelAfter(_recoveryTimeout);
+        foreach (var delay in _retryDelays)
         {
-            if (!IsCurrent(intent)) return false;
+            if (IsStopping(intent)) return false;
+            if (delay > TimeSpan.Zero)
+            {
+                try
+                {
+                    await Task.Delay(delay, recovery.Token);
+                }
+                catch (OperationCanceledException) when (IsStopping(intent))
+                {
+                    return false;
+                }
+                catch (OperationCanceledException ex)
+                {
+                    // Recovery budget expired during backoff: keep an earlier concrete failure if we have one.
+                    failure ??= new TimeoutException("Timed out waiting to retry folder scanner recovery", ex);
+                    break;
+                }
+            }
+
             try
             {
-                await Task.Delay(delay, recovery.Token);
                 using var attempt = CancellationTokenSource.CreateLinkedTokenSource(recovery.Token);
                 // The child process can need time to initialize its database and open the port.
-                attempt.CancelAfter(TimeSpan.FromSeconds(30));
+                attempt.CancelAfter(_attemptTimeout);
                 if (_manager != null)
                 {
                     reason = "Scanner_ReasonStart";
                     if (!await _manager.EnsureServiceRunningAsync(attempt.Token))
                     {
+                        if (IsStopping(intent)) return false;
                         reason = _manager.FailureReason ?? reason;
                         throw new InvalidOperationException(_manager.FailureDetail ?? "Scanner did not become ready");
                     }
@@ -346,25 +378,36 @@ public class FileScanSignalRClient : IAsyncDisposable
                 {
                     _logger?.LogDebug(error, "Could not subscribe to scanner approval notifications");
                 }
-                if (!IsCurrent(intent)) return false;
+                if (IsStopping(intent)) return false;
                 if (!IsConnected)
                     throw new InvalidOperationException("Scanner closed the connection during startup");
                 PublishServiceStatus(ServiceStatus.Connected);
                 if (IsConnected) return true;
             }
-            catch (OperationCanceledException) when (intent.IsCancellationRequested)
+            catch (OperationCanceledException) when (IsStopping(intent))
             {
                 return false;
             }
+            catch (OperationCanceledException ex)
+            {
+                var stage = reason == "Scanner_ReasonStart"
+                    ? "starting the folder scanner service"
+                    : "connecting to the folder scanner hub";
+                var budget = recovery.IsCancellationRequested ? "recovery timeout" : "attempt timeout";
+                failure = new TimeoutException($"Timed out while {stage} ({budget})", ex);
+                _logger?.LogDebug(ex, "Scanner connection attempt timed out ({Reason}, {Budget})", reason, budget);
+                if (recovery.IsCancellationRequested) break;
+            }
             catch (Exception ex)
             {
+                if (IsStopping(intent)) return false;
                 failure = ex;
                 _logger?.LogDebug(ex, "Scanner connection attempt failed ({Reason})", reason);
                 if (recovery.IsCancellationRequested) break;
             }
         }
 
-        if (IsCurrent(intent))
+        if (!IsStopping(intent))
         {
             RecordFailure("scanner_recovery_failed", failure ?? new TimeoutException("Scanner recovery expired"), reason);
             PublishServiceStatus(ServiceStatus.NotAvailable, reason);

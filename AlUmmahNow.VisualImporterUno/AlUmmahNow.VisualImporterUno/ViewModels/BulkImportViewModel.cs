@@ -1039,6 +1039,36 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     internal static string LanguageName(string code) => ResolveLanguage(code).Name ?? code;
 
+    internal static string ExistingCaptionStepName(string language)
+    {
+        if (!Loc.IsArabic) return Loc.Format("ImportStep_ExistingCaptionLanguage", language);
+        var (name, _) = ResolveLanguage(language);
+        return name is not null
+            ? Loc.Format("ImportStep_ExistingCaptionLanguage", name)
+            : Loc.Get("ImportStep_ExistingCaption");
+    }
+
+    internal static string ExistingCaptionDiffersText(string language)
+    {
+        if (!Loc.IsArabic) return Loc.Format("ImportRow_ExistingCaptionDiffers", language);
+        var (name, raw) = ResolveLanguage(language);
+        return name is not null
+            ? Loc.Format("ImportRow_ExistingCaptionDiffers", name)
+            : Loc.WithDetail(Loc.Get("ImportLog_sidecar_caption_raw_differs"), raw);
+    }
+
+    internal static string? LocalizedLanguageOrNull(string language) => ResolveLanguage(language).Name;
+
+    /// <summary>Places the caption filename on its own line after the localized error headline.</summary>
+    internal static string WithCaptionFile(string detail, string fileName)
+    {
+        if (string.IsNullOrEmpty(fileName) || detail.Contains(fileName, StringComparison.Ordinal)) return detail;
+        var breakAt = detail.IndexOf('\n');
+        return breakAt < 0
+            ? Loc.WithDetail(detail, fileName)
+            : detail[..breakAt] + "\n" + fileName + detail[breakAt..];
+    }
+
     /// <summary>
     /// Resolves a caption language tag to a localized name without inline Latin in Arabic.
     /// When an Arabic line would otherwise have to show a raw Latin tag, returns it as <c>RawFallback</c>
@@ -1556,7 +1586,7 @@ public sealed partial class QueueRow : ObservableObject
         // There is nothing to try with until another file is in its place: removing it is what can be done
         RemoveFirst = item.NeedsOtherFile;
         var stepName = step?.CaptionLanguage is { } language
-            ? Loc.Format("ImportStep_ExistingCaptionLanguage", language)
+            ? BulkImportViewModel.ExistingCaptionStepName(language)
             : kind is { } current ? BulkImportViewModel.StepName(current.ToString()) : "";
         Status = phase switch
         {
@@ -1590,6 +1620,9 @@ public sealed partial class QueueRow : ObservableObject
             var entry = CurrentFailure(recentLog ?? item.Log, step);
             failure = (step, step.Attempts, entry);
             detail = BulkImportViewModel.ErrorText(step.LastErrorCode, step.LastError, step.ReadError);
+            if (step is { Kind: ImportStepKind.ExistingCaption, CaptionLanguage: { } captionLanguage }
+                && item.Video?.Captions?.FirstOrDefault(c => c.Language == captionLanguage) is { } captionFile)
+                detail = BulkImportViewModel.WithCaptionFile(detail, Path.GetFileName(captionFile.Path));
             if (entry is { Code: "failed", Args: [_, _, _, { Length: > 0 } reference, ..] } &&
                 !detail.Contains(reference, StringComparison.Ordinal))
                 detail = Loc.WithDetail(detail, BulkImportViewModel.Reference(reference));
@@ -1612,7 +1645,7 @@ public sealed partial class QueueRow : ObservableObject
         if (item.AlreadyImported)
         {
             var differs = item.Steps.Where(s => s.SidecarOutcome == "differs").Select(s => s.CaptionLanguage).OfType<string>().ToArray();
-            Note = Loc.KeepLastWords(string.Join("\n", differs.Select(l => Loc.Format("ImportRow_ExistingCaptionDiffers", l))));
+            Note = Loc.KeepLastWords(string.Join("\n", differs.Select(BulkImportViewModel.ExistingCaptionDiffersText)));
             ShowNote = Note.Length > 0;
             ShowProblemNote = false;
             TranscriptNote = "";
@@ -1639,9 +1672,22 @@ public sealed partial class QueueRow : ObservableObject
         var added = item.Steps.Where(s => s.SidecarOutcome == "added").ToArray();
         var parts = new List<string>();
         if (added.Any(s => s.Kind == ImportStepKind.ExistingThumbnail)) parts.Add(Loc.Get("ImportPart_thumbnail"));
-        var languages = added.Select(s => s.CaptionLanguage).OfType<string>().ToArray();
+        var rawLanguages = added.Select(s => s.CaptionLanguage).OfType<string>().ToArray();
         var divider = Loc.IsArabic ? "، " : ", ";
-        if (languages.Length > 0) parts.Add(Loc.Format("ImportStep_ExistingCaptionLanguage", string.Join(divider, languages)));
+        if (rawLanguages.Length > 0)
+        {
+            if (!Loc.IsArabic)
+            {
+                parts.Add(Loc.Format("ImportStep_ExistingCaptionLanguage", string.Join(divider, rawLanguages)));
+            }
+            else
+            {
+                var localized = rawLanguages.Select(BulkImportViewModel.LocalizedLanguageOrNull).ToArray();
+                parts.Add(localized.All(l => l is not null)
+                    ? Loc.Format("ImportStep_ExistingCaptionLanguage", string.Join(divider, localized))
+                    : Loc.Get("ImportStep_ExistingCaption"));
+            }
+        }
         return parts.Count == 0
             ? Loc.Get("ImportPhase_AlreadyImported")
             : Loc.Format("ImportPhase_AlreadyAdded", string.Join(divider, parts));

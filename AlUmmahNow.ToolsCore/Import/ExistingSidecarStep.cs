@@ -16,6 +16,7 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         var step = item.CurrentStep!;
         CaptionSidecar? caption = null;
         ThumbnailSidecar? thumbnail = null;
+        SourceStat? captionStat = null;
         if (Kind == ImportStepKind.ExistingThumbnail)
         {
             var path = item.Video.ThumbnailPath!;
@@ -31,6 +32,7 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         else
         {
             var file = item.Video.Captions.Single(c => c.Language == step.CaptionLanguage);
+            captionStat = await _source.StatAsync(file.Path, context, ct).ConfigureAwait(false);
             try
             {
                 var (text, size) = await CaptionText.ReadAsync(_source, file.Path, context, ct).ConfigureAwait(false);
@@ -39,11 +41,22 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
             }
             catch (FormatException error)
             {
+                step.FailedFile = captionStat;
                 throw new StepFailedException("invalid_caption", error.Message, retryable: false);
             }
         }
 
-        var outcome = await api.AttachExistingSidecarAsync(item.ServerItemId, item.Id, caption, thumbnail, ct).ConfigureAwait(false);
+        string outcome;
+        try
+        {
+            outcome = await api.AttachExistingSidecarAsync(item.ServerItemId, item.Id, caption, thumbnail, ct).ConfigureAwait(false);
+        }
+        catch (ImportApiException error) when (Kind == ImportStepKind.ExistingCaption && error.Status == 422 && error.Code == "invalid_caption")
+        {
+            step.FailedFile = captionStat;
+            throw new StepFailedException("invalid_caption", error.Message, retryable: false, error);
+        }
+        step.FailedFile = null;
         step.SidecarOutcome = outcome;
         if (Kind == ImportStepKind.ExistingThumbnail)
             context.Log(LogLevel.Info, "sidecar_thumbnail_outcome", ThumbnailOutcomeText(outcome), outcome);

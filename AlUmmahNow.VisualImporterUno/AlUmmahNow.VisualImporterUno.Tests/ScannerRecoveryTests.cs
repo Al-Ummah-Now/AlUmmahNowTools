@@ -141,6 +141,119 @@ public sealed class ScannerRecoveryTests
         }
     }
 
+    [Fact]
+    public async Task Recovery_timeout_reports_TimeoutException_never_TaskCanceledException()
+    {
+        // A TCP listener that accepts connections and never replies forces HubConnection.StartAsync to hit the attempt/recovery timeout.
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        using var stopAccept = new CancellationTokenSource();
+        var sockets = new List<Socket>();
+        var acceptLoop = Task.Run(async () =>
+        {
+            while (!stopAccept.IsCancellationRequested)
+            {
+                try { sockets.Add(await listener.AcceptSocketAsync(stopAccept.Token)); }
+                catch (OperationCanceledException) { break; }
+            }
+        });
+        try
+        {
+            var reports = new List<(string Kind, Exception Error)>();
+            await using var scanner = new FileScanSignalRClient(
+                $"http://127.0.0.1:{port}",
+                manager: null,
+                logger: null,
+                report: (kind, error) => reports.Add((kind, error)),
+                recoveryTimeout: TimeSpan.FromMilliseconds(350),
+                attemptTimeout: TimeSpan.FromMilliseconds(120),
+                retryDelays: [TimeSpan.Zero, TimeSpan.FromMilliseconds(50)]);
+
+            Assert.False(await scanner.EnableAsync());
+            var reported = Assert.Single(reports);
+            Assert.Equal("scanner_recovery_failed", reported.Kind);
+            Assert.IsType<TimeoutException>(reported.Error);
+            Assert.DoesNotContain("A task was canceled", reported.Error.Message);
+            Assert.Equal(ServiceStatus.NotAvailable, scanner.GetServiceStatus());
+        }
+        finally
+        {
+            stopAccept.Cancel();
+            listener.Stop();
+            foreach (var s in sockets) s.Dispose();
+            await acceptLoop;
+        }
+    }
+
+    [Fact]
+    public async Task Backoff_timeout_preserves_prior_failure_instead_of_overwriting_with_TaskCanceledException()
+    {
+        // Grab an unused loopback port so attempt 1 fails immediately with a connection error,
+        // then the recovery budget expires while waiting for retry delay 2.
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        var reports = new List<(string Kind, Exception Error)>();
+        await using var scanner = new FileScanSignalRClient(
+            $"http://127.0.0.1:{port}",
+            manager: null,
+            logger: null,
+            report: (kind, error) => reports.Add((kind, error)),
+            recoveryTimeout: TimeSpan.FromMilliseconds(250),
+            attemptTimeout: TimeSpan.FromSeconds(5),
+            retryDelays: [TimeSpan.Zero, TimeSpan.FromSeconds(10)]);
+
+        Assert.False(await scanner.EnableAsync());
+        var reported = Assert.Single(reports);
+        Assert.Equal("scanner_recovery_failed", reported.Kind);
+        Assert.IsNotType<TaskCanceledException>(reported.Error);
+        Assert.IsNotType<OperationCanceledException>(reported.Error);
+    }
+
+    [Fact]
+    public async Task Closing_manager_or_disabling_client_during_recovery_does_not_report_an_error()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        var reports = new List<(string Kind, Exception Error)>();
+        await using var manager = new FileScanServiceManager(NullLogger<FileScanServiceManager>.Instance, $"http://127.0.0.1:{port}");
+        await using var scanner = new FileScanSignalRClient(
+            manager.ServiceUrl,
+            manager,
+            logger: null,
+            report: (kind, error) => reports.Add((kind, error)),
+            recoveryTimeout: TimeSpan.FromSeconds(10),
+            attemptTimeout: TimeSpan.FromSeconds(5),
+            retryDelays: [TimeSpan.Zero, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(5)]);
+
+        // App closing calls manager.Close() before scanner.DisposeAsync().
+        manager.Close();
+        Assert.False(await scanner.EnableAsync());
+        Assert.Empty(reports);
+
+        // Disabling while recovery is in backoff cancels silently with no error report.
+        await using var scanner2 = new FileScanSignalRClient(
+            $"http://127.0.0.1:{port}",
+            manager: null,
+            logger: null,
+            report: (kind, error) => reports.Add((kind, error)),
+            recoveryTimeout: TimeSpan.FromSeconds(10),
+            attemptTimeout: TimeSpan.FromSeconds(5),
+            retryDelays: [TimeSpan.Zero, TimeSpan.FromSeconds(5)]);
+
+        var enableTask = scanner2.EnableAsync();
+        await Task.Delay(100);
+        await scanner2.DisableAsync(stopService: false);
+        Assert.False(await enableTask);
+        Assert.Empty(reports);
+    }
+
     private static Task AfterReconnect(FileScanSignalRClient scanner)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
