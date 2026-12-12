@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using AlUmmahNow.ToolsCore.Import.Sources;
 
 namespace AlUmmahNow.ToolsCore.Import;
@@ -9,6 +10,11 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
     private readonly SourceAccess _source = source ?? SourceAccess.Default;
 
     public ImportStepKind Kind => kind;
+
+    // Match the previous server's sole validation error so already saved failures can be retried.
+    internal static bool IsLegacyCueLengthError(string? message) => message is not null &&
+        Regex.IsMatch(message, @"\AInvalid subtitle file: Text too long for cue [0-9]+: [0-9]+ characters \(max 10000\)\z",
+            RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
     public async Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct)
     {
@@ -53,7 +59,7 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         }
         catch (ImportApiException error) when (Kind == ImportStepKind.ExistingCaption && error.Status == 422 && error.Code == "invalid_caption")
         {
-            step.FailedFile = captionStat;
+            step.FailedFile = IsLegacyCueLengthError(error.Message) ? null : captionStat;
             throw new StepFailedException("invalid_caption", error.Message, retryable: false, error);
         }
         step.FailedFile = null;
