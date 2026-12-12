@@ -75,11 +75,13 @@ public static partial class CaptionTitles
     {
         foreach (var path in video.Captions.OrderBy(c => LanguageRank(c.Language)).Select(c => c.Path).Concat(video.UnlabelledCaptionPaths))
         {
-            await using var stream = source.Open(path, null, null, null);
-            if (await stream.SizeAsync(ct).ConfigureAwait(false) > 2 * 1024 * 1024) continue;
-            using var reader = new StreamReader(stream);
-            var excerpt = Excerpt(await reader.ReadToEndAsync(ct).ConfigureAwait(false));
-            if (excerpt.Length > 0) return excerpt;
+            try
+            {
+                var (text, _) = await CaptionText.ReadAsync(source, path, null, ct).ConfigureAwait(false);
+                var excerpt = Excerpt(text);
+                if (excerpt.Length > 0) return excerpt;
+            }
+            catch (FormatException) { continue; }
         }
         return "";
     }

@@ -71,9 +71,17 @@ public sealed record ImportMetadata
 
     internal static string? LanguageCode(string? v)
     {
-        var t = Text(v)?.ToLowerInvariant();
-        return t is not null && FolderScanner.LanguagePattern.IsMatch(t) ? t : null;
+        var t = Text(v)?.Replace('_', '-').ToLowerInvariant();
+        return t is { Length: <= 35 } && FolderScanner.LanguagePattern.IsMatch(t) ? t : null;
     }
+    internal static string BaseLanguage(string tag) => tag.Split('-', '_')[0].ToLowerInvariant();
+
+    internal static string? TranslationSource(IEnumerable<string> tracks, IReadOnlyList<string> siteLanguages) =>
+        siteLanguages.SelectMany(language => tracks.Where(tag => BaseLanguage(tag) == language)
+            .OrderByDescending(tag => tag.EndsWith("-orig", StringComparison.OrdinalIgnoreCase))
+            .ThenByDescending(tag => tag == language)
+            .ThenBy(tag => tag, StringComparer.Ordinal)).FirstOrDefault();
+
 }
 
 /// <summary>Reads <c>name.json</c>: flat keys (<c>title</c>, <c>titleAr</c>, …) or per-language objects (<c>title: { en, ar }</c>).</summary>

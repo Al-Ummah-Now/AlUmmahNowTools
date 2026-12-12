@@ -456,7 +456,7 @@ public sealed class UploadStep : IImportStep
 /// </summary>
 public sealed class AttachStep : IImportStep
 {
-    public const int MaxCaptionChars = 2 * 1024 * 1024;
+    private const int MaxTracksPerRequest = 20;
     public const long MaxThumbnailBytes = 6L * 1024 * 1024;
     private readonly ImportApiClient _api;
     private readonly SourceAccess _source;
@@ -472,10 +472,29 @@ public sealed class AttachStep : IImportStep
     public async Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct)
     {
         if (item.ServerItemId is null) throw new StepFailedException("not_uploaded", "The file was not uploaded", retryable: false);
-        var payload = await BuildAsync(item.Video, _source, context, ct).ConfigureAwait(false);
-        if (payload.IsEmpty) return StepResult.Skipped;
-        var jobId = await _api.AttachSidecarsAsync(item.ServerItemId, payload, ct).ConfigureAwait(false);
-        item.AttachJobId = jobId;
+        // The server accepts 20 tracks per job. Save each receipt before sending the next
+        // chunk so a later failure can be retried without replaying accepted tracks.
+        var batches = item.Video.Captions.Chunk(MaxTracksPerRequest).DefaultIfEmpty([]).ToList();
+        var sent = false;
+        for (var index = 0; index < batches.Count; index++)
+        {
+            var batch = batches[index];
+            var key = string.Join(",", batch.Select(c => c.Language));
+            if (item.AttachJobs.ContainsKey(key)) { sent = true; continue; }
+            var payload = await BuildAsync(item.Video with { Captions = batch }, _source, context, ct, includeOtherParts: index == 0).ConfigureAwait(false);
+            if (payload.IsEmpty) continue;
+            var jobId = await _api.AttachSidecarsAsync(item.ServerItemId, payload, ct).ConfigureAwait(false);
+            item.AttachJobId = jobId;
+            item.AttachJobs[key] = jobId;
+            context.Save();
+            LogSent(context, payload, jobId);
+            sent = true;
+        }
+        return sent ? StepResult.Done : StepResult.Skipped;
+    }
+
+    private static void LogSent(IStepContext context, SidecarPayload payload, string? jobId)
+    {
         // Arguments: the job, then each part sent (captions as "captions=ar,en")
         var parts = new List<string>();
         if (payload.Captions is { Count: > 0 } c) parts.Add("captions=" + string.Join(",", c.Select(t => t.Language)));
@@ -484,27 +503,23 @@ public sealed class AttachStep : IImportStep
         if (payload.PlaylistId is not null) parts.Add("playlist");
         if (payload.PublishAt is not null) parts.Add("publish_date");
         context.Log(LogLevel.Info, "sent", $"Sent {string.Join(", ", parts)}; the server attaches them (job {jobId})", new[] { jobId ?? "" }.Concat(parts).ToArray());
-        return StepResult.Done;
     }
 
     /// <summary>
     /// What can be sent: a part that cannot be read is left out with a line in the log. A share that dropped fails the step
     /// instead, so nothing is left out because of it.
     /// </summary>
-    internal static async Task<SidecarPayload> BuildAsync(ScannedVideo video, SourceAccess source, IStepContext context, CancellationToken ct)
+    internal static async Task<SidecarPayload> BuildAsync(ScannedVideo video, SourceAccess source, IStepContext context, CancellationToken ct, bool includeOtherParts = true)
     {
         var captions = new List<CaptionSidecar>();
         foreach (var caption in video.Captions)
         {
             var text = await Read(source, caption.Path, context, ct).ConfigureAwait(false);
             if (text is null) continue;
-            if (string.IsNullOrWhiteSpace(text) || text.Length > MaxCaptionChars)
-            {
-                context.Log(LogLevel.Warning, "left_out_size", $"{Path.GetFileName(caption.Path)} is empty or larger than 2 MB; left out", Path.GetFileName(caption.Path), "2");
-                continue;
-            }
             captions.Add(new CaptionSidecar(caption.Language, text));
         }
+
+        if (!includeOtherParts) return new SidecarPayload(captions, null, null, null, null);
 
         var chapters = video.InfoChapters;
         if (video.ChaptersPath is not null)
@@ -564,9 +579,9 @@ public sealed class AttachStep : IImportStep
     {
         try
         {
-            return await source.ReadAllTextAsync(path, context, ct).ConfigureAwait(false);
+            return (await CaptionText.ReadAsync(source, path, context, ct).ConfigureAwait(false)).Text;
         }
-        catch (Exception ex) when (LeftOut(ex))
+        catch (Exception ex) when (ex is FormatException || LeftOut(ex))
         {
             context.Log(LogLevel.Warning, "left_out_unreadable", $"{Path.GetFileName(path)} could not be read ({Why(ex)}); left out", Path.GetFileName(path), Why(ex));
             return null;

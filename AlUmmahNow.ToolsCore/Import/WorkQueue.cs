@@ -164,6 +164,7 @@ public sealed class QueueItem
     public bool StartOver { get; set; }
     /// <summary>The server would not give up this upload of the file: it is never gone on with</summary>
     public string? LeftUploadUrl { get; set; }
+    public Dictionary<string, string?> AttachJobs { get; set; } = new();
     public string? AttachJobId { get; set; }
     /// <summary>The channel already had this file: nothing was uploaded</summary>
     public bool AlreadyImported { get; set; }

@@ -148,8 +148,8 @@ public class FolderScannerTests
         Temp.Write(dir, "a.srt", "1\n");
         Temp.Write(dir, "a.json", "{\"language\":\"ar\"}");
         Temp.Bytes(dir, "b.mp4", 10);
-        Temp.Write(dir, "b.vtt", "WEBVTT\n");
-        Temp.Write(dir, "b.en.vtt", "WEBVTT\n");
+        Temp.Write(dir, "b.vtt", "WEBVTT\n\n00:00 --> 00:01\nHi");
+        Temp.Write(dir, "b.en.vtt", "WEBVTT\n\n00:00 --> 00:01\nHi");
 
         var withBatch = FolderScanner.Scan(dir, false, batchLanguage: "en");
         Assert.Equal("ar", Assert.Single(withBatch.Videos[0].Captions).Language);
@@ -1223,13 +1223,13 @@ public class UploadStepTests
         Assert.Equal("The caption file is empty", blankErr.Message);
 
         // Oversized caption at limit + 1 (exact bytes shown when rounding would hide overage)
-        var limitPlusOneCaption = new byte[AttachStep.MaxCaptionChars + 1];
+        var limitPlusOneCaption = new byte[CaptionText.MaxBytes + 1];
         Array.Fill(limitPlusOneCaption, (byte)'a');
         File.WriteAllBytes(emptyCaption, limitPlusOneCaption);
         var limitPlusOneCaptionErr = await Assert.ThrowsAsync<StepFailedException>(() =>
             new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
         Assert.Equal("invalid_caption", limitPlusOneCaptionErr.Code);
-        Assert.Equal("The caption file is 2,097,153 bytes, 2,097,153 characters (limit 2,097,152 characters)", limitPlusOneCaptionErr.Message);
+        Assert.Equal("The captions are 1,048,577 UTF-8 bytes (limit 1,048,576 bytes)", limitPlusOneCaptionErr.Message);
         Assert.False(limitPlusOneCaptionErr.Retryable);
 
         // Oversized caption (2.5 MiB)
@@ -1239,17 +1239,17 @@ public class UploadStepTests
         var bigCaptionErr = await Assert.ThrowsAsync<StepFailedException>(() =>
             new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
         Assert.Equal("invalid_caption", bigCaptionErr.Code);
-        Assert.Equal("The caption file is 2.5 MiB, 2,621,440 characters (limit 2,097,152 characters)", bigCaptionErr.Message);
+        Assert.Equal("The captions are 2,621,440 UTF-8 bytes (limit 1,048,576 bytes)", bigCaptionErr.Message);
         Assert.False(bigCaptionErr.Retryable);
 
         // Oversized caption above UTF-32 + BOM early byte guard (limit + 4 bytes)
-        var hugeCaptionBytes = new byte[(long)AttachStep.MaxCaptionChars * 4 + 8];
+        var hugeCaptionBytes = new byte[(long)CaptionText.MaxBytes * 4 + 8];
         Array.Fill(hugeCaptionBytes, (byte)'a');
         File.WriteAllBytes(emptyCaption, hugeCaptionBytes);
         var hugeCaptionErr = await Assert.ThrowsAsync<StepFailedException>(() =>
             new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, new RecordingContext(), default));
         Assert.Equal("invalid_caption", hugeCaptionErr.Code);
-        Assert.Equal("The caption file is 8,388,616 bytes (limit 2,097,152 characters)", hugeCaptionErr.Message);
+        Assert.Equal("The caption file is 4,194,312 bytes on disk and exceeds the 1 MiB UTF-8 limit", hugeCaptionErr.Message);
         Assert.False(hugeCaptionErr.Retryable);
 
         // Oversized thumbnail at limit + 1 (exact bytes shown when rounding would hide overage)
@@ -1282,7 +1282,7 @@ public class UploadStepTests
     }
 
     [Fact]
-    public async Task Existing_caption_allows_bom_encoded_utf32_right_at_character_limit()
+    public async Task Existing_caption_allows_bom_encoded_utf32_right_at_utf8_byte_limit()
     {
         var server = new FakeServer { ExistingSidecar = _ => (HttpStatusCode.OK, "added") };
         var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
@@ -1294,15 +1294,15 @@ public class UploadStepTests
         var utf32Path = Path.Combine(dir, name + ".en.srt");
         var utf32WithBom = new UTF32Encoding(bigEndian: false, byteOrderMark: true);
         using (var writer = new StreamWriter(utf32Path, append: false, utf32WithBom))
-            writer.Write(new string('a', AttachStep.MaxCaptionChars));
-        Assert.Equal((long)AttachStep.MaxCaptionChars * 4 + 4, new FileInfo(utf32Path).Length);
+            writer.Write(new string('a', CaptionText.MaxBytes));
+        Assert.Equal((long)CaptionText.MaxBytes * 4 + 4, new FileInfo(utf32Path).Length);
 
         item.Video = item.Video with { Captions = [new CaptionFile("en", utf32Path)] };
         item.Steps = [new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "en", Status = StepStatus.Running }];
         var ctx = new RecordingContext();
         Assert.Equal(StepResult.Done, await new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, ctx, default));
         Assert.Equal("added", item.Steps[0].SidecarOutcome);
-        Assert.Contains(ctx.Entries, l => l.Code == "sidecar_sending_caption" && l.Args is ["en", "8388612"]);
+        Assert.Contains(ctx.Entries, l => l.Code == "sidecar_sending_caption" && l.Args is ["en", "4194308"]);
         Assert.Contains(ctx.Entries, l => l.Code == "sidecar_caption_outcome" && l.Args is ["en", "added"]);
     }
 
@@ -1350,6 +1350,31 @@ public class UploadStepTests
 
 public class AttachStepTests
 {
+    [Fact]
+    public async Task Arabic_legacy_track_survives_a_bad_duplicate_and_chunked_attachment()
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "talk.mp4", 10);
+        Temp.Write(dir, "talk.ar_EG.srt", "");
+        var vtt = "WEBVTT\n\n00:00.000 --> 00:01.000\nمرحبا بكم";
+        File.WriteAllBytes(Path.Combine(dir, "talk.ar_EG.vtt"), CodePagesEncodingProvider.Instance.GetEncoding(1256)!.GetBytes(vtt));
+        for (var i = 0; i < 20; i++) Temp.Write(dir, $"talk.en-{i:D2}.vtt", vtt);
+        var video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+        Assert.Equal(21, video.Captions.Count);
+        Assert.EndsWith(".vtt", Assert.Single(video.Captions, c => c.Language == "ar-eg").Path);
+        var server = new FakeServer();
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
+        var item = QueueItem.For(video, "b1", "ch1", DateTimeOffset.UtcNow);
+        item.ServerItemId = "item-1";
+        var step = new AttachStep(api);
+        await step.RunAsync(item, new RecordingContext(), default);
+        await step.RunAsync(item, new RecordingContext(), default);
+        Assert.Equal(2, item.AttachJobs.Count);
+        var batches = server.Calls.Select(c => JsonNode.Parse(c.Body)!["captions"]!.AsArray()).ToList();
+        Assert.Equal([20, 1], batches.Select(b => b.Count));
+        Assert.All(batches.SelectMany(b => b), c => Assert.Equal(vtt, c!["content"]!.GetValue<string>()));
+    }
+
     [Theory]
     [InlineData(null, null, "0:00 Introduction\n1:13 The second proof")]
     [InlineData("lesson.chapters.txt", "0:00 Edited chapter", "0:00 Edited chapter")]
