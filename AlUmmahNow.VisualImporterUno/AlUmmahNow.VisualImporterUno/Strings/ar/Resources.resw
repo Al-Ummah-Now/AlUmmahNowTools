@@ -4403,4 +4403,91 @@
   <data name="ImportTitle_Accepted" xml:space="preserve"><value>قُبل العنوان لهذا الاستيراد.</value></data>
   <data name="ImportLog_title_suggest_updated" xml:space="preserve"><value>حُفظ العنوان المقبول في المرئي المرفوع.</value></data>
   <data name="ImportLog_title_suggest_changed" xml:space="preserve"><value>تغيّر عنوان المرئي المرفوع أثناء المراجعة، فتُرك كما هو.</value></data>
+  <data name="Import_SelectQueue.Text" xml:space="preserve">
+    <value>تحديد الكل</value>
+  </data>
+  <data name="Import_ClearQueueSelection.Text" xml:space="preserve">
+    <value>إلغاء التحديد</value>
+  </data>
+  <data name="Import_RetrySelected.Text" xml:space="preserve">
+    <value>إعادة محاولة المحدد</value>
+  </data>
+  <data name="Import_RemoveSelected.Text" xml:space="preserve">
+    <value>إزالة</value>
+  </data>
+  <data name="Import_RemoveSelectedName" xml:space="preserve">
+    <value>إزالة المحدد</value>
+  </data>
+  <data name="Import_RetryAllFailed" xml:space="preserve">
+    <value>إعادة محاولة كل ما تعذّر رفعه ({0})</value>
+  </data>
+  <data name="Import_BulkRetryWithSkipped" xml:space="preserve">
+    <value>{0}، {1}</value>
+  </data>
+  <data name="Import_BulkRetryQueued_Zero" xml:space="preserve">
+    <value>لم تُجدوَل أي محاولة جديدة</value>
+  </data>
+  <data name="Import_QueueSelected_One" xml:space="preserve">
+    <value>مرئي واحد محدد</value>
+  </data>
+  <data name="Import_QueueSelected_Two" xml:space="preserve">
+    <value>مرئيان محددان</value>
+  </data>
+  <data name="Import_QueueSelected_Few" xml:space="preserve">
+    <value>{0} مرئيات محددة</value>
+  </data>
+  <data name="Import_QueueSelected_Many" xml:space="preserve">
+    <value>{0} مرئيًا محددًا</value>
+  </data>
+  <data name="Import_QueueSelected_Other" xml:space="preserve">
+    <value>{0} مرئي محدد</value>
+  </data>
+  <data name="Import_BulkRetrying_One" xml:space="preserve">
+    <value>جارٍ إعادة محاولة رفع مرئي واحد</value>
+  </data>
+  <data name="Import_BulkRetrying_Two" xml:space="preserve">
+    <value>جارٍ إعادة محاولة رفع مرئيين</value>
+  </data>
+  <data name="Import_BulkRetrying_Few" xml:space="preserve">
+    <value>جارٍ إعادة محاولة رفع {0} مرئيات</value>
+  </data>
+  <data name="Import_BulkRetrying_Many" xml:space="preserve">
+    <value>جارٍ إعادة محاولة رفع {0} مرئيًا</value>
+  </data>
+  <data name="Import_BulkRetrying_Other" xml:space="preserve">
+    <value>جارٍ إعادة محاولة رفع {0} مرئي</value>
+  </data>
+  <data name="Import_BulkRetryQueued_One" xml:space="preserve">
+    <value>جُدولت إعادة محاولة رفع مرئي واحد</value>
+  </data>
+  <data name="Import_BulkRetryQueued_Two" xml:space="preserve">
+    <value>جُدولت إعادة محاولة رفع مرئيين</value>
+  </data>
+  <data name="Import_BulkRetryQueued_Few" xml:space="preserve">
+    <value>جُدولت إعادة محاولة رفع {0} مرئيات</value>
+  </data>
+  <data name="Import_BulkRetryQueued_Many" xml:space="preserve">
+    <value>جُدولت إعادة محاولة رفع {0} مرئيًا</value>
+  </data>
+  <data name="Import_BulkRetryQueued_Other" xml:space="preserve">
+    <value>جُدولت إعادة محاولة رفع {0} مرئي</value>
+  </data>
+  <data name="Import_BulkRetrySkipped_One" xml:space="preserve">
+    <value>تُخطّي مرئي واحد</value>
+  </data>
+  <data name="Import_BulkRetrySkipped_Two" xml:space="preserve">
+    <value>تُخطّي مرئيان</value>
+  </data>
+  <data name="Import_BulkRetrySkipped_Few" xml:space="preserve">
+    <value>تُخطّيت {0} مرئيات</value>
+  </data>
+  <data name="Import_BulkRetrySkipped_Many" xml:space="preserve">
+    <value>تُخطّي {0} مرئيًا</value>
+  </data>
+  <data name="Import_BulkRetrySkipped_Other" xml:space="preserve">
+    <value>تُخطّي {0} مرئي</value>
+  </data>
+  <data name="Import_RetrySourceUnrecorded" xml:space="preserve">
+    <value>لم يُحفَظ مسار الملف الأصلي. أضف المرئي من مجلده لإعادة المحاولة.</value>
+  </data>
 </root>

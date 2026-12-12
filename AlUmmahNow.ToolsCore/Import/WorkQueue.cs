@@ -216,7 +216,8 @@ public sealed class QueueItem
     /// <summary>The hash of what is being sent (not saved: after a restart what was sent is read again)</summary>
     [JsonIgnore] internal SentSoFar? Sending { get; set; }
 
-    [JsonIgnore] public StepState? CurrentStep => AlreadyImported
+    [JsonIgnore]
+    public StepState? CurrentStep => AlreadyImported
         ? Steps.FirstOrDefault(s => s.Status == StepStatus.Running)
             ?? Steps.Where(s => s.Status == StepStatus.Pending).OrderBy(s => s.NextAttemptAt).FirstOrDefault()
             ?? Steps.FirstOrDefault(s => s.Status == StepStatus.Failed)
@@ -273,12 +274,22 @@ public sealed class QueueItem
     [JsonIgnore] public bool CanPause => Phase is ItemPhase.Waiting or ItemPhase.Running or ItemPhase.RetryWaiting or ItemPhase.ServerWorking;
     [JsonIgnore] public bool CanRecheck => Phase == ItemPhase.ServerWorking;
     [JsonIgnore] public bool CanResume => Phase == ItemPhase.Paused;
-    [JsonIgnore] public bool CanRetry => Phase == ItemPhase.RetryWaiting
+    [JsonIgnore]
+    public bool CanRetry => !RetrySourceUnrecorded && (Phase == ItemPhase.RetryWaiting
         || (Phase == ItemPhase.NoVideo && OnDisk is not null)
-        || (Phase == ItemPhase.Failed && (!NeedsOtherFile || OnDisk is not null));
+        || (Phase == ItemPhase.Failed && (!NeedsOtherFile || OnDisk is not null)));
+
+    // The queue snapshot has no other path to the original video. A recorded path may become available again.
+    [JsonIgnore]
+    public bool RetrySourceUnrecorded => Video is { } video && string.IsNullOrWhiteSpace(video.Path)
+        && (Phase == ItemPhase.NoVideo || (!AlreadyImported &&
+            CurrentStep?.Kind is ImportStepKind.Hash or ImportStepKind.Encode or ImportStepKind.Upload));
+
+    [JsonIgnore] public bool IsFailedRetryCandidate => Phase is ItemPhase.Failed or ItemPhase.RetryWaiting;
 
     /// <summary>The file itself is what is wrong: trying again helps only once there is another one in its place.</summary>
-    [JsonIgnore] public bool NeedsOtherFile => Phase == ItemPhase.NoVideo
+    [JsonIgnore]
+    public bool NeedsOtherFile => Phase == ItemPhase.NoVideo
         || CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "not_video" }
         || (CurrentStep is { Kind: ImportStepKind.ExistingCaption, Status: StepStatus.Failed, LastErrorCode: "invalid_caption", FailedFile: not null } caption
             && !ExistingSidecarStep.IsLegacyCueLengthError(caption.LastError));
@@ -793,11 +804,37 @@ public sealed class ImportQueue : IDisposable
         _ = cts.CancelAsync().ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
 
     /// <summary>A failed (or waiting-to-retry) step starts again now, with its attempts counted from zero.</summary>
-    public void Retry(string id) => Update(id, item =>
+    public void Retry(string id) => Update(id, RetryLocked);
+
+    /// <summary>Try the selected files, or all failed files when no selection is supplied. Persist once before waking the workers.</summary>
+    public (int Queued, int Skipped) RetryMany(IReadOnlyCollection<string>? selection)
     {
+        var queued = 0;
+        int total;
+        lock (_gate)
+        {
+            var items = selection is null
+                ? _items.Where(item => item.IsFailedRetryCandidate).ToArray()
+                : selection.Distinct().Select(Find).OfType<QueueItem>().ToArray();
+            total = selection?.Count ?? items.Length;
+            foreach (var item in items)
+            {
+                if (RetryLocked(item)) queued++;
+            }
+            if (queued > 0) SaveLocked();
+        }
+        if (queued > 0)
+        {
+            Notify(null);
+            Wake();
+        }
+        return (queued, total - queued);
+    }
+
+    private bool RetryLocked(QueueItem item)
+    {
+        if (!item.CanRetry || _running.ContainsKey(item.Id)) return false;
         var step = item.CurrentStep;
-        if (item.Phase != ItemPhase.NoVideo &&
-            (step is null || step.Status == StepStatus.Running || (step.Status != StepStatus.Failed && step.NextAttemptAt is null))) return false;
         if (item.NeedsOtherFile)
         {
             if (item.OnDisk is not { } other) return false;
@@ -814,9 +851,10 @@ public sealed class ImportQueue : IDisposable
         }
         if (step is null) return false;
         item.Paused = false;
+        if (step.Kind == ImportStepKind.Upload) item.RestartedLostUpload = false;
         Again(item, step);
         return true;
-    });
+    }
 
     /// <summary>Another file in the same place: nothing that was found out about the one before holds.</summary>
     private static void TakeOther(QueueItem item, Sources.SourceStat other)
@@ -854,7 +892,7 @@ public sealed class ImportQueue : IDisposable
         if (item.CurrentStep is { Kind: ImportStepKind.ExistingCaption, Status: StepStatus.Failed, LastErrorCode: "invalid_caption", FailedFile: { } failed, CaptionLanguage: { } lang }
             && item.Video?.Captions?.FirstOrDefault(c => c.Language == lang) is { } caption)
             return (caption.Path, failed.Length, failed.ModifiedMs);
-        if (item.Video is { } video && (item.Phase == ItemPhase.NoVideo || item.CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "not_video" }))
+        if (item.Video is { Path.Length: > 0 } video && (item.Phase == ItemPhase.NoVideo || item.CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "not_video" }))
             return (video.Path, video.Size, video.LastModifiedMs);
         return null;
     }

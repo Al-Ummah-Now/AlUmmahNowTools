@@ -141,24 +141,39 @@ namespace AlUmmahNow.VisualImporterUno.Shell
                     ? new ToolTip { Content = Loc.PopupLine(label), FlowDirection = FlowDirection.LeftToRight }
                     : null);
             }
-            LabelPaneToggle();
+            UpdatePaneToggle();
         }
 
-        private void LabelPaneToggle()
+        private void UpdatePaneToggle()
         {
-            if (PaneToggle(NavView) is not { } toggle) return;
-            var label = Loc.Get(NavView.IsPaneOpen ? "Nav_Collapse" : "Nav_Expand");
+            if (FindPart<Button>(NavView, "TogglePaneButton") is not { } toggle) return;
+            var (glyph, label) = PaneToggleAppearance(NavView.IsPaneOpen, Loc.IsArabic);
+            // NavigationView supplies its animated hamburger inside the button template, separately from Content.
+            if (FindPart<FontIcon>(toggle, "PaneDirectionIcon") is { } icon)
+                icon.Glyph = glyph;
+            else if (FindPart<AnimatedIcon>(toggle, "Icon") is { } animated &&
+                     VisualTreeHelper.GetParent(animated) is Border iconSlot)
+                iconSlot.Child = new FontIcon
+                {
+                    Name = "PaneDirectionIcon",
+                    Glyph = glyph,
+                    FontSize = 16,
+                    FlowDirection = FlowDirection.LeftToRight,
+                };
             AutomationProperties.SetName(toggle, label);
-            ToolTipService.SetToolTip(toggle, Loc.PopupLine(label));
-
-            static Button? PaneToggle(DependencyObject element)
-            {
-                if (element is Button { Name: "TogglePaneButton" } button) return button;
-                for (var index = 0; index < VisualTreeHelper.GetChildrenCount(element); index++)
-                    if (PaneToggle(VisualTreeHelper.GetChild(element, index)) is { } found) return found;
-                return null;
-            }
+            ToolTipService.SetToolTip(toggle, new ToolTip { Content = Loc.PopupLine(label), FlowDirection = FlowDirection.LeftToRight });
         }
+
+        private static T? FindPart<T>(DependencyObject element, string name) where T : FrameworkElement
+        {
+            if (element is T part && part.Name == name) return part;
+            for (var index = 0; index < VisualTreeHelper.GetChildrenCount(element); index++)
+                if (FindPart<T>(VisualTreeHelper.GetChild(element, index), name) is { } found) return found;
+            return null;
+        }
+
+        internal static (string Glyph, string Label) PaneToggleAppearance(bool open, bool rightToLeft) =>
+            (open != rightToLeft ? "\uE76B" : "\uE76C", Loc.Get(open ? "Nav_Collapse" : "Nav_Expand"));
 
         private void ContentFrame_NavigationFailed(object sender, NavigationFailedEventArgs e)
         {

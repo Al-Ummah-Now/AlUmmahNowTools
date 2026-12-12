@@ -21,7 +21,7 @@ public sealed class ImportWorkspace : IDisposable
     private static readonly Queue<(string Kind, Exception Error)> ScannerFailures = new();
     private volatile bool _disposed;
 
-    internal ImportWorkspace(ShellState shell)
+    internal ImportWorkspace(ShellState shell, ImportQueue? queue = null)
     {
         Environment = shell.Session.Environment;
         IsDemo = shell.Demo is not null;
@@ -58,9 +58,16 @@ public sealed class ImportWorkspace : IDisposable
             ? Path.Combine(Path.GetTempPath(), "aun-tools-demo-" + Guid.NewGuid().ToString("N"), "queue.json")
             : ImportQueue.DefaultPath(Environment);
         WorkFiles.Skipped = text => Serilog.Log.Warning("[Import] {Text}", text);
-        Queue = new ImportQueue(path, steps, new ServerFailureSink(Api, Reporter, () => shell.Preferences.SendDiagnosticLogs, Release), work: IsDemo ? null : WorkFolders.Default) { LookAtFile = AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default.LookAsync };
+        Queue = queue ?? new ImportQueue(path, DemoImport.BulkRetry && IsDemo ? [new DemoRetryStep()] : steps, new ServerFailureSink(Api, Reporter, () => shell.Preferences.SendDiagnosticLogs, Release), work: IsDemo ? null : WorkFolders.Default) { LookAtFile = AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default.LookAsync };
+        if (queue is not null) return;
         if (IsDemo)
         {
+            if (DemoImport.BulkRetry)
+            {
+                Queue.Add(DemoImport.BulkRetryItems(Environment));
+                Queue.Start();
+                return;
+            }
             // Screenshots show a queue in every state; nothing runs and nothing is sent
             if (DemoImport.State is not ("fixture-review" or "title-suggestions") && DemoImport.Fixture is { } fixture)
             {
@@ -336,9 +343,43 @@ public sealed class ImportWorkspace : IDisposable
 /// <summary>The import's demo data for screenshots (<c>TOOLS_DEMO=1</c>; <c>TOOLS_DEMO_IMPORT=empty</c> for a fresh page, 
 /// <c>paused</c> for the queue after Pause all, <c>resumed</c> with one file resumed after it, <c>remove-all</c> for its dialog,
 /// <c>share-waiting</c>, <c>share-failed</c> and <c>damaged</c> for a file on a network share, in the fourth row, <c>content</c> for files that are not sent, <c>content-changed</c> once the first two were copied again).</summary>
+internal sealed class DemoRetryStep : IImportStep
+{
+    public ImportStepKind Kind => ImportStepKind.Upload;
+
+    public async Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct)
+    {
+        context.Progress(0.42);
+        await Task.Delay(TimeSpan.FromSeconds(8), ct);
+        return StepResult.Done;
+    }
+}
+
 internal static class DemoImport
 {
     public static bool Empty => System.Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT") == "empty";
+
+    public static bool BulkRetry => State is "bulk-retry" or "bulk-retry-selected" or "bulk-retry-running";
+
+    public static IEnumerable<QueueItem> BulkRetryItems(ToolsEnvironment environment)
+    {
+        var rows = QueueItems(environment).ToArray();
+        for (var index = 0; index < rows.Length; index++)
+        {
+            var item = rows[index];
+            foreach (var step in item.Steps) step.Status = StepStatus.Skipped;
+            if (index is >= 4 and <= 7)
+            {
+                var upload = item.Steps.Single(step => step.Kind == ImportStepKind.Upload);
+                upload.Status = StepStatus.Failed;
+                upload.Attempts = 2;
+                upload.Retryable = false;
+                upload.LastErrorCode = index == 5 ? "not_video" : "server";
+                upload.LastError = index == 5 ? "The file cannot be read as a video" : "The server could not be reached";
+            }
+        }
+        return rows;
+    }
 
     public static string State => System.Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT") ?? "";
 

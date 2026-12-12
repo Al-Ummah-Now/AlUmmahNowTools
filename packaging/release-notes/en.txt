@@ -1,1 +1,3 @@
 Restored automatic updates for installed versions of Tools.
+Retry selected videos or all failed imports from the queue’s sticky action bar, including after restarting Tools.
+The navigation arrow now points in the direction the menu will move, in English and Arabic.

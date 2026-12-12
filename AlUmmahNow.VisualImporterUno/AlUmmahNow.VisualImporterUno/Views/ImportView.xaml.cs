@@ -34,7 +34,7 @@ public sealed partial class ImportView : Page
         if (ViewModel.SelectedChannel is { } channel) ChannelBox.Text = channel.LocalizedName;
         SuggestionsUnderBox.Attach(ChannelBox);
         ChannelBoxes.Attach(ChannelBox, ViewModel.ChannelSearch, channel => ViewModel.SelectedChannel = channel);
-        AutomationProperties.SetName(RemoveAllButton, Loc.Get("Import_RemoveAllConfirm"));
+        AutomationProperties.SetName(RemoveSelectedButton, Loc.Get("Import_RemoveSelectedName"));
         Loaded += (_, _) =>
         {
             var fixture = ImportWorkspace.Current.IsDemo && Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_FIXTURE") is { Length: > 0 };
@@ -129,6 +129,18 @@ public sealed partial class ImportView : Page
                 PageScroll.ChangeView(null, Math.Max(0, top - 8), null, true);
             });
         }
+        if (DemoImport.BulkRetry)
+        {
+            if (DemoImport.State is "bulk-retry-selected" or "bulk-retry-running")
+            {
+                ViewModel.QueueRows[4].IsSelected = true;
+                ViewModel.QueueRows[5].IsSelected = true;
+                ViewModel.QueueRows[6].IsSelected = true;
+            }
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+                PageScroll.ChangeView(null, QueueCard.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + 420, null, true));
+            if (DemoImport.State == "bulk-retry-running") await ViewModel.RetrySelectedCommand.ExecuteAsync(null);
+        }
         // Frames of the switch turned off (TOOLS_DEMO_ENCODE=off), with what it changed in the queue
         if (Environment.GetEnvironmentVariable("TOOLS_DEMO_ENCODE") == "off") ViewModel.ChooseEncode(false);
         if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") is "encode" or "parallel" or "row5" or "review")
@@ -163,7 +175,7 @@ public sealed partial class ImportView : Page
                 await ShowLogHistoryAsync(row);
                 break;
             case "remove" when row is not null: Remove_Click(tag, new RoutedEventArgs()); break;
-            case "remove-all": RemoveAll_Click(this, new RoutedEventArgs()); break;
+            case "remove-all": await ConfirmQueueRemovalAsync(selectedOnly: false); break;
             case "channel": NewChannel_Click(this, new RoutedEventArgs()); break;
             // With TOOLS_DEMO_IMPORT=empty: the row while searching (TOOLS_DEMO_CHANNELS_MS=60000), and the one when nothing is found
             case "suggest-searching" or "suggest-none":
@@ -540,27 +552,47 @@ public sealed partial class ImportView : Page
         if (!await ConfirmDialog.AskAsync(remove, XamlRoot)) return;
         ViewModel.Remove(row);
         // Its button went with the row
-        AppDialogs.KeepFocus(ViewModel.QueueIsEmpty ? BrowseButton : RemoveAllButton);
+        AppDialogs.KeepFocus(ViewModel.QueueIsEmpty ? BrowseButton : ViewModel.HasQueueSelection ? ClearQueueSelectionButton : SelectQueueButton);
     }
 
-    private bool _removeAllAsked;
-
-    /// <summary>Empties the queue, after asking: what is on the site and on the computer stays (pressing twice asks once).</summary>
-    private async void RemoveAll_Click(object sender, RoutedEventArgs e)
+    private void SelectQueue_Click(object sender, RoutedEventArgs e)
     {
-        if (_removeAllAsked || !ViewModel.HasQueue) return;
-        _removeAllAsked = true;
+        ViewModel.SelectQueueCommand.Execute(null);
+        AppDialogs.KeepFocus(ClearQueueSelectionButton);
+    }
+
+    private void ClearQueueSelection_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.ClearQueueSelectionCommand.Execute(null);
+        AppDialogs.KeepFocus(SelectQueueButton);
+    }
+
+    private void Import_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Escape || !ViewModel.HasQueueSelection) return;
+        e.Handled = true;
+        ClearQueueSelection_Click(sender, e);
+    }
+
+    private async void RemoveSelected_Click(object sender, RoutedEventArgs e) =>
+        await ConfirmQueueRemovalAsync(selectedOnly: true);
+
+    private bool _removeAsked;
+
+    private async Task ConfirmQueueRemovalAsync(bool selectedOnly)
+    {
+        if (_removeAsked || !ViewModel.HasQueue) return;
+        _removeAsked = true;
         try
         {
-            var (remove, files) = ViewModel.RemoveAllRequest();
+            var (remove, files) = ViewModel.RemoveAllRequest(selectedOnly);
             if (files.Count == 0 || !await ConfirmDialog.AskAsync(remove, XamlRoot)) return;
             await ViewModel.RemoveAllAsync(files);
-            // The button went with the queue: the keyboard goes on from the folder
-            if (ViewModel.QueueIsEmpty) BrowseButton.Focus(FocusState.Programmatic);
+            AppDialogs.KeepFocus(ViewModel.QueueIsEmpty ? BrowseButton : SelectQueueButton);
         }
         finally
         {
-            _removeAllAsked = false;
+            _removeAsked = false;
         }
     }
 

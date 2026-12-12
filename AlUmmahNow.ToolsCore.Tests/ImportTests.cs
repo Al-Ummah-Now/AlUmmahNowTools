@@ -952,6 +952,24 @@ public class UploadStepTests
         Assert.Single(server.Calls, c => c is { Method: "POST", Path: "/api/videos/tus" });
     }
 
+    [Fact]
+    public async Task A_restored_upload_with_an_offset_but_no_url_reopens_its_existing_upload()
+    {
+        var server = new FakeServer { LoseAt = 1000, LoseStatus = 503 };
+        var (item, path) = Item(2500);
+        var step = Step(server);
+        await Assert.ThrowsAsync<TusException>(() => step.RunAsync(item, new RecordingContext(), default));
+        Assert.Equal(1000, item.UploadOffset);
+        item.UploadUrl = null;
+        item = JsonSerializer.Deserialize<QueueItem>(JsonSerializer.Serialize(item))!;
+
+        Assert.Equal(StepResult.Done, await step.RunAsync(item, new RecordingContext(), default));
+
+        Assert.Equal(2, server.OpenCount);
+        Assert.Single(server.Calls, call => call is { Method: "POST", Path: "/api/videos/tus" });
+        Assert.Equal(File.ReadAllBytes(path), Assert.Single(server.Uploads).Value.Data.ToArray());
+    }
+
     [Theory]
     [InlineData(412)]
     [InlineData(503)]

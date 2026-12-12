@@ -570,13 +570,90 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     public void LeaveToServer(QueueRow row) => _workspace.Queue.SetServerEncodes(true, row.Id);
     public void Remove(QueueRow row) => _workspace.Queue.Remove(row.Id);
 
-    /// <summary>The Remove all question, and the files it is about: what is added or finishes meanwhile is not in it.</summary>
-    public (ConfirmRequest Request, IReadOnlyList<string> Files) RemoveAllRequest()
+    private readonly HashSet<string> _selectedQueueIds = new(StringComparer.Ordinal);
+
+    public bool HasQueueSelection => _selectedQueueIds.Count > 0;
+    public string QueueSelectionText => Loc.Plural("Import_QueueSelected", _selectedQueueIds.Count);
+    public string RetryAllFailedText => Loc.Format("Import_RetryAllFailed", _queueTotals.RetryableFailures);
+    public bool CanRetrySelected => !IsSubmittingRetries && _selectedQueueIds.Any(id => _queueStatuses.GetValueOrDefault(id).Retryable);
+    public bool CanRetryAllFailed => !IsSubmittingRetries && _queueTotals.RetryableFailures > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRetrySelected), nameof(CanRetryAllFailed))]
+    private bool _isSubmittingRetries;
+
+    [ObservableProperty]
+    private string _bulkRetryStatus = "";
+
+    [RelayCommand]
+    private void SelectQueue() => SetQueueSelection(_queueStatuses.Keys, true);
+
+    [RelayCommand]
+    private void ClearQueueSelection() => SetQueueSelection(_selectedQueueIds.ToArray(), false);
+
+    private void SetQueueSelection(IEnumerable<string> ids, bool selected)
     {
-        var items = _workspace.Queue.Items;
+        foreach (var id in ids)
+        {
+            if (selected) _selectedQueueIds.Add(id);
+            else _selectedQueueIds.Remove(id);
+            if (QueueRows.Realized(id) is { } row) row.IsSelected = selected;
+        }
+        OnPropertyChanged(nameof(HasQueueSelection));
+        OnPropertyChanged(nameof(QueueSelectionText));
+        OnPropertyChanged(nameof(CanRetrySelected));
+    }
+
+    private void QueueRowSelected(string id, bool selected)
+    {
+        if (selected && !_queueStatuses.ContainsKey(id)) return;
+        if (selected ? _selectedQueueIds.Add(id) : _selectedQueueIds.Remove(id))
+        {
+            OnPropertyChanged(nameof(HasQueueSelection));
+            OnPropertyChanged(nameof(QueueSelectionText));
+            OnPropertyChanged(nameof(CanRetrySelected));
+        }
+    }
+
+    [RelayCommand]
+    private Task RetrySelectedAsync() => CanRetrySelected ? SubmitRetriesAsync(_selectedQueueIds.ToArray()) : Task.CompletedTask;
+
+    [RelayCommand]
+    private Task RetryAllFailedAsync() => CanRetryAllFailed ? SubmitRetriesAsync(null) : Task.CompletedTask;
+
+    private async Task SubmitRetriesAsync(string[]? selected)
+    {
+        IsSubmittingRetries = true;
+        var skipped = selected?.Count(id => !_queueStatuses.GetValueOrDefault(id).Retryable) ?? _queueTotals.BlockedFailures;
+        var retrying = selected is null ? _queueTotals.RetryableFailures : selected.Length - skipped;
+        BulkRetryStatus = RetryStatus("Import_BulkRetrying", retrying, skipped);
+        try
+        {
+            var result = await Task.Run(() => _workspace.Queue.RetryMany(selected));
+            BulkRetryStatus = RetryStatus("Import_BulkRetryQueued", result.Queued, result.Skipped);
+        }
+        finally
+        {
+            IsSubmittingRetries = false;
+        }
+    }
+
+    internal static string RetryStatus(string key, int count, int skipped)
+    {
+        var status = Loc.Plural(key, count);
+        if (skipped > 0) status = Loc.Format("Import_BulkRetryWithSkipped", status, Loc.Plural("Import_BulkRetrySkipped", skipped));
+        return Loc.RightToLeftLine(status);
+    }
+
+    /// <summary>The confirmation and its snapshot of files. Work added after the confirmation stays in the queue.</summary>
+    public (ConfirmRequest Request, IReadOnlyList<string> Files) RemoveAllRequest(bool selectedOnly = false)
+    {
+        var items = _workspace.Queue.Items.Where(item => !selectedOnly || _selectedQueueIds.Contains(item.Id)).ToList();
         var uploads = items.Count(i => i.UploadUnfinished);
         var stays = Loc.Get("Import_RemoveAllBody");
-        return (new ConfirmRequest(Loc.Plural("Import_RemoveAllTitle", items.Count), uploads == 0 ? [stays] : [stays, Loc.Plural("Import_RemoveAllUploads", uploads)], Loc.Get("Import_RemoveAllConfirm")),
+        var title = Loc.Plural("Import_RemoveAllTitle", items.Count);
+        var confirm = Loc.Get(selectedOnly ? "Import_RemoveSelectedName" : "Import_RemoveAllConfirm");
+        return (new ConfirmRequest(title, uploads == 0 ? [stays] : [stays, Loc.Plural("Import_RemoveAllUploads", uploads)], confirm),
             items.Select(i => i.Id).ToList());
     }
 
@@ -585,6 +662,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         EncodeChanged = "";
         await Task.Run(() => _workspace.Queue.RemoveAll(files));
+        SetQueueSelection(files, false);
     }
 
     /// <summary>Now, not once the page has followed.</summary>
@@ -639,7 +717,11 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private QueueRow CreateQueueRow(QueueItem item)
     {
-        var row = new QueueRow(item.Id, item.Video.FileName, TitleFor(item.Video.Metadata));
+        var row = new QueueRow(item.Id, item.Video.FileName, TitleFor(item.Video.Metadata))
+        {
+            IsSelected = _selectedQueueIds.Contains(item.Id),
+            SelectionChanged = QueueRowSelected,
+        };
         UpdateQueueRow(item, row);
         return row;
     }
@@ -663,6 +745,11 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             _queueStatuses.Clear();
             _queueTotals.Clear();
             foreach (var item in items) Update(item);
+            if (_selectedQueueIds.RemoveWhere(id => !_queueStatuses.ContainsKey(id)) > 0)
+            {
+                OnPropertyChanged(nameof(HasQueueSelection));
+                OnPropertyChanged(nameof(QueueSelectionText));
+            }
             if (Logs.OpenRow is { } open && !_queueStatuses.ContainsKey(open.Id)) Logs.Close();
             QueueRows.Replace(items);
         }
@@ -678,6 +765,10 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         CanRecheckAll = _queueTotals.Count(ItemPhase.ServerWorking) > 0;
         HasFinished = _queueTotals.Count(ItemPhase.Done) > 0;
         QueueSummary = _queueTotals.Summary();
+        OnPropertyChanged(nameof(CanRetrySelected));
+        OnPropertyChanged(nameof(CanRetryAllFailed));
+        OnPropertyChanged(nameof(RetryAllFailedText));
+        if (QueueCount == 0) BulkRetryStatus = "";
         if (_queueTotals.Count(ItemPhase.Done) + _queueTotals.Count(ItemPhase.NoVideo) == QueueCount) EncodeChanged = "";
         OnPropertyChanged(nameof(ShowEmptyReview));
 
@@ -703,9 +794,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         return totals.Summary();
     }
 
-    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable)
+    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed)
     {
-        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable);
+        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate);
     }
 
     private sealed class QueueTotals
@@ -713,6 +804,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         private readonly int[] _phases = new int[Enum.GetValues<ItemPhase>().Length];
         private int _existing;
         public int Pausable { get; private set; }
+        public int RetryableFailures { get; private set; }
+        public int BlockedFailures { get; private set; }
         public int Count(ItemPhase phase) => _phases[(int)phase];
 
         public void Add(QueueStatus status, int direction)
@@ -720,12 +813,14 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             _phases[(int)status.Phase] += direction;
             if (status is { Phase: ItemPhase.Done, Existing: true }) _existing += direction;
             if (status.Pausable) Pausable += direction;
+            if (status is { Failed: true, Retryable: true }) RetryableFailures += direction;
+            if (status is { Failed: true, Retryable: false }) BlockedFailures += direction;
         }
 
         public void Clear()
         {
             Array.Clear(_phases);
-            _existing = Pausable = 0;
+            _existing = Pausable = RetryableFailures = BlockedFailures = 0;
         }
 
         public string Summary()
@@ -1453,6 +1548,10 @@ public sealed partial class QueueRow : ObservableObject
     public string FileName { get; }
     public string Title { get; }
     public string TitleShown => Loc.RightToLeftLine(Title);
+    internal Action<string, bool>? SelectionChanged { get; init; }
+    [ObservableProperty] private bool _isSelected;
+
+    partial void OnIsSelectedChanged(bool value) => SelectionChanged?.Invoke(Id, value);
 
     /// <summary>False in demo frames: the ring is drawn whole and still, never caught mid-arc where it reads as a letter.</summary>
     public bool SpinnerMoves => BulkImportViewModel.SpinnersMove;
@@ -1626,6 +1725,11 @@ public sealed partial class QueueRow : ObservableObject
             if (entry is { Code: "failed", Args: [_, _, _, { Length: > 0 } reference, ..] } &&
                 !detail.Contains(reference, StringComparison.Ordinal))
                 detail = Loc.WithDetail(detail, BulkImportViewModel.Reference(reference));
+        }
+        if (item.RetrySourceUnrecorded && (IsNoVideo || item.IsFailedRetryCandidate))
+        {
+            var reason = Loc.Get("Import_RetrySourceUnrecorded");
+            detail = detail.Length == 0 ? reason : Loc.WithDetail(detail, reason);
         }
         if (failure != _shownFailure) ErrorCopied = false;
         _shownFailure = failure;
