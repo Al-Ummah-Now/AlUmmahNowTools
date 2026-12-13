@@ -2076,6 +2076,9 @@ Try again.</value>
   <data name="ImportRow_ExistingCaptionDiffers" xml:space="preserve">
     <value>Existing captions for {0} were kept. The local file differs.</value>
   </data>
+  <data name="ImportRow_ExistingCaptionPending" xml:space="preserve">
+    <value>Captions for {0} differ from the creator’s. The creator chooses in Studio which to keep.</value>
+  </data>
   <data name="Import_SumExisting" xml:space="preserve">
     <value>{0} already uploaded</value>
   </data>
@@ -2403,6 +2406,12 @@ Try again.</value>
   <data name="ImportLog_sidecar_caption_added" xml:space="preserve">
     <value>Captions ({0}) added to the existing video</value>
   </data>
+  <data name="ImportLog_sidecar_caption_added_beside" xml:space="preserve">
+    <value>Captions ({0}) added as the creator’s captions; the automatic ones stay available</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_pending" xml:space="preserve">
+    <value>Captions ({0}) differ from the creator’s; the creator chooses in Studio which to keep</value>
+  </data>
   <data name="ImportLog_sidecar_caption_unchanged" xml:space="preserve">
     <value>Captions ({0}) already match the existing video</value>
   </data>
@@ -2414,6 +2423,12 @@ Try again.</value>
   </data>
   <data name="ImportLog_sidecar_caption_raw_added" xml:space="preserve">
     <value>Captions added to the existing video</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_raw_added_beside" xml:space="preserve">
+    <value>Captions added as the creator’s captions; the automatic ones stay available</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_raw_pending" xml:space="preserve">
+    <value>Captions differ from the creator’s; the creator chooses in Studio which to keep</value>
   </data>
   <data name="ImportLog_sidecar_caption_raw_unchanged" xml:space="preserve">
     <value>Captions already match the existing video</value>

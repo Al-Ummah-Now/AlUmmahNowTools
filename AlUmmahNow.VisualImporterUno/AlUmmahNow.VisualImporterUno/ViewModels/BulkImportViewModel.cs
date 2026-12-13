@@ -1182,13 +1182,15 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             : Loc.Get("ImportStep_ExistingCaption");
     }
 
-    internal static string ExistingCaptionDiffersText(string language)
+    /// <summary>The row's note for captions the import did not put live: <c>differs</c> (kept) or <c>pending</c> (the creator chooses).</summary>
+    internal static string ExistingCaptionNote(string language, string outcome)
     {
-        if (!Loc.IsArabic) return Loc.Format("ImportRow_ExistingCaptionDiffers", language);
+        var key = outcome == "pending" ? "ImportRow_ExistingCaptionPending" : "ImportRow_ExistingCaptionDiffers";
+        if (!Loc.IsArabic) return Loc.Format(key, language);
         var (name, raw) = ResolveLanguage(language);
         return name is not null
-            ? Loc.Format("ImportRow_ExistingCaptionDiffers", name)
-            : Loc.WithDetail(Loc.Get("ImportLog_sidecar_caption_raw_differs"), raw);
+            ? Loc.Format(key, name)
+            : Loc.WithDetail(Loc.Get("ImportLog_sidecar_caption_raw_" + outcome), raw);
     }
 
     internal static string? LocalizedLanguageOrNull(string language) => ResolveLanguage(language).Name;
@@ -1800,8 +1802,9 @@ public sealed partial class QueueRow : ObservableObject
         }
         if (item.AlreadyImported)
         {
-            var differs = item.Steps.Where(s => s.SidecarOutcome == "differs").Select(s => s.CaptionLanguage).OfType<string>().ToArray();
-            Note = Loc.KeepLastWords(string.Join("\n", differs.Select(BulkImportViewModel.ExistingCaptionDiffersText)));
+            var notes = item.Steps.Where(s => s.CaptionLanguage is not null && s.SidecarOutcome is "differs" or "pending")
+                .Select(s => BulkImportViewModel.ExistingCaptionNote(s.CaptionLanguage!, s.SidecarOutcome!));
+            Note = Loc.KeepLastWords(string.Join("\n", notes));
             ShowNote = Note.Length > 0;
             ShowProblemNote = false;
             TranscriptNote = "";

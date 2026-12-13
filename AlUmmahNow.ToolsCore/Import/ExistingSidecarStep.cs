@@ -83,6 +83,8 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
     private static string CaptionOutcomeText(string language, string outcome) => outcome switch
     {
         "added" => $"Captions ({language}) added to the existing video",
+        "added_beside" => $"Captions ({language}) added as the creator's captions; the automatic ones stay available",
+        "pending" => $"Captions ({language}) differ from the creator's; the creator chooses in Studio which to keep",
         "unchanged" => $"Captions ({language}) already match the existing video",
         "differs" => $"Existing captions ({language}) were kept; the local file differs",
         "kept" => $"Existing captions ({language}) were kept",
