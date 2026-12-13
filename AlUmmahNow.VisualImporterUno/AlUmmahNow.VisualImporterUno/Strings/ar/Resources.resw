@@ -4493,4 +4493,79 @@
   <data name="ImportError_server_unreachable" xml:space="preserve">
     <value>تعذّر الوصول إلى الخادم.</value>
   </data>
+  <data name="Import_DubSummary" xml:space="preserve">
+    <value>{0}، {1} · {2}</value>
+  </data>
+  <data name="Import_DubCount_One" xml:space="preserve">
+    <value>دبلجة واحدة</value>
+  </data>
+  <data name="Import_DubCount_Other" xml:space="preserve">
+    <value>{0} دبلجة</value>
+  </data>
+  <data name="Import_DubCount_Zero" xml:space="preserve">
+    <value>{0} دبلجة</value>
+  </data>
+  <data name="Import_DubCount_Two" xml:space="preserve">
+    <value>دبلجتان</value>
+  </data>
+  <data name="Import_DubCount_Few" xml:space="preserve">
+    <value>{0} دبلجات</value>
+  </data>
+  <data name="Import_DubCount_Many" xml:space="preserve">
+    <value>{0} دبلجة</value>
+  </data>
+  <data name="Import_DubLanguage" xml:space="preserve">
+    <value>دبلجة: {0}</value>
+  </data>
+  <data name="Import_DubChip" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="ImportStep_Dub" xml:space="preserve">
+    <value>دبلجة</value>
+  </data>
+  <data name="ImportPhase_Running_Dub" xml:space="preserve">
+    <value>تُرفع الدبلجة</value>
+  </data>
+  <data name="ImportDub_Pending" xml:space="preserve">
+    <value>قيد الانتظار</value>
+  </data>
+  <data name="ImportDub_Running" xml:space="preserve">
+    <value>قيد الرفع</value>
+  </data>
+  <data name="ImportDub_Done" xml:space="preserve">
+    <value>أُرسلت</value>
+  </data>
+  <data name="ImportDub_Skipped" xml:space="preserve">
+    <value>تُركت</value>
+  </data>
+  <data name="ImportDub_Failed" xml:space="preserve">
+    <value>تعذّرت</value>
+  </data>
+  <data name="ImportDub_Failure" xml:space="preserve">
+    <value>{0} · المحاولات: {1}</value>
+  </data>
+  <data name="ImportDub_feature_off" xml:space="preserve">
+    <value>تعدد المسارات الصوتية معطّل</value>
+  </data>
+  <data name="ImportDub_dub_matches_original" xml:space="preserve">
+    <value>لغة الدبلجة تطابق لغة الصوت الأصلي</value>
+  </data>
+  <data name="ImportNote_DubWithoutVideo" xml:space="preserve">
+    <value>لم يُعثر على مرئي أصلي مطابق:</value>
+  </data>
+  <data name="ImportNote_DubMatchesOriginal" xml:space="preserve">
+    <value>تُركت الدبلجة لأن لغتها تطابق لغة الصوت الأصلي:</value>
+  </data>
+  <data name="ImportNote_DubUsed" xml:space="preserve">
+    <value>تُستخدم هذه الدبلجة:</value>
+  </data>
+  <data name="ImportNote_DubLanguageTwice" xml:space="preserve">
+    <value>تُركت دبلجة أخرى باللغة نفسها:</value>
+  </data>
+  <data name="ImportError_dub_upload" xml:space="preserve">
+    <value>تعذّر رفع الدبلجة.</value>
+  </data>
+  <data name="ImportError_dub_extract" xml:space="preserve">
+    <value>تعذّر استخراج الصوت من الدبلجة.</value>
+  </data>
 </root>

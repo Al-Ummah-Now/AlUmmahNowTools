@@ -767,7 +767,7 @@ public class QueueWaitingTests
             """);
         using var queue = new ImportQueue(path, Array.Empty<IImportStep>());
         var item = Assert.Single(queue.Items);
-        Assert.Equal(Enum.GetValues<ImportStepKind>(), item.Steps.Select(s => s.Kind));
+        Assert.Equal(Enum.GetValues<ImportStepKind>().Where(kind => kind != ImportStepKind.Dub), item.Steps.Select(s => s.Kind));
         Assert.Equal(StepStatus.Skipped, item.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status);
         Assert.Equal(StepStatus.Skipped, item.Steps.Single(s => s.Kind == ImportStepKind.Check).Status);
         Assert.Equal(ImportStepKind.Upload, item.CurrentStep!.Kind);

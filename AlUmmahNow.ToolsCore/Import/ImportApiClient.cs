@@ -583,6 +583,36 @@ public partial class ImportApiClient
         return outcome is "added" or "unchanged" or "differs" or "kept" ? outcome : throw Unreadable();
     }
 
+    private static string DubPath(string itemId) =>
+        $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/audio-tracks";
+
+    public virtual Task CheckDubAsync(string itemId, string language, CancellationToken ct) =>
+        SendAsync(HttpMethod.Get, DubPath(itemId) + "?language=" + Uri.EscapeDataString(language), null, ct);
+
+    public virtual async Task<(string TrackId, long Offset)> CreateDubAsync(
+        string itemId, string language, string sha256, long bytes, string fileName, CancellationToken ct)
+    {
+        var result = await SendAsync(HttpMethod.Post, DubPath(itemId), new { language, sha256, bytes, fileName }, ct).ConfigureAwait(false);
+        return (result?["trackId"]?.GetValue<string>() ?? throw Unreadable(), result?["offset"]?.GetValue<long>() ?? throw Unreadable());
+    }
+
+    public virtual async Task<long> PutDubChunkAsync(
+        string itemId, string trackId, long offset, byte[] chunk, int count, CancellationToken ct)
+    {
+        var path = $"{DubPath(itemId)}/{SafePathSegment(trackId, nameof(trackId))}/upload?offset={offset.ToString(CultureInfo.InvariantCulture)}";
+        using var body = new ByteArrayContent(chunk, 0, count);
+        body.Headers.ContentLength = count;
+        body.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+        var result = await SendAsync(HttpMethod.Put, path, body, ct, UploadTimeout).ConfigureAwait(false);
+        return result?["offset"]?.GetValue<long>() ?? throw Unreadable();
+    }
+
+    public virtual async Task<string> CompleteDubAsync(string itemId, string trackId, CancellationToken ct)
+    {
+        var result = await SendAsync(HttpMethod.Post, $"{DubPath(itemId)}/{SafePathSegment(trackId, nameof(trackId))}/complete", new { }, ct).ConfigureAwait(false);
+        return result?["status"]?.GetValue<string>() ?? throw Unreadable();
+    }
+
     public virtual Task MarkFailedAsync(string itemId, string error, CancellationToken ct = default) =>
         SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/failed", new { error }, ct);
 

@@ -23,6 +23,7 @@ public enum ImportStepKind
     Translate,
     ExistingThumbnail,
     ExistingCaption,
+    Dub,
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -39,6 +40,7 @@ public enum StepStatus
 
 public sealed class StepState
 {
+    public string? DubLanguage { get; set; }
     public string? CaptionLanguage { get; set; }
     public string? SidecarOutcome { get; set; }
     public ImportStepKind Kind { get; set; }
@@ -319,21 +321,22 @@ public sealed class QueueItem
         SpokenLanguage = transcribe?.Language,
         SpeechModel = transcribe?.Model,
         Translates = translate,
-        Steps = Enum.GetValues<ImportStepKind>().Select(k => new StepState
+        Steps = Enum.GetValues<ImportStepKind>().Where(k => k != ImportStepKind.Dub).Select(k => new StepState
         {
             Kind = k,
             Status = k is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? StepStatus.Skipped : StepStatus.Pending,
-        }).ToList(),
+        }).Concat(video.Dubs.Select(dub => new StepState { Kind = ImportStepKind.Dub, DubLanguage = dub.Language })).ToList(),
     };
 
     internal void AttachToExisting()
     {
-        foreach (var step in Steps.Where(s => s.Status == StepStatus.Pending)) step.Status = StepStatus.Skipped;
+        foreach (var step in Steps.Where(s => s.Status == StepStatus.Pending && s.Kind != ImportStepKind.Dub)) step.Status = StepStatus.Skipped;
         var thumbnail = Steps.Single(s => s.Kind == ImportStepKind.ExistingThumbnail);
         if (Video.ThumbnailPath is not null) thumbnail.Status = StepStatus.Pending;
         if (Video.Captions.Count == 0) return;
-        Steps = Steps.Where(s => s.Kind != ImportStepKind.ExistingCaption).Concat(Video.Captions.Select(c =>
-            new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = c.Language })).ToList();
+        Steps = Steps.Where(s => s.Kind is not (ImportStepKind.ExistingCaption or ImportStepKind.Dub))
+            .Concat(Video.Captions.Select(c => new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = c.Language }))
+            .Concat(Steps.Where(s => s.Kind == ImportStepKind.Dub)).ToList();
     }
 
     /// <summary>
@@ -342,11 +345,12 @@ public sealed class QueueItem
     /// </summary>
     internal void AddMissingSteps()
     {
-        var kinds = Enum.GetValues<ImportStepKind>();
-        if (Steps.Count == kinds.Length && Steps.Select(s => s.Kind).SequenceEqual(kinds)) return;
-        var saved = Steps.GroupBy(s => s.Kind).ToDictionary(g => g.Key, g => g.First());
-        var captions = Steps.Where(s => s.Kind == ImportStepKind.ExistingCaption).Skip(1).ToList();
-        Steps = kinds.Select(k => saved.TryGetValue(k, out var s) ? s : new StepState { Kind = k, Status = StepStatus.Skipped }).Concat(captions).ToList();
+        var kinds = Enum.GetValues<ImportStepKind>().Where(kind => kind != ImportStepKind.Dub);
+        var saved = Steps.ToLookup(step => step.Kind);
+        Steps = kinds.SelectMany(kind => saved.Contains(kind)
+            ? saved[kind]
+            : new[] { new StepState { Kind = kind, Status = StepStatus.Skipped } })
+            .Concat(saved[ImportStepKind.Dub]).ToList();
     }
 }
 
@@ -790,7 +794,8 @@ public sealed class ImportQueue : IDisposable
     }
 
     internal static string StepLogKey(StepState step) =>
-        step.Kind == ImportStepKind.ExistingCaption && !string.IsNullOrWhiteSpace(step.CaptionLanguage)
+        step.DubLanguage is { } dub ? $"{step.Kind}:{dub}"
+        : step.Kind == ImportStepKind.ExistingCaption && !string.IsNullOrWhiteSpace(step.CaptionLanguage)
             ? $"{step.Kind}:{step.CaptionLanguage}"
             : step.Kind.ToString();
 
@@ -1362,7 +1367,7 @@ public sealed class ImportQueue : IDisposable
                     step.Status = StepStatus.Failed;
                     // Failed for good just as it was paused: it reads Failed, and Resume all has nothing to do with it
                     if (!step.CanTryAgain) item.Paused = false;
-                    reference = StepFailedException.Answers(failure) ? "" : ErrorReport.NewRef();
+                    reference = step.Kind != ImportStepKind.Dub && StepFailedException.Answers(failure) ? "" : ErrorReport.NewRef();
                     AppendLog(item, LogLevel.Error, "failed", $"{StepLogText(step)}: failed after {step.Attempts} attempt(s): {message}" + (reference.Length > 0 ? $" (reference {reference})" : ""), [StepLogKey(step), attempts, code, reference, message, .. read]);
                     logSnapshot = HistoryLocked(item);
                 }

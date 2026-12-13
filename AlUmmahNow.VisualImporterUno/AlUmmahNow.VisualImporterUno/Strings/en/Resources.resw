@@ -4016,4 +4016,79 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportError_server_unreachable" xml:space="preserve">
     <value>The server could not be reached.</value>
   </data>
+  <data name="Import_DubSummary" xml:space="preserve">
+    <value>{0}, {1} · {2}</value>
+  </data>
+  <data name="Import_DubCount_One" xml:space="preserve">
+    <value>{0} dub</value>
+  </data>
+  <data name="Import_DubCount_Other" xml:space="preserve">
+    <value>{0} dubs</value>
+  </data>
+  <data name="Import_DubCount_Zero" xml:space="preserve">
+    <value>{0} dubs</value>
+  </data>
+  <data name="Import_DubCount_Two" xml:space="preserve">
+    <value>{0} dubs</value>
+  </data>
+  <data name="Import_DubCount_Few" xml:space="preserve">
+    <value>{0} dubs</value>
+  </data>
+  <data name="Import_DubCount_Many" xml:space="preserve">
+    <value>{0} dubs</value>
+  </data>
+  <data name="Import_DubLanguage" xml:space="preserve">
+    <value>Dub: {0}</value>
+  </data>
+  <data name="Import_DubChip" xml:space="preserve">
+    <value>{0} · {1}</value>
+  </data>
+  <data name="ImportStep_Dub" xml:space="preserve">
+    <value>Dub</value>
+  </data>
+  <data name="ImportPhase_Running_Dub" xml:space="preserve">
+    <value>Uploading the dub</value>
+  </data>
+  <data name="ImportDub_Pending" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="ImportDub_Running" xml:space="preserve">
+    <value>Uploading</value>
+  </data>
+  <data name="ImportDub_Done" xml:space="preserve">
+    <value>Sent</value>
+  </data>
+  <data name="ImportDub_Skipped" xml:space="preserve">
+    <value>Skipped</value>
+  </data>
+  <data name="ImportDub_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="ImportDub_Failure" xml:space="preserve">
+    <value>{0} · Attempts: {1}</value>
+  </data>
+  <data name="ImportDub_feature_off" xml:space="preserve">
+    <value>Multi-audio is off</value>
+  </data>
+  <data name="ImportDub_dub_matches_original" xml:space="preserve">
+    <value>Same language as the original</value>
+  </data>
+  <data name="ImportNote_DubWithoutVideo" xml:space="preserve">
+    <value>No matching original video was found:</value>
+  </data>
+  <data name="ImportNote_DubMatchesOriginal" xml:space="preserve">
+    <value>Dub skipped because its language matches the original:</value>
+  </data>
+  <data name="ImportNote_DubUsed" xml:space="preserve">
+    <value>Using this dub:</value>
+  </data>
+  <data name="ImportNote_DubLanguageTwice" xml:space="preserve">
+    <value>Another dub in that language was skipped:</value>
+  </data>
+  <data name="ImportError_dub_upload" xml:space="preserve">
+    <value>The dub could not be uploaded.</value>
+  </data>
+  <data name="ImportError_dub_extract" xml:space="preserve">
+    <value>The audio could not be extracted from the dub.</value>
+  </data>
 </root>

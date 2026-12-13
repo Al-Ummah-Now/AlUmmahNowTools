@@ -646,6 +646,25 @@ public sealed class FfmpegMediaTools : IMediaTools
         throw new LocalEncodeException(error.Contains("matches no streams", StringComparison.Ordinal) ? "no_audio" : "ffmpeg_failed", "ffmpeg could not read the file's sound: " + Why(error, source)) { ExitCode = code };
     }
 
+    public async Task ExtractDubAsync(string source, string output, CancellationToken ct)
+    {
+        var (ffmpeg, ffprobe) = await Paths(ct).ConfigureAwait(false);
+        var (probeCode, probe, probeError) = await RunAsync(ffprobe,
+            ["-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", source],
+            null, ct).ConfigureAwait(false);
+        if (probeCode != 0 || string.IsNullOrWhiteSpace(probe))
+            throw new LocalEncodeException("dub_extract", "Could not read the dub's audio stream: " + Why(probeError, source));
+
+        Task<(int Code, string Output, string Error)> Extract(string codec) => RunAsync(ffmpeg,
+            ["-nostdin", "-y", "-v", "error", "-i", source, "-map", "0:a:0", "-map_metadata", "-1", "-vn", "-c:a", codec, output],
+            null, ct);
+        if (probe.Trim() is "aac" or "alac" or "mp3" && (await Extract("copy").ConfigureAwait(false)).Code == 0)
+            return;
+        var (code, _, error) = await Extract("aac").ConfigureAwait(false);
+        if (code != 0)
+            throw new LocalEncodeException("dub_extract", "Could not extract the dub's audio: " + Why(error, source)) { ExitCode = code };
+    }
+
     private static async Task<(int Code, string Output, string Error)> RunAsync(string exe, IEnumerable<string> args, Action<string>? onLine, CancellationToken ct, string? folder = null)
     {
         var start = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, UseShellExecute = false, CreateNoWindow = true };
