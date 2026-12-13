@@ -21,6 +21,9 @@ public enum ScanNoteCode
     /// <summary>Its name is one a downloader gives a file it has not finished</summary>
     UnfinishedDownload = 5, // Keep the value stored by earlier app versions.
     CaptionUnreadable,
+    DubWithoutVideo,
+    DubLanguageTwice,
+    DubMatchesOriginal,
 }
 
 public sealed record ScanNote(ScanNoteCode Code, string Detail)
@@ -33,6 +36,8 @@ public sealed record CaptionFile(string Language, string Path)
     /// <summary>The language was read from the file's text (<see cref="CaptionLanguageDetector"/>), not from its name or the metadata.</summary>
     public bool Detected { get; init; }
 }
+
+public sealed record DubFile(string Language, string Path);
 
 /// <summary>A video found in the folder, with its sidecar files.</summary>
 public sealed record ScannedVideo(
@@ -47,6 +52,8 @@ public sealed record ScannedVideo(
     ImportMetadata Metadata,
     IReadOnlyList<ScanNote> Notes)
 {
+    public IReadOnlyList<DubFile> Dubs { get; init; } = Array.Empty<DubFile>();
+
     public string FileName => System.IO.Path.GetFileName(Path);
     [System.Text.Json.Serialization.JsonIgnore]
     public bool HasPlaceholderTitle => CaptionTitles.IsPlaceholder(Metadata);
@@ -97,6 +104,15 @@ public static class FolderScanner
 
     /// <summary>Hidden and system files, and links (a link could point outside the folder, or loop back into it)</summary>
     private const System.IO.FileAttributes Skipped = System.IO.FileAttributes.Hidden | System.IO.FileAttributes.System | System.IO.FileAttributes.ReparsePoint;
+
+    private static readonly HashSet<string> AudioTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".m4a", ".mp3", ".aac", ".opus", ".wav", ".flac",
+    };
+
+    private static readonly Dictionary<string, string> DubCultures = CultureInfo.GetCultures(CultureTypes.AllCultures)
+        .Where(culture => LanguagePattern.IsMatch(culture.Name.ToLowerInvariant()))
+        .ToDictionary(culture => culture.Name, culture => culture.Name, StringComparer.OrdinalIgnoreCase);
 
     private static readonly string[] CaptionTypes = { ".vtt", ".srt", ".sbv" };
 
@@ -195,6 +211,7 @@ public static class FolderScanner
         bool downloadFolder, List<ScannedVideo> videos, List<ScannedVideo> unfinished, List<ScanNote> notes, CancellationToken ct)
     {
         var candidates = new List<(string Path, string Base)>();
+        var audioFiles = new List<(string Path, string Base)>();
         var downloadMarkers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         string? metadataCsv = null, firstCsv = null;
         var csvCount = 0;
@@ -205,6 +222,8 @@ public static class FolderScanner
             UnfinishedDownloads.IndexSibling(name, downloadMarkers);
             if (UnfinishedDownloads.VideoName(name) is { } videoName && (IsVideo(videoName) || !Path.HasExtension(videoName)))
                 candidates.Add((file, Path.GetFileNameWithoutExtension(name)));
+            else if (AudioTypes.Contains(Path.GetExtension(name)))
+                audioFiles.Add((file, Path.GetFileNameWithoutExtension(name)));
             else if (Path.GetExtension(name).Equals(".csv", StringComparison.OrdinalIgnoreCase))
             {
                 csvCount++;
@@ -231,12 +250,54 @@ public static class FolderScanner
             .Select(v => (v.Path, v.Base, Download: UnfinishedDownloads.IsIndexed(Path.GetFileName(v.Path), downloadMarkers)))
             .Where(v => v.Download || IsVideo(v.Path)).ToArray();
         var owners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var videoPaths = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var video in videoFiles)
+        var dubPaths = new HashSet<string>(StringComparer.Ordinal);
+        var dubs = new Dictionary<string, List<DubFile>>();
+        var orphanPaths = new HashSet<string>(StringComparer.Ordinal);
+        var videoPaths = videoFiles.Select(file => file.Path).ToHashSet(StringComparer.Ordinal);
+
+        foreach (var video in videoFiles.OrderBy(file => file.Base.Length))
         {
-            // In the same-stem case, the first video in scan order gets the sidecars, as before.
+            if (!video.Download && !downloadFolder && FindDubOwner(video.Base) is { } match)
+            {
+                AddDub(match.Owner, match.Language, video.Path);
+                dubPaths.Add(video.Path);
+                continue;
+            }
+
+            if (!video.Download && !downloadFolder && DubSuffix(video.Base) is not null)
+                orphanPaths.Add(video.Path);
             owners.TryAdd(video.Base, video.Path);
-            videoPaths.Add(video.Path);
+        }
+
+        foreach (var audio in audioFiles)
+        {
+            if (!downloadFolder && FindDubOwner(audio.Base) is { } match)
+                AddDub(match.Owner, match.Language, audio.Path);
+            else if (DubSuffix(audio.Base) is not null)
+                notes.Add(new ScanNote(ScanNoteCode.DubWithoutVideo, Path.GetFileName(audio.Path)));
+        }
+
+        (string Owner, string Language)? FindDubOwner(string stem)
+        {
+            if (DubSuffix(stem) is { } language &&
+                owners.TryGetValue(stem[..stem.LastIndexOf('.')], out var owner) &&
+                IsVideo(owner) && !UnfinishedDownloads.IsIndexed(Path.GetFileName(owner), downloadMarkers))
+                return (owner, language);
+            return null;
+        }
+
+        static string? DubSuffix(string stem)
+        {
+            var dot = stem.LastIndexOf('.');
+            return dot > 0 && DubCultures.TryGetValue(stem[(dot + 1)..].Replace('_', '-'), out var language)
+                ? language
+                : null;
+        }
+
+        void AddDub(string owner, string language, string path)
+        {
+            if (!dubs.TryGetValue(owner, out var files)) dubs[owner] = files = new();
+            files.Add(new DubFile(language, path));
         }
 
         var sidecars = new Dictionary<string, List<(string Path, string Remainder, bool ThumbnailOnly)>>();
@@ -278,8 +339,10 @@ public static class FolderScanner
         foreach (var (video, videoBase, download) in videoFiles)
         {
             ct.ThrowIfCancellationRequested();
+            if (dubPaths.Contains(video)) continue;
             var info = new FileInfo(video);
             var own = new List<ScanNote>();
+            if (orphanPaths.Contains(video)) own.Add(new ScanNote(ScanNoteCode.DubWithoutVideo, info.Name));
             string? metadataPath = null, infoPath = null, chaptersPath = null, thumbnailPath = null;
             ImportMetadata? fromJson = null;
             YtDlpInfo? fromInfo = null;
@@ -356,6 +419,25 @@ public static class FolderScanner
             var isDownload = download || downloadFolder;
             if (isDownload) own.Add(new ScanNote(ScanNoteCode.UnfinishedDownload, info.Name));
 
+            var selectedDubs = new List<DubFile>();
+            if (dubs.TryGetValue(video, out var related))
+            {
+                foreach (var language in related.OrderBy(file => file.Path, StringComparer.OrdinalIgnoreCase)
+                    .ThenBy(file => file.Path, StringComparer.Ordinal).GroupBy(file => file.Language))
+                {
+                    var first = language.First();
+                    foreach (var duplicate in language.Skip(1))
+                        own.Add(new ScanNote(ScanNoteCode.DubLanguageTwice, Path.GetFileName(duplicate.Path))
+                        {
+                            UsedFile = Path.GetFileName(first.Path),
+                        });
+                    if (string.Equals(metadata.Language, first.Language, StringComparison.OrdinalIgnoreCase))
+                        own.Add(new ScanNote(ScanNoteCode.DubMatchesOriginal, Path.GetFileName(first.Path)));
+                    else
+                        selectedDubs.Add(first with { Path = show(first.Path) });
+                }
+            }
+
             metadataPath ??= infoPath;
             (isDownload ? unfinished : videos).Add(new ScannedVideo(
                 show(video),
@@ -369,6 +451,7 @@ public static class FolderScanner
                 metadata,
                 own)
             {
+                Dubs = selectedDubs,
                 UnlabelledCaptionPaths = resolved.Where(caption => caption.Language is null).Select(caption => show(caption.Path)).ToArray(),
                 InfoChapters = chaptersPath is null ? fromInfo?.Chapters : null,
             });

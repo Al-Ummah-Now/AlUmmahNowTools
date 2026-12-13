@@ -60,6 +60,7 @@ public class PauseAllTests
             var video = Video();
             if (kind == ImportStepKind.ExistingThumbnail) video = video with { ThumbnailPath = "a.jpg" };
             if (kind == ImportStepKind.ExistingCaption) video = video with { Captions = [new CaptionFile("en", "a.en.vtt")] };
+            if (kind == ImportStepKind.Dub) video = video with { Dubs = [new DubFile("en", "a.en.m4a")] };
             var item = QueueItem.For(video, "b1", "ch1", Clock.Now);
             if (kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption)
             {
@@ -226,7 +227,8 @@ public class PauseAllTests
         Assert.Equal(StepStatus.Pending, rig.State.Status);
         Assert.Single(rig.Queue.LogLines(rig.Id), l => l.Code == "resumed");
         Assert.All(rig.Item.Steps.Where(s => s.Kind < kind),
-            s => Assert.Equal(rig.Item.AlreadyImported ? StepStatus.Skipped : StepStatus.Done, s.Status));
+            s => Assert.Equal(rig.Item.AlreadyImported || s.Kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption
+                ? StepStatus.Skipped : StepStatus.Done, s.Status));
         await FinishFiles(rig.Queue, rig.Item);
         Assert.Equal(runs + 1, rig.Step.Runs);
     }

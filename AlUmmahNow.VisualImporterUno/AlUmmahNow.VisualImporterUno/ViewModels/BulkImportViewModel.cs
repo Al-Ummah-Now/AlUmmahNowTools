@@ -381,7 +381,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         ReviewCount = ReviewRows.Count;
         CountSelected();
-        ReviewSummary = ReviewRows.Count == 0 ? "" : Loc.Format("Import_FoundSummary", Loc.Plural("Import_VideoCount", ReviewRows.Count), Loc.Bytes(ReviewRows.Sum(r => r.Video.Size)));
+        ReviewSummary = ReviewRows.Count == 0 ? "" : Loc.Format("Import_DubSummary", Loc.Plural("Import_VideoCount", ReviewRows.Count),
+            Loc.Plural("Import_DubCount", ReviewRows.Sum(r => r.Video.Dubs.Count)), Loc.Bytes(ReviewRows.Sum(r => r.Video.Size)));
         OnPropertyChanged(nameof(ShowEmptyReview));
     }
 
@@ -851,6 +852,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         if (note is { Code: ScanNoteCode.CaptionLanguageTwice, UsedFile: { } used })
             return Loc.GetWithDetail("ImportNote_CaptionUsed", used) + "\n" + Loc.GetWithDetail("ImportNote_CaptionLeftOut", note.Detail);
+        if (note is { Code: ScanNoteCode.DubLanguageTwice, UsedFile: { } usedDub })
+            return Loc.GetWithDetail("ImportNote_DubUsed", usedDub) + "\n" + Loc.GetWithDetail("ImportNote_DubLanguageTwice", note.Detail);
         var text = Loc.Get("ImportNote_" + note.Code);
         // A note that names its file inside the sentence ({0}); the others, and Arabic (a Latin name cannot sit inside an
         // Arabic line in Uno's text), take it on its own line after a colon
@@ -908,6 +911,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         if (kind == "ExistingThumbnail")
             return (Loc.Get("ImportStep_ExistingThumbnailLog"), null);
+        if (kind.StartsWith("Dub:", StringComparison.Ordinal))
+            return (DubName(kind["Dub:".Length..]), null);
         if (kind == "ExistingCaption")
             return (Loc.Get("ImportStep_ExistingCaptionLogPlain"), null);
         if (kind.StartsWith("ExistingCaption:", StringComparison.Ordinal) && kind["ExistingCaption:".Length..] is { Length: > 0 } language)
@@ -1148,6 +1153,23 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     internal static string LanguageName(string code) => ResolveLanguage(code).Name ?? code;
 
+    internal static string DubName(string language)
+    {
+        var localized = LocalizedLanguageOrNull(language) ?? LocalizedLanguageOrNull(language.Split('-')[0]);
+        return localized is null ? Loc.Get("ImportStep_Dub") : Loc.Format("Import_DubLanguage", localized);
+    }
+
+    internal static string DubChip(StepState step)
+    {
+        var name = DubName(step.DubLanguage!);
+        var state = step.SidecarOutcome is "feature_off" or "dub_matches_original"
+            ? Loc.Get("ImportDub_" + step.SidecarOutcome)
+            : step.Status == StepStatus.Failed || step.NextAttemptAt is not null && !step.WaitingOnServer
+                ? Loc.Format("ImportDub_Failure", RowErrorReason(step), Loc.Number(step.Attempts))
+                : Loc.Get(step.WaitingOnServer ? "ImportPhase_ServerWorking" : "ImportDub_" + step.Status);
+        return Loc.Format("Import_DubChip", name, state);
+    }
+
     internal static string ExistingCaptionStepName(string language)
     {
         if (!Loc.IsArabic) return Loc.Format("ImportStep_ExistingCaptionLanguage", language);
@@ -1307,6 +1329,8 @@ public sealed record UnfinishedRow(ScannedVideo Video)
 /// <summary>A video the scan found, in the review table.</summary>
 public sealed partial class ReviewRow : ObservableObject
 {
+    public IReadOnlyList<string> DubChips => Video.Dubs.Select(dub => BulkImportViewModel.DubName(dub.Language)).ToArray();
+
     public ReviewRow(ScannedVideo video)
     {
         Video = video;
@@ -1570,6 +1594,7 @@ public sealed partial class QueueRow : ObservableObject
     /// <summary>False in demo frames: the ring is drawn whole and still, never caught mid-arc where it reads as a letter.</summary>
     public bool SpinnerMoves => BulkImportViewModel.SpinnersMove;
 
+    [ObservableProperty] private IReadOnlyList<string> _dubChips = [];
     [ObservableProperty] private string _channel = "";
     [ObservableProperty] private string _status = "";
     /// <summary>The retry time in UTC, as the status's tooltip (null when the status names no time)</summary>
@@ -1660,9 +1685,8 @@ public sealed partial class QueueRow : ObservableObject
     {
         var (start, _) = LogAttempts.Current(history);
         var expected = step.Status == StepStatus.Failed ? "failed" : "attempt_failed";
-        var stepKey = step.Kind == ImportStepKind.ExistingCaption && !string.IsNullOrWhiteSpace(step.CaptionLanguage)
-            ? $"{step.Kind}:{step.CaptionLanguage}"
-            : step.Kind.ToString();
+        var stepKey = step.DubLanguage is { } dub ? $"{step.Kind}:{dub}"
+            : step.CaptionLanguage is { Length: > 0 } caption ? $"{step.Kind}:{caption}" : step.Kind.ToString();
         for (var i = history.Count - 1; i >= start; i--)
         {
             var line = history[i];
@@ -1699,7 +1723,9 @@ public sealed partial class QueueRow : ObservableObject
         CanLeaveToServer = item.CanLeaveToServer;
         // There is nothing to try with until another file is in its place: removing it is what can be done
         RemoveFirst = item.NeedsOtherFile;
-        var stepName = step?.CaptionLanguage is { } language
+        DubChips = item.Steps.Where(state => state.DubLanguage is not null).Select(BulkImportViewModel.DubChip).ToArray();
+        var stepName = step?.DubLanguage is { } dub ? BulkImportViewModel.DubName(dub)
+            : step?.CaptionLanguage is { } language
             ? BulkImportViewModel.ExistingCaptionStepName(language)
             : kind is { } current ? BulkImportViewModel.StepName(current.ToString()) : "";
         Status = phase switch

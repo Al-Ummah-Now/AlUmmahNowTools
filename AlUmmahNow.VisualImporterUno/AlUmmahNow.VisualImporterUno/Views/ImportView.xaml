@@ -19,6 +19,12 @@
             <Setter Property="Foreground" Value="{ThemeResource FanousTextSecondaryBrush}" />
             <Setter Property="FontSize" Value="14" />
         </Style>
+        <DataTemplate x:Key="DubChipTemplate">
+            <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="1"
+                    CornerRadius="12" Padding="9,3" Margin="0,2" HorizontalAlignment="Left">
+                <TextBlock Text="{Binding}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+            </Border>
+        </DataTemplate>
         <DataTemplate x:Key="QueueLogEntryTemplate" x:DataType="vm:LogEntry">
             <Grid ColumnSpacing="12" RowSpacing="2" Padding="0,4" SizeChanged="LogEntry_SizeChanged">
                 <Grid.ColumnDefinitions>
@@ -253,6 +259,7 @@
                                             <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
                                             <TextBlock Text="{x:Bind Sidecars, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                                            <ItemsControl ItemsSource="{x:Bind DubChips}" ItemTemplate="{StaticResource DubChipTemplate}" />
                                             <shell:LinesText Text="{x:Bind Notes}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind HasNotes}" />
                                             <!-- Caption files whose language neither the name, the metadata nor the text told: the person chooses -->
                                             <ItemsRepeater ItemsSource="{x:Bind LanguageChoices}" Visibility="{x:Bind HasLanguageChoices}" Margin="0,4,0,0">
@@ -399,6 +406,7 @@
                                             <shell:RightToLeftText Text="{x:Bind Title}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" ToolTipService.ToolTip="{x:Bind FileName}" />
                                             <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind StatusTip, Mode=OneWay}" />
                                             <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" Visibility="{x:Bind ShowProgress, Mode=OneWay}" Margin="0,4" />
+                                            <ItemsControl ItemsSource="{x:Bind DubChips, Mode=OneWay}" ItemTemplate="{StaticResource DubChipTemplate}" />
                                             <ItemsControl ItemsSource="{x:Bind DetailLines, Mode=OneWay}" Visibility="{x:Bind HasDetail, Mode=OneWay}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:ShownLine">
