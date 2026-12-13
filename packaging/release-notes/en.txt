@@ -1,3 +1,2 @@
-Restored automatic updates for installed versions of Tools.
-Retry selected videos or all failed imports from the queue’s sticky action bar, including after restarting Tools.
-The navigation arrow now points in the direction the menu will move, in English and Arabic.
+Bulk import recognizes dubbed files named after a video with a language tag, such as lesson.en-US.mp4 or lesson.pt_BR.m4a, and uploads them as audio tracks on that video instead of separate videos.
+Each dub has its own step in the queue with its status and Retry, including dubs added to videos already on the channel.
