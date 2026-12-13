@@ -4574,4 +4574,7 @@
   <data name="ImportDub_UploadProgress" xml:space="preserve">
     <value>جارٍ رفع الدبلجة، {0}</value>
   </data>
+  <data name="ImportDub_Attempts" xml:space="preserve">
+    <value>المحاولات: {0}</value>
+  </data>
 </root>

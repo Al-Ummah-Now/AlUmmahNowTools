@@ -70,7 +70,7 @@ public sealed class ImportWorkspace : IDisposable
                 Queue.Start();
                 return;
             }
-            if (DemoImport.State is "dub-progress" or "dub-refused" or "dub-existing")
+            if (DemoImport.DubQueueScene)
             {
                 Queue.Add(DemoImport.DubQueue());
                 return;
@@ -365,6 +365,8 @@ internal sealed class DemoRetryStep : IImportStep
 internal static class DemoImport
 {
     public static bool Empty => System.Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT") == "empty";
+
+    public static bool DubQueueScene => State is "dub-progress" or "dub-refused" or "dub-existing";
 
     public static bool BulkRetry => State is "bulk-retry" or "bulk-retry-selected" or "bulk-retry-running";
 

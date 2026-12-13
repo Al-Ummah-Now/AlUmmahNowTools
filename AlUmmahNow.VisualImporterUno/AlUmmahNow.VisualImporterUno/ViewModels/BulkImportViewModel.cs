@@ -51,7 +51,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         _encodeParallel = settings.ParallelFor(ImportStepKind.Encode) - 1;
         _uploadParallel = settings.ParallelFor(ImportStepKind.Upload) - 1;
         _attachParallel = settings.ParallelFor(ImportStepKind.Attach) - 1;
-        if (_workspace.IsDemo && !DemoImport.Empty)
+        if (_workspace.IsDemo && !DemoImport.Empty && !DemoImport.DubQueueScene)
         {
             ChannelSearch.Show(DemoImport.Channels);
             SelectedChannel = DemoImport.Channels[0];
@@ -1159,13 +1159,14 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         return localized is null ? Loc.Get("ImportStep_Dub") : Loc.Format("Import_DubLanguage", localized);
     }
 
-    internal static string DubChip(StepState step, double progress)
+    internal static string DubChip(StepState step, double progress, bool showsFailure)
     {
         var name = DubName(step.DubLanguage!);
         var state = step.SidecarOutcome is "feature_off" or "dub_matches_original"
             ? Loc.Get("ImportDub_" + step.SidecarOutcome)
             : step.Status == StepStatus.Failed || step.NextAttemptAt is not null && !step.WaitingOnServer
-                ? Loc.Format("ImportDub_Failure", RowErrorReason(step), Loc.Number(step.Attempts))
+                ? showsFailure ? Loc.Format("ImportDub_Attempts", Loc.Number(step.Attempts))
+                    : Loc.Format("ImportDub_Failure", RowErrorReason(step), Loc.Number(step.Attempts))
                 : step.Status == StepStatus.Running && progress > 0
                     ? Loc.Format("ImportDub_UploadProgress", Loc.Percent(progress * 100))
                     : Loc.Get(step.WaitingOnServer ? "ImportPhase_ServerWorking" : "ImportDub_" + step.Status);
@@ -1725,7 +1726,7 @@ public sealed partial class QueueRow : ObservableObject
         CanLeaveToServer = item.CanLeaveToServer;
         // There is nothing to try with until another file is in its place: removing it is what can be done
         RemoveFirst = item.NeedsOtherFile;
-        DubChips = item.Steps.Where(state => state.DubLanguage is not null).Select(state => BulkImportViewModel.DubChip(state, item.Progress)).ToArray();
+        DubChips = item.Steps.Where(state => state.DubLanguage is not null).Select(state => BulkImportViewModel.DubChip(state, item.Progress, state == step && (IsFailed || IsRetrying))).ToArray();
         var stepName = step?.DubLanguage is { } dub ? BulkImportViewModel.DubName(dub)
             : step?.CaptionLanguage is { } language
             ? BulkImportViewModel.ExistingCaptionStepName(language)
@@ -1843,6 +1844,8 @@ public sealed partial class QueueRow : ObservableObject
                     : Loc.Get("ImportStep_ExistingCaption"));
             }
         }
+        var sentDubs = item.Steps.Count(step => step.Kind == ImportStepKind.Dub && step.Status == StepStatus.Done);
+        if (sentDubs > 0) parts.Add(Loc.Plural("Import_DubCount", sentDubs));
         return parts.Count == 0
             ? Loc.Get("ImportPhase_AlreadyImported")
             : Loc.Format("ImportPhase_AlreadyAdded", string.Join(divider, parts));
