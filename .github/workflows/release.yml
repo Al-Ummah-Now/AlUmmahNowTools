@@ -639,7 +639,18 @@ jobs:
       - name: Verify the signed manifest with the updater
         env:
           TOOLS_RELEASE_MANIFEST: ${{ github.workspace }}/dist/app-release.json
-        run: dotnet test AlUmmahNow.ToolsCore.Tests -c Release --filter FullyQualifiedName~Published_manifest_verifies_and_lists_windows_installers
+        run: dotnet test AlUmmahNow.ToolsCore.Tests -c Release --filter FullyQualifiedName~Release_candidate_verifies_and_lists_windows_installers -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Verify the signed manifest with the updater shipped in 2026.12.11.2
+        env:
+          TOOLS_RELEASE_KEY_LIST: ${{ github.workspace }}/AlUmmahNow.ToolsCore/Updates/keys/update-keys.json
+          TOOLS_RELEASE_MANIFEST: ${{ github.workspace }}/dist/app-release.json
+        run: |
+          installed="$RUNNER_TEMP/installed-tools"
+          git worktree add --detach "$installed" 6be8828b6c8ceaae27246142275406a6d946079a
+          cp AlUmmahNow.ToolsCore.Tests/PublishedManifestTests.cs "$installed/AlUmmahNow.ToolsCore.Tests/"
+          cd "$installed"
+          scripts/fetch-core.sh
+          dotnet test AlUmmahNow.ToolsCore.Tests -c Release --filter FullyQualifiedName~Release_candidate_verifies_and_lists_windows_installers -- RunConfiguration.TreatNoTestsAsError=true
       - name: Licences and checksums
         run: |
           (cd packaging && zip -r "../dist/AlUmmahNow-Tools-$NAME-licenses.zip" licenses)
