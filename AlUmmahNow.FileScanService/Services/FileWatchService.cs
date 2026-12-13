@@ -28,6 +28,8 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
     private readonly ConcurrentDictionary<Guid, ChannelWatch> _watchConfigs = new();
     private readonly ConcurrentDictionary<string, Timer> _pendingFiles = new();
     private readonly object _lockObject = new object();
+    /// <summary>Held while a watcher is looked up and started or stopped, so one watch never has two watchers.</summary>
+    private readonly object _watcherLock = new object();
     private bool _disposed = false;
 
     /// <summary>
@@ -68,7 +70,7 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
             }
             try
             {
-                await StartFileSystemWatcherAsync(watch);
+                StartFileSystemWatcher(watch);
             }
             catch (Exception ex)
             {
@@ -123,10 +125,7 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
             {
                 _logger.LogWarning("Already watching path {WatchPath} for channel {ChannelName}", 
                     request.WatchPath, existingWatch.ChannelName);
-                if (!_watchers.ContainsKey(existingWatch.Id))
-                {
-                    await StartFileSystemWatcherAsync(existingWatch);
-                }
+                StartFileSystemWatcher(existingWatch);
                 return existingWatch.Id;
             }
 
@@ -162,17 +161,14 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
                 }
                 _logger.LogWarning("Path {WatchPath} was started concurrently as watch {WatchId}; using that watch",
                     request.WatchPath, winner.Id);
-                if (!_watchers.ContainsKey(winner.Id))
-                {
-                    await StartFileSystemWatcherAsync(winner);
-                }
+                StartFileSystemWatcher(winner);
                 return winner.Id;
             }
             _logger.LogDebug("Watch configuration persisted with ID {WatchId}", channelWatch.Id);
 
             // Start the file system watcher
             _logger.LogDebug("Starting file system watcher for watch {WatchId}", channelWatch.Id);
-            await StartFileSystemWatcherAsync(channelWatch);
+            StartFileSystemWatcher(channelWatch);
 
             _logger.LogInformation("Successfully started watch {WatchId} for channel {ChannelName}", 
                 channelWatch.Id, request.ChannelName);
@@ -266,10 +262,7 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
                 await db.SaveChangesAsync(cancellationToken);
             }
 
-            if (!_watchers.ContainsKey(watchId))
-            {
-                await StartFileSystemWatcherAsync(channelWatch);
-            }
+            StartFileSystemWatcher(channelWatch);
 
             _logger.LogInformation("Resumed watch {WatchId} for channel {ChannelName}", watchId, channelWatch.ChannelName);
             WatchStatusChanged?.Invoke(this, new WatchStatusChangedEventArgs(
@@ -407,12 +400,16 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
             }
 
             // Any change (path, sub-folders, extensions, delay) is applied by restarting the watcher.
-            StopFileSystemWatcher(watchId);
-
-            if (channelWatch.IsActive)
+            // Under one lock, so that no concurrent start puts the old configuration back in between.
+            lock (_watcherLock)
             {
-                _logger.LogDebug("Restarting file system watcher for watch {WatchId} with the new configuration", watchId);
-                await StartFileSystemWatcherAsync(channelWatch);
+                StopFileSystemWatcher(watchId);
+
+                if (channelWatch.IsActive)
+                {
+                    _logger.LogDebug("Restarting file system watcher for watch {WatchId} with the new configuration", watchId);
+                    StartFileSystemWatcher(channelWatch);
+                }
             }
 
             _logger.LogInformation("Successfully updated watch {WatchId}", watchId);
@@ -475,67 +472,76 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
         }
     }
 
-    private Task StartFileSystemWatcherAsync(ChannelWatch channelWatch)
+    /// <summary>Creates the watcher of one folder, not yet raising events. Overridden in tests to see each one.</summary>
+    internal virtual FileSystemWatcher CreateWatcher(string path) => new(path);
+
+    /// <summary>
+    /// Starts the watcher of a watch, or keeps the one already running: several calls for one path can arrive here
+    /// together, and the first one starts it for all. A watcher that cannot start is disposed and not kept.
+    /// </summary>
+    private void StartFileSystemWatcher(ChannelWatch channelWatch)
     {
-        try
+        lock (_watcherLock)
         {
-            var watcher = new FileSystemWatcher(channelWatch.WatchPath)
+            if (_watchers.ContainsKey(channelWatch.Id))
             {
-                IncludeSubdirectories = channelWatch.IncludeSubdirectories,
-                NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.LastWrite,
-                EnableRaisingEvents = false,
+                return;
+            }
+
+            FileSystemWatcher? watcher = null;
+            try
+            {
+                watcher = CreateWatcher(channelWatch.WatchPath);
+                watcher.IncludeSubdirectories = channelWatch.IncludeSubdirectories;
+                watcher.NotifyFilter = NotifyFilters.FileName | NotifyFilters.Size | NotifyFilters.LastWrite;
                 // Set to maximum buffer size to prevent InternalBufferOverflowException
                 // This helps handle scenarios with rapid file changes
-                InternalBufferSize = MaxWatcherBufferSize
-            };
+                watcher.InternalBufferSize = MaxWatcherBufferSize;
 
-            // Parse file extensions
-            var extensions = channelWatch.FileExtensions
-                .Split(',', StringSplitOptions.RemoveEmptyEntries)
-                .Select(ext => ext.Trim().ToLowerInvariant())
-                .Where(ext => ext.StartsWith('.'))
-                .ToHashSet();
+                // Parse file extensions
+                var extensions = channelWatch.FileExtensions
+                    .Split(',', StringSplitOptions.RemoveEmptyEntries)
+                    .Select(ext => ext.Trim().ToLowerInvariant())
+                    .Where(ext => ext.StartsWith('.'))
+                    .ToHashSet();
 
-            watcher.Created += (sender, e) => OnFileEvent(channelWatch, e, extensions, "created");
-            watcher.Changed += (sender, e) => OnFileEvent(channelWatch, e, extensions, "changed");
-            watcher.Renamed += (sender, e) => OnFileEvent(channelWatch, e, extensions, "renamed");
+                watcher.Created += (sender, e) => OnFileEvent(channelWatch, e, extensions, "created");
+                watcher.Changed += (sender, e) => OnFileEvent(channelWatch, e, extensions, "changed");
+                watcher.Renamed += (sender, e) => OnFileEvent(channelWatch, e, extensions, "renamed");
 
-            watcher.Error += (sender, e) => HandleFileWatcherError(channelWatch, e.GetException());
+                watcher.Error += (sender, e) => HandleFileWatcherError(channelWatch, e.GetException());
 
-            if (_watchers.TryRemove(channelWatch.Id, out var previous))
-            {
-                previous.EnableRaisingEvents = false;
-                previous.Dispose();
+                watcher.EnableRaisingEvents = true;
+
+                _watchers[channelWatch.Id] = watcher;
+                _watchConfigs[channelWatch.Id] = channelWatch;
+
+                _logger.LogInformation("Started file system watcher for watch {WatchId} at path {WatchPath}",
+                    channelWatch.Id, channelWatch.WatchPath);
             }
-            _watchers[channelWatch.Id] = watcher;
-            _watchConfigs[channelWatch.Id] = channelWatch;
-            
-            watcher.EnableRaisingEvents = true;
-
-            _logger.LogInformation("Started file system watcher for watch {WatchId} at path {WatchPath}", 
-                channelWatch.Id, channelWatch.WatchPath);
+            catch (Exception ex)
+            {
+                watcher?.Dispose();
+                _logger.LogError(ex, "Failed to start file system watcher for watch {WatchId}", channelWatch.Id);
+                throw;
+            }
         }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to start file system watcher for watch {WatchId}", channelWatch.Id);
-            throw;
-        }
-
-        return Task.CompletedTask;
     }
 
     private void StopFileSystemWatcher(Guid watchId)
     {
         try
         {
-            if (_watchers.TryRemove(watchId, out var watcher))
+            lock (_watcherLock)
             {
-                watcher.EnableRaisingEvents = false;
-                watcher.Dispose();
-                _logger.LogInformation("Stopped file system watcher for watch {WatchId}", watchId);
+                _watchConfigs.TryRemove(watchId, out _);
+                if (_watchers.TryRemove(watchId, out var watcher))
+                {
+                    watcher.EnableRaisingEvents = false;
+                    watcher.Dispose();
+                    _logger.LogInformation("Stopped file system watcher for watch {WatchId}", watchId);
+                }
             }
-
-            _watchConfigs.TryRemove(watchId, out _);
         }
         catch (Exception ex)
         {

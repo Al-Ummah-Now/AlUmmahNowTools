@@ -1,1 +1,1 @@
-Windows installations of Tools can update in the app again. Before publishing each release, we check that the updater shipped in version 2026.12.11.2 accepts it.
+Adding the same watched folder from two places at once no longer fails with an error. The folder gets one watch, and new files in it are picked up as usual.
