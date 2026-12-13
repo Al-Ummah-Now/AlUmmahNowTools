@@ -1159,14 +1159,16 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         return localized is null ? Loc.Get("ImportStep_Dub") : Loc.Format("Import_DubLanguage", localized);
     }
 
-    internal static string DubChip(StepState step)
+    internal static string DubChip(StepState step, double progress)
     {
         var name = DubName(step.DubLanguage!);
         var state = step.SidecarOutcome is "feature_off" or "dub_matches_original"
             ? Loc.Get("ImportDub_" + step.SidecarOutcome)
             : step.Status == StepStatus.Failed || step.NextAttemptAt is not null && !step.WaitingOnServer
                 ? Loc.Format("ImportDub_Failure", RowErrorReason(step), Loc.Number(step.Attempts))
-                : Loc.Get(step.WaitingOnServer ? "ImportPhase_ServerWorking" : "ImportDub_" + step.Status);
+                : step.Status == StepStatus.Running && progress > 0
+                    ? Loc.Format("ImportDub_UploadProgress", Loc.Percent(progress * 100))
+                    : Loc.Get(step.WaitingOnServer ? "ImportPhase_ServerWorking" : "ImportDub_" + step.Status);
         return Loc.Format("Import_DubChip", name, state);
     }
 
@@ -1723,7 +1725,7 @@ public sealed partial class QueueRow : ObservableObject
         CanLeaveToServer = item.CanLeaveToServer;
         // There is nothing to try with until another file is in its place: removing it is what can be done
         RemoveFirst = item.NeedsOtherFile;
-        DubChips = item.Steps.Where(state => state.DubLanguage is not null).Select(BulkImportViewModel.DubChip).ToArray();
+        DubChips = item.Steps.Where(state => state.DubLanguage is not null).Select(state => BulkImportViewModel.DubChip(state, item.Progress)).ToArray();
         var stepName = step?.DubLanguage is { } dub ? BulkImportViewModel.DubName(dub)
             : step?.CaptionLanguage is { } language
             ? BulkImportViewModel.ExistingCaptionStepName(language)

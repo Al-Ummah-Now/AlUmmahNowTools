@@ -70,6 +70,11 @@ public sealed class ImportWorkspace : IDisposable
                 Queue.Start();
                 return;
             }
+            if (DemoImport.State is "dub-progress" or "dub-refused" or "dub-existing")
+            {
+                Queue.Add(DemoImport.DubQueue());
+                return;
+            }
             // Screenshots show a queue in every state; nothing runs and nothing is sent
             if (DemoImport.State is not ("fixture-review" or "title-suggestions") && DemoImport.Fixture is { } fixture)
             {
@@ -463,6 +468,58 @@ internal static class DemoImport
             }
             : Array.Empty<ScannedVideo>(),
     };
+
+    public static IEnumerable<QueueItem> DubQueue()
+    {
+        const string folder = "/Samples";
+        QueueItem Row(string fileName, string english, string arabic, params string[] languages)
+        {
+            var video = Video(folder, fileName, 21_400_000, arabic, [], false, false) with
+            {
+                Metadata = new ImportMetadata { TitleEn = english, TitleAr = arabic },
+                Dubs = languages.Select(language => new DubFile(language,
+                    Path.Combine(folder, $"{Path.GetFileNameWithoutExtension(fileName)}.{language}.m4a"))).ToArray(),
+            };
+            var item = QueueItem.For(video, "dub_fixture", ChannelId, Now);
+            item.ServerItemId = "import_sample";
+            foreach (var step in item.Steps) step.Status = StepStatus.Skipped;
+            return item;
+        }
+
+        if (State == "dub-progress")
+        {
+            var original = Row("sample-01.mp4", "Sample lesson", "درس تجريبي", "en-US");
+            original.Steps.Single(step => step.Kind == ImportStepKind.Upload).Status = StepStatus.Running;
+            original.Steps.Single(step => step.Kind == ImportStepKind.Dub).Status = StepStatus.Pending;
+            typeof(QueueItem).GetProperty(nameof(QueueItem.Progress))!.SetValue(original, 0.64);
+            yield return original;
+
+            var uploading = Row("sample-02.mp4", "Practice session", "جلسة تدريبية", "ar", "en-US", "pt-BR");
+            var dubs = uploading.Steps.Where(step => step.Kind == ImportStepKind.Dub).ToArray();
+            dubs[0].Status = StepStatus.Done;
+            dubs[1].Status = StepStatus.Running;
+            dubs[2].Status = StepStatus.Pending;
+            typeof(QueueItem).GetProperty(nameof(QueueItem.Progress))!.SetValue(uploading, 0.42);
+            yield return uploading;
+            yield break;
+        }
+
+        var example = Row("sample-03.mp4", "Sample discussion", "نقاش تجريبي", "en-US");
+        var dub = example.Steps.Single(step => step.Kind == ImportStepKind.Dub);
+        if (State == "dub-refused")
+        {
+            dub.Status = StepStatus.Failed;
+            dub.Attempts = 3;
+            dub.LastErrorCode = "dub_language_unsupported";
+            dub.Retryable = true;
+        }
+        else
+        {
+            example.AlreadyImported = true;
+            dub.Status = StepStatus.Done;
+        }
+        yield return example;
+    }
 
     public static IEnumerable<QueueItem> QueueItems(ToolsEnvironment environment)
     {

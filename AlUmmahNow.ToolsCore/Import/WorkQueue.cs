@@ -858,6 +858,9 @@ public sealed class ImportQueue : IDisposable
         item.Paused = false;
         if (step.Kind == ImportStepKind.Upload) item.RestartedLostUpload = false;
         Again(item, step);
+        foreach (var dub in item.Steps.Where(dub => dub != step && dub.Kind == ImportStepKind.Dub &&
+            (dub.Status == StepStatus.Failed || dub.Status == StepStatus.Pending && dub.NextAttemptAt is not null && !dub.WaitingOnServer)))
+            Again(item, dub);
         return true;
     }
 
