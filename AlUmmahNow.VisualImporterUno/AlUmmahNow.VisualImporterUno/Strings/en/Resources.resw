@@ -4091,4 +4091,7 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportError_dub_extract" xml:space="preserve">
     <value>The audio could not be extracted from the dub.</value>
   </data>
+  <data name="ImportError_dub_language_unsupported" xml:space="preserve">
+    <value>The server does not support this dub language yet.</value>
+  </data>
 </root>

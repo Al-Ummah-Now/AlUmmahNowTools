@@ -54,6 +54,10 @@ public sealed class DubStep(ImportApiClient api, FfmpegMediaTools media, SourceA
             context.Later(TimeSpan.FromSeconds(30));
             return StepResult.Later;
         }
+        catch (ImportApiException ex) when (ex.Code is "invalid_track" or "unsupported_language")
+        {
+            throw new StepFailedException("dub_language_unsupported", ex.Message, retryable: true, ex);
+        }
         catch (ImportApiException ex)
         {
             throw new StepFailedException("dub_upload", ex.Message, ex.Code is "offset_mismatch" or "upload_incomplete" || ImportQueue.IsRetryable(ex), ex);

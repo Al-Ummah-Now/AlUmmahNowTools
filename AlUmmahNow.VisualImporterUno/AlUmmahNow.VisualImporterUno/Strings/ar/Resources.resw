@@ -4568,4 +4568,7 @@
   <data name="ImportError_dub_extract" xml:space="preserve">
     <value>تعذّر استخراج الصوت من الدبلجة.</value>
   </data>
+  <data name="ImportError_dub_language_unsupported" xml:space="preserve">
+    <value>لا يدعم الخادم لغة هذه الدبلجة حاليًا.</value>
+  </data>
 </root>

@@ -43,8 +43,37 @@ public sealed class DubUploadTests
         }
     }
 
+    [Fact]
+    public async Task AnOlderServerCanRefuseARegionalLanguageAndTheStepRemainsRetryable()
+    {
+        var folder = Temp.Folder();
+        try
+        {
+            Temp.Write(folder, "x.mp4", "");
+            Temp.Write(folder, "x.en-US.m4a", "audio");
+            var video = Assert.Single(FolderScanner.Scan(folder, false, null).Videos);
+            var item = QueueItem.For(video, "batch", "channel", DateTimeOffset.UtcNow);
+            item.ServerItemId = "existing";
+            item.AlreadyImported = true;
+            item.AttachToExisting();
+
+            using var server = new AudioServer { RejectLanguage = true };
+            var api = new ImportApiClient(new Uri("https://admin.example"), _ => Task.FromResult<string?>("tok"), server);
+            var step = new DubStep(api, new FfmpegMediaTools(_ => throw new InvalidOperationException()));
+            var refusal = await Assert.ThrowsAsync<StepFailedException>(() => step.RunAsync(item, new RecordingContext(), default));
+            Assert.Equal("dub_language_unsupported", refusal.Code);
+            Assert.True(refusal.Retryable);
+            Assert.Equal(0, server.ChunkCount);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     private sealed class AudioServer : HttpMessageHandler
     {
+        public bool RejectLanguage { get; init; }
         public int Offset { get; private set; }
         public int ChunkCount { get; private set; }
         public bool Completed { get; private set; }
@@ -57,6 +86,8 @@ public sealed class DubUploadTests
             if (request.Method == HttpMethod.Get)
             {
                 Assert.Equal(root + "?language=en-US", request.RequestUri!.PathAndQuery);
+                if (RejectLanguage)
+                    return FakeHandler.Json(HttpStatusCode.BadRequest, """{"success":false,"code":"invalid_track","error":"Use a supported language tag"}""");
                 return FakeHandler.Json(HttpStatusCode.OK, """{"success":true,"result":{"ready":true}}""");
             }
             if (request.RequestUri!.AbsolutePath == root)
