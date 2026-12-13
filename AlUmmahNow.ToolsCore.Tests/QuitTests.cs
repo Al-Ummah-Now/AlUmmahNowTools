@@ -168,7 +168,9 @@ public class QuitCoordinatorTests
         foreach (var stop in new Func<CancellationToken, Task>[] { _ => new TaskCompletionSource().Task, _ => throw new InvalidOperationException("something is still running") })
         {
             var rig = new Rig { Stop = stop };
-            Assert.True(await rig.Make(TimeSpan.FromMilliseconds(150)).QuitNowAsync());
+            // The stop runs on a pool thread: a busy runner can take longer than a tight budget to start it, and the
+            // app would then exit before it was even tried. The budget only has to outlast that start.
+            Assert.True(await rig.Make(TimeSpan.FromSeconds(2)).QuitNowAsync());
             Assert.Equal(new[] { "stop", "exit" }, rig.Calls);
         }
     }
