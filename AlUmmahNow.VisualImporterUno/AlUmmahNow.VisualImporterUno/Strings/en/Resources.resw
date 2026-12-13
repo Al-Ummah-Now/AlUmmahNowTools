@@ -4094,4 +4094,7 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportError_dub_language_unsupported" xml:space="preserve">
     <value>The server does not support this dub language yet.</value>
   </data>
+  <data name="ImportDub_UploadProgress" xml:space="preserve">
+    <value>Uploading {0}</value>
+  </data>
 </root>

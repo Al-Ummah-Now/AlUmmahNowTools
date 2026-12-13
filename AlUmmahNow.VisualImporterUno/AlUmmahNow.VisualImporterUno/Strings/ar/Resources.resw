@@ -4494,7 +4494,7 @@
     <value>تعذّر الوصول إلى الخادم.</value>
   </data>
   <data name="Import_DubSummary" xml:space="preserve">
-    <value>{0}، {1} · {2}</value>
+    <value>{0}، {1}، {2}</value>
   </data>
   <data name="Import_DubCount_One" xml:space="preserve">
     <value>دبلجة واحدة</value>
@@ -4518,7 +4518,7 @@
     <value>دبلجة: {0}</value>
   </data>
   <data name="Import_DubChip" xml:space="preserve">
-    <value>{0} · {1}</value>
+    <value>{0}، {1}</value>
   </data>
   <data name="ImportStep_Dub" xml:space="preserve">
     <value>دبلجة</value>
@@ -4542,7 +4542,7 @@
     <value>تعذّرت</value>
   </data>
   <data name="ImportDub_Failure" xml:space="preserve">
-    <value>{0} · المحاولات: {1}</value>
+    <value>{0}، المحاولات: {1}</value>
   </data>
   <data name="ImportDub_feature_off" xml:space="preserve">
     <value>تعدد المسارات الصوتية معطّل</value>
@@ -4570,5 +4570,8 @@
   </data>
   <data name="ImportError_dub_language_unsupported" xml:space="preserve">
     <value>لا يدعم الخادم لغة هذه الدبلجة حاليًا.</value>
+  </data>
+  <data name="ImportDub_UploadProgress" xml:space="preserve">
+    <value>جارٍ رفع الدبلجة، {0}</value>
   </data>
 </root>
