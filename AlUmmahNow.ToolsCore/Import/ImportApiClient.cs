@@ -573,6 +573,11 @@ public partial class ImportApiClient
         return result?["jobId"]?.GetValue<string>();
     }
 
+    /// <summary>
+    /// What became of the file: <c>added</c>, <c>unchanged</c>, <c>differs</c>, <c>kept</c>, or one of the two a newer server
+    /// tells apart with a field: <c>added_beside</c> (the language's machine track stays next to it) and <c>pending</c> (the
+    /// creator's own captions differ, so Studio asks them which to keep).
+    /// </summary>
     public virtual async Task<string> AttachExistingSidecarAsync(string itemId, string operationId, CaptionSidecar? caption, ThumbnailSidecar? thumbnail, CancellationToken ct)
     {
         object body = thumbnail is not null
@@ -580,7 +585,14 @@ public partial class ImportApiClient
             : new { operationId, captions = new[] { caption } };
         var result = await SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/existing-sidecar", body, ct).ConfigureAwait(false);
         var outcome = result?["outcome"]?.GetValue<string>();
-        return outcome is "added" or "unchanged" or "differs" or "kept" ? outcome : throw Unreadable();
+        bool Has(string field) => result?[field] is JsonValue value && value.TryGetValue(out bool set) && set;
+        return outcome switch
+        {
+            "added" when Has("machineTrackKept") => "added_beside",
+            "differs" when Has("pending") => "pending",
+            "added" or "unchanged" or "differs" or "kept" => outcome,
+            _ => throw Unreadable(),
+        };
     }
 
     private static string DubPath(string itemId) =>

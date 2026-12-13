@@ -543,7 +543,7 @@ internal sealed class FakeServer : HttpMessageHandler
             var part = input["captions"]?[0]?["language"]?.GetValue<string>() ?? "thumbnail";
             var (status, outcome) = ExistingSidecar(part);
             return status == HttpStatusCode.OK
-                ? Json(status, JsonSerializer.Serialize(new { success = true, result = new { outcome } }))
+                ? Json(status, outcome.StartsWith('{') ? $$"""{"success":true,"result":{{outcome}}}""" : JsonSerializer.Serialize(new { success = true, result = new { outcome } }))
                 : Json(status, outcome.StartsWith('{') ? outcome : """{"success":false,"code":"internal_error","error":"Storage unavailable"}""");
         }
         if (path.EndsWith("/failed") || path.EndsWith("/errors")) return Json(HttpStatusCode.OK, "{\"success\":true,\"result\":{}}");
@@ -1353,6 +1353,27 @@ public class UploadStepTests
         Assert.Equal(StepResult.Done, await new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, captionCtx, default));
         Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_sending_caption" && l.Text == "Sending captions (en, 42 KiB)" && l.Args is ["en", "43008"]);
         Assert.Contains(captionCtx.Entries, l => l.Code == "sidecar_caption_outcome" && l.Text == expectedCaption && l.Args is ["en", var o] && o == outcome);
+    }
+
+    [Theory]
+    [InlineData("""{"outcome":"added","machineTrackKept":true}""", "added_beside", "Captions (en) added as the creator's captions; the automatic ones stay available")]
+    [InlineData("""{"outcome":"differs","pending":true}""", "pending", "Captions (en) differ from the creator's; the creator chooses in Studio which to keep")]
+    [InlineData("""{"outcome":"differs","pending":false}""", "differs", "Existing captions (en) were kept; the local file differs")]
+    public async Task Existing_caption_outcomes_say_what_happened_to_the_other_track(string result, string outcome, string text)
+    {
+        var server = new FakeServer { ExistingSidecar = _ => (HttpStatusCode.OK, result) };
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
+        var (item, path) = Item(100, new string('a', 64));
+        item.AlreadyImported = true;
+        item.ServerItemId = "item-old";
+        var caption = Temp.Write(Path.GetDirectoryName(path)!, "lesson.en.srt", "1");
+        item.Video = item.Video with { Captions = [new CaptionFile("en", caption)] };
+        item.Steps = [new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "en", Status = StepStatus.Running }];
+
+        var ctx = new RecordingContext();
+        Assert.Equal(StepResult.Done, await new ExistingSidecarStep(api, ImportStepKind.ExistingCaption).RunAsync(item, ctx, default));
+        Assert.Equal(outcome, item.Steps[0].SidecarOutcome);
+        Assert.Contains(ctx.Entries, l => l.Code == "sidecar_caption_outcome" && l.Text == text && l.Args is ["en", var o] && o == outcome);
     }
 
     [Theory]

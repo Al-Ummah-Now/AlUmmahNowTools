@@ -404,11 +404,12 @@ public sealed class ImportLinesTests
             new StepState { Kind = ImportStepKind.ExistingCaption, Status = StepStatus.Done, CaptionLanguage = "ar", SidecarOutcome = "added" },
             new StepState { Kind = ImportStepKind.ExistingCaption, Status = StepStatus.Done, CaptionLanguage = "en", SidecarOutcome = "added" },
             new StepState { Kind = ImportStepKind.ExistingCaption, Status = StepStatus.Done, CaptionLanguage = "fr", SidecarOutcome = "differs" },
+            new StepState { Kind = ImportStepKind.ExistingCaption, Status = StepStatus.Done, CaptionLanguage = "ur", SidecarOutcome = "pending" },
         ]);
         row.Update(item, null);
         row.Status.Should().Be("Already uploaded — added thumbnail, captions ar, en");
         row.ShowNote.Should().BeTrue();
-        row.Note.Replace('\u00A0', ' ').Should().Be("Existing captions for fr were kept. The local file differs.");
+        row.Note.Replace('\u00A0', ' ').Should().Be("Existing captions for fr were kept. The local file differs.\nCaptions for ur differ from the creator’s. The creator chooses in Studio which to keep.");
         BulkImportViewModel.Summary([item, new QueueItem()]).Replace('\u00A0', ' ').Should().Be("1 finished · 1 already uploaded");
     });
 
@@ -446,6 +447,8 @@ public sealed class ImportLinesTests
             BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "unchanged")).Should().Be("Captions (English) already match the existing video");
             BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "differs")).Should().Be("Existing captions (English) were kept; the local file differs");
             BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "kept")).Should().Be("Existing captions (English) were kept");
+            BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "added_beside")).Should().Be("Captions (English) added as the creator’s captions; the automatic ones stay available");
+            BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "pending")).Should().Be("Captions (English) differ from the creator’s; the creator chooses in Studio which to keep");
             BulkImportViewModel.ErrorText("invalid_caption", "The caption file is empty")
                 .Should().Be("The caption file couldn’t be used.\nThe caption file is empty");
             BulkImportViewModel.ErrorText("invalid_caption", "The caption file is 2.5 MiB, 2,621,440 characters (limit 2,097,152 characters)")
@@ -470,6 +473,8 @@ public sealed class ImportLinesTests
                 BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "unchanged")),
                 BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "differs")),
                 BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "kept")),
+                BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "added_beside")),
+                BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "pending")),
                 BulkImportViewModel.ErrorText("invalid_caption", null),
                 BulkImportViewModel.ErrorText("thumbnail_unreadable", null),
             };
@@ -512,6 +517,8 @@ public sealed class ImportLinesTests
                 BulkImportViewModel.LogText(L("failed", "ExistingCaption:" + tag, "1", "server", "ERR-83WB-2TDV", "Bad caption")),
                 BulkImportViewModel.LogText(L("sidecar_sending_caption", tag, "43008")),
                 BulkImportViewModel.LogText(L("sidecar_caption_outcome", tag, "differs")),
+                BulkImportViewModel.LogText(L("sidecar_caption_outcome", tag, "added_beside")),
+                BulkImportViewModel.LogText(L("sidecar_caption_outcome", tag, "pending")),
             };
             foreach (var entry in entries)
             {

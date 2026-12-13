@@ -2391,6 +2391,9 @@
   <data name="ImportRow_ExistingCaptionDiffers" xml:space="preserve">
     <value>أُبقيت ترجمات {0} الموجودة. الملف المحلي مختلف.</value>
   </data>
+  <data name="ImportRow_ExistingCaptionPending" xml:space="preserve">
+    <value>ترجمات {0} تختلف عن ترجمات صاحب القناة. يختار صاحب القناة في الاستوديو أيهما يبقى.</value>
+  </data>
   <data name="Import_SumExisting" xml:space="preserve">
     <value>رُفع سابقًا: {0}</value>
   </data>
@@ -2730,6 +2733,12 @@
   <data name="ImportLog_sidecar_caption_added" xml:space="preserve">
     <value>أضيفت الترجمات ({0}) إلى المرئي الموجود</value>
   </data>
+  <data name="ImportLog_sidecar_caption_added_beside" xml:space="preserve">
+    <value>أضيفت الترجمات ({0}) على أنها ترجمات صاحب القناة، وبقيت الترجمات الآلية متاحة</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_pending" xml:space="preserve">
+    <value>الترجمات ({0}) تختلف عن ترجمات صاحب القناة، ويختار صاحب القناة في الاستوديو أيهما يبقى</value>
+  </data>
   <data name="ImportLog_sidecar_caption_unchanged" xml:space="preserve">
     <value>الترجمات ({0}) مطابقة للموجودة، لم يتغير شيء</value>
   </data>
@@ -2741,6 +2750,12 @@
   </data>
   <data name="ImportLog_sidecar_caption_raw_added" xml:space="preserve">
     <value>أضيفت الترجمات إلى المرئي الموجود</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_raw_added_beside" xml:space="preserve">
+    <value>أضيفت الترجمات على أنها ترجمات صاحب القناة، وبقيت الترجمات الآلية متاحة</value>
+  </data>
+  <data name="ImportLog_sidecar_caption_raw_pending" xml:space="preserve">
+    <value>الترجمات تختلف عن ترجمات صاحب القناة، ويختار صاحب القناة في الاستوديو أيهما يبقى</value>
   </data>
   <data name="ImportLog_sidecar_caption_raw_unchanged" xml:space="preserve">
     <value>الترجمات مطابقة للموجودة، لم يتغير شيء</value>
