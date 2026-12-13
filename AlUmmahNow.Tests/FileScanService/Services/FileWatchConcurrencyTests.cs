@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using AlUmmahNow.Data.Database;
 using AlUmmahNow.Data.Models;
 using AlUmmahNow.Data.Models.FileScanning;
@@ -5,6 +6,8 @@ using AlUmmahNow.FileScanService.Services;
 using AlUmmahNow.Tests.Infrastructure;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace AlUmmahNow.Tests.FileScanService.Services;
@@ -120,20 +123,107 @@ public class FileWatchConcurrencyTests : FileSystemTestBase
         Assert.Equal(2, (await check.ChannelWatches.SingleAsync()).TotalFilesDetected);
     }
 
-    [Fact]
-    public async Task Concurrent_StartWatch_calls_for_one_path_share_one_active_watch()
+    /// <summary>The real service, keeping every file system watcher it creates and whether it was disposed.</summary>
+    private sealed class RecordingWatchService(IServiceScopeFactory scopes)
+        : FileWatchService(NullLogger<FileWatchService>.Instance, scopes)
     {
-        var ids = new Guid[20];
-        await RunTogether(ids.Length, async i => ids[i] = await _service.StartWatchAsync(new CreateWatchRequest
-        {
-            ChannelName = $"window {i}",
-            WatchPath = TestChannel1Directory,
-        }));
+        private int _disposedCount;
 
+        public ConcurrentQueue<FileSystemWatcher> Created { get; } = new();
+        public int DisposedCount => Volatile.Read(ref _disposedCount);
+
+        internal override FileSystemWatcher CreateWatcher(string path)
+        {
+            var watcher = base.CreateWatcher(path);
+            watcher.Disposed += (_, _) => Interlocked.Increment(ref _disposedCount);
+            Created.Enqueue(watcher);
+            return watcher;
+        }
+    }
+
+    /// <summary>Holds saves at a chosen point, so a test decides the order of concurrent calls instead of the scheduler.</summary>
+    private sealed class SaveGate(Func<Task>? beforeSave = null, Func<Task>? afterSave = null) : SaveChangesInterceptor
+    {
+        public override async ValueTask<InterceptionResult<int>> SavingChangesAsync(
+            DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken = default)
+        {
+            if (beforeSave != null) await beforeSave();
+            return result;
+        }
+
+        public override async ValueTask<int> SavedChangesAsync(
+            SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+        {
+            if (afterSave != null) await afterSave();
+            return result;
+        }
+    }
+
+    private RecordingWatchService NewRecordingService(SaveGate gate) => new(TestScopes.For(
+        new DbContextOptionsBuilder<ImportDbContext>(_sqlite.Options).AddInterceptors(gate).Options));
+
+    private CreateWatchRequest Window(int i) => new() { ChannelName = $"window {i}", WatchPath = TestChannel1Directory };
+
+    private async Task AssertOneWatchAsync(RecordingWatchService service, Guid[] ids)
+    {
         await using var db = _sqlite.NewContext();
         var active = Assert.Single(await db.ChannelWatches.Where(w => w.IsActive).ToListAsync());
         Assert.All(ids, id => Assert.Equal(active.Id, id));
-        Assert.Equal(new[] { active.Id }, _service.RunningWatchIds);
+        Assert.Equal(new[] { active.Id }, service.RunningWatchIds);
+
+        // One watcher was ever created, and it is the one still raising events
+        Assert.True(Assert.Single(service.Created).EnableRaisingEvents);
+        Assert.Equal(0, service.DisposedCount);
+
+        service.Dispose();
+        Assert.Equal(1, service.DisposedCount);
+    }
+
+    [Fact]
+    public async Task Concurrent_StartWatch_calls_for_one_path_share_one_active_watch()
+    {
+        // Every call has looked for the path and found no watch before any of them inserts one
+        var ids = new Guid[20];
+        var waiting = ids.Length;
+        var allLookedUp = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var service = NewRecordingService(new SaveGate(beforeSave: () =>
+        {
+            if (Interlocked.Decrement(ref waiting) == 0) allLookedUp.SetResult();
+            return allLookedUp.Task;
+        }));
+
+        await RunTogether(ids.Length, async i => ids[i] = await service.StartWatchAsync(Window(i)));
+
+        await AssertOneWatchAsync(service, ids);
+    }
+
+    [Fact]
+    public async Task StartWatch_calls_between_another_calls_insert_and_its_watcher_start_share_one_watcher()
+    {
+        // The first call is held after its row is stored and before it starts the watcher. The others find the
+        // row without a running watcher and start it, and the first call then comes to start it as well.
+        var ids = new Guid[20];
+        var stored = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var service = NewRecordingService(new SaveGate(afterSave: () =>
+        {
+            stored.SetResult();
+            return release.Task;
+        }));
+
+        var first = service.StartWatchAsync(Window(0));
+        await await Task.WhenAny(stored.Task, first);
+        try
+        {
+            await RunTogether(ids.Length - 1, async i => ids[i + 1] = await service.StartWatchAsync(Window(i + 1)));
+        }
+        finally
+        {
+            release.SetResult();
+        }
+        ids[0] = await first;
+
+        await AssertOneWatchAsync(service, ids);
     }
 
     [Fact]
