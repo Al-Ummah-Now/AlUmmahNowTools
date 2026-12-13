@@ -4097,4 +4097,7 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportDub_UploadProgress" xml:space="preserve">
     <value>Uploading {0}</value>
   </data>
+  <data name="ImportDub_Attempts" xml:space="preserve">
+    <value>Attempts: {0}</value>
+  </data>
 </root>
