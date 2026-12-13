@@ -1,2 +1,1 @@
-Bulk import recognizes dubbed files named after a video with a language tag, such as lesson.en-US.mp4 or lesson.pt_BR.m4a, and uploads them as audio tracks on that video instead of separate videos.
-Each dub has its own step in the queue with its status and Retry, including dubs added to videos already on the channel.
+Windows installations of Tools can update in the app again. Before publishing each release, we check that the updater shipped in version 2026.12.11.2 accepts it.

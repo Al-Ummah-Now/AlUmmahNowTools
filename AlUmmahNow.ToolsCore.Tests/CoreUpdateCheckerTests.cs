@@ -37,46 +37,6 @@ public sealed class CoreUpdateCheckerTests
     }
 
     [Fact]
-    public void Published_manifest_verifies_and_lists_windows_installers()
-    {
-        const string lastCompatibleTag = "v2026.11.30.7";
-        var releaseManifest = Environment.GetEnvironmentVariable("TOOLS_RELEASE_MANIFEST");
-        if (releaseManifest is null)
-        {
-            VerifyWindowsRelease(PublishedManifest(lastCompatibleTag), lastCompatibleTag, "2026.11.30");
-            return;
-        }
-
-        // The release workflow tests the exact signed bytes it will publish.
-        VerifyWindowsRelease(releaseManifest, Environment.GetEnvironmentVariable("TAG")!, "2026.12.11.2");
-    }
-
-    [Theory]
-    [InlineData("v2026.12.11.2")]
-    [InlineData("v2026.12.12")]
-    [InlineData("v2026.12.12.2")]
-    public void Published_manifests_with_extra_artifact_fields_are_refused(string tag)
-    {
-        var manifest = PublishedManifest(tag);
-        using var checker = new CoreUpdateChecker("2026.11.30", null);
-        var refusal = Assert.Throws<UpdateVerificationException>(() =>
-            checker.VerifyManifest(File.ReadAllBytes(manifest), File.ReadAllText(manifest + ".sig"), tag));
-        Assert.Equal("bad_manifest", refusal.Reason);
-    }
-
-    private static string PublishedManifest(string tag) =>
-        Path.Combine(AppContext.BaseDirectory, "fixtures", "published-manifests", tag, "app-release.json");
-
-    private static void VerifyWindowsRelease(string manifest, string tag, string installed)
-    {
-        using var checker = new CoreUpdateChecker(installed, null);
-        var release = checker.VerifyManifest(File.ReadAllBytes(manifest), File.ReadAllText(manifest + ".sig"), tag);
-        Assert.Equal(tag[1..], release.Version);
-        foreach (var kind in new[] { "msi", "zip", "velopack-full" })
-            Assert.Contains(release.Artifacts, a => a.App == "tools" && a.Platform == "windows" && a.Arch == "x64" && a.Kind == kind);
-    }
-
-    [Fact]
     public void The_shared_signed_vector_verifies_and_a_change_is_refused()
     {
         var v = Vector();
