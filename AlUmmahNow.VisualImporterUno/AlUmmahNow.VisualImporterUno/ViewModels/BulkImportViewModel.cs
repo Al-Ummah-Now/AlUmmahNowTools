@@ -516,15 +516,13 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     /// <summary>Pause new uploads is on: files that started finish, the rest wait for Resume uploads.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NewUploadsText), nameof(NewUploadsTip), nameof(NewUploadsGlyph))]
+    [NotifyPropertyChangedFor(nameof(NewUploadsText), nameof(NewUploadsTip))]
     private bool _newPaused;
 
     /// <summary>One button: Pause new uploads, and Resume uploads once it is on.</summary>
     public string NewUploadsText => Loc.Get(NewPaused ? "Import_ResumeNew" : "Import_PauseNew");
 
     public string NewUploadsTip => Loc.Get(NewPaused ? "Import_ResumeNewTip" : "Import_PauseNewTip");
-
-    public string NewUploadsGlyph => NewPaused ? "\uE768" : "\uE769";
 
     [ObservableProperty]
     private bool _hasFinished;

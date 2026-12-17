@@ -94,6 +94,15 @@
         <Setter Property="FontSize" Value="14" />
     </Style>
 
+    <!-- A switch that is on (Pause new uploads): the secondary look, outlined and lettered in the link colour, so it reads as
+         active beside the filled primary button and the plain secondary ones -->
+    <Style x:Key="ToolsActiveButton" TargetType="Button" BasedOn="{StaticResource ToolsSecondaryButton}">
+        <Setter Property="Foreground" Value="{ThemeResource FanousLinkBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource FanousLinkBrush}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
     <!-- Dialog buttons (Shell/DialogLook): one height, filling their column, the default one filled -->
     <Style x:Key="ToolsDialogButton" TargetType="Button" BasedOn="{StaticResource ToolsSecondaryButton}">
         <Setter Property="HorizontalAlignment" Value="Stretch" />

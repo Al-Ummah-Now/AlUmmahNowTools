@@ -270,11 +270,8 @@ public sealed partial class ImportView : Page
         Grid.SetRow(QueueActions, under ? 1 : 0);
         Grid.SetColumn(QueueActions, under ? 0 : 1);
         Grid.SetColumnSpan(QueueActions, under ? 2 : 1);
-        if (QueueActions.Parent is Grid header && header.RowDefinitions.Count < 2)
-        {
-            header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            header.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        }
+        // The counts always take the whole width, under the buttons once they stack
+        Grid.SetRow(QueueSummaryText, under ? 2 : 1);
         // Two by two, or one column when narrow
         var boxes = new FrameworkElement[] { HashBox, EncodeBox, UploadBox, AttachBox };
         while (narrow && ParallelGrid.RowDefinitions.Count < boxes.Length) ParallelGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
