@@ -347,17 +347,34 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="4">
-                            <TextBlock x:Uid="Import_QueueTitle" Text="Queue" Style="{StaticResource ToolsCardTitle}" />
-                            <TextBlock Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                        </StackPanel>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Uid="Import_QueueTitle" Text="Queue" Style="{StaticResource ToolsCardTitle}" VerticalAlignment="Center" />
+                        <!-- The whole width, under the title and the buttons: never squeezed into short lines beside them -->
+                        <TextBlock x:Name="QueueSummaryText" Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                         <shell:WrapRow x:Name="QueueActions" Grid.Column="1" Spacing="8" VerticalAlignment="Top">
-                            <Button x:Name="NewUploadsButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ToggleNewUploadsCommand}"
+                            <!-- Pause new uploads, off: a plain button -->
+                            <Button x:Name="PauseNewButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ToggleNewUploadsCommand}"
+                                    Visibility="{x:Bind ViewModel.NewPaused, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}"
                                     ToolTipService.ToolTip="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}"
                                     AutomationProperties.Name="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}"
                                     AutomationProperties.HelpText="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="{x:Bind ViewModel.NewUploadsGlyph, Mode=OneWay}" FontSize="14" />
+                                    <FontIcon Glyph="&#xE769;" FontSize="14" />
+                                    <TextBlock Text="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}" />
+                                </StackPanel>
+                            </Button>
+                            <!-- On: the active look, offering to resume -->
+                            <Button x:Name="ResumeNewButton" Style="{StaticResource ToolsActiveButton}" Command="{x:Bind ViewModel.ToggleNewUploadsCommand}"
+                                    Visibility="{x:Bind ViewModel.NewPaused, Mode=OneWay}"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}"
+                                    AutomationProperties.Name="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}"
+                                    AutomationProperties.HelpText="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE768;" FontSize="14" />
                                     <TextBlock Text="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}" />
                                 </StackPanel>
                             </Button>
