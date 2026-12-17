@@ -32,7 +32,8 @@ public class RecheckTests
     public void Only_server_working_files_are_rescheduled_and_listeners_are_notified_once()
     {
         using var queue = new ImportQueue(Path.Combine(Temp.Folder(), "queue.json"), []);
-        var phases = Enum.GetValues<ItemPhase>().ToDictionary(p => p, p => FileAt(ImportStepKind.Check, p));
+        // Held is the queue's Pause new uploads, not a state of the file alone (PauseNewTests)
+        var phases = Enum.GetValues<ItemPhase>().Where(p => p != ItemPhase.Held).ToDictionary(p => p, p => FileAt(ImportStepKind.Check, p));
         var translate = FileAt(ImportStepKind.Translate, ItemPhase.ServerWorking);
         queue.Add([.. phases.Values, translate]);
         var changed = new List<string?>();

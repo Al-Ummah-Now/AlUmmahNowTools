@@ -514,6 +514,18 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _canRecheckAll;
 
+    /// <summary>Pause new uploads is on: files that started finish, the rest wait for Resume uploads.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewUploadsText), nameof(NewUploadsTip), nameof(NewUploadsGlyph))]
+    private bool _newPaused;
+
+    /// <summary>One button: Pause new uploads, and Resume uploads once it is on.</summary>
+    public string NewUploadsText => Loc.Get(NewPaused ? "Import_ResumeNew" : "Import_PauseNew");
+
+    public string NewUploadsTip => Loc.Get(NewPaused ? "Import_ResumeNewTip" : "Import_PauseNewTip");
+
+    public string NewUploadsGlyph => NewPaused ? "\uE768" : "\uE769";
+
     [ObservableProperty]
     private bool _hasFinished;
 
@@ -553,6 +565,17 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private Task ResumeAllAsync() => Task.Run(_workspace.Queue.ResumeAll);
+
+    [RelayCommand]
+    private Task ToggleNewUploadsAsync()
+    {
+        var queue = _workspace.Queue;
+        return Task.Run(() =>
+        {
+            if (queue.NewPaused) queue.ResumeNew();
+            else queue.PauseNew();
+        });
+    }
 
     [RelayCommand]
     private Task RecheckAllAsync() => Task.Run(_workspace.Queue.RecheckAll);
@@ -764,6 +787,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         CanPauseAll = _queueTotals.Pausable > 0;
         CanResumeAll = _queueTotals.Count(ItemPhase.Paused) > 0;
         CanRecheckAll = _queueTotals.Count(ItemPhase.ServerWorking) > 0;
+        NewPaused = queue.NewPaused;
         HasFinished = _queueTotals.Count(ItemPhase.Done) > 0;
         QueueSummary = _queueTotals.Summary();
         OnPropertyChanged(nameof(CanRetrySelected));
@@ -837,6 +861,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             Add(Count(ItemPhase.Running), "Import_SumRunning");
             Add(Count(ItemPhase.ServerWorking), "Import_SumServer");
             Add(Count(ItemPhase.Waiting), "Import_SumWaiting");
+            Add(Count(ItemPhase.Held), "Import_SumHeld");
             Add(Count(ItemPhase.RetryWaiting), "Import_SumRetrying");
             Add(Count(ItemPhase.Paused), "Import_SumPaused");
             Add(Count(ItemPhase.Failed), "Import_SumFailed");
@@ -1715,7 +1740,7 @@ public sealed partial class QueueRow : ObservableObject
         IsDone = phase == ItemPhase.Done;
         IsFailed = phase == ItemPhase.Failed;
         IsNoVideo = phase == ItemPhase.NoVideo;
-        IsWaiting = phase == ItemPhase.Waiting;
+        IsWaiting = phase is ItemPhase.Waiting or ItemPhase.Held;
         IsRetrying = phase == ItemPhase.RetryWaiting;
         IsServerWorking = phase == ItemPhase.ServerWorking;
         IsPaused = phase == ItemPhase.Paused;
@@ -1750,6 +1775,7 @@ public sealed partial class QueueRow : ObservableObject
             ItemPhase.Running when kind is not null => Loc.Get("ImportPhase_Running_" + kind),
             ItemPhase.RetryWaiting when retryAt is { } at => Loc.Format("ImportPhase_RetryAt", Loc.TimeWithZone(at.LocalDateTime)),
             ItemPhase.Paused => Loc.Get("ImportPhase_Paused"),
+            ItemPhase.Held => Loc.Get("ImportPhase_Held"),
             ItemPhase.Failed => Loc.Format("ImportPhase_Failed", stepName),
             _ => Loc.Format("ImportPhase_Waiting", stepName),
         };

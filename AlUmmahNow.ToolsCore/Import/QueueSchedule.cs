@@ -28,7 +28,7 @@ internal sealed class QueueSchedule
 
     public void Update(QueueItem item, long sequence, bool running)
     {
-        if (running || item.Paused || item.NoVideo || item.CurrentStep is not { Status: StepStatus.Pending } step)
+        if (running || item.Paused || item.NoVideo || (item.HeldNew && !item.Started) || item.CurrentStep is not { Status: StepStatus.Pending } step)
         {
             Remove(item.Id);
             return;

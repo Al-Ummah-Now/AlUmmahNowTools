@@ -1698,6 +1698,24 @@ Try again.</value>
   <data name="Import_PauseAll.Text" xml:space="preserve">
     <value>Pause all</value>
   </data>
+  <data name="Import_PauseNew" xml:space="preserve">
+    <value>Pause new uploads</value>
+  </data>
+  <data name="Import_ResumeNew" xml:space="preserve">
+    <value>Resume uploads</value>
+  </data>
+  <data name="Import_PauseNewTip" xml:space="preserve">
+    <value>Files already being imported finish. Files that have not started stay in the queue and wait until you resume.</value>
+  </data>
+  <data name="Import_ResumeNewTip" xml:space="preserve">
+    <value>The files that waited start again, in their order in the queue.</value>
+  </data>
+  <data name="ImportPhase_Held" xml:space="preserve">
+    <value>Waiting: new uploads are paused</value>
+  </data>
+  <data name="Import_SumHeld" xml:space="preserve">
+    <value>{0} waiting for resume</value>
+  </data>
   <data name="Import_ResumeAll.Text" xml:space="preserve">
     <value>Resume all</value>
   </data>
