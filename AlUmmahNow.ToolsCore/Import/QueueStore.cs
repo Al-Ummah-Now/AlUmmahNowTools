@@ -6,7 +6,7 @@ namespace AlUmmahNow.ToolsCore.Import;
 /// <summary>Changed entries, their archived logs, and the queue header commit together.</summary>
 internal sealed class QueueStore(string path) : IDisposable
 {
-    internal sealed record Header(QueueSettings Settings, bool AllPaused, string? Account, int VideoProbeVersion);
+    internal sealed record Header(QueueSettings Settings, bool AllPaused, string? Account, int VideoProbeVersion, bool NewPaused = false);
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private SqliteConnection? _connection;

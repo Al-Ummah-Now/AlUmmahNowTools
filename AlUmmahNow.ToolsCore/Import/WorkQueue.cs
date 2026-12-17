@@ -131,6 +131,8 @@ public enum ItemPhase
     Failed,
     Done,
     NoVideo,
+    /// <summary>Not started yet, and Pause new uploads is on: it starts once uploads are resumed</summary>
+    Held,
 }
 
 /// <summary>One file in the queue: what it is, where each step stands, what the server gave it and its log.</summary>
@@ -238,6 +240,7 @@ public sealed class QueueItem
             if (step.Status == StepStatus.Failed && !step.CanTryAgain) return ItemPhase.Failed;
             // Paused at once, also while a running step is still stopping: nothing of the file starts until Resume
             if (Paused) return ItemPhase.Paused;
+            if (HeldNew && !Started) return ItemPhase.Held;
             if (step.Status == StepStatus.Failed) return ItemPhase.Failed;
             if (step.Status == StepStatus.Running) return ItemPhase.Running;
             if (step.WaitingOnServer) return ItemPhase.ServerWorking;
@@ -273,7 +276,7 @@ public sealed class QueueItem
     }
 
     /// <summary>What the row offers: exactly one of Pause and Resume for a file that is neither done nor failed.</summary>
-    [JsonIgnore] public bool CanPause => Phase is ItemPhase.Waiting or ItemPhase.Running or ItemPhase.RetryWaiting or ItemPhase.ServerWorking;
+    [JsonIgnore] public bool CanPause => Phase is ItemPhase.Waiting or ItemPhase.Held or ItemPhase.Running or ItemPhase.RetryWaiting or ItemPhase.ServerWorking;
     [JsonIgnore] public bool CanRecheck => Phase == ItemPhase.ServerWorking;
     [JsonIgnore] public bool CanResume => Phase == ItemPhase.Paused;
     [JsonIgnore]
@@ -304,6 +307,19 @@ public sealed class QueueItem
     /// that gave up on something trying again may fix offers Retry, and Pause all still holds it.
     /// </summary>
     [JsonIgnore] public bool Pausable => !Paused && Phase is not (ItemPhase.Done or ItemPhase.NoVideo) && CurrentStep is not { Status: StepStatus.Failed, CanTryAgain: false };
+
+    /// <summary>A step of it was started once (saved: a step stopped by a pause or the app's end does not count as an attempt).</summary>
+    public bool Began { get; set; }
+
+    /// <summary>
+    /// Some step of it has begun (or is done, or failed): Pause new uploads lets it go on to its end. Steps skipped from the start
+    /// (attaching to a video that exists, a step this file does not need) do not count.
+    /// </summary>
+    [JsonIgnore]
+    public bool Started => Began || Steps.Any(s => s.Attempts > 0 || s.Status is StepStatus.Running or StepStatus.Done or StepStatus.Failed);
+
+    /// <summary>Pause new uploads was on when the queue last looked at it (not saved: the queue's own switch is). Only counts while it has not started.</summary>
+    [JsonIgnore] internal bool HeldNew { get; set; }
 
     /// <summary>Its upload began and did not finish: removing the file stops it.</summary>
     [JsonIgnore]
@@ -497,6 +513,7 @@ public sealed class ImportQueue : IDisposable
     private Task? _loopTask;
     private QueueSettings _settings = new();
     private bool _allPaused;
+    private bool _newPaused;
     private readonly WorkFolders _work;
     /// <summary>Only where it was told which folders are its own</summary>
     private readonly bool _sweeps;
@@ -582,6 +599,39 @@ public sealed class ImportQueue : IDisposable
         get { lock (_gate) return _items.Any(i => i.CanResume); }
     }
 
+    /// <summary>
+    /// Pause new uploads is on: no file that has not started starts (it reads <see cref="ItemPhase.Held"/>), and files added
+    /// meanwhile wait too. Files that started go on to their end. Kept over a restart, until <see cref="ResumeNew"/>.
+    /// </summary>
+    public bool NewPaused
+    {
+        get { lock (_gate) return _newPaused; }
+    }
+
+    /// <summary>Turns Pause new uploads on: what runs keeps running and finishes; nothing new starts.</summary>
+    public void PauseNew() => SetNewPaused(true);
+
+    /// <summary>Turns Pause new uploads off: the files that waited start in their order in the queue.</summary>
+    public void ResumeNew() => SetNewPaused(false);
+
+    private void SetNewPaused(bool on)
+    {
+        lock (_gate)
+        {
+            if (_newPaused == on) return;
+            _newPaused = on;
+            _headerDirty = true;
+            foreach (var item in _items)
+            {
+                item.HeldNew = on && !item.Started;
+                _schedule.Update(item, _byId[item.Id].Sequence, _running.ContainsKey(item.Id));
+            }
+            SaveLocked();
+        }
+        Notify(null);
+        if (!on) Wake();
+    }
+
     private bool HeldLocked => _allPaused && _items.Any(i => i.Phase == ItemPhase.Paused);
 
     public QueueSettings Settings
@@ -637,6 +687,7 @@ public sealed class ImportQueue : IDisposable
                 AppendLog(item, LogLevel.Info, "added", $"Added: {item.Video.FileName}", item.Video.FileName);
                 // Nothing starts while all is paused
                 if (held && item.Pausable) PauseLocked(item);
+                item.HeldNew = _newPaused && !item.Started;
                 AddEntry(item);
             }
             SaveLocked();
@@ -1193,6 +1244,7 @@ public sealed class ImportQueue : IDisposable
                 _busy[parallel] = _busy.GetValueOrDefault(parallel) + 1;
                 step.Status = StepStatus.Running;
                 step.Attempts++;
+                item.Began = true;
                 step.NextAttemptAt = null;
                 item.Progress = 0;
                 if (step.Kind == ImportStepKind.Encode) item.EncodeRun = item.ServerEncodes;
@@ -1514,7 +1566,7 @@ public sealed class ImportQueue : IDisposable
     {
         if (_store.ReadHeader() is { } header)
         {
-            (_settings, _allPaused, _account) = (header.Settings, header.AllPaused, header.Account);
+            (_settings, _allPaused, _account, _newPaused) = (header.Settings, header.AllPaused, header.Account, header.NewPaused);
             foreach (var item in _store.ReadItems()) Restore(item, header.VideoProbeVersion, migrate: false);
             return;
         }
@@ -1565,6 +1617,7 @@ public sealed class ImportQueue : IDisposable
             // Saved by a version that did not note it, or the app ended in the middle of the upload
             if (item.UploadUrl is not null && item.EncodeStep is { Status: StepStatus.Done or StepStatus.Skipped }) item.UploadOpened = true;
             if (item.Phase != ItemPhase.Paused) item.Paused = false;
+            item.HeldNew = _newPaused && !item.Started;
             ArchiveEarlierLog(item);
             AddEntry(item);
             _schedule.Update(item, _sequence, running: false);
@@ -1578,7 +1631,7 @@ public sealed class ImportQueue : IDisposable
         if (_allPaused != held) _headerDirty = true;
         _allPaused = held;
         if (!_headerDirty && _dirty.Count == 0 && _removed.Count == 0) return;
-        var header = _headerDirty ? new QueueStore.Header(_settings, _allPaused, _account, VideoProbeVersion) : null;
+        var header = _headerDirty ? new QueueStore.Header(_settings, _allPaused, _account, VideoProbeVersion, _newPaused) : null;
         _store.Save(header, _dirty, _removed, _archive);
         foreach (var item in _dirty)
             _schedule.Update(item, _byId[item.Id].Sequence, _running.ContainsKey(item.Id));

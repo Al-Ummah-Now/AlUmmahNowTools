@@ -348,7 +348,7 @@ public sealed class ImportWorkspace : IDisposable
 }
 
 /// <summary>The import's demo data for screenshots (<c>TOOLS_DEMO=1</c>; <c>TOOLS_DEMO_IMPORT=empty</c> for a fresh page, 
-/// <c>paused</c> for the queue after Pause all, <c>resumed</c> with one file resumed after it, <c>remove-all</c> for its dialog,
+/// <c>paused</c> for the queue after Pause all, <c>resumed</c> with one file resumed after it, <c>paused-new</c> after Pause new uploads, <c>remove-all</c> for its dialog,
 /// <c>share-waiting</c>, <c>share-failed</c> and <c>damaged</c> for a file on a network share, in the fourth row, <c>content</c> for files that are not sent, <c>content-changed</c> once the first two were copied again).</summary>
 internal sealed class DemoRetryStep : IImportStep
 {
@@ -600,6 +600,8 @@ internal static class DemoImport
         var items = queue.Items;
         if (items.Count < 9) return;
         if (State is "paused" or "resumed") queue.PauseAll();
+        // Pause new uploads: the two that run go on, the files that have not started wait
+        if (State == "paused-new") queue.PauseNew();
         // Queued: it goes on as queued, beside the others, all paused
         if (State == "resumed") queue.Resume(items[8].Id);
         if (State is "content" or "content-changed") SettleContent(items);

@@ -352,6 +352,15 @@
                             <TextBlock Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                         </StackPanel>
                         <shell:WrapRow x:Name="QueueActions" Grid.Column="1" Spacing="8" VerticalAlignment="Top">
+                            <Button x:Name="NewUploadsButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ToggleNewUploadsCommand}"
+                                    ToolTipService.ToolTip="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}"
+                                    AutomationProperties.Name="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}"
+                                    AutomationProperties.HelpText="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="{x:Bind ViewModel.NewUploadsGlyph, Mode=OneWay}" FontSize="14" />
+                                    <TextBlock Text="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}" />
+                                </StackPanel>
+                            </Button>
                             <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.PauseAllCommand}"
                                     Visibility="{x:Bind ViewModel.CanPauseAll, Mode=OneWay}">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
