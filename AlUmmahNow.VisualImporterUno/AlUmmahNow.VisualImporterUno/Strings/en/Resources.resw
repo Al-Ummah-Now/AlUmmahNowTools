@@ -3871,6 +3871,15 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Quit_Keep" xml:space="preserve">
     <value>Keep running</value>
   </data>
+  <data name="Settings_EncodingTitle.Text" xml:space="preserve">
+    <value>Encoding</value>
+  </data>
+  <data name="Settings_HardwareEncoding" xml:space="preserve">
+    <value>Use hardware encoding (experimental)</value>
+  </data>
+  <data name="Settings_HardwareEncodingHint.Text" xml:space="preserve">
+    <value>Off by default. Faster: videos encoded on this computer use its graphics hardware, but the server may encode those files again.</value>
+  </data>
   <data name="Settings_DiagnosticsTitle.Text" xml:space="preserve">
     <value>Diagnostics</value>
   </data>

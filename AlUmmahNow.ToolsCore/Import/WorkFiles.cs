@@ -39,6 +39,23 @@ public static class WorkFiles
         }
     }
 
+    /// <summary>One rendition of a file's renditions (<c>root/id/name</c>), as the encode names them: a hardware encode given up.</summary>
+    internal static void DeleteRendition(string root, string id, string name)
+    {
+        if (!Rendition.IsMatch(name) || !Check(Path.Combine(root, id), root, id, id)) return;
+        var path = new DirectoryInfo(Path.Combine(Path.GetFullPath(root), id, name));
+        try
+        {
+            if (path.Exists && path.LinkTarget is null) DeleteTree(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Left for the next run's clean-up
+        }
+    }
+
+    private static readonly Regex Rendition = new("^[0-9A-Za-z_]+$", RegexOptions.CultureInvariant);
+
     /// <summary>
     /// What was left half made: the folders of these files, and every other file's copy of its source (what else is in its folder
     /// may be another environment's queue's).

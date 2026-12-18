@@ -84,6 +84,14 @@ public sealed class ShellState
         Save();
     }
 
+    /// <summary>"Use hardware encoding (experimental)" in Settings: read at each encoder pick, so it holds from the next file.</summary>
+    public void SetHardwareEncoding(bool on)
+    {
+        if (Preferences.HardwareEncoding == on) return;
+        Preferences.HardwareEncoding = on;
+        Save();
+    }
+
     /// <summary>Opt-in setting: attach scrubbed diagnostic logs to failed error reports.</summary>
     public void SetSendDiagnosticLogs(bool send)
     {

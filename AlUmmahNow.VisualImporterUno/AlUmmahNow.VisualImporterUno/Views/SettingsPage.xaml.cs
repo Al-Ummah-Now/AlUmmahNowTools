@@ -19,6 +19,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
             ViewModel = App.GetService<SettingsViewModel>();
             InitializeComponent();
             Loaded += (_, _) => ConnectUpdates();
+            Loaded += (_, _) => OpenDemo();
             Unloaded += (_, _) => DisconnectUpdates();
             ShowDiagnostics();
             DemoDialogs.OnLoaded(this, "reset", ResetAsync);
@@ -28,6 +29,32 @@ namespace AlUmmahNow.VisualImporterUno.Views
         {
             DiagnosticsAuto.Header = Loc.Get("Settings_DiagnosticsAuto");
             DiagnosticsAuto.IsOn = ShellState.Current.Preferences.SendDiagnosticLogs;
+            HardwareEncoding.Header = Loc.Get("Settings_HardwareEncoding");
+            HardwareEncoding.IsOn = ShellState.Current.Preferences.HardwareEncoding;
+        }
+
+        /// <summary>
+        /// Review frames (<c>TOOLS_DEMO_SETTINGS=encoding|encoding-on</c>): the Encoding card at the top, its switch as saved or on
+        /// (the demo saves nothing).
+        /// </summary>
+        private void OpenDemo()
+        {
+            if (ShellState.Current.Demo is null) return;
+            var open = Environment.GetEnvironmentVariable("TOOLS_DEMO_SETTINGS");
+            if (open is not ("encoding" or "encoding-on")) return;
+            if (open == "encoding-on") HardwareEncoding.IsOn = true;
+            PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            {
+                var top = EncodingCard.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                PageScroll.ChangeView(null, Math.Max(0, top - 8), null, true);
+            });
+        }
+
+        private void HardwareEncoding_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (ShellState.Current.Preferences.HardwareEncoding != HardwareEncoding.IsOn)
+                ShellState.Current.SetHardwareEncoding(HardwareEncoding.IsOn);
         }
 
         private void DiagnosticsAuto_Toggled(object sender, RoutedEventArgs e)
