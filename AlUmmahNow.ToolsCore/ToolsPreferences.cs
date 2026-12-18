@@ -10,7 +10,7 @@ public enum ToolsTheme
 }
 
 /// <summary>
-/// What the app remembers between runs: language (en/ar), theme, environment, the speech model and where videos are encoded. A small JSON file
+/// What the app remembers between runs: language (en/ar), theme, environment, the speech model, where videos are encoded and whether hardware encodes them. A small JSON file
 /// next to the app's other data. Theme is Light or Dark, never "System" (wiki Theming, owner
 /// 2026-11-13): until the first click nothing is saved and the app follows the device.
 /// </summary>
@@ -26,6 +26,11 @@ public sealed class ToolsPreferences
     public string? SpeechModel { get; set; }
     /// <summary>Videos are encoded on this computer before their upload (TA-12); off: the server encodes them after it</summary>
     public bool EncodeHere { get; set; } = true;
+    /// <summary>
+    /// Opt-in, experimental: encode on this computer's graphics hardware (VideoToolbox, NVENC, Quick Sync, AMF, VA-API, Media
+    /// Foundation) first. Off: libx264, then libopenh264, and no hardware encoder is probed. <c>TOOLS_ENCODER</c> overrides it.
+    /// </summary>
+    public bool HardwareEncoding { get; set; } = false;
     /// <summary>Opt-in: attach scrubbed item diagnostic logs to failed error reports (stored in R2, 30-day expiry).</summary>
     public bool SendDiagnosticLogs { get; set; } = false;
 

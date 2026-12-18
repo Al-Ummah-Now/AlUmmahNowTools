@@ -146,22 +146,222 @@ public static class EncodeLadder
     private static int EvenDown(int n) => Math.Max(2, n / 2 * 2);
 }
 
-/// <summary>The H.264 encoders the app can use, best first: libx264 is what the server uses; hardware encoders and OpenH264 follow.</summary>
+/// <summary>
+/// H.264 encoder detection, OS-scoped hardware-first ordering, probing, and fallback rules.
+/// <para>
+/// Ported from Maktaba (<c>github.com/Hamza-Labs-Core/Maktaba</c>, <c>origin/main</c>; same owner):
+/// header-safe <c>ffmpeg -encoders</c> legend skipping (<c>cmd/maktaba-server/internal/ffmpeg/check.go:parseCodecs</c>),
+/// OS-scoped hardware-first priority for macOS VideoToolbox, Linux NVENC → QSV → VA-API, and Windows NVENC → QSV
+/// (<c>streaming/internal/ffmpeg/hwaccel.go</c>), 0.2 s black-frame null probing (<c>hwaccel.go:encodes</c>),
+/// Linux <c>/dev/dri/renderD*</c> render-node discovery for <c>h264_vaapi</c> (<c>streaming/internal/ffmpeg/vaapi.go</c>;
+/// Tools relies directly on the ffmpeg test encode as Maktaba does when <c>vainfo</c> is absent),
+/// VideoToolbox <c>-allow_sw 0 -realtime 1</c> probe flags (<c>streaming/internal/channel/config.go</c> and <c>cluster/capability.go</c>),
+/// and transient session-limit refusal detection + 30 s fallback window (<c>streaming/internal/ffmpeg/transcode.go</c>).
+/// </para>
+/// <para>
+/// Extended in Tools for desktop/LGPL (TA-19) and TA-12 prebuilt parity:
+/// Windows <c>h264_amf</c> and <c>h264_mf</c>, <c>libopenh264</c> LGPL software fallback,
+/// per-file candidate-chain retry (committing permanent blacklisting only after a fallback succeeds),
+/// and local output/segment verification aligned with <c>apps/media/container/prebuilt.mjs</c>.
+/// </para>
+/// </summary>
 public static class H264Encoders
 {
-    public static readonly string[] Preferred = { "libx264", "h264_videotoolbox", "h264_nvenc", "h264_qsv", "h264_amf", "h264_mf", "libopenh264" };
+    public const string VaapiDevice = "/dev/dri/renderD128";
 
-    /// <summary>The first preferred encoder in <c>ffmpeg -encoders</c>' list, or null.</summary>
-    public static string? Pick(string encodersOutput)
+    /// <summary>
+    /// Maktaba <c>transcode.go</c> fallback window: only a hardware failure that dies within 30 s is treated as an
+    /// encoder-startup/compatibility failure eligible for local fallback; late failures avoid permanently blacklisting the GPU.
+    /// </summary>
+    public static readonly TimeSpan FallbackWindow = TimeSpan.FromSeconds(30);
+
+    /// <summary>How long a transiently busy GPU encoder (e.g. NVENC session limit) is skipped before re-probing.</summary>
+    public static readonly TimeSpan BusyCooldown = TimeSpan.FromSeconds(30);
+
+    /// <summary>The order without "Use hardware encoding": software only, as the server encodes (no hardware encoder is probed).</summary>
+    public static readonly string[] Software = { "libx264", "libopenh264" };
+
+    /// <summary>Canonical hardware-first encoder order across all platforms, ending in software encoders (the setting on).</summary>
+    public static readonly string[] Preferred = { "h264_videotoolbox", "h264_nvenc", "h264_qsv", "h264_amf", "h264_vaapi", "h264_mf", "libx264", "libopenh264" };
+
+    public static bool IsHardware(string encoder) => encoder is not ("libx264" or "libopenh264");
+
+    /// <summary>
+    /// OS-scoped encoder priority order:
+    /// macOS tries VideoToolbox then software (Maktaba <c>hwaccel.go</c>);
+    /// Linux tries NVENC, QSV, VA-API then software (Maktaba <c>hwaccel.go</c> + <c>vaapi.go</c>);
+    /// Windows tries NVENC, QSV (Maktaba), then AMF, Media Foundation (Tools extensions), then software.
+    /// </summary>
+    public static IReadOnlyList<string> PreferredForPlatform(string? os = null)
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var line in encodersOutput.Split('\n'))
+        var kind = (os ?? CurrentOs()).ToLowerInvariant();
+        return kind switch
         {
-            var parts = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            "darwin" or "osx" or "macos" => new[] { "h264_videotoolbox", "libx264", "libopenh264" },
+            "linux" => new[] { "h264_nvenc", "h264_qsv", "h264_vaapi", "libx264", "libopenh264" },
+            "windows" => new[] { "h264_nvenc", "h264_qsv", "h264_amf", "h264_mf", "libx264", "libopenh264" },
+            _ => Preferred,
+        };
+    }
+
+    internal static string CurrentOs() =>
+        OperatingSystem.IsMacOS() ? "darwin" :
+        OperatingSystem.IsLinux() ? "linux" :
+        OperatingSystem.IsWindows() ? "windows" : "other";
+
+    /// <summary>
+    /// Parses video encoder names from <c>ffmpeg -encoders</c> (skipping legend/header lines before <c>------</c>
+    /// when present, matching Maktaba's <c>parseCodecs</c>).
+    /// </summary>
+    public static HashSet<string> ParseVideoEncoders(string encodersOutput)
+    {
+        var lines = encodersOutput.Split('\n');
+        var hasSeparator = lines.Any(l =>
+        {
+            var trimmed = l.Trim();
+            return trimmed.Length >= 3 && trimmed.All(c => c == '-');
+        });
+        var started = !hasSeparator;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            var trimmed = line.Trim();
+            if (!started)
+            {
+                if (trimmed.Length >= 3 && trimmed.All(c => c == '-')) started = true;
+                continue;
+            }
+            var parts = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             // " V....D libx264  libx264 H.264 …": capabilities, then the name
             if (parts.Length >= 2 && parts[0].Length == 6 && parts[0][0] == 'V') names.Add(parts[1]);
         }
-        return Preferred.FirstOrDefault(names.Contains);
+        return names;
+    }
+
+    /// <summary>
+    /// Returns preferred encoders present in <c>ffmpeg -encoders</c>: software only (libx264, then libopenh264) unless
+    /// <paramref name="hardware"/> ("Use hardware encoding (experimental)" is on), then hardware first, filtered by OS.
+    /// An optional <paramref name="prefer"/> override (<c>TOOLS_ENCODER</c>: <c>auto</c>, <c>software</c>/<c>off</c>/<c>none</c>/<c>libx264</c>,
+    /// or a specific encoder name, mirroring Maktaba's <c>MAKTABA_HWACCEL_PREFER</c>) wins over the setting.
+    /// </summary>
+    public static IReadOnlyList<string> Candidates(string encodersOutput, string? os = null, string? prefer = null, bool hardware = false)
+    {
+        var names = ParseVideoEncoders(encodersOutput);
+        var mode = (prefer ?? "").Trim().ToLowerInvariant();
+        if (mode is "software" or "off" or "none" or "cpu" or "libx264")
+        {
+            return Software.Where(names.Contains).ToList();
+        }
+        if (mode.Length > 0 && mode != "auto")
+        {
+            var explicitName = mode switch
+            {
+                "vt" or "videotoolbox" => "h264_videotoolbox",
+                "nvenc" => "h264_nvenc",
+                "qsv" => "h264_qsv",
+                "amf" => "h264_amf",
+                "vaapi" => "h264_vaapi",
+                "mf" => "h264_mf",
+                "openh264" => "libopenh264",
+                _ => mode,
+            };
+            var list = new List<string>();
+            if (names.Contains(explicitName)) list.Add(explicitName);
+            foreach (var sw in new[] { "libx264", "libopenh264" })
+            {
+                if (names.Contains(sw) && !list.Contains(sw, StringComparer.Ordinal)) list.Add(sw);
+            }
+            return list;
+        }
+        if (!hardware) return Software.Where(names.Contains).ToList();
+        var order = os is null ? Preferred : PreferredForPlatform(os);
+        return order.Where(names.Contains).ToList();
+    }
+
+    /// <summary>The first preferred encoder in <c>ffmpeg -encoders</c>' list, or null. VAAPI is opt-in unless <paramref name="vaapiAvailable"/> is true.</summary>
+    public static string? Pick(string encodersOutput, bool vaapiAvailable = false, bool hardware = false) =>
+        Candidates(encodersOutput, hardware: hardware).FirstOrDefault(name => vaapiAvailable || name != "h264_vaapi");
+
+    /// <summary>DRM render nodes on Linux, sorted so <c>renderD128</c> is probed before <c>renderD129</c> on dual-GPU machines.</summary>
+    public static IReadOnlyList<string> FindVaapiDevices(string driDirectory = "/dev/dri")
+    {
+        if (!Directory.Exists(driDirectory)) return Array.Empty<string>();
+        try
+        {
+            return Directory.EnumerateFileSystemEntries(driDirectory, "renderD*")
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return Array.Empty<string>();
+        }
+    }
+
+    /// <summary>
+    /// Arguments for a short test encode (0.2 s black 256×144 to null, matching Maktaba's <c>hwaccel.go:encodes</c>
+    /// and <c>channel/config.go:DetectEncoderFor</c>) that verifies a hardware encoder's device and driver actually work.
+    /// VideoToolbox is probed with <c>-allow_sw 0 -realtime 1</c> so a Mac without hardware VideoToolbox falls back to <c>libx264</c>.
+    /// </summary>
+    public static IReadOnlyList<string> ProbeArguments(string encoder, string? vaapiDevice = null)
+    {
+        var args = new List<string> { "-hide_banner", "-nostdin", "-loglevel", "error" };
+        if (encoder == "h264_vaapi") args.AddRange(new[] { "-vaapi_device", vaapiDevice ?? VaapiDevice });
+        args.AddRange(new[]
+        {
+            "-f", "lavfi", "-i", "color=c=black:s=256x144:r=25:d=0.2",
+            "-vf", FilterFormat(encoder),
+            "-c:v", encoder,
+        });
+        if (encoder == "h264_videotoolbox") args.AddRange(new[] { "-allow_sw", "0", "-realtime", "1" });
+        args.AddRange(new[] { "-f", "null", "-" });
+        return args;
+    }
+
+    /// <summary>
+    /// True when ffmpeg's stderr indicates a transient GPU session-limit refusal rather than missing hardware
+    /// (ported from Maktaba <c>streaming/internal/ffmpeg/transcode.go:refusedSession</c>).
+    /// </summary>
+    public static bool IsRefusedSession(string stderr)
+    {
+        var lower = stderr.ToLowerInvariant();
+        return lower.Contains("openencodesessionex failed", StringComparison.Ordinal)
+            && !lower.Contains("unsupported device", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// True when ffmpeg's stderr clearly points to a corrupt/missing source or full disk rather than an encoder/device failure,
+    /// so hardware encoders are not permanently blacklisted for the rest of the session.
+    /// </summary>
+    public static bool IsSourceOrDiskError(string stderr, string? sourcePath = null)
+    {
+        var lower = stderr.ToLowerInvariant();
+        if (lower.Contains("no space left on device", StringComparison.Ordinal)
+            || lower.Contains("disk full", StringComparison.Ordinal)
+            || lower.Contains("invalid data found when processing input", StringComparison.Ordinal)
+            || lower.Contains("moov atom not found", StringComparison.Ordinal)
+            || lower.Contains("input/output error", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        // Only treat missing-file / permission errors as source errors when they do not point at a GPU/DRM device or driver library.
+        var mentionsHardware = lower.Contains("/dev/dri", StringComparison.Ordinal)
+            || lower.Contains("libcuda", StringComparison.Ordinal)
+            || lower.Contains("vaapi", StringComparison.Ordinal)
+            || lower.Contains("nvenc", StringComparison.Ordinal)
+            || lower.Contains("qsv", StringComparison.Ordinal)
+            || lower.Contains("amf", StringComparison.Ordinal)
+            || lower.Contains("videotoolbox", StringComparison.Ordinal);
+        if (mentionsHardware) return false;
+
+        var isFileAccessError = lower.Contains("no such file or directory", StringComparison.Ordinal)
+            || lower.Contains("permission denied", StringComparison.Ordinal);
+        if (!isFileAccessError) return false;
+
+        return string.IsNullOrEmpty(sourcePath)
+            || lower.Contains(sourcePath.ToLowerInvariant(), StringComparison.Ordinal)
+            || lower.Contains(Path.GetFileName(sourcePath).ToLowerInvariant(), StringComparison.Ordinal);
     }
 
     /// <summary>The encoder's rate and keyframe options for one output: a keyframe every GOP and never one from a scene cut.</summary>
@@ -176,17 +376,23 @@ public static class H264Encoders
         var rate = encoder switch
         {
             "libx264" => new[] { S("crf"), crf.ToString(CultureInfo.InvariantCulture), S("maxrate"), max, S("bufsize"), buf, S("preset"), "veryfast", S("sc_threshold"), "0" },
+            // The probe uses -allow_sw 0 (hardware-only) so Apple's software VideoToolbox never masks libx264;
+            // once hardware VideoToolbox is confirmed, real encodes keep allow_sw 1 to survive transient VT contention.
             "h264_videotoolbox" => new[] { S("b"), average, S("maxrate"), max, S("bufsize"), buf, S("allow_sw"), "1" },
             "h264_nvenc" => new[] { S("rc"), "vbr", S("cq"), crf.ToString(CultureInfo.InvariantCulture), S("b"), average, S("maxrate"), max, S("bufsize"), buf, S("no-scenecut"), "1", S("forced-idr"), "1" },
             "h264_qsv" => new[] { S("b"), average, S("maxrate"), max, S("bufsize"), buf, S("forced_idr"), "1", S("idr_interval"), "0" },
             "h264_amf" => new[] { S("rc"), "vbr_peak", S("b"), average, S("maxrate"), max, S("bufsize"), buf },
+            "h264_vaapi" => new[] { S("rc_mode"), "VBR", S("b"), average, S("maxrate"), max, S("bufsize"), buf },
             _ => new[] { S("b"), average, S("maxrate"), max, S("bufsize"), buf },
         };
         return common.Concat(rate);
     }
 
     /// <summary>The pixel format the encoder takes from the scaler (the stream it writes is 4:2:0 either way).</summary>
-    public static string InputFormat(string encoder) => encoder == "h264_qsv" ? "nv12" : "yuv420p";
+    public static string InputFormat(string encoder) => encoder is "h264_qsv" or "h264_vaapi" ? "nv12" : "yuv420p";
+
+    /// <summary>Filter tail after <c>scale</c> for the encoder: VAAPI uploads <c>nv12</c> frames to the hardware surface.</summary>
+    public static string FilterFormat(string encoder) => encoder == "h264_vaapi" ? "format=nv12,hwupload" : $"format={InputFormat(encoder)}";
 }
 
 /// <summary>Runs ffprobe and ffmpeg.</summary>
@@ -195,8 +401,25 @@ public interface IMediaTools
     Task<SourceInfo> ProbeAsync(string path, CancellationToken ct);
     /// <summary>The H.264 encoder to use, or null when this ffmpeg has none of the preferred ones.</summary>
     Task<string?> PickEncoderAsync(CancellationToken ct);
+    /// <summary>Picks the best working H.264 encoder, skipping any encoders already attempted for the current file.</summary>
+    Task<string?> PickEncoderAsync(IReadOnlySet<string>? skipEncoders, CancellationToken ct) => PickEncoderAsync(ct);
+    /// <summary>
+    /// Marks a hardware encoder unusable for the rest of this session so the next pick falls back.
+    /// When <paramref name="transientBusy"/> is true (e.g. NVENC session limit reached, Maktaba <c>refusedSession</c>),
+    /// the encoder enters a temporary cooldown without being permanently blacklisted for later files.
+    /// </summary>
+    void MarkEncoderFailed(string encoder, bool transientBusy = false) { }
     /// <summary>One decode, one progressive MP4 per rung (<paramref name="outputs"/>, in rung order). Progress 0–1.</summary>
     Task EncodeAsync(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings, IProgress<double> progress, CancellationToken ct);
+    /// <summary>
+    /// Verifies each encoded rung MP4 matches the server's structural prebuilt checks (H.264, yuv420p, rung dimensions,
+    /// stereo AAC or absent audio on silent sources, duration within slack, keyframe gaps ≤ GOP×2+0.05) before packaging and uploading.
+    /// Throws <see cref="LocalEncodeException"/> with code <c>output_invalid</c> on mismatch so hardware encoders fall back locally.
+    /// </summary>
+    Task VerifyOutputsAsync(IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, bool expectAudio, CancellationToken ct) => Task.CompletedTask;
+    /// <summary>Full local output verification including source duration slack and keyframe-gap checks matching <c>prebuilt.mjs:verifyRenditions</c>.</summary>
+    Task VerifyOutputsAsync(IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, SourceInfo source, EncodeLadderSettings settings, CancellationToken ct) =>
+        VerifyOutputsAsync(rungs, outputs, source.HasAudio, ct);
     /// <summary>
     /// The first audio track as 16 kHz mono 16-bit WAV, what whisper reads (TA-13): any container and codec ffmpeg
     /// reads, where aun-core's own decoder takes only WAV, MP3, AAC/M4A, FLAC and Vorbis.
@@ -299,9 +522,22 @@ public sealed class CoreRenditionPackager : IRenditionPackager
 public sealed class FfmpegMediaTools : IMediaTools
 {
     private readonly Func<CancellationToken, Task<(string Ffmpeg, string Ffprobe)?>> _locate;
+    private readonly TimeProvider _time;
+    private readonly string? _osOverride;
+    private readonly Func<string?> _preferOverride;
+    private readonly Func<IReadOnlyList<string>> _findVaapiDevices;
+    // Shared across concurrent EncodeStep workers (up to MaxEncodes = 4); all mutable encoder state is guarded by _stateLock.
+    private readonly object _stateLock = new();
+    private readonly HashSet<string> _failedEncoders = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _failedVaapiDevices = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _busyUntil = new(StringComparer.Ordinal);
     private string? _encoder;
+    private string? _vaapiDevice;
 
     private readonly SourceAccess _source;
+    private readonly Func<bool> _hardware;
+    // The setting the cached encoder was picked under: turning it on or off picks again
+    private bool? _pickedWithHardware;
 
     /// <summary>How long ffprobe may take to read what a file is (a slow share)</summary>
     internal TimeSpan ProbeLimit { get; init; } = TimeSpan.FromMinutes(5);
@@ -312,7 +548,32 @@ public sealed class FfmpegMediaTools : IMediaTools
     /// <summary>How long packaging (a stream copy, no encode) may go without getting any further</summary>
     internal TimeSpan PackageStallLimit { get; init; } = TimeSpan.FromMinutes(2);
 
-    public FfmpegMediaTools(Func<CancellationToken, Task<(string Ffmpeg, string Ffprobe)?>> locate, SourceAccess? source = null) => (_locate, _source) = (locate, source ?? SourceAccess.Default);
+    /// <param name="hardware">
+    /// The "Use hardware encoding (experimental)" setting, read at each pick. Off (the default): libx264, then libopenh264,
+    /// and no hardware encoder is ever probed. <c>TOOLS_ENCODER</c> overrides it either way.
+    /// </param>
+    public FfmpegMediaTools(Func<CancellationToken, Task<(string Ffmpeg, string Ffprobe)?>> locate, SourceAccess? source = null, Func<bool>? hardware = null, TimeProvider? time = null)
+        : this(locate, time, osOverride: null, preferOverride: null, findVaapiDevices: null, source, hardware)
+    {
+    }
+
+    internal FfmpegMediaTools(
+        Func<CancellationToken, Task<(string Ffmpeg, string Ffprobe)?>> locate,
+        TimeProvider? time,
+        string? osOverride,
+        Func<string?>? preferOverride,
+        Func<IReadOnlyList<string>>? findVaapiDevices,
+        SourceAccess? source = null,
+        Func<bool>? hardware = null)
+    {
+        _locate = locate;
+        _source = source ?? SourceAccess.Default;
+        _hardware = hardware ?? (() => false);
+        _time = time ?? TimeProvider.System;
+        _osOverride = osOverride;
+        _preferOverride = preferOverride ?? (() => Environment.GetEnvironmentVariable("TOOLS_ENCODER"));
+        _findVaapiDevices = findVaapiDevices ?? (() => H264Encoders.FindVaapiDevices());
+    }
 
     private async Task<(string Ffmpeg, string Ffprobe)> Paths(CancellationToken ct) =>
         await _locate(ct).ConfigureAwait(false) ?? throw new LocalEncodeException("ffmpeg_missing", "ffmpeg was not found on this computer");
@@ -396,18 +657,399 @@ public sealed class FfmpegMediaTools : IMediaTools
         return Math.Max(0, (numbers[0] * 3600) + (numbers[1] * 60) + numbers[2] - Math.Max(0, Number(stream["start_time"])));
     }
 
-    public async Task<string?> PickEncoderAsync(CancellationToken ct)
+    public Task<string?> PickEncoderAsync(CancellationToken ct) => PickEncoderAsync(null, ct);
+
+    public async Task<string?> PickEncoderAsync(IReadOnlySet<string>? skipEncoders, CancellationToken ct)
     {
-        if (_encoder is not null) return _encoder;
+        var now = _time.GetUtcNow();
+        var hardware = _hardware();
+        HashSet<string> failedSnapshot;
+        HashSet<string> failedVaapiSnapshot;
+        HashSet<string> transientSkip;
+
+        lock (_stateLock)
+        {
+            foreach (var expired in _busyUntil.Where(kv => kv.Value <= now).Select(kv => kv.Key).ToList())
+            {
+                _busyUntil.Remove(expired);
+            }
+            // "Use hardware encoding" was turned on or off since the last pick
+            if (_pickedWithHardware != hardware) _encoder = null;
+
+            if (_encoder is not null
+                && !_failedEncoders.Contains(_encoder)
+                && !_busyUntil.ContainsKey(_encoder)
+                && (skipEncoders is null || !skipEncoders.Contains(_encoder)))
+            {
+                return _encoder;
+            }
+
+            failedSnapshot = new HashSet<string>(_failedEncoders, StringComparer.Ordinal);
+            failedVaapiSnapshot = new HashSet<string>(_failedVaapiDevices, StringComparer.Ordinal);
+            transientSkip = new HashSet<string>(_busyUntil.Keys, StringComparer.Ordinal);
+        }
+
+        if (skipEncoders is not null) transientSkip.UnionWith(skipEncoders);
+
         var (ffmpeg, _) = await Paths(ct).ConfigureAwait(false);
         var (_, output, _) = await RunAsync(ffmpeg, new[] { "-hide_banner", "-encoders" }, null, ct).ConfigureAwait(false);
-        return _encoder = H264Encoders.Pick(output);
+        var os = _osOverride ?? H264Encoders.CurrentOs();
+        var prefer = _preferOverride();
+        var candidates = H264Encoders.Candidates(output, os, prefer, hardware);
+        // Off (the default): software only, and no render node is even looked for
+        var vaapiDevices = os == "linux" && candidates.Contains("h264_vaapi")
+            ? _findVaapiDevices().Where(d => !failedVaapiSnapshot.Contains(d)).ToList()
+            : (IReadOnlyList<string>)Array.Empty<string>();
+
+        var sawBusyOrSkipped = false;
+        var (encoder, device) = await SelectWorkingEncoderAsync(
+            candidates,
+            failedSnapshot,
+            transientSkip,
+            vaapiDevices,
+            async (candidate, vaapiDevice, token) =>
+            {
+                using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                probeCts.CancelAfter(TimeSpan.FromSeconds(15));
+                try
+                {
+                    var (code, _, err) = await RunAsync(ffmpeg, H264Encoders.ProbeArguments(candidate, vaapiDevice), null, probeCts.Token).ConfigureAwait(false);
+                    if (code == 0) return (true, false);
+                    if (H264Encoders.IsRefusedSession(err))
+                    {
+                        lock (_stateLock)
+                        {
+                            _busyUntil[candidate] = _time.GetUtcNow() + H264Encoders.BusyCooldown;
+                        }
+                        sawBusyOrSkipped = true;
+                        return (false, true);
+                    }
+                    return (false, false);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    return (false, false);
+                }
+            },
+            onTransientSkip: () => sawBusyOrSkipped = true,
+            ct).ConfigureAwait(false);
+
+        lock (_stateLock)
+        {
+            _vaapiDevice = device;
+            _pickedWithHardware = hardware;
+            // Never permanently cache a lower-priority/software fallback while a higher-priority GPU was only skipped
+            // for this file or transiently busy (mirrors Maktaba's non-sticky busy fallback).
+            var stillUsable = encoder is not null && !_failedEncoders.Contains(encoder) && !_busyUntil.ContainsKey(encoder);
+            _encoder = sawBusyOrSkipped || !stillUsable ? null : encoder;
+        }
+        return encoder;
+    }
+
+    public void MarkEncoderFailed(string encoder, bool transientBusy = false)
+    {
+        string? failedVaapiDevice = null;
+        lock (_stateLock)
+        {
+            if (transientBusy)
+            {
+                _busyUntil[encoder] = _time.GetUtcNow() + H264Encoders.BusyCooldown;
+            }
+            else if (encoder == "h264_vaapi" && _vaapiDevice is not null)
+            {
+                failedVaapiDevice = _vaapiDevice;
+                _failedVaapiDevices.Add(failedVaapiDevice);
+            }
+            else
+            {
+                _failedEncoders.Add(encoder);
+            }
+
+            if (string.Equals(_encoder, encoder, StringComparison.Ordinal))
+            {
+                _encoder = null;
+                if (encoder == "h264_vaapi") _vaapiDevice = null;
+            }
+        }
+
+        if (failedVaapiDevice is not null)
+        {
+            var allDevices = _findVaapiDevices();
+            lock (_stateLock)
+            {
+                if (!allDevices.Any(d => !_failedVaapiDevices.Contains(d)))
+                {
+                    _failedEncoders.Add(encoder);
+                }
+            }
+        }
+    }
+
+    public Task VerifyOutputsAsync(IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, bool expectAudio, CancellationToken ct) =>
+        VerifyOutputsCoreAsync(rungs, outputs, new SourceInfo(0, 0, 0, 0, expectAudio, 0), settings: null, ct);
+
+    public Task VerifyOutputsAsync(IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, SourceInfo source, EncodeLadderSettings settings, CancellationToken ct) =>
+        VerifyOutputsCoreAsync(rungs, outputs, source, settings, ct);
+
+    private async Task VerifyOutputsCoreAsync(IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, SourceInfo source, EncodeLadderSettings? settings, CancellationToken ct)
+    {
+        var (_, ffprobe) = await Paths(ct).ConfigureAwait(false);
+        for (var i = 0; i < rungs.Count; i++)
+        {
+            var (code, output, error) = await RunAsync(ffprobe, new[] { "-v", "error", "-print_format", "json", "-show_streams", "-show_format", outputs[i] }, null, ct).ConfigureAwait(false);
+            if (code != 0) throw new LocalEncodeException("output_invalid", $"ffprobe could not verify {rungs[i].Name}: " + Why(error, outputs[i]));
+            // The rung carries the sound unless it shares the top rung's (the single-file layout)
+            VerifyEncodedRungJson(output, rungs[i], source.HasAudio && rungs[i].Audio > 0, source.Seconds);
+
+            if (settings is not null)
+            {
+                var (kfCode, kfOutput, kfError) = await RunAsync(ffprobe, new[]
+                {
+                    "-v", "error",
+                    "-select_streams", "v:0",
+                    "-skip_frame", "nokey",
+                    "-show_entries", "frame=pts_time,best_effort_timestamp_time",
+                    "-print_format", "json",
+                    outputs[i]
+                }, null, ct).ConfigureAwait(false);
+                if (kfCode != 0) throw new LocalEncodeException("output_invalid", $"ffprobe could not read keyframes for {rungs[i].Name}: " + Why(kfError, outputs[i]));
+                VerifyKeyframesJson(kfOutput, rungs[i], settings.GopSeconds, source.Seconds);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies an encoded rung's <c>ffprobe</c> JSON against <c>apps/media/container/prebuilt.mjs:verifyRenditions</c>
+    /// (H.264 video, <c>yuv420p</c> 4:2:0 pixel format, matching dimensions, positive duration within source slack,
+    /// stereo AAC when expected, and no audio stream on silent sources).
+    /// </summary>
+    public static void VerifyEncodedRungJson(string json, PlannedRung rung, bool expectAudio, double sourceDurationSeconds = 0)
+    {
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(json);
+        }
+        catch (JsonException ex)
+        {
+            throw new LocalEncodeException("output_invalid", $"ffprobe returned unreadable JSON for {rung.Name}", ex);
+        }
+        var streams = root?["streams"]?.AsArray() ?? new JsonArray();
+        var video = streams.FirstOrDefault(s => s?["codec_type"]?.GetValue<string>() == "video" && s?["disposition"]?["attached_pic"]?.GetValue<int>() != 1);
+        if (video is null) throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} has no video stream");
+        var codec = video["codec_name"]?.GetValue<string>();
+        if (!string.Equals(codec, "h264", StringComparison.OrdinalIgnoreCase))
+            throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} uses codec '{codec}', expected h264");
+        var pixFmt = video["pix_fmt"]?.GetValue<string>();
+        if (!string.Equals(pixFmt, "yuv420p", StringComparison.OrdinalIgnoreCase))
+            throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} uses pixel format '{pixFmt}', expected yuv420p");
+        var w = (int)Number(video["width"]);
+        var h = (int)Number(video["height"]);
+        if (w != rung.Width || h != rung.Height)
+            throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} is {w}x{h}, expected {rung.Width}x{rung.Height}");
+        var duration = root?["format"]?["duration"] is JsonNode d ? Number(d) : video["duration"] is JsonNode vd ? Number(vd) : 0;
+        if (duration <= 0)
+            throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} has zero duration");
+        if (sourceDurationSeconds > 0)
+        {
+            var slack = Math.Max(1.0, sourceDurationSeconds * 0.01);
+            if (Math.Abs(duration - sourceDurationSeconds) > slack)
+                throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} duration {duration:0.##}s differs from source {sourceDurationSeconds:0.##}s beyond {slack:0.##}s slack");
+        }
+        var audio = streams.FirstOrDefault(s => s?["codec_type"]?.GetValue<string>() == "audio");
+        if (expectAudio)
+        {
+            var audioCodec = audio?["codec_name"]?.GetValue<string>();
+            var channels = (int)Number(audio?["channels"]);
+            if (!string.Equals(audioCodec, "aac", StringComparison.OrdinalIgnoreCase) || channels != 2)
+                throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} has audio '{audioCodec ?? "none"}' ({channels}ch), expected stereo aac");
+        }
+        else if (audio is not null)
+        {
+            throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} has an unexpected audio stream for a silent source");
+        }
+    }
+
+    /// <summary>
+    /// Verifies keyframe intervals from <c>ffprobe -skip_frame nokey</c> JSON stay within
+    /// <c>GOP_SECONDS * 2 + 0.05</c>, matching <c>apps/media/container/prebuilt.mjs:verifyRenditions</c>.
+    /// </summary>
+    public static void VerifyKeyframesJson(string json, PlannedRung rung, int gopSeconds, double sourceDurationSeconds = 0)
+    {
+        JsonNode? root;
+        try
+        {
+            root = JsonNode.Parse(json);
+        }
+        catch (JsonException ex)
+        {
+            throw new LocalEncodeException("output_invalid", $"ffprobe returned unreadable keyframe JSON for {rung.Name}", ex);
+        }
+        var frames = root?["frames"]?.AsArray() ?? new JsonArray();
+        var times = new List<double>(frames.Count);
+        foreach (var frame in frames)
+        {
+            if (frame is null) continue;
+            var node = frame["pts_time"] ?? frame["best_effort_timestamp_time"];
+            if (node is not null) times.Add(Number(node));
+        }
+        times.Sort();
+        var maxGapAllowed = gopSeconds * 2 + 0.05;
+        if (sourceDurationSeconds > maxGapAllowed && times.Count <= 1)
+        {
+            throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} has too few keyframes ({times.Count}) for {sourceDurationSeconds:0.##}s duration");
+        }
+        for (var i = 1; i < times.Count; i++)
+        {
+            var gap = times[i] - times[i - 1];
+            if (gap > maxGapAllowed)
+            {
+                throw new LocalEncodeException("output_invalid", $"Encoded {rung.Name} keyframe gap {gap:0.##}s exceeds {maxGapAllowed:0.##}s");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Verifies packaged HLS segment lengths, total duration slack, and peak segment bitrate against
+    /// <c>apps/media/container/prebuilt.mjs:verifyRenditions</c> (<c>SEGMENT_SLACK_SECONDS = 1</c>, <c>PEAK_FACTOR = 1.5</c>).
+    /// </summary>
+    public static void VerifyPackagedRung(string rungDirectory, PlannedRung rung, SourceInfo source, EncodeLadderSettings settings)
+    {
+        var playlistPath = Path.Combine(rungDirectory, "index.m3u8");
+        if (!File.Exists(playlistPath))
+            throw new LocalEncodeException("output_invalid", $"Packaged {rung.Name} is missing index.m3u8");
+
+        var lines = File.ReadAllLines(playlistPath);
+        double? pendingSeconds = null;
+        long? pendingBytes = null;
+        // A segment's bytes: its own file, or its range of the single file (#EXT-X-BYTERANGE)
+        var segments = new List<(string File, double Seconds, long? Bytes)>();
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (line.Length == 0) continue;
+            if (line.StartsWith("#EXTINF:", StringComparison.Ordinal))
+            {
+                var value = line[8..].TrimEnd(',');
+                if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var secs) || secs <= 0)
+                    throw new LocalEncodeException("output_invalid", $"Packaged {rung.Name} has invalid EXTINF '{line}'");
+                pendingSeconds = secs;
+                continue;
+            }
+            if (line.StartsWith("#EXT-X-BYTERANGE:", StringComparison.Ordinal))
+            {
+                var length = line["#EXT-X-BYTERANGE:".Length..].Split('@')[0];
+                if (!long.TryParse(length, NumberStyles.Integer, CultureInfo.InvariantCulture, out var range) || range <= 0)
+                    throw new LocalEncodeException("output_invalid", $"Packaged {rung.Name} has invalid BYTERANGE '{line}'");
+                pendingBytes = range;
+                continue;
+            }
+            if (line.StartsWith('#')) continue;
+            if (pendingSeconds is { } s)
+            {
+                segments.Add((line, s, pendingBytes));
+                pendingSeconds = null;
+                pendingBytes = null;
+            }
+        }
+
+        if (segments.Count == 0)
+            throw new LocalEncodeException("output_invalid", $"Packaged {rung.Name} playlist has no segments");
+
+        const double segmentSlackSeconds = 1.0;
+        const double peakFactor = 1.5;
+        var maxSegSeconds = settings.SegmentSeconds + segmentSlackSeconds;
+        // Match apps/media/container/prebuilt.mjs:verifyRenditions (always adds rung.Audio to the budget).
+        var maxPeakBitrate = (rung.Maxrate + rung.Audio) * peakFactor;
+        var totalSeconds = 0.0;
+
+        foreach (var (file, seconds, range) in segments)
+        {
+            if (seconds > maxSegSeconds)
+                throw new LocalEncodeException("output_invalid", $"Packaged {rung.Name} segment {file} is {seconds:0.##}s, exceeding {maxSegSeconds:0.##}s");
+            var fullPath = Path.Combine(rungDirectory, file);
+            if (!File.Exists(fullPath))
+                throw new LocalEncodeException("output_invalid", $"Packaged {rung.Name} segment {file} is missing");
+            var bytes = range ?? new FileInfo(fullPath).Length;
+            if (bytes <= 0)
+                throw new LocalEncodeException("output_invalid", $"Packaged {rung.Name} segment {file} is empty");
+            var bitrate = (bytes * 8.0) / seconds;
+            if (bitrate > maxPeakBitrate)
+                throw new LocalEncodeException("output_invalid", $"Packaged {rung.Name} peak segment bitrate {bitrate:0} bps exceeds {maxPeakBitrate:0} bps");
+            totalSeconds += seconds;
+        }
+
+        if (source.Seconds > 0)
+        {
+            var slack = Math.Max(1.0, source.Seconds * 0.01);
+            if (Math.Abs(totalSeconds - source.Seconds) > slack)
+                throw new LocalEncodeException("output_invalid", $"Packaged {rung.Name} duration {totalSeconds:0.##}s differs from source {source.Seconds:0.##}s beyond {slack:0.##}s slack");
+        }
+    }
+
+    /// <summary>
+    /// Walks preferred encoder candidates in priority order, probing hardware encoders with a 0.2 s test encode
+    /// (trying each Linux DRM render node for VAAPI) so missing drivers/GPUs fall cleanly down to the next working encoder.
+    /// </summary>
+    internal static Task<(string? Encoder, string? VaapiDevice)> SelectWorkingEncoderAsync(
+        IReadOnlyList<string> candidates,
+        IReadOnlySet<string> failedEncoders,
+        IReadOnlyList<string> vaapiDevices,
+        Func<string, string?, CancellationToken, Task<bool>> probeAsync,
+        CancellationToken ct) =>
+        SelectWorkingEncoderAsync(
+            candidates,
+            failedEncoders,
+            transientSkippedEncoders: new HashSet<string>(StringComparer.Ordinal),
+            vaapiDevices,
+            async (enc, dev, token) => (await probeAsync(enc, dev, token).ConfigureAwait(false), false),
+            onTransientSkip: null,
+            ct);
+
+    internal static async Task<(string? Encoder, string? VaapiDevice)> SelectWorkingEncoderAsync(
+        IReadOnlyList<string> candidates,
+        IReadOnlySet<string> failedEncoders,
+        IReadOnlySet<string> transientSkippedEncoders,
+        IReadOnlyList<string> vaapiDevices,
+        Func<string, string?, CancellationToken, Task<(bool Ok, bool Busy)>> probeAsync,
+        Action? onTransientSkip,
+        CancellationToken ct)
+    {
+        foreach (var candidate in candidates)
+        {
+            if (failedEncoders.Contains(candidate)) continue;
+            if (transientSkippedEncoders.Contains(candidate))
+            {
+                onTransientSkip?.Invoke();
+                continue;
+            }
+            if (!H264Encoders.IsHardware(candidate)) return (candidate, null);
+            if (candidate == "h264_vaapi")
+            {
+                foreach (var device in vaapiDevices)
+                {
+                    var (ok, busy) = await probeAsync(candidate, device, ct).ConfigureAwait(false);
+                    if (ok) return (candidate, device);
+                    if (busy) onTransientSkip?.Invoke();
+                }
+                continue;
+            }
+            var (probeOk, probeBusy) = await probeAsync(candidate, null, ct).ConfigureAwait(false);
+            if (probeOk) return (candidate, null);
+            if (probeBusy) onTransientSkip?.Invoke();
+        }
+        return (null, null);
     }
 
     public async Task EncodeAsync(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings, IProgress<double> progress, CancellationToken ct)
     {
         var (ffmpeg, _) = await Paths(ct).ConfigureAwait(false);
-        var args = Arguments(source, info, rungs, outputs, encoder, settings);
+        string? vaapiDevice;
+        lock (_stateLock)
+        {
+            vaapiDevice = _vaapiDevice;
+        }
+        var args = Arguments(source, info, rungs, outputs, encoder, settings, vaapiDevice);
         string? folder = null;
         if (SdrPlan.For(info.Colour) is { IsHdr: true } hdr)
         {
@@ -448,7 +1090,9 @@ public sealed class FfmpegMediaTools : IMediaTools
         // It ends well all the same, with what it had: whether it read the file to its end is in what it made. The same words come
         // from a file whose last bytes make no sense
         if (StoppedLine(source, error, network) is { } line && (code != 0 || !await IsWholeAsync(info, rungs, outputs, ct).ConfigureAwait(false))) throw Stopped(line, source, code);
-        if (code != 0) throw new LocalEncodeException("ffmpeg_failed", $"ffmpeg stopped ({encoder}, {code.ToString(CultureInfo.InvariantCulture)}): " + Why(error, source)) { ExitCode = code };
+        // A GPU that has no session free now (NVENC's limit): another encoder here, and this one again in a while
+        var busy = code != 0 && H264Encoders.IsHardware(encoder) && H264Encoders.IsRefusedSession(error);
+        if (code != 0) throw new LocalEncodeException(busy ? "gpu_busy" : "ffmpeg_failed", $"ffmpeg stopped ({encoder}, {code.ToString(CultureInfo.InvariantCulture)}): " + Why(error, source)) { ExitCode = code };
     }
 
     /// <summary>Nothing is missing of any rung.</summary>
@@ -477,15 +1121,19 @@ public sealed class FfmpegMediaTools : IMediaTools
     /// (as the server's <c>-force_key_frames</c>), AAC stereo at the rung's rate when there is sound and the rung carries it
     /// (in the single-file layout only the top rung does, at the shared audio's rate: <see cref="EncodeStep.SharedAudioRungs"/>).
     /// </summary>
-    public static IReadOnlyList<string> Arguments(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings)
+    public static IReadOnlyList<string> Arguments(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings, string? vaapiDevice = null)
     {
         var format = H264Encoders.InputFormat(encoder);
+        // A hardware surface takes the frames once they are SDR BT.709 and tagged
+        var upload = encoder == "h264_vaapi" ? ",hwupload" : "";
         // Every rung is SDR BT.709 and says so, whatever the source (Colour.cs)
         var sdr = rungs.Count == 0 ? "" : SdrPlan.For(info.Colour).Filters(rungs[^1].Width, rungs[^1].Height, HdrCubes.FileName);
         var split = $"[0:v]{sdr}{(sdr.Length > 0 ? "," : "")}split={rungs.Count}" + string.Concat(rungs.Select((_, i) => $"[v{i}]"));
-        var scales = rungs.Select((r, i) => $"[v{i}]scale=w={r.Width}:h={r.Height}:flags=bicubic,format={format},{SdrPlan.End}[v{i}o]");
+        var scales = rungs.Select((r, i) => $"[v{i}]scale=w={r.Width}:h={r.Height}:flags=bicubic,format={format},{SdrPlan.End}{upload}[v{i}o]");
         // Its warnings and errors, each with its level: the encoders' closing figures are no reason for anything
-        var args = new List<string> { "-hide_banner", "-loglevel", "level+warning", "-nostdin", "-y", "-i", source, "-filter_complex", string.Join(";", new[] { split }.Concat(scales)) };
+        var args = new List<string> { "-hide_banner", "-loglevel", "level+warning", "-nostdin", "-y" };
+        if (encoder == "h264_vaapi") args.AddRange(new[] { "-vaapi_device", vaapiDevice ?? H264Encoders.VaapiDevice });
+        args.AddRange(new[] { "-i", source, "-filter_complex", string.Join(";", new[] { split }.Concat(scales)) });
         var fps = EncodeLadder.CappedFps(info, settings);
         var outFps = fps ?? (info.Fps > 0 ? info.Fps : 30);
         var keyint = Math.Max(1, (int)Math.Round(outFps * settings.GopSeconds));
@@ -828,6 +1476,7 @@ public sealed class EncodeStep : IImportStep
     private readonly Action<Exception, QueueItem>? _report;
     private readonly SpaceReservations _space;
     private readonly SourceAccess _source;
+    private readonly TimeProvider _time;
     private EncodingSettings? _settings;
 
     /// <summary>The copy of a file that could not be read from its share: this and the file's own extension</summary>
@@ -843,7 +1492,7 @@ public sealed class EncodeStep : IImportStep
     /// <summary>How often another encode's space is looked at again</summary>
     internal TimeSpan SpacePause { get; init; } = TimeSpan.FromSeconds(5);
 
-    public EncodeStep(ImportApiClient api, Uri videosApi, IMediaTools media, IRenditionPackager packager, string workRoot, string encoderName, Action<Exception, QueueItem>? report = null, Func<string, long?>? freeSpace = null, SourceAccess? source = null)
+    public EncodeStep(ImportApiClient api, Uri videosApi, IMediaTools media, IRenditionPackager packager, string workRoot, string encoderName, Action<Exception, QueueItem>? report = null, Func<string, long?>? freeSpace = null, SourceAccess? source = null, TimeProvider? time = null)
     {
         _source = source ?? SourceAccess.Default;
         _api = api;
@@ -854,6 +1503,7 @@ public sealed class EncodeStep : IImportStep
         _encoderName = encoderName;
         _report = report;
         _space = new SpaceReservations(freeSpace ?? FreeSpace, SpaceMargin);
+        _time = time ?? TimeProvider.System;
     }
 
     public ImportStepKind Kind => ImportStepKind.Encode;
@@ -909,35 +1559,86 @@ public sealed class EncodeStep : IImportStep
             }
             _settings ??= await _api.GetEncodingAsync(null, ct).ConfigureAwait(false);
             var settings = _settings;
-            var (rungs, outputs, encoder) = await MakeAsync(item, info, copy, settings, directory, context, ct).ConfigureAwait(false);
             var limits = settings.PrebuiltLimits;
             var single = UsesSingleFile(settings);
-            var names = rungs.Select(r => r.Name).ToList();
-            if (single)
+
+            // A hardware encoder (only with "Use hardware encoding" on, or TOOLS_ENCODER) that fails within Maktaba's 30 s
+            // fallback window, hits a GPU session limit, or makes renditions the server's checks would refuse, gives the file
+            // to the next encoder here before the server. It is set aside for the session only once a later encoder made the
+            // same file, so a broken source or a full disk never turns the GPU off. Software encodes run as they always have.
+            var tried = new HashSet<string>(StringComparer.Ordinal);
+            var pendingBlacklist = new List<string>();
+            var encoder = await _media.PickEncoderAsync(tried, ct).ConfigureAwait(false)
+                ?? throw new LocalEncodeException("ffmpeg_failed", "This ffmpeg has no H.264 encoder");
+            IReadOnlyList<PlannedRung> rungs;
+            List<string> names;
+            while (true)
             {
-                // The server's own layout: every rung video only in one byte-range file, the sound once beside them
-                var steps = rungs.Count + (info.HasAudio ? 1 : 0);
-                if (info.HasAudio)
+                tried.Add(encoder);
+                var hardware = H264Encoders.IsHardware(encoder);
+                var startedAt = _time.GetUtcNow();
+                IReadOnlyList<string> outputs = Array.Empty<string>();
+                names = new List<string>();
+                try
                 {
-                    // From the top rung, whose sound is the best of them (the same source, encoded once per rung)
-                    await PackageSingleAsync(outputs[^1], Path.Combine(directory, AudioRendition(settings)), HlsTrack.Audio, settings, ct).ConfigureAwait(false);
-                    names.Add(AudioRendition(settings));
-                    context.Progress(0.9 + (0.1 / steps));
+                    // A copy made for an earlier encoder is gone once that encode ended
+                    (rungs, outputs) = await MakeAsync(item, info, copy is not null && File.Exists(copy) ? copy : null, settings, directory, encoder, context, ct).ConfigureAwait(false);
+                    if (hardware) await _media.VerifyOutputsAsync(rungs, outputs, info, settings.Ladder, ct).ConfigureAwait(false);
+                    names = rungs.Select(r => r.Name).ToList();
+                    if (single)
+                    {
+                        // The server's own layout: every rung video only in one byte-range file, the sound once beside them
+                        var steps = rungs.Count + (info.HasAudio ? 1 : 0);
+                        if (info.HasAudio)
+                        {
+                            // From the top rung, whose sound is the best of them (the same source, encoded once per rung)
+                            await PackageSingleAsync(outputs[^1], Path.Combine(directory, AudioRendition(settings)), HlsTrack.Audio, settings, ct).ConfigureAwait(false);
+                            names.Add(AudioRendition(settings));
+                            context.Progress(0.9 + (0.1 / steps));
+                        }
+                        for (var i = 0; i < rungs.Count; i++)
+                        {
+                            await PackageSingleAsync(outputs[i], Path.Combine(directory, rungs[i].Name), HlsTrack.Video, settings, ct).ConfigureAwait(false);
+                            File.Delete(outputs[i]);
+                            if (hardware) FfmpegMediaTools.VerifyPackagedRung(Path.Combine(directory, rungs[i].Name), rungs[i], info, settings.Ladder);
+                            context.Progress(0.9 + (0.1 * (i + 1 + steps - rungs.Count) / steps));
+                        }
+                    }
+                    else
+                    {
+                        for (var i = 0; i < rungs.Count; i++)
+                        {
+                            await _packager.PackageAsync(outputs[i], Path.Combine(directory, rungs[i].Name), settings.Ladder.SegmentSeconds, ct).ConfigureAwait(false);
+                            File.Delete(outputs[i]);
+                            if (hardware) FfmpegMediaTools.VerifyPackagedRung(Path.Combine(directory, rungs[i].Name), rungs[i], info, settings.Ladder);
+                            context.Progress(0.9 + (0.1 * (i + 1) / rungs.Count));
+                        }
+                    }
+                    foreach (var failed in pendingBlacklist) _media.MarkEncoderFailed(failed, transientBusy: false);
+                    break;
                 }
-                for (var i = 0; i < rungs.Count; i++)
+                catch (LocalEncodeException ex) when (!ct.IsCancellationRequested && hardware && ex.Code is "ffmpeg_failed" or "gpu_busy" or "output_invalid" or "too_short" or "colour_tags")
                 {
-                    await PackageSingleAsync(outputs[i], Path.Combine(directory, rungs[i].Name), HlsTrack.Video, settings, ct).ConfigureAwait(false);
-                    File.Delete(outputs[i]);
-                    context.Progress(0.9 + (0.1 * (i + 1 + steps - rungs.Count) / steps));
-                }
-            }
-            else
-            {
-                for (var i = 0; i < rungs.Count; i++)
-                {
-                    await _packager.PackageAsync(outputs[i], Path.Combine(directory, rungs[i].Name), settings.Ladder.SegmentSeconds, ct).ConfigureAwait(false);
-                    File.Delete(outputs[i]);
-                    context.Progress(0.9 + (0.1 * (i + 1) / rungs.Count));
+                    foreach (var o in outputs) File.Delete(o);
+                    foreach (var name in names) WorkFiles.DeleteRendition(_workRoot, item.Id, name);
+                    if (ex.Code == "gpu_busy")
+                    {
+                        _media.MarkEncoderFailed(encoder, transientBusy: true);
+                    }
+                    else if (ex.Code == "ffmpeg_failed" && _time.GetUtcNow() - startedAt > H264Encoders.FallbackWindow)
+                    {
+                        // Past Maktaba's 30 s fallback window: a short cool-down, not the GPU off for the session
+                        _media.MarkEncoderFailed(encoder, transientBusy: true);
+                        throw;
+                    }
+                    else
+                    {
+                        pendingBlacklist.Add(encoder);
+                    }
+                    var next = await _media.PickEncoderAsync(tried, ct).ConfigureAwait(false);
+                    if (next is null || tried.Contains(next)) throw;
+                    context.Log(LogLevel.Warning, "encoder_fallback", $"Hardware encoder {encoder} failed ({ex.Message}); retrying with {next}", encoder, next);
+                    encoder = next;
                 }
             }
 
@@ -1077,19 +1778,17 @@ public sealed class EncodeStep : IImportStep
         (long)(rungs.Sum(r => (double)(r.Maxrate + r.Audio)) / 8 * Math.Max(1, info.Seconds) * 2.2);
 
     /// <summary>Every rung's MP4, as whole as the source: read from where the file is, else from a copy of it.</summary>
-    private async Task<(IReadOnlyList<PlannedRung> Rungs, IReadOnlyList<string> Outputs, string Encoder)> MakeAsync(QueueItem item, SourceInfo info, string? copy, EncodingSettings settings, string directory, IStepContext context, CancellationToken ct)
+    private async Task<(IReadOnlyList<PlannedRung> Rungs, IReadOnlyList<string> Outputs)> MakeAsync(QueueItem item, SourceInfo info, string? copy, EncodingSettings settings, string directory, string encoder, IStepContext context, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var time = limit.Token;
         var video = item.Video;
-        async Task<Plan> PlanAsync(SourceInfo info)
+        Plan MakePlan(SourceInfo info)
         {
             var rungs = EncodeLadder.For(info, settings.Ladder);
             if (UsesSingleFile(settings)) rungs = SharedAudioRungs(rungs, settings.Ladder);
             // What cannot be shown right, or not as the server would, is the server's: before anything is encoded
             if (SdrPlan.For(info.Colour) is { IsHdr: true } hdr) HdrCubes.For(hdr, settings.Ladder);
-            var encoder = await _media.PickEncoderAsync(time).ConfigureAwait(false)
-                ?? throw new LocalEncodeException("ffmpeg_failed", "This ffmpeg has no H.264 encoder");
             return new Plan(info, rungs, rungs.Select(r => Path.Combine(directory, r.Name + ".mp4")).ToList(), encoder);
         }
         async Task<bool> EncodeAsync(string path, Plan made)
@@ -1109,7 +1808,7 @@ public sealed class EncodeStep : IImportStep
                 context.Log(LogLevel.Info, "encode_hdr", $"HDR ({kind}), converted to standard colors", kind);
             }
         }
-        var plan = await PlanAsync(info).ConfigureAwait(false);
+        var plan = MakePlan(info);
         try
         {
             if (copy is null) await RoomAsync(directory, plan.Bytes, context, time).ConfigureAwait(false);
@@ -1154,7 +1853,7 @@ public sealed class EncodeStep : IImportStep
                 if (plan.Info.Missing(made, plan.Rungs[i].Audio > 0) is { } missing) throw new LocalEncodeException("too_short", missing);
                 if (made.Colour is { } colours && SdrPlan.For(plan.Info.Colour).Wrong(colours) is { } wrong) throw new LocalEncodeException("colour_tags", wrong);
             }
-            return (plan.Rungs, plan.Outputs, plan.Encoder);
+            return (plan.Rungs, plan.Outputs);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && limit.IsCancellationRequested)
         {

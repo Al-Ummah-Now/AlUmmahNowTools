@@ -37,7 +37,8 @@ public sealed class ImportWorkspace : IDisposable
         // A YouTube source's Takeout files go up through the record's own upload (wiki TOOLS-ADMIN TA-9/TA-13)
         Takeout = new AlUmmahNow.ToolsCore.Social.TakeoutUploader(Api, new TusClient(), Environment.VideosApi, token);
         Reporter = new ErrorReporter(Api.ReportErrorsAsync, Release, () => shell.Preferences.Language);
-        var media = new FfmpegMediaTools(LocateFfmpegAsync);
+        // Hardware encoders only once "Use hardware encoding (experimental)" is on (owner 2026-12-18: off by default)
+        var media = new FfmpegMediaTools(LocateFfmpegAsync, hardware: () => shell.Preferences.HardwareEncoding);
         Media = media;
         Transcriber = IsDemo ? new DemoTranscriber() : new CoreTranscriber(CoreTranscriber.DefaultModelsDirectory);
         var steps = new IImportStep[]

@@ -39,6 +39,14 @@ after eight seconds (`close`: `Window.Close()`; `quit`: the request the close bu
 `terminate`, macOS only: the system's own terminate). The run fails unless the process ends within 8 s of the close (the app's own last-resort exit, 10 s after a clean stop, counts as a failure) and
 no child process it started (the FileScan service, ffmpeg) is still alive.
 
+Local pre-encoding uses `libx264`, then `libopenh264`, and probes no hardware encoder. Settings > Encoding >
+**Use hardware encoding (experimental)** (off by default, saved as `HardwareEncoding` in `preferences.json`) puts the
+platform's hardware encoders first (macOS: VideoToolbox; Linux: NVENC, Quick Sync, VA-API; Windows: NVENC, Quick Sync,
+AMF, Media Foundation). Each is tried with a short test encode, its renditions are checked here with the server's rules,
+and a failure moves the file to the next encoder before the server. Set `TOOLS_ENCODER` (`auto`: the setting decides;
+`software`/`off`/`none`/`cpu`/`libx264`; or an explicit encoder such as `vt`, `nvenc`, `qsv`, `amf`, `vaapi`, `mf`, or
+`openh264`) to override either way for debugging or support.
+
 A pull request that changes `release.yml`, `packaging/**` or the release scripts runs the same jobs as a dry
 run (version `vYYYY.MM.DD.0`, no release); so does **Run workflow** on the Actions page.
 

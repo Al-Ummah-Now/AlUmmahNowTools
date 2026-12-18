@@ -4312,6 +4312,15 @@
   <data name="Quit_Keep" xml:space="preserve">
     <value>استمرار العمل</value>
   </data>
+  <data name="Settings_EncodingTitle.Text" xml:space="preserve">
+    <value>الترميز</value>
+  </data>
+  <data name="Settings_HardwareEncoding" xml:space="preserve">
+    <value>الترميز بعتاد الجهاز (تجريبي)</value>
+  </data>
+  <data name="Settings_HardwareEncodingHint.Text" xml:space="preserve">
+    <value>مُعطّل افتراضيًا. أسرع: تُرمَّز المرئيات على هذا الجهاز بعتاد الرسوميات فيه، لكن قد يعيد الخادم ترميز تلك الملفات.</value>
+  </data>
   <data name="Settings_DiagnosticsTitle.Text" xml:space="preserve">
     <value>التشخيص</value>
   </data>
