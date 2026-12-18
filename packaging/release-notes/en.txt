@@ -1,1 +1,1 @@
-Adding the same watched folder from two places at once no longer fails with an error. The folder gets one watch, and new files in it are picked up as usual.
+New: Pause new uploads. Files already uploading finish, and files that have not started wait until you resume. Press it again to carry on.
