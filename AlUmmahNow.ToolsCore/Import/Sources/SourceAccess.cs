@@ -103,7 +103,7 @@ public sealed class SourceAccess
                 if (asking.Task is { IsCompleted: false } open)
                 {
                     // What is left of its time, not a whole time again
-                    left = Answer - TimeProvider.System.GetElapsedTime(asking.Since);
+                    left = Answer - _time.GetElapsedTime(asking.Since);
                     if (left <= TimeSpan.Zero) return whenSilent;
                     answered = open;
                 }
@@ -113,7 +113,7 @@ public sealed class SourceAccess
                     mine = Task.Factory.StartNew(question, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                     // A late failure is nobody's
                     _ = mine.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-                    (asking.Task, asking.Since) = (mine, TimeProvider.System.GetTimestamp());
+                    (asking.Task, asking.Since) = (mine, _time.GetTimestamp());
                     answered = mine;
                 }
             }

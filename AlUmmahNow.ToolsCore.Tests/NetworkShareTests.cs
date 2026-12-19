@@ -710,20 +710,51 @@ public class NetworkShareReadingTests
         Assert.Equal(new[] { Network }, rig.Paths.Asked);
     }
 
+    /// <summary>A clock that only moves when the test says so (one tick is one millisecond).</summary>
+    private sealed class StepClock : TimeProvider
+    {
+        private long _ticks;
+        public override long TimestampFrequency => 1000;
+        public override long GetTimestamp() => Interlocked.Read(ref _ticks);
+        public void Advance(TimeSpan by) => Interlocked.Add(ref _ticks, (long)by.TotalMilliseconds);
+    }
+
     [Fact]
     public async Task A_question_joined_late_waits_only_for_what_is_left_of_its_time()
     {
+        // No real time passes: the clock is the test's, and the wait is recorded instead of slept
         using var answers = new ManualResetEventSlim();
-        var rig = new Rig(answer: TimeSpan.FromSeconds(4));
+        var rig = new Rig();
         rig.Paths.Silent = answers;
+        var clock = new StepClock();
+        var waits = new List<TimeSpan>();
+        var access = new SourceAccess(rig.Paths, rig.Files, clock)
+        {
+            Answer = TimeSpan.FromSeconds(4),
+            Wait = (_, left, _) =>
+            {
+                waits.Add(left);
+                return Task.CompletedTask;
+            },
+        };
         try
         {
-            var first = rig.Access.IsNetworkAsync("/y/nas/a.mp4", default);
-            await Task.Delay(TimeSpan.FromSeconds(3));
-            var asked = Stopwatch.StartNew();
-            Assert.True(await rig.Access.IsNetworkAsync("/y/nas/b.mp4", default));
-            Assert.InRange(asked.Elapsed, TimeSpan.Zero, TimeSpan.FromSeconds(3));
-            Assert.True(await first);
+            // The first question is asked, and gets its whole time
+            Assert.True(await access.IsNetworkAsync("/y/nas/a.mp4", default));
+            Assert.Equal([TimeSpan.FromSeconds(4)], waits);
+
+            // Another file on the same mount, 3 s later: it joins that question and has 1 s left
+            clock.Advance(TimeSpan.FromSeconds(3));
+            Assert.True(await access.IsNetworkAsync("/y/nas/b.mp4", default));
+            Assert.Equal([TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(1)], waits);
+
+            // Once the whole time is gone it is not waited for at all
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.True(await access.IsNetworkAsync("/y/nas/c.mp4", default));
+            Assert.Equal(2, waits.Count);
+            // All three shared the one question (it is asked on a thread of its own, so give it a moment to start)
+            await Temp.WaitUntil(() => rig.Paths.Questions >= 1, 20_000);
+            Assert.Equal(1, rig.Paths.Questions);
         }
         finally
         {
