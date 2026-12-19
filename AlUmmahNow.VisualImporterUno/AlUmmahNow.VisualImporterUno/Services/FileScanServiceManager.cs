@@ -26,6 +26,8 @@ namespace AlUmmahNow.VisualImporterUno.Services
         private readonly object _lockObject = new object();
 
         private Process? _serviceProcess;
+        private DateTimeOffset _processStartedAt;
+        private bool _processAnswered;
         private bool _isDisposed = false;
         private bool _closed;
         private ServiceHealthStatus _currentStatus = ServiceHealthStatus.Unknown;
@@ -56,6 +58,25 @@ namespace AlUmmahNow.VisualImporterUno.Services
         /// Gets whether the service is being managed by this instance: one this manager started that is still running
         /// </summary>
         public bool IsServiceManaged => ManagedProcessId != null;
+
+        /// <summary>
+        /// How long a scanner this manager started may take to answer its first health check before it is
+        /// considered stuck. It sets up its database before it listens, which can take minutes on a slow
+        /// machine (a cold SQL Server LocalDB, a first run after an update).
+        /// </summary>
+        internal static readonly TimeSpan StartupGrace = TimeSpan.FromMinutes(5);
+
+        /// <summary>True for a scanner this manager started that is still running, has not answered yet, and is inside its grace.</summary>
+        public bool IsStartingUp
+        {
+            get
+            {
+                lock (_lockObject)
+                    return StillStarting(_serviceProcess is { HasExited: false }, _processAnswered, DateTimeOffset.UtcNow - _processStartedAt);
+            }
+        }
+
+        internal static bool StillStarting(bool alive, bool answered, TimeSpan age) => alive && !answered && age < StartupGrace;
 
         public int? ManagedProcessId
         {
@@ -89,6 +110,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
             {
                 if (await IsServiceRunningAsync(cancellationToken))
                 {
+                    MarkAnswered();
                     UpdateServiceStatus(ServiceHealthStatus.Running);
                     return true;
                 }
@@ -130,6 +152,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
                         var code = process.ExitCode;
                         if (code == 2 && await IsServiceRunningAsync(cancellationToken))
                         {
+                            MarkAnswered();
                             UpdateServiceStatus(ServiceHealthStatus.Running);
                             return true;
                         }
@@ -143,6 +166,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
 
                     if (await IsServiceRunningAsync(cancellationToken))
                     {
+                        MarkAnswered();
                         UpdateServiceStatus(ServiceHealthStatus.Running);
                         return true;
                     }
@@ -159,6 +183,11 @@ namespace AlUmmahNow.VisualImporterUno.Services
                 _logger.LogError(ex, "Failed to start FileScanService");
                 return Fail("Scanner_ReasonStart", ex.Message);
             }
+        }
+
+        private void MarkAnswered()
+        {
+            lock (_lockObject) _processAnswered = true;
         }
 
         private Process StartProcess(string command, Uri uri)
@@ -190,6 +219,8 @@ namespace AlUmmahNow.VisualImporterUno.Services
             {
                 process.Start();
                 _serviceProcess = process;
+                _processStartedAt = DateTimeOffset.UtcNow;
+                _processAnswered = false;
                 process.BeginOutputReadLine();
                 process.BeginErrorReadLine();
                 if (OperatingSystem.IsWindows())
