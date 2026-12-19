@@ -17,7 +17,9 @@ public class FileScanSignalRClient : IAsyncDisposable
     private readonly string _hubUrl;
     private static readonly TimeSpan[] DefaultRetryDelays =
         [TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
-    private static readonly TimeSpan DefaultRecoveryTimeout = TimeSpan.FromSeconds(45);
+    // A scanner sets up its database before it listens; on a slow machine that takes well over 45 seconds.
+    // The budget covers four 30 second attempts and the waits between them.
+    internal static readonly TimeSpan DefaultRecoveryTimeout = TimeSpan.FromSeconds(150);
     private static readonly TimeSpan DefaultAttemptTimeout = TimeSpan.FromSeconds(30);
     private readonly TimeSpan[] _retryDelays;
     private readonly TimeSpan _recoveryTimeout;
@@ -307,7 +309,9 @@ public class FileScanSignalRClient : IAsyncDisposable
             if (IsStopping(intent) || IsConnected) return IsConnected;
             var retry = _status == ServiceStatus.NotAvailable;
             PublishServiceStatus(retry ? ServiceStatus.Reconnecting : ServiceStatus.Starting);
-            if (retry && _manager is { } manager &&
+            // A scanner that is still starting after the last wait is waited for again, not killed: ending it
+            // would restart its database setup from the beginning, so a slow start could never finish.
+            if (retry && _manager is { IsStartingUp: false } manager &&
                 !await manager.StopServiceAsync(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3)))
             {
                 if (!IsStopping(intent))

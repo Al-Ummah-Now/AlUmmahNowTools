@@ -254,6 +254,32 @@ public sealed class ScannerRecoveryTests
         Assert.Empty(reports);
     }
 
+    [Fact]
+    public void A_scanner_that_has_not_answered_yet_is_waited_for_inside_its_grace_and_not_after()
+    {
+        var grace = FileScanServiceManager.StartupGrace;
+        Assert.True(FileScanServiceManager.StillStarting(alive: true, answered: false, age: TimeSpan.FromSeconds(50)));
+        Assert.True(FileScanServiceManager.StillStarting(alive: true, answered: false, age: grace - TimeSpan.FromSeconds(1)));
+        Assert.False(FileScanServiceManager.StillStarting(alive: true, answered: false, age: grace));
+        // One that answered before and hangs now is stuck, not starting; a dead one is not starting either
+        Assert.False(FileScanServiceManager.StillStarting(alive: true, answered: true, age: TimeSpan.FromSeconds(50)));
+        Assert.False(FileScanServiceManager.StillStarting(alive: false, answered: false, age: TimeSpan.FromSeconds(50)));
+    }
+
+    [Fact]
+    public async Task A_manager_that_started_nothing_is_not_starting_up()
+    {
+        await using var manager = new FileScanServiceManager(NullLogger<FileScanServiceManager>.Instance);
+        Assert.False(manager.IsStartingUp);
+    }
+
+    [Fact]
+    public void Recovery_budget_covers_a_slow_scanner_start_over_all_four_attempts()
+    {
+        // A scanner's database setup has taken over a minute on a slow machine (recovery timeouts while starting it)
+        Assert.True(FileScanSignalRClient.DefaultRecoveryTimeout >= TimeSpan.FromSeconds(120));
+    }
+
     private static Task AfterReconnect(FileScanSignalRClient scanner)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
