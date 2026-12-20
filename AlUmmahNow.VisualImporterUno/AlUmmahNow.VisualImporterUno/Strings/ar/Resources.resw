@@ -1191,6 +1191,21 @@
   <data name="Approve_Fps" xml:space="preserve">
     <value>{0} إطار في الثانية</value>
   </data>
+  <data name="Approve_Fps_One" xml:space="preserve">
+    <value>إطار واحد في الثانية</value>
+  </data>
+  <data name="Approve_Fps_Two" xml:space="preserve">
+    <value>إطاران في الثانية</value>
+  </data>
+  <data name="Approve_Fps_Few" xml:space="preserve">
+    <value>{0} إطارات في الثانية</value>
+  </data>
+  <data name="Approve_Fps_Many" xml:space="preserve">
+    <value>{0} إطارًا في الثانية</value>
+  </data>
+  <data name="Approve_Fps_Other" xml:space="preserve">
+    <value>{0} إطار في الثانية</value>
+  </data>
   <data name="Approve_Kbps" xml:space="preserve">
     <value>{0} كيلوبت في الثانية</value>
   </data>
@@ -3610,10 +3625,10 @@
     <value>فشلت المحاولة {0} من {1}، وستُعاد بعد قليل</value>
   </data>
   <data name="SocialJob_failed" xml:space="preserve">
-    <value>توقفت بعد {0} من {1} محاولات. «أعِد المحاولة» يشغّلها مرة أخرى</value>
+    <value>توقفت بعد المحاولة {0} من {1}. «أعِد المحاولة» يشغّلها مرة أخرى</value>
   </data>
   <data name="SocialJob_failedQuiet" xml:space="preserve">
-    <value>توقفت بعد {0} من {1} محاولات</value>
+    <value>توقفت بعد المحاولة {0} من {1}</value>
   </data>
   <data name="SocialJob_succeededAt" xml:space="preserve">
     <value>انتهت {0}</value>

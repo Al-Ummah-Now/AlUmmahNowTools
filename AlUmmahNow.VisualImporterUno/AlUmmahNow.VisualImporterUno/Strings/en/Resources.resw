@@ -1203,6 +1203,21 @@
   <data name="Approve_Fps" xml:space="preserve">
     <value>{0} frames a second</value>
   </data>
+  <data name="Approve_Fps_One" xml:space="preserve">
+    <value>{0} frame a second</value>
+  </data>
+  <data name="Approve_Fps_Two" xml:space="preserve">
+    <value>{0} frames a second</value>
+  </data>
+  <data name="Approve_Fps_Few" xml:space="preserve">
+    <value>{0} frames a second</value>
+  </data>
+  <data name="Approve_Fps_Many" xml:space="preserve">
+    <value>{0} frames a second</value>
+  </data>
+  <data name="Approve_Fps_Other" xml:space="preserve">
+    <value>{0} frames a second</value>
+  </data>
   <data name="Approve_Kbps" xml:space="preserve">
     <value>{0} kilobits a second</value>
   </data>
@@ -3193,10 +3208,10 @@ Try again.</value>
     <value>Attempt {0} of {1} failed. It tries again shortly</value>
   </data>
   <data name="SocialJob_failed" xml:space="preserve">
-    <value>Stopped after {0} of {1} attempts. “Retry” runs it once more</value>
+    <value>Stopped after attempt {0} of {1}. “Retry” runs it once more</value>
   </data>
   <data name="SocialJob_failedQuiet" xml:space="preserve">
-    <value>Stopped after {0} of {1} attempts</value>
+    <value>Stopped after attempt {0} of {1}</value>
   </data>
   <data name="SocialJob_succeededAt" xml:space="preserve">
     <value>Finished {0}</value>
