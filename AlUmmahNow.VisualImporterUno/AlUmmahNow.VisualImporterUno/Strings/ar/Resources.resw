@@ -4409,7 +4409,7 @@
     <value>يستخدم برنامج آخر اتصال فاحص المجلدات.</value>
   </data>
   <data name="Scanner_ReasonDatabase" xml:space="preserve">
-    <value>تعذّر على الفاحص تحديث قاعدة بياناته.</value>
+    <value>تعذّر على فاحص المجلدات فتح قاعدة بياناته على هذا الجهاز. تأكّد من وجود مساحة فارغة على القرص، ثم أعد المحاولة.</value>
   </data>
   <data name="Scanner_ReasonAddress" xml:space="preserve">
     <value>تعذّر الوصول إلى عنوان الفاحص المحدّد.</value>

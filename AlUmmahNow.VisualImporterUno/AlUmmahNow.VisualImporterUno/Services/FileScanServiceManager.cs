@@ -10,6 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Linq;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 
 namespace AlUmmahNow.VisualImporterUno.Services
 {
@@ -28,6 +29,9 @@ namespace AlUmmahNow.VisualImporterUno.Services
         private Process? _serviceProcess;
         private DateTimeOffset _processStartedAt;
         private bool _processAnswered;
+        /// <summary>The last lines the running scanner wrote to its error output, scrubbed (<see cref="ScrubErrorLine"/>)</summary>
+        private readonly Queue<string> _errorTail = new();
+        internal const int ErrorTailLines = 3;
         private bool _isDisposed = false;
         private bool _closed;
         private ServiceHealthStatus _currentStatus = ServiceHealthStatus.Unknown;
@@ -150,6 +154,9 @@ namespace AlUmmahNow.VisualImporterUno.Services
                     {
                         // A concurrent launch may win the bind. Only adopt it if it is actually a scanner.
                         var code = process.ExitCode;
+                        // Let its error output finish arriving: it says why it ended
+                        try { await process.WaitForExitAsync(cancellationToken).WaitAsync(TimeSpan.FromSeconds(2), cancellationToken); }
+                        catch (TimeoutException) { }
                         if (code == 2 && await IsServiceRunningAsync(cancellationToken))
                         {
                             MarkAnswered();
@@ -161,7 +168,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
                             2 => "Scanner_ReasonPort",
                             4 => "Scanner_ReasonDatabase",
                             _ => "Scanner_ReasonExited"
-                        }, $"Scanner process exited with code {code}");
+                        }, ExitDetail(code, ErrorTail()));
                     }
 
                     if (await IsServiceRunningAsync(cancellationToken))
@@ -183,6 +190,29 @@ namespace AlUmmahNow.VisualImporterUno.Services
                 _logger.LogError(ex, "Failed to start FileScanService");
                 return Fail("Scanner_ReasonStart", ex.Message);
             }
+        }
+
+        /// <summary>What the error report says about a scanner that ended: its exit code and its last error lines.</summary>
+        internal static string ExitDetail(int code, IReadOnlyCollection<string> errorTail) =>
+            errorTail.Count == 0
+                ? $"Scanner process exited with code {code}"
+                : $"Scanner process exited with code {code}; stderr: {string.Join(" | ", errorTail)}";
+
+        private static readonly Regex PathLike = new(
+            @"[A-Za-z]:[\\/][^\s'""]*|\\\\[^\s'""]+|~?(?<![\w.:])/[^\s'""]+",
+            RegexOptions.Compiled | RegexOptions.CultureInvariant);
+        private static readonly Regex Quoted = new(@"'[^']*'|""[^""]*""", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+        /// <summary>A scanner error line fit for an error report: no paths and no quoted names, at most 200 characters.</summary>
+        internal static string ScrubErrorLine(string line)
+        {
+            var scrubbed = Quoted.Replace(PathLike.Replace(line.Trim(), "<path>"), "<text>");
+            return scrubbed.Length <= 200 ? scrubbed : scrubbed[..200] + "…";
+        }
+
+        private string[] ErrorTail()
+        {
+            lock (_errorTail) return _errorTail.ToArray();
         }
 
         private void MarkAnswered()
@@ -215,6 +245,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
             process.OutputDataReceived += OnServiceOutputReceived;
             process.ErrorDataReceived += OnServiceErrorReceived;
             process.Exited += OnServiceExited;
+            lock (_errorTail) _errorTail.Clear();
             try
             {
                 process.Start();
@@ -583,6 +614,13 @@ namespace AlUmmahNow.VisualImporterUno.Services
             if (!string.IsNullOrEmpty(e.Data))
             {
                 _logger.LogWarning("FileScanService Error: {Error}", e.Data);
+                if (!ReferenceEquals(sender, Volatile.Read(ref _serviceProcess))) return;
+                var line = ScrubErrorLine(e.Data);
+                lock (_errorTail)
+                {
+                    if (_errorTail.Count == ErrorTailLines) _errorTail.Dequeue();
+                    _errorTail.Enqueue(line);
+                }
             }
         }
 

@@ -112,9 +112,37 @@ DELETE FROM ranked WHERE rn > 1;",
                 .Concat(WatchesAndApprovalsUnique)
                 .Concat(ScannedVideoFilesRowVersion);
 
-        /// <summary>Creates the database if needed and applies every upgrade step (SQL Server only).</summary>
+        /// <summary>
+        /// Tools and the scanner both set the file up when they start, and on a new file they can at the same moment.
+        /// The write lock is taken before looking for tables, so the second one waits and then finds them instead of
+        /// failing on "table already exists" (which ends the scanner with code 4).
+        /// </summary>
+        private static async Task EnsureSqliteCreatedAsync(ImportDbContext db, CancellationToken ct)
+        {
+            await db.Database.OpenConnectionAsync(ct);
+            try
+            {
+                // Readers do not block the writer across the two processes. Kept in the file.
+                await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", ct);
+                await using var setup = await db.Database.BeginTransactionAsync(ct); // BEGIN IMMEDIATE
+                await db.Database.EnsureCreatedAsync(ct);
+                await setup.CommitAsync(ct);
+            }
+            finally
+            {
+                await db.Database.CloseConnectionAsync();
+            }
+        }
+
+        /// <summary>Creates the database if needed and applies every upgrade step (SQL Server only; a SQLite file
+        /// gets the whole current model when it is created, see <see cref="ImportDbConnection"/>).</summary>
         public static async Task EnsureUpToDateAsync(ImportDbContext db, CancellationToken ct = default)
         {
+            if (db.Database.IsSqlite())
+            {
+                await EnsureSqliteCreatedAsync(db, ct);
+                return;
+            }
             await db.Database.EnsureCreatedAsync(ct);
             if (!db.Database.IsSqlServer())
             {

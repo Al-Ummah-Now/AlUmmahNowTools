@@ -282,7 +282,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
         private void ResetScannerToDefaults()
         {
             FileScanServiceUrl = "http://localhost:5000";
-            DatabaseConnectionString = "Server=(localdb)\\MSSQLLocalDB;Database=AlUmmahNowFileScan;Trusted_Connection=true;MultipleActiveResultSets=true;TrustServerCertificate=true";
+            DatabaseConnectionString = "";
             ServiceExecutablePath = "";
             AutoStartService = true;
             TestResults = "";
@@ -334,8 +334,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
                 }
                 
                 // Always load database connection from configuration (security sensitive)
-                DatabaseConnectionString = _configuration.GetConnectionString("DefaultConnection") ?? 
-                    "Server=(localdb)\\MSSQLLocalDB;Database=AlUmmahNowFileScan;Trusted_Connection=true;MultipleActiveResultSets=true;TrustServerCertificate=true";
+                DatabaseConnectionString = _configuration.GetConnectionString("DefaultConnection") ?? "";
             }
             catch (Exception ex)
             {

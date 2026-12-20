@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Configuration.Json;
 using Microsoft.Extensions.DependencyInjection;
@@ -214,6 +215,71 @@ public sealed class FileScanServiceStartupTests : IDisposable
         var appSettings = builder.Configuration.Sources.OfType<JsonConfigurationSource>()
             .Single(source => source.Path == "appsettings.json");
         Assert.False(appSettings.ReloadOnChange);
+    }
+
+    /// <summary>
+    /// The scanner's real database setup, with the settings it ships with. It used to point at a SQL Server on
+    /// localhost that a desktop does not have: setup threw, the scanner exited with code 4 on every start, and
+    /// recovery could only repeat that (production "Scanner process exited with code 4").
+    /// </summary>
+    [Fact]
+    public async Task RealStartupPath_WithShippedSettings_SetsUpItsDatabaseWithoutSqlServer()
+    {
+        var dataDirectory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var (builder, port) = FileScanProgram.CreateSignalRBuilder([],
+                config =>
+                {
+                    // The settings file the scanner ships with, in place of this test project's own
+                    var sources = ((IConfigurationManager)config).Sources;
+                    foreach (var own in sources.OfType<JsonConfigurationSource>().Where(s => s.Path == "appsettings.json").ToList())
+                        sources.Remove(own);
+                    config.AddJsonFile(ShippedScannerSettings(), optional: false, reloadOnChange: false);
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        [ImportDbConnection.DataDirectoryKey] = dataDirectory.FullName,
+                    });
+                },
+                registerBackgroundWorkers: false);
+            builder.Configuration.GetConnectionString("DefaultConnection").Should().BeNull();
+            builder.Logging.ClearProviders();
+            await using var app = FileScanProgram.BuildSignalRApp(builder, port);
+
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ImportDbContext>();
+                await ImportDbSchema.EnsureUpToDateAsync(db, timeout.Token);
+                db.ScanSessions.Add(new ScanSession { RootPath = "root", Name = "first" });
+                await db.SaveChangesAsync(timeout.Token);
+            }
+
+            // A second start (the next launch) opens the same database and keeps what the first one wrote.
+            using (var scope = app.Services.CreateScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<ImportDbContext>();
+                await ImportDbSchema.EnsureUpToDateAsync(db, timeout.Token);
+                (await db.ScanSessions.CountAsync(timeout.Token)).Should().Be(1);
+            }
+
+            File.Exists(Path.Combine(dataDirectory.FullName, ImportDbConnection.FileName)).Should().BeTrue();
+        }
+        finally
+        {
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+            dataDirectory.Delete(recursive: true);
+        }
+    }
+
+    private static string ShippedScannerSettings()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir != null; dir = dir.Parent)
+        {
+            var settings = Path.Combine(dir.FullName, "AlUmmahNow.FileScanService", "appsettings.json");
+            if (File.Exists(settings)) return settings;
+        }
+        throw new FileNotFoundException("The scanner's appsettings.json was not found above the test output");
     }
 
     [Fact]
