@@ -1,4 +1,1 @@
-On the Video tools page, the install instructions now come before the program locations, so Save locations is the last thing on the page.
 When you switch between Production, Stage and QA, every page now opens again for the one you chose. Before, a page of the previous one could stay on screen.
-A new channel's description can be in one language; the other is optional.
-An upload that waited a long time in the queue no longer fails with "The server says this upload is complete": the app opens the video again and finishes the upload on its own.
