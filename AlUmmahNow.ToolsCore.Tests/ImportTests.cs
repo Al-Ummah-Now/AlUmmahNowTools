@@ -722,7 +722,7 @@ public class ImportApiClientTests
     }
 
     [Fact]
-    public async Task Omits_optional_description_fields_when_both_are_empty()
+    public async Task Sends_a_description_in_one_language_as_it_is_and_omits_empty_ones()
     {
         string? captured = null;
         var handler = new FakeHandler
@@ -741,8 +741,14 @@ public class ImportApiClientTests
         Assert.False(body.ContainsKey("descriptionLocalized"));
         Assert.False(body.ContainsKey("handle"));
 
-        await Assert.ThrowsAsync<ArgumentException>(() => api.CreateChannelAsync("Seerah", "السيرة", null, "English only", null));
-        await Assert.ThrowsAsync<ArgumentException>(() => api.CreateChannelAsync("Seerah", "السيرة", null, null, "عربي فقط"));
+        // One language goes as the plain description: admin-api refuses a descriptionLocalized without both
+        foreach (var (en, ar, sent) in new[] { ("English only", (string?)null, "English only"), (null, " عربي فقط ", "عربي فقط") })
+        {
+            await api.CreateChannelAsync("Seerah", "السيرة", null, en, ar);
+            body = JsonNode.Parse(captured!)!.AsObject();
+            Assert.Equal(sent, body["description"]!.GetValue<string>());
+            Assert.False(body.ContainsKey("descriptionLocalized"));
+        }
     }
 
     [Fact]
@@ -786,7 +792,7 @@ public class ImportApiClientTests
     }
 
     [Fact]
-    public void ChannelValidation_requires_both_languages_for_name_and_paired_descriptions()
+    public void ChannelValidation_requires_both_languages_for_the_name_and_takes_a_description_in_one()
     {
         var empty = ChannelValidation.Validate("", "", null, null);
         Assert.True(empty.HasErrors);
@@ -804,14 +810,14 @@ public class ImportApiClientTests
         Assert.Null(arOnly.NameAr);
 
         var halfDesc = ChannelValidation.Validate("Fiqh", "الفقه", "English only", "");
-        Assert.True(halfDesc.HasErrors);
-        Assert.Null(halfDesc.DescriptionEn);
-        Assert.Equal("required_pair", halfDesc.DescriptionAr);
+        Assert.False(halfDesc.HasErrors);
 
         var halfDescAr = ChannelValidation.Validate("Fiqh", "الفقه", "", "وصف فقط");
-        Assert.True(halfDescAr.HasErrors);
-        Assert.Equal("required_pair", halfDescAr.DescriptionEn);
-        Assert.Null(halfDescAr.DescriptionAr);
+        Assert.False(halfDescAr.HasErrors);
+
+        var tooLongAlone = ChannelValidation.Validate("Fiqh", "الفقه", "", new string('و', 5001));
+        Assert.Equal("too_long", tooLongAlone.DescriptionAr);
+        Assert.Null(tooLongAlone.DescriptionEn);
 
         var tooLong = ChannelValidation.Validate(new string('a', 101), "الفقه", new string('b', 5001), "وصف");
         Assert.Equal("too_long", tooLong.NameEn);
