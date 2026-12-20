@@ -1,1 +1,1 @@
-The folder scanner now starts on every computer. It kept its records in a database server that most computers don’t have, so it stopped as it started and tried again until it gave up with “The scanner could not update its database.” It now keeps them in a file in the Tools folder on this computer, with nothing to install.
+On the Video tools page, the install instructions now come before the program locations, so Save locations is the last thing on the page.
