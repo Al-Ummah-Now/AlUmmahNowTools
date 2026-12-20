@@ -54,6 +54,15 @@ public sealed class HashStep : IImportStep
 }
 
 /// <summary>
+/// The server answered "Upload already completed" to a PATCH while it holds only part of the file and the video is not
+/// processing: the upload step opens the item again, once, and goes on. <see cref="Conflict"/> is the answer itself.
+/// </summary>
+internal sealed class UploadNotTakenException(TusException conflict) : Exception(conflict.Message, conflict)
+{
+    public TusException Conflict { get; } = conflict;
+}
+
+/// <summary>
 /// Opens the file on admin-api (a new video for the channel, or the unfinished one of this same file), sends the
 /// renditions encoded here (TA-12; the server takes them only before the original completes), sends the file over TUS
 /// from where the server has it, and marks it uploaded. A file the channel already has is skipped.
@@ -119,6 +128,13 @@ public sealed class UploadStep : IImportStep
                 if (reopened) throw;
                 reopened = true;
                 context.Log(LogLevel.Warning, "session_ended", "The upload session ended; opening it again");
+                if (!await OpenAsync(_api, _tusEndpoint, item, context, ct, recovering: true).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
+            }
+            catch (UploadNotTakenException refused)
+            {
+                if (reopened) throw refused.Conflict;
+                reopened = true;
+                context.Log(LogLevel.Warning, "upload_not_taken", "The server stopped taking this upload before it was complete; opening it again");
                 if (!await OpenAsync(_api, _tusEndpoint, item, context, ct, recovering: true).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
             }
         }
@@ -282,10 +298,18 @@ public sealed class UploadStep : IImportStep
             {
                 (offset, reconciled) = await _tus.PatchWithOffsetAsync(url, token, part, offset, ct).ConfigureAwait(false);
             }
+            catch (TusException conflict) when (conflict.Status == 409 && conflict.Code == "upload_completed")
+            {
+                if (await AlreadyUploadedAsync(item, context, ct).ConfigureAwait(false)) return;
+                // HEAD has fewer bytes than the file, the video is not processing, and the server takes no more: the video
+                // stopped waiting for them (api-videos marks one that waited a day for its first byte, or stalled, as failed).
+                // Asking it again does not change that; opening the item again sets it back to uploading, on this upload.
+                item.UploadPatchPending = false;
+                context.Save();
+                throw new UploadNotTakenException(conflict);
+            }
             catch (TusException conflict) when (conflict.Status == 409 && corrections < 2)
             {
-                if (conflict.Code == "upload_completed" && await AlreadyUploadedAsync(item, context, ct).ConfigureAwait(false))
-                    return;
                 offset = await ConfirmOffsetAsync(url, token, offset, mayBeWriting: true, ct).ConfigureAwait(false);
                 reconciled = true;
             }

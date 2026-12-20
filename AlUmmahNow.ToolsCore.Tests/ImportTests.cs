@@ -489,6 +489,10 @@ internal sealed class FakeServer : HttpMessageHandler
     public long? RewindTo;
     public int? CompletedHeadStatus;
     public int? CompletedPatchStatus;
+    /// <summary>From this offset the video is failed (api-videos' sweep): PATCH answers "Upload already completed" until the item is opened again</summary>
+    public long? FailedAt;
+    public bool StaysFailed;
+    private bool _failed;
     public Action? BeforeHead;
     public Func<long, Action, CancellationToken, Task>? BeforePatch;
     /// <summary>Answer this to every DELETE</summary>
@@ -517,13 +521,15 @@ internal sealed class FakeServer : HttpMessageHandler
                 return Json(HttpStatusCode.Conflict, "{\"success\":false,\"code\":\"already_imported\",\"error\":\"x\",\"item\":{\"id\":\"item-old\",\"batchId\":\"b0\",\"videoId\":\"vid-old\",\"state\":\"uploaded\",\"error\":null}}");
             }
             OpenCount++;
+            // Opening again sets the video back to uploading (api-videos' reuseFields)
+            if (!StaysFailed) _failed = false;
             // The second opening resumes: the earlier proxy upload goes on
             var resume = OpenCount > 1 && Uploads.Count > 0 ? ",\"tusUploadId\":\"" + Uploads.Keys.First() + "\",\"reused\":true" : "";
             return Json(HttpStatusCode.Created, "{\"success\":true,\"result\":{\"item\":{\"id\":\"item-1\",\"batchId\":\"b1\",\"videoId\":\"vid-1\",\"state\":\"initiated\",\"error\":null},\"upload\":{\"videoId\":\"vid-1\",\"tusSessionId\":\"sess-" + OpenCount + "\",\"chunkSize\":1000,\"resumable\":true" + resume + "}}}");
         }
         if (path == "/api/content/videos/vid-1")
         {
-            var status = Uploads.Values.Any(up => up.Data.Length == up.Length) ? "processing" : "uploading";
+            var status = _failed ? "failed" : Uploads.Values.Any(up => up.Data.Length == up.Length) ? "processing" : "uploading";
             return Json(HttpStatusCode.OK, $$$"""{"success":true,"result":{"status":"{{{status}}}","isDeleted":false}}""");
         }
         if (path.EndsWith("/uploaded"))
@@ -589,6 +595,8 @@ internal sealed class FakeServer : HttpMessageHandler
                     if (ForgetExpiredUpload) Uploads.Remove(id);
                     return new HttpResponseMessage(HttpStatusCode.NotFound);
                 }
+                if (FailedAt is { } failedAt && offset >= failedAt && OpenCount == 1) _failed = true;
+                if (_failed) return Json(HttpStatusCode.Conflict, "{\"error\":\"Upload already completed\"}");
                 if (offset != up.Data.Length) return new HttpResponseMessage(HttpStatusCode.Conflict);
                 var chunk = await request.Content!.ReadAsByteArrayAsync(ct);
                 var lost = LoseAt == offset;
@@ -1055,6 +1063,42 @@ public class UploadStepTests
         Assert.Equal(StepResult.Done, await Step(server).RunAsync(item, new RecordingContext(), default));
         Assert.Equal(File.ReadAllBytes(path), Assert.Single(server.Uploads).Value.Data.ToArray());
         Assert.Equal(4, server.Calls.Count(c => c.Method == "PATCH"));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1000)]
+    public async Task A_video_failed_while_it_waited_is_opened_again_and_the_upload_goes_on(long at)
+    {
+        // The server refused every PATCH with "Upload already completed" while HEAD had less than the file
+        var server = new FakeServer { FailedAt = at };
+        var (item, path) = Item(2500);
+        var context = new RecordingContext();
+
+        Assert.Equal(StepResult.Done, await Step(server).RunAsync(item, context, default));
+
+        Assert.Equal(2, server.OpenCount);
+        Assert.Single(server.Calls, c => c is { Method: "POST", Path: "/api/videos/tus" });
+        Assert.Equal(File.ReadAllBytes(path), Assert.Single(server.Uploads).Value.Data.ToArray());
+        Assert.Contains(context.Lines, l => l.Code == "upload_not_taken");
+        Assert.DoesNotContain(context.Lines, l => l.Code == "upload_restarted");
+        Assert.Contains("item-1", server.Uploaded);
+    }
+
+    [Fact]
+    public async Task A_video_still_failed_after_opening_again_is_left_for_a_queue_retry()
+    {
+        var server = new FakeServer { FailedAt = 1000, StaysFailed = true };
+        var (item, _) = Item(2500);
+
+        var error = await Assert.ThrowsAsync<TusException>(() => Step(server).RunAsync(item, new RecordingContext(), default));
+
+        Assert.Equal("upload_completed", error.Code);
+        Assert.True(ImportQueue.IsRetryable(error));
+        Assert.Equal(2, server.OpenCount);
+        Assert.Equal(1000, item.UploadOffset);
+        Assert.False(item.UploadPatchPending);
+        Assert.Empty(server.Uploaded);
     }
 
     [Theory]
