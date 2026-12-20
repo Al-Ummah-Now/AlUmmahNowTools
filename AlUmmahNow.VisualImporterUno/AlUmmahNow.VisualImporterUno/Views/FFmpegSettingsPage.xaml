@@ -69,7 +69,22 @@
                 </Border>
             </shell:TileGrid>
 
-            <!-- Where they are -->
+            <!-- Installing them -->
+            <Border Style="{StaticResource ToolsCard}">
+                <StackPanel Spacing="12">
+                    <TextBlock x:Uid="Video_InstallTitle" Text="Installing them" Style="{StaticResource ToolsCardTitle}" />
+                    <TextBlock x:Uid="Video_InstallBody" Text="Both programs come in one free package. Run this in a terminal, then choose Find automatically." Style="{StaticResource ToolsBody}" />
+                    <Border Style="{StaticResource ToolsInsetCard}">
+                        <TextBlock Text="{x:Bind ViewModel.InstallationInstructions, Mode=OneWay}" FlowDirection="LeftToRight" HorizontalAlignment="Left" IsTextSelectionEnabled="True"
+                                   FontFamily="Menlo, Consolas, monospace" FontSize="13" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                    </Border>
+                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" NavigateUri="https://ffmpeg.org/download.html">
+                        <TextBlock x:Uid="Video_Website" Text="Other ways to install" />
+                    </HyperlinkButton>
+                </StackPanel>
+            </Border>
+
+            <!-- Where they are. Last, because Save ends the page: nothing goes below it. -->
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="14">
                     <TextBlock x:Uid="Video_LocationsTitle" Text="Program locations" Style="{StaticResource ToolsCardTitle}" />
@@ -100,25 +115,10 @@
                             </Button>
                         </Grid>
                     </StackPanel>
+                    <shell:LinesText x:Name="SaveStatus" TextStyle="{StaticResource ToolsMuted}" Visibility="Collapsed" />
                     <Button Style="{StaticResource ToolsPrimaryButton}" Click="SavePathsButton_Click">
                         <TextBlock x:Uid="Video_Save" Text="Save locations" />
                     </Button>
-                    <shell:LinesText x:Name="SaveStatus" TextStyle="{StaticResource ToolsMuted}" Visibility="Collapsed" />
-                </StackPanel>
-            </Border>
-
-            <!-- Installing them -->
-            <Border Style="{StaticResource ToolsCard}">
-                <StackPanel Spacing="12">
-                    <TextBlock x:Uid="Video_InstallTitle" Text="Installing them" Style="{StaticResource ToolsCardTitle}" />
-                    <TextBlock x:Uid="Video_InstallBody" Text="Both programs come in one free package. Run this in a terminal, then choose Find automatically." Style="{StaticResource ToolsBody}" />
-                    <Border Style="{StaticResource ToolsInsetCard}">
-                        <TextBlock Text="{x:Bind ViewModel.InstallationInstructions, Mode=OneWay}" FlowDirection="LeftToRight" HorizontalAlignment="Left" IsTextSelectionEnabled="True"
-                                   FontFamily="Menlo, Consolas, monospace" FontSize="13" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
-                    </Border>
-                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" NavigateUri="https://ffmpeg.org/download.html">
-                        <TextBlock x:Uid="Video_Website" Text="Other ways to install" />
-                    </HyperlinkButton>
                 </StackPanel>
             </Border>
         </StackPanel>

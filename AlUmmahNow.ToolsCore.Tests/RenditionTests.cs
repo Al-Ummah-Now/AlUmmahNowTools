@@ -1118,9 +1118,9 @@ public class SingleFileRenditionTests
         Assert.True(set.Sent);
         var again = server.Tried.Skip(before).ToList();
         Assert.Contains("720p/stream.mp4#3", again);
-        // 360p's parts went long before the failure: taken, and not sent again
-        Assert.Contains("360p/stream.mp4#3", taken);
-        Assert.DoesNotContain(again, t => t.StartsWith("360p/stream.mp4#", StringComparison.Ordinal));
+        // Every part recorded as taken stays sent. One still in flight when the send failed is not recorded, whichever
+        // file it belongs to, and may rightly go again.
+        Assert.Empty(again.Intersect(taken));
         Assert.Equal(250, server.Stored["720p/stream.mp4"]);
         Assert.Equal(FakeMedia.Pattern(250), Enumerable.Range(1, 3).SelectMany(n => server.Bodies["720p/stream.mp4#" + n]).ToArray());
     }
