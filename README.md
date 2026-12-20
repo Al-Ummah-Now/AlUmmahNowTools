@@ -48,7 +48,7 @@ Arabic text uses the bundled IBM Plex Sans Arabic (SIL Open Font License, `Asset
 
 ## Brands
 
-One app serves every brand of the platform. `brands/brands.json` is a checked copy of AlUmmahNow's `packages/tenancy/brands.json` (never edit it: `node scripts/brands.mjs sync <commit>`), and `brands/<id>/tools.json` has this app's sign-in client per environment; a brand without one is not offered. Each brand has its own sign-in, queue, work files, settings and folder scanner records, under `aun-tenants/<id>/`; Al Ummah Now's stay where they always were. Choosing a brand stays hidden (`ToolsBrands.ChooserApproved`) until its design is approved.
+One app serves every brand of the platform. `brands/brands.json` is a checked copy of AlUmmahNow's `packages/tenancy/brands.json` (never edit it: `node scripts/brands.mjs sync <commit>`), and `brands/<id>/tools.json` has this app's sign-in client per environment; a brand without one is not offered. Each brand has its own sign-in (aun-core's `AuthManager.ForTenant`, which refuses another brand's token or saved session), queue, work files, settings and folder scanner records, under `aun-tenants/<id>/`; Al Ummah Now's stay where they always were. Choosing a brand stays hidden (`ToolsBrands.ChooserApproved`) until its design is approved.
 
 ## Caption languages on import
 

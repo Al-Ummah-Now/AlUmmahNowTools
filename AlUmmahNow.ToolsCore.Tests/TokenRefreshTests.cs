@@ -359,7 +359,7 @@ public class TokenRefreshTests
         }
 
         // Genuine sign-out (null, Unauthorized, or HTTP 401) still produces non-retryable 401 signed_out
-        auth.TokenError = new AunException.Unauthorized("invalid_grant");
+        auth.TokenError = new AunException.Unauthorized(null, "invalid_grant");
         var unauth = await Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1", "ar", ["en"]));
         Assert.Equal(401, unauth.Status);
         Assert.Equal("signed_out", unauth.Code);
@@ -414,7 +414,7 @@ public class TokenRefreshTests
         var rejectedAuth = new FakeAuth
         {
             Saved = new ToolsAccount("usr_1", "staff@example.org", "Staff"),
-            TokenError = new AunException.Unauthorized("invalid_grant"),
+            TokenError = new AunException.Unauthorized(null, "invalid_grant"),
         };
         using var rejectedSession = new ToolsSession(
             ToolsEnvironment.Qa,
@@ -665,7 +665,8 @@ public class TokenRefreshTests
         finally
         {
             serverCts.Cancel();
-            listener.Stop();
+            // Close, not Stop: a Stop then a Dispose listens on the port again for a moment, and fails when another test has it
+            listener.Close();
             await serverTask;
         }
     }
@@ -880,7 +881,8 @@ public class TokenRefreshTests
             releaseRevoke.TrySetResult();
             releaseToken.TrySetResult();
             serverCts.Cancel();
-            listener.Stop();
+            // Close, not Stop: a Stop then a Dispose listens on the port again for a moment, and fails when another test has it
+            listener.Close();
             await serverTask;
         }
     }
@@ -1216,7 +1218,8 @@ public class TokenRefreshTests
         finally
         {
             serverCts.Cancel();
-            listener.Stop();
+            // Close, not Stop: a Stop then a Dispose listens on the port again for a moment, and fails when another test has it
+            listener.Close();
             await serverTask;
         }
     }

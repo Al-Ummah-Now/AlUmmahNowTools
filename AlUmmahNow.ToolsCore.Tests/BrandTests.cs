@@ -130,98 +130,117 @@ public class BrandTests
         Assert.Throws<InvalidDataException>(() => Parse(Entry("default", "main.test"), Entry("testbrand", "main.test")));
     }
 
-    [Theory]
-    [InlineData("default", "{}", true)]
-    [InlineData("testbrand", "{}", false)]
-    [InlineData("testbrand", "{\"tenant_id\":\"testbrand\"}", true)]
-    [InlineData("default", "{\"tenant_id\":\"testbrand\"}", false)]
-    [InlineData("default", "{\"properties\":{\"tenantId\":\"default\"}}", true)]
-    [InlineData("default", "{\"tenant_id\":\"default\",\"properties\":{\"tenantId\":\"testbrand\"}}", false)]
-    [InlineData("default", "{\"tenant_id\":7}", false)]
-    public void A_token_is_of_the_brand_it_names(string brand, string claims, bool belongs) =>
-        Assert.Equal(belongs, BrandToken.Belongs(brand, Jwt(claims)));
+    /// <summary>Al Ummah Now's token from before there were brands: it names none.</summary>
+    private const string OldToken = "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c3JfMSIsInByb3BlcnRpZXMiOnsiaWQiOiJ1c3JfMSIsImVtYWlsIjoic3RhZmZAZXhhbXBsZS5vcmciLCJyb2xlcyI6WyJhZG1pbiJdfSwiZXhwIjo0MTAyNDQ0ODAwfQ.c2ln";
 
-    [Fact]
-    public void A_token_that_is_not_a_jwt_is_Al_Ummah_Nows() =>
-        Assert.Equal((true, false, true), (BrandToken.Belongs("default", "opaque"), BrandToken.Belongs("testbrand", "opaque"), BrandToken.Belongs("default", "a.%%.c")));
-
-    private static ToolsSession Session(ToolsEnvironment environment, FakeAuth auth, FakeHandler? handler = null) =>
-        new(environment, auth, new AdminApiClient(environment.AdminApi, handler ?? new FakeHandler()), new FakeBrowser { Behaviour = FakeBrowser.Redirects() }, ("ok", "ok"));
-
-    [Fact]
-    public async Task Signing_in_with_another_brands_token_fails_and_keeps_nothing()
+    /// <summary>Byte for byte what Core 0.4.0-rc.7, the core of every install so far, saved for a sign-in to a local test server.</summary>
+    private static MemorySecureStore Saved(string token = OldToken, string keys = "")
     {
-        var auth = new FakeAuth { Token = Jwt("{\"tenant_id\":\"default\"}") };
-        var handler = new FakeHandler();
-        using var session = Session(Other, auth, handler);
-        await session.SignInAsync();
-        Assert.Equal((SessionState.SignedOut, (SignInFailure?)SignInFailure.Failed), (session.State, session.LastFailure));
-        Assert.Equal(["usr_1"], auth.SignedOut);
-        Assert.Empty(handler.Requests);
-    }
-
-    [Fact]
-    public async Task Signing_in_with_the_brands_own_token_works()
-    {
-        using var session = Session(Other, new FakeAuth { Token = Jwt("{\"tenant_id\":\"testbrand\"}") });
-        await session.SignInAsync();
-        Assert.Equal(SessionState.Staff, session.State);
-    }
-
-    [Fact]
-    public async Task A_token_that_turns_out_to_be_another_brands_is_never_handed_out()
-    {
-        var auth = new FakeAuth { Saved = new ToolsAccount("usr_1", null, null), Token = Jwt("{\"tenant_id\":\"testbrand\"}") };
-        var handler = new FakeHandler();
-        using var session = Session(ToolsEnvironment.Qa, auth, handler);
-        Assert.Null(await session.AccessTokenAsync());
-        Assert.Null(await session.RefreshAccessTokenAsync());
-        await session.RestoreAsync();
-        Assert.Equal(SessionState.SignedOut, session.State);
-        Assert.Empty(handler.Requests);
-    }
-
-    private sealed class MemoryStore : ISecureStore
-    {
-        public readonly Dictionary<string, byte[]> Items = new();
-        public byte[]? Get(string key) => Items.GetValueOrDefault(key);
-        public void Set(string key, byte[] value) => Items[key] = value;
-        public void Delete(string key) => Items.Remove(key);
-        public string[] List(string prefix) => Items.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToArray();
-    }
-
-    /// <summary>As an app before there were brands saved it.</summary>
-    private static MemoryStore Saved(string token)
-    {
-        var store = new MemoryStore();
-        store.Set("aun/auth/active", "usr_1"u8.ToArray());
-        store.Set("aun/auth/account/usr_1", Encoding.UTF8.GetBytes(
-            $$$"""{"info":{"user_id":"usr_1","email":"staff@example.org","needs_reauth":false,"added_at_ms":1,"last_used_at_ms":1},"tokens":{"access_token":"{{{token}}}","refresh_token":"rt","id_token":null,"expires_at_ms":{{{DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds()}}},"scope":"openid"}}"""));
+        var store = new MemorySecureStore();
+        store.Set(keys + "aun/auth/active", "usr_1"u8.ToArray());
+        store.Set(keys + "aun/auth/account/usr_1", Encoding.UTF8.GetBytes(
+            $$$"""{"info":{"user_id":"usr_1","email":"staff@example.org","display_name":null,"avatar_url":null,"active_channel_id":null,"needs_reauth":false,"added_at_ms":1797796679368,"last_used_at_ms":1797796679368},"tokens":{"access_token":"{{{token}}}","refresh_token":"rt-1","id_token":null,"expires_at_ms":3797796679347,"scope":null}}"""));
         return store;
     }
 
+    private static Dictionary<string, string> Contents(MemorySecureStore store) => store.List("").ToDictionary(k => k, k => Encoding.UTF8.GetString(store.Get(k)!));
+
     [Fact]
-    public async Task An_existing_sign_in_still_opens()
+    public async Task An_existing_sign_in_still_opens_and_stays_as_it_was_saved()
     {
-        var token = Jwt("{\"sub\":\"usr_1\"}");
-        using var auth = new CoreAuthBackend(ToolsEnvironment.Production, Saved(token));
-        Assert.Equal("usr_1", auth.Active()?.UserId);
-        Assert.Equal(token, await auth.AccessTokenAsync());
+        var store = Saved();
+        var before = Contents(store);
+        using var session = new ToolsSession(ToolsEnvironment.Production, new CoreAuthBackend(ToolsEnvironment.Production, store),
+            new AdminApiClient(ToolsEnvironment.Production.AdminApi, new FakeHandler()), new FakeBrowser(), ("ok", "ok"));
+        await session.RestoreAsync();
+        Assert.Equal((SessionState.Staff, "staff@example.org"), (session.State, session.Account?.Email));
+        Assert.Equal(OldToken, await session.AccessTokenAsync());
+        Assert.Equal(before, Contents(store));
     }
 
     [Fact]
     public async Task A_saved_sign_in_of_another_brand_is_refused_before_anything_of_it_is_sent()
     {
-        foreach (var (environment, token) in new[] { (Other, Jwt("{\"sub\":\"usr_1\"}")), (ToolsEnvironment.Production, Jwt("{\"tenant_id\":\"testbrand\"}")) })
+        // In Al Ummah Now's place; in the other brand's place without a brand in its token; and Al Ummah Now's keys opened by the other brand
+        var foreign = Saved(Jwt("{\"tenant_id\":\"testbrand\"}"));
+        var copied = Saved(OldToken, "aun-tenants/testbrand/");
+        foreach (var (environment, store) in new[] { (ToolsEnvironment.Production, foreign), (Other, copied), (Other, Saved(Jwt("{\"tenant_id\":\"testbrand\"}"))) })
         {
-            var store = Saved(token);
-            var before = store.Items["aun/auth/account/usr_1"];
+            var before = Contents(store);
             using var auth = new CoreAuthBackend(environment, store);
             Assert.Null(auth.Active());
             Assert.Null(await auth.AccessTokenAsync());
-            // A refresh would have marked it expired and sent the refresh token
+            // The refresh token would have gone to the wrong brand's server
             Assert.Null(await auth.RefreshAccessTokenAsync());
-            Assert.Same(before, store.Items["aun/auth/account/usr_1"]);
+            Assert.Equal(before, Contents(store));
+        }
+    }
+
+    /// <summary>A listener on a free port: another test may take the port between finding it and listening on it, so it tries again.</summary>
+    private static (System.Net.HttpListener, Uri) LocalServer()
+    {
+        for (var attempt = 0; ; attempt++)
+        {
+            var port = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            port.Start();
+            var issuer = new Uri($"http://127.0.0.1:{((System.Net.IPEndPoint)port.LocalEndpoint).Port}/");
+            port.Stop();
+            var server = new System.Net.HttpListener();
+            server.Prefixes.Add(issuer.AbsoluteUri);
+            try
+            {
+                server.Start();
+                return (server, issuer);
+            }
+            catch (System.Net.HttpListenerException) when (attempt < 10)
+            {
+                server.Close();
+            }
+        }
+    }
+
+    /// <summary>A whole sign-in against a local sign-in server that answers with a token of <paramref name="tenant"/>.</summary>
+    [Theory]
+    [InlineData("default", true)]
+    [InlineData("testbrand", true)]
+    [InlineData("default", false)]
+    [InlineData("testbrand", false)]
+    public async Task A_sign_in_is_kept_under_its_brands_keys_and_another_brands_token_is_refused(string brand, bool own)
+    {
+        var (server, issuer) = LocalServer();
+        var token = Jwt($$"""{"sub":"usr_1","tenant_id":"{{(own ? brand : "another")}}"} """);
+        var serving = Task.Run(async () =>
+        {
+            while (true)
+            {
+                var context = await server.GetContextAsync();
+                var found = context.Request.Url!.AbsolutePath is "/token" or "/token/revoke";
+                context.Response.StatusCode = found ? 200 : 404;
+                context.Response.ContentType = "application/json";
+                await context.Response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(found ? $$"""{"access_token":"{{token}}","refresh_token":"rt","expires_in":3600} """ : "{}"));
+                context.Response.Close();
+            }
+        });
+        var environment = Other with { BrandId = brand, Issuer = issuer };
+        var store = new MemorySecureStore();
+        using var session = new ToolsSession(environment, new CoreAuthBackend(environment, store), new AdminApiClient(environment.AdminApi, new FakeHandler()),
+            new FakeBrowser { Behaviour = uri => FakeBrowser.Redirects("code=c1&state=" + System.Web.HttpUtility.ParseQueryString(uri.Query)["state"])(uri) }, ("ok", "ok"));
+        await session.SignInAsync();
+        // Close, not Stop: see TokenRefreshTests
+        server.Close();
+        await Assert.ThrowsAnyAsync<Exception>(() => serving);
+
+        if (own)
+        {
+            Assert.Equal((SessionState.Staff, "usr_1"), (session.State, session.Account?.UserId));
+            var under = brand == "default" ? "aun/auth/" : $"aun-tenants/{brand}/aun/auth/";
+            Assert.NotEmpty(store.List(""));
+            Assert.All(store.List(""), key => Assert.StartsWith(under, key));
+        }
+        else
+        {
+            Assert.Equal((SessionState.SignedOut, (SignInFailure?)SignInFailure.Failed), (session.State, session.LastFailure));
+            Assert.Empty(store.List(""));
         }
     }
 }
