@@ -1,1 +1,2 @@
 On the Video tools page, the install instructions now come before the program locations, so Save locations is the last thing on the page.
+A new channel's description can be in one language; the other is optional.
