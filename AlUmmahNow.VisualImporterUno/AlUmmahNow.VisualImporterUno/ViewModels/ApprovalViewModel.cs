@@ -145,7 +145,14 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
     public string CurrentDetectedText => CurrentApproval == null ? string.Empty : Loc.When(CurrentApproval.DetectedAt.ToLocalTime());
     public string DurationText => CurrentVideoMetadata == null ? string.Empty : Loc.Duration(CurrentVideoMetadata.Duration);
     public string ResolutionText => CurrentVideoMetadata == null ? string.Empty : Loc.Number(CurrentVideoMetadata.Width) + " × " + Loc.Number(CurrentVideoMetadata.Height);
-    public string FrameRateText => CurrentVideoMetadata == null ? string.Empty : Loc.Format("Approve_Fps", CurrentVideoMetadata.FrameRate);
+    public string FrameRateText => CurrentVideoMetadata == null ? string.Empty : FrameRate(CurrentVideoMetadata.FrameRate);
+
+    /// <summary>
+    /// "30 frames a second" / «٣٠ إطارًا في الثانية»: a whole rate takes its plural form («٢٤ إطارًا», «١٢٠ إطار»),
+    /// a fractional one («٢٩٫٩٧ إطار») the singular, as Arabic counts a fraction.
+    /// </summary>
+    public static string FrameRate(double fps) =>
+        fps == Math.Floor(fps) && fps >= 1 ? Loc.Format("Approve_Fps", (long)fps) : Loc.Format("Approve_Fps", fps);
     public string BitRateText => CurrentVideoMetadata == null ? string.Empty : Loc.Format("Approve_Kbps", CurrentVideoMetadata.BitRate / 1000);
 
     private static readonly string[] SortKeys = { "DetectedAt", "FileName", "FileSize", "Priority", "ChannelName" };
