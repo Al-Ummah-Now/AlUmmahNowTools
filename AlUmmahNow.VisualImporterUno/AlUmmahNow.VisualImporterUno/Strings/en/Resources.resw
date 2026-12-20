@@ -3968,7 +3968,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Another program is using the folder scanner’s connection.</value>
   </data>
   <data name="Scanner_ReasonDatabase" xml:space="preserve">
-    <value>The scanner could not update its database.</value>
+    <value>The folder scanner couldn’t open its database on this computer. Make sure the disk has free space, then try again.</value>
   </data>
   <data name="Scanner_ReasonAddress" xml:space="preserve">
     <value>The configured scanner address could not be reached.</value>

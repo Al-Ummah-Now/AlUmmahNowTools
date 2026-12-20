@@ -162,7 +162,9 @@ namespace AlUmmahNow.FileScanService
             catch (Exception ex)
             {
                 Log.Error(ex, "Database schema upgrade failed");
-                return 4;
+                // Tools reads this line from the scanner's error output for its error report: kinds, no paths.
+                Console.Error.WriteLine(DatabaseFailureLine(ex));
+                return DatabaseFailedExitCode;
             }
 
             if (Environment.GetEnvironmentVariable("TOOLS_SCANNER_MANAGED") == "1" && Console.IsInputRedirected)
@@ -184,6 +186,28 @@ namespace AlUmmahNow.FileScanService
                 Log.Fatal(ex, "Failed to start SignalR service");
                 return 1;
             }
+        }
+
+        /// <summary>The database could not be opened or brought up to date.</summary>
+        internal const int DatabaseFailedExitCode = 4;
+
+        /// <summary>
+        /// One line naming the failure: the exception types down the inner chain, and SQL error numbers. Never
+        /// messages, which can hold paths and server names.
+        /// </summary>
+        internal static string DatabaseFailureLine(Exception error)
+        {
+            var parts = new List<string>();
+            for (var e = error; e != null && parts.Count < 4; e = e.InnerException)
+            {
+                parts.Add(e switch
+                {
+                    Microsoft.Data.Sqlite.SqliteException sqlite => $"{e.GetType().Name} {sqlite.SqliteErrorCode}/{sqlite.SqliteExtendedErrorCode}",
+                    Microsoft.Data.SqlClient.SqlException sql => $"{e.GetType().Name} {sql.Number}",
+                    _ => e.GetType().Name,
+                });
+            }
+            return "scanner-failure: database " + string.Join(" <- ", parts);
         }
 
         private static async Task ListenForShutdownAsync(IHostApplicationLifetime lifetime)
@@ -219,10 +243,10 @@ namespace AlUmmahNow.FileScanService
             // Bulk approval requests can carry thousands of IDs. Keep a finite limit on the local hub.
             builder.Services.AddSignalR(options => options.MaximumReceiveMessageSize = 1024 * 1024);
 
-            // Configure database with SQL Server
-            builder.Services.AddDbContext<ImportDbContext>(options =>
-                options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")
-                    ?? "Server=(localdb)\\MSSQLLocalDB;Database=AlUmmahNowFileScan;Trusted_Connection=true;MultipleActiveResultSets=true;TrustServerCertificate=true"));
+            // The local database file, or a SQL Server set up on purpose (ImportDbConnection)
+            var configuration = builder.Configuration;
+            builder.Services.AddDbContext<ImportDbContext>(options => ImportDbConnection.Configure(options,
+                configuration.GetConnectionString("DefaultConnection"), configuration[ImportDbConnection.DataDirectoryKey]));
 
             // Register services
             builder.Services.AddScoped<IFileScanEngine, FileScanEngine>();
@@ -689,10 +713,8 @@ namespace AlUmmahNow.FileScanService
                 builder.AddSerilog();
             });
 
-            // Configure database with SQL Server
-            services.AddDbContext<ImportDbContext>(options =>
-                options.UseSqlServer(configuration.GetConnectionString("DefaultConnection") 
-                    ?? "Server=(localdb)\\MSSQLLocalDB;Database=AlUmmahNowFileScan;Trusted_Connection=true;MultipleActiveResultSets=true;TrustServerCertificate=true"));
+            services.AddDbContext<ImportDbContext>(options => ImportDbConnection.Configure(options,
+                configuration.GetConnectionString("DefaultConnection"), configuration[ImportDbConnection.DataDirectoryKey]));
 
             _serviceProvider = services.BuildServiceProvider();
             _logger = _serviceProvider.GetRequiredService<ILogger<Program>>();

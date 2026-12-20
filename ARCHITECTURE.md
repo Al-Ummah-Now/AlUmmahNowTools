@@ -332,9 +332,6 @@ PendingApproval:
     "ApiKey": "deepl-api-key",
     "IsFreeApi": false
   },
-  "ConnectionStrings": {
-    "DefaultConnection": "Server=(localdb)\\MSSQLLocalDB;Database=AlUmmahNowFileScan;Trusted_Connection=true"
-  },
   "FileScanService": {
     "Url": "http://localhost:5000"
   }
@@ -350,12 +347,15 @@ PendingApproval:
       "Microsoft.AspNetCore.SignalR": "Debug"
     }
   },
-  "ConnectionStrings": {
-    "DefaultConnection": "Server=(localdb)\\MSSQLLocalDB;Database=AlUmmahNowFileScan;Trusted_Connection=true"
-  },
   "Urls": "http://localhost:5000"
 }
 ```
+
+**Scanner database**: with no `ConnectionStrings:DefaultConnection`, Tools and the scanner share a SQLite file,
+`filescan.db`, in the Tools data folder (`%LOCALAPPDATA%\AlUmmahNow\Tools`, `~/.local/share/AlUmmahNow/Tools`,
+or `~/Library/Application Support/AlUmmahNow/Tools` on macOS; `TOOLS_SCANNER_DATA_DIR` overrides the folder).
+Nothing to install. Set a connection string (`ConnectionStrings__DefaultConnection`) only to use a SQL Server on
+purpose. See `AlUmmahNow.Data/Database/ImportDbConnection.cs`.
 
 ### **Configuration Hierarchy**
 1. **User Secrets** (Development)
@@ -374,7 +374,7 @@ PendingApproval:
 
 ### **Production Environment**
 - **Runtime**: .NET 8.0 Runtime
-- **Database**: SQL Server / SQLite
+- **Database**: SQLite file in the Tools data folder (a SQL Server only when configured)
 - **Storage**: Cloudflare R2 (via `admin-api` TUS in `AlUmmahNow.ToolsCore`)
 - **Services**: Windows Services / Linux systemd
 - **SignalR**: Production-ready hosting with scaling considerations

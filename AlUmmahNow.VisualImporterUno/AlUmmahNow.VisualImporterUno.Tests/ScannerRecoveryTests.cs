@@ -105,6 +105,69 @@ public sealed class ScannerRecoveryTests
         Assert.Empty(await scanner.GetAllSessionsAsync());
     }
 
+    /// <summary>
+    /// Production reported only "Scanner process exited with code 4", which could not say why. A scanner that ends
+    /// now has its exit code and its last error lines in the report, without paths or quoted names.
+    /// </summary>
+    [Fact]
+    public async Task A_scanner_that_ends_at_startup_reports_its_exit_code_and_error_lines_without_paths()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            // Stands in for a scanner whose database setup failed: it writes to its error output and exits with 4
+            string script;
+            if (OperatingSystem.IsWindows())
+            {
+                script = Path.Combine(dir.FullName, "scanner.cmd");
+                await File.WriteAllTextAsync(script,
+                    "@echo off\r\n" +
+                    "echo Could not open C:\\Users\\someone\\AppData\\Local\\AlUmmahNow\\Tools\\filescan.db 1>&2\r\n" +
+                    "echo scanner-failure: database SqliteException 14/14 1>&2\r\n" +
+                    "exit /b 4\r\n");
+            }
+            else
+            {
+                script = Path.Combine(dir.FullName, "scanner.sh");
+                await File.WriteAllTextAsync(script,
+                    "#!/bin/sh\n" +
+                    "echo 'Could not open /Users/someone/Library/AlUmmahNow/Tools/filescan.db' >&2\n" +
+                    "echo 'scanner-failure: database SqliteException 14/14' >&2\n" +
+                    "exit 4\n");
+                File.SetUnixFileMode(script, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+
+            await using var manager = new FileScanServiceManager(NullLogger<FileScanServiceManager>.Instance, $"http://127.0.0.1:{port}", script);
+            // The stand-in ends at once; the budget is only headroom for a busy test machine
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            Assert.False(await manager.EnsureServiceRunningAsync(timeout.Token));
+
+            Assert.Equal("Scanner_ReasonDatabase", manager.FailureReason);
+            Assert.StartsWith("Scanner process exited with code 4; stderr: ", manager.FailureDetail);
+            Assert.EndsWith("scanner-failure: database SqliteException 14/14", manager.FailureDetail);
+            Assert.DoesNotContain("someone", manager.FailureDetail);
+            Assert.DoesNotContain("filescan.db", manager.FailureDetail);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(@"Could not open C:\Users\someone\x.db now", "Could not open <path> now")]
+    [InlineData("Could not open /home/someone/x.db now", "Could not open <path> now")]
+    [InlineData(@"Share \\server\videos\a.mp4 failed", "Share <path> failed")]
+    [InlineData("Login failed for user 'someone'.", "Login failed for user <text>.")]
+    [InlineData("scanner-failure: database SqlException 2 <- Win32Exception", "scanner-failure: database SqlException 2 <- Win32Exception")]
+    public void Scanner_error_lines_lose_paths_and_quoted_names(string line, string reported) =>
+        Assert.Equal(reported, FileScanServiceManager.ScrubErrorLine(line));
+
     [Fact]
     public async Task The_exit_handler_returns_while_the_manager_holds_its_lock()
     {

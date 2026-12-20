@@ -242,10 +242,10 @@ public partial class App : Application
                         // Register LoggingService for dependency injection
                         services.AddSingleton<ILoggingService, LoggingService>();
 
-                        // Register database with SQL Server - Use Scoped lifetime to prevent threading issues
+                        // The scanner's database: its local file, or a SQL Server set up on purpose. Scoped to prevent threading issues
                         services.AddDbContext<ImportDbContext>(options =>
-                            options.UseSqlServer(configuration["ConnectionStrings:DefaultConnection"]
-                                ?? "Server=(localdb)\\MSSQLLocalDB;Database=AlUmmahNowFileScan;Trusted_Connection=true;MultipleActiveResultSets=true;TrustServerCertificate=true"),
+                            ImportDbConnection.Configure(options, configuration["ConnectionStrings:DefaultConnection"],
+                                configuration[ImportDbConnection.DataDirectoryKey]),
                             ServiceLifetime.Scoped);
 
                         // Register storage clients (gracefully handle missing configuration)
