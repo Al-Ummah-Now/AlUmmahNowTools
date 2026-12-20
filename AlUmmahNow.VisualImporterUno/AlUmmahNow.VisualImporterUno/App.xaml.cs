@@ -245,7 +245,7 @@ public partial class App : Application
                         // The scanner's database: its local file, or a SQL Server set up on purpose. Scoped to prevent threading issues
                         services.AddDbContext<ImportDbContext>(options =>
                             ImportDbConnection.Configure(options, configuration["ConnectionStrings:DefaultConnection"],
-                                configuration[ImportDbConnection.DataDirectoryKey]),
+                                Shell.ShellState.Current?.ScannerDataDirectory ?? configuration[ImportDbConnection.DataDirectoryKey]),
                             ServiceLifetime.Scoped);
 
                         // Register storage clients (gracefully handle missing configuration)
@@ -304,7 +304,8 @@ public partial class App : Application
 
                             return new FileScanServiceManager(logger, fileScanServiceUrl, serviceExecutablePath)
                             {
-                                StartAutomatically = startAutomatically
+                                StartAutomatically = startAutomatically,
+                                DataDirectory = () => Shell.ShellState.Current?.ScannerDataDirectory
                             };
                         });
 
@@ -363,6 +364,14 @@ public partial class App : Application
             var demo = Shell.ShellDemo.FromEnvironment();
             var shellState = Shell.ShellState.Start(AlUmmahNow.ToolsCore.ToolsPreferences.DefaultPath, demo);
             Shell.ShellState.ApplyLanguage(shellState.Preferences.Language);
+            shellState.Scanner = (
+                async () =>
+                {
+                    if (Host?.Services?.GetService<FileScanSignalRClient>() is not { IsEnabled: true } scanner) return false;
+                    await scanner.DisableAsync();
+                    return true;
+                },
+                () => Host?.Services?.GetService<FileScanSignalRClient>()?.EnableAsync() ?? Task.CompletedTask);
 
             // Update checks (wiki AUN-APP-UPDATES §5): before the window, so every shell it builds shows the notice
 #if WINDOWS

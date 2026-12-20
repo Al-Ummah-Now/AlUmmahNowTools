@@ -2,32 +2,67 @@ using System.Globalization;
 using System.Net;
 using System.Text;
 using AlUmmahNow.ToolsCore;
+using AlUmmahNow.ToolsCore.Tenancy;
 using Microsoft.UI.Xaml.Media;
 using Windows.ApplicationModel.Resources;
 
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// The app's shell state (wiki TOOLS-ADMIN TA-10): preferences, and the sign-in session of the chosen
+/// The app's shell state (wiki TOOLS-ADMIN TA-10): preferences, the open brand, and the sign-in session of its chosen
 /// environment. One per process; the shell UI listens to <see cref="Changed"/>.
 /// </summary>
 public sealed class ShellState
 {
     private readonly string _preferencesPath;
+    private readonly Func<ToolsEnvironment, IAuthBackend> _auth;
 
-    public ShellState(string preferencesPath, ShellDemo? demo)
+    public ShellState(string preferencesPath, ShellDemo? demo) : this(preferencesPath, demo, ToolsBrands.Offered)
     {
+    }
+
+    /// <param name="auth">Tests: the sign-in, in place of the computer's token store</param>
+    internal ShellState(string preferencesPath, ShellDemo? demo, IReadOnlyList<ToolsBrand> brands, Func<ToolsEnvironment, IAuthBackend>? auth = null)
+    {
+        _auth = auth ?? (environment => new CoreAuthBackend(environment, SecureStores.Create(environment.StoreName)));
         _preferencesPath = preferencesPath;
         Demo = demo;
+        Brands = brands;
         Preferences = demo?.Preferences ?? ToolsPreferences.Load(preferencesPath);
-        Session = CreateSession(Preferences.Environment);
+        // One that is not offered (any more) opens the first instead, with that brand's own sign-in and files
+        Brand = Brands.FirstOrDefault(b => b.Id == (Preferences.Brand ?? ToolsBrand.DefaultId)) ?? Brands[0];
+        BrandPreferences = PreferencesOf(Brand);
+        Session = CreateSession(Brand.Open(BrandPreferences.Environment));
     }
 
     public static ShellState Current { get; private set; } = null!;
 
     public static ShellState Start(string preferencesPath, ShellDemo? demo) => Current = new ShellState(preferencesPath, demo);
 
+    /// <summary>The app's: language, theme, navigation, the open brand.</summary>
     public ToolsPreferences Preferences { get; }
+
+    /// <summary>The brands staff can choose from.</summary>
+    public IReadOnlyList<ToolsBrand> Brands { get; }
+
+    /// <summary>The open brand: everything on screen and every import is its own.</summary>
+    public ToolsBrand Brand { get; private set; }
+
+    /// <summary>There is a choice of brand, so the open one is named on every screen and in every question. With one brand nothing is.</summary>
+    public bool ShowsBrand => Brands.Count > 1;
+
+    /// <summary>The open brand's name in the app's language, or null while there is no choice of brand.</summary>
+    public string? ShownBrand => ShowsBrand ? Brand.Name(Preferences.Language) : null;
+
+    /// <summary>What was chosen for the open brand's imports. Al Ummah Now's are in the app's own preferences, as they always were.</summary>
+    public BrandPreferences BrandPreferences { get; private set; }
+
+    /// <summary>Where the folder scanner keeps the open brand's scans and watches; null: where they always were.</summary>
+    public string? ScannerDataDirectory => Brand.IsDefault ? null : Path.GetDirectoryName(BrandPreferencesPath(Brand));
+
+    /// <summary>Set by the app: turns the folder scanner off (true when it was on), and on again for the brand that is open then.</summary>
+    internal (Func<Task<bool>> Stop, Func<Task> Start)? Scanner { get; set; }
+
     public ToolsSession Session { get; private set; }
     public ShellDemo? Demo { get; }
 
@@ -71,32 +106,32 @@ public sealed class ShellState
     /// <summary>The whisper model chosen on the Import page (TA-13), kept for next time.</summary>
     public void SetSpeechModel(string id)
     {
-        if (Preferences.SpeechModel == id) return;
-        Preferences.SpeechModel = id;
+        if (BrandPreferences.SpeechModel == id) return;
+        BrandPreferences.SpeechModel = id;
         Save();
     }
 
     /// <summary>"Encode on this computer" on the Import page (TA-12), kept for next time.</summary>
     public void SetEncodeHere(bool here)
     {
-        if (Preferences.EncodeHere == here) return;
-        Preferences.EncodeHere = here;
+        if (BrandPreferences.EncodeHere == here) return;
+        BrandPreferences.EncodeHere = here;
         Save();
     }
 
     /// <summary>"Use hardware encoding (experimental)" in Settings: read at each encoder pick, so it holds from the next file.</summary>
     public void SetHardwareEncoding(bool on)
     {
-        if (Preferences.HardwareEncoding == on) return;
-        Preferences.HardwareEncoding = on;
+        if (BrandPreferences.HardwareEncoding == on) return;
+        BrandPreferences.HardwareEncoding = on;
         Save();
     }
 
     /// <summary>Opt-in setting: attach scrubbed diagnostic logs to failed error reports.</summary>
     public void SetSendDiagnosticLogs(bool send)
     {
-        if (Preferences.SendDiagnosticLogs == send) return;
-        Preferences.SendDiagnosticLogs = send;
+        if (BrandPreferences.SendDiagnosticLogs == send) return;
+        BrandPreferences.SendDiagnosticLogs = send;
         Save();
     }
 
@@ -117,25 +152,50 @@ public sealed class ShellState
     /// <summary>Each environment keeps its own sign-in: switching restores that environment's.</summary>
     public async Task SwitchEnvironmentAsync(ToolsEnvironmentKind kind)
     {
-        if (Session.Environment.Kind == kind) return;
-        Preferences.Environment = kind;
+        if (Session.Environment.Kind == kind || Brand.Find(kind) is not { } environment) return;
+        BrandPreferences.Environment = kind;
         Save();
+        await OpenAsync(environment);
+    }
+
+    /// <summary>Each brand keeps its own sign-in, queue, work files and settings: switching opens that brand's, in the environment it was left in.</summary>
+    public async Task SwitchBrandAsync(string id)
+    {
+        if (Brand.Id == id || Brands.FirstOrDefault(b => b.Id == id) is not { } brand) return;
+        var scanner = Scanner;
+        // Off before the brand changes: it has the old brand's folder open
+        var scanning = scanner is { } running && await running.Stop();
+        Brand = brand;
+        BrandPreferences = PreferencesOf(brand);
+        Preferences.Brand = brand.IsDefault ? null : brand.Id;
+        Save();
+        await OpenAsync(brand.Open(BrandPreferences.Environment));
+        // Not waited for: a slow start would hold up the next switch or sign-out
+        if (scanning) _ = scanner!.Value.Start();
+    }
+
+    private async Task OpenAsync(ToolsEnvironment environment)
+    {
         var old = Session;
         old.Changed -= OnSessionChanged;
         old.CancelSignIn();
-        Session = CreateSession(kind);
+        Session = CreateSession(environment);
         old.Dispose();
         Changed?.Invoke(this, EventArgs.Empty);
         await Session.RestoreAsync();
     }
 
-    private ToolsSession CreateSession(ToolsEnvironmentKind kind)
+    private string BrandPreferencesPath(ToolsBrand brand) => ToolsBrand.PathFor(brand.Id, _preferencesPath);
+
+    private BrandPreferences PreferencesOf(ToolsBrand brand) =>
+        brand.IsDefault ? Preferences : Demo is not null ? new BrandPreferences() : BrandPreferences.LoadBrand(BrandPreferencesPath(brand));
+
+    private ToolsSession CreateSession(ToolsEnvironment environment)
     {
-        var environment = ToolsEnvironment.For(kind);
         var page = (En: "Signed in. You can close this tab and go back to Al Ummah Now Tools.", Ar: "تم تسجيل الدخول. يمكنك إغلاق هذا التبويب والعودة إلى أدوات الأمة الآن.");
         ToolsSession session = Demo is { } demo
             ? new ToolsSession(environment, demo.Auth, new AdminApiClient(environment.AdminApi, demo.Api), demo.Browser, page)
-            : new ToolsSession(environment, new CoreAuthBackend(environment, SecureStores.Create(environment.StoreName)), new AdminApiClient(environment.AdminApi), new ShellBrowserLauncher(), page);
+            : new ToolsSession(environment, _auth(environment), new AdminApiClient(environment.AdminApi), new ShellBrowserLauncher(), page);
         session.Changed += OnSessionChanged;
         return session;
     }
@@ -148,6 +208,7 @@ public sealed class ShellState
         try
         {
             Preferences.Save(_preferencesPath);
+            if (!Brand.IsDefault) BrandPreferences.Save(BrandPreferencesPath(Brand));
         }
         catch (IOException ex)
         {

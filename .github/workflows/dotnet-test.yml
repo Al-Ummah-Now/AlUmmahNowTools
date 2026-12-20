@@ -107,6 +107,11 @@ jobs:
       with:
         dotnet-version: '9.0.x'
 
+    - name: Check the brands file
+      run: |
+        node scripts/brands.mjs check
+        node scripts/brands.mjs stale
+
     - name: Fetch AlUmmahNow.Core
       run: scripts/fetch-core.sh
 

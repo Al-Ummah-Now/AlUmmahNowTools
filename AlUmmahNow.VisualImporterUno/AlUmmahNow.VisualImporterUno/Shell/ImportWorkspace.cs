@@ -9,9 +9,9 @@ using LogLevel = AlUmmahNow.ToolsCore.Import.LogLevel;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// The bulk import of the signed-in environment (wiki TOOLS-ADMIN TA-11): its admin-api client, its work queue (one
-/// file per environment, so a QA queue never uploads to production) and the reporter that sends the app's errors to
-/// the Errors page. Made again when the environment changes.
+/// The bulk import of the open brand's signed-in environment (wiki TOOLS-ADMIN TA-11): its admin-api client, its work queue
+/// (one file per brand and environment, so a QA queue never uploads to production, nor one brand's to another) and the reporter that sends the app's errors to
+/// the Errors page. Made again when the brand or the environment changes.
 /// </summary>
 public sealed class ImportWorkspace : IDisposable
 {
@@ -25,6 +25,9 @@ public sealed class ImportWorkspace : IDisposable
     {
         Environment = shell.Session.Environment;
         IsDemo = shell.Demo is not null;
+        var work = WorkFolders.For(Environment.BrandId);
+        // The brand's, also while this workspace ends after another brand has opened
+        var chosen = shell.BrandPreferences;
         // The token of the session this workspace was made for, and none once the app has moved to another session:
         // a queue must never send one environment's token to another environment's APIs
         var session = Session = shell.Session;
@@ -38,19 +41,19 @@ public sealed class ImportWorkspace : IDisposable
         Takeout = new AlUmmahNow.ToolsCore.Social.TakeoutUploader(Api, new TusClient(), Environment.VideosApi, token);
         Reporter = new ErrorReporter(Api.ReportErrorsAsync, Release, () => shell.Preferences.Language);
         // Hardware encoders only once "Use hardware encoding (experimental)" is on (owner 2026-12-18: off by default)
-        var media = new FfmpegMediaTools(LocateFfmpegAsync, hardware: () => shell.Preferences.HardwareEncoding);
+        var media = new FfmpegMediaTools(LocateFfmpegAsync, hardware: () => chosen.HardwareEncoding);
         Media = media;
         Transcriber = IsDemo ? new DemoTranscriber() : new CoreTranscriber(CoreTranscriber.DefaultModelsDirectory);
         var steps = new IImportStep[]
         {
             new HashStep(media: Media),
-            new EncodeStep(Api, Environment.VideosApi, Media, new CoreRenditionPackager(), EncodeStep.DefaultWorkRoot, "Al Ummah Now Tools " + Release, ReportEncodeFailure),
+            new EncodeStep(Api, Environment.VideosApi, Media, new CoreRenditionPackager(), work.Renditions, "Al Ummah Now Tools " + Release, ReportEncodeFailure),
             new UploadStep(Api, new TusClient(), Environment.VideosApi, token, media: Media),
             new AttachStep(Api),
             new ExistingSidecarStep(Api, ImportStepKind.ExistingThumbnail),
             new ExistingSidecarStep(Api, ImportStepKind.ExistingCaption),
             new DubStep(Api, media),
-            new TranscribeStep(Api, Transcriber, Media, new QuranIndexSource(Api), TranscribeStep.DefaultWorkRoot, ReportTranscribeFailure),
+            new TranscribeStep(Api, Transcriber, Media, new QuranIndexSource(Api), work.Transcripts, ReportTranscribeFailure),
             new CheckStep(Api),
             new TranslateStep(Api),
         };
@@ -61,7 +64,7 @@ public sealed class ImportWorkspace : IDisposable
             ? Path.Combine(Path.GetTempPath(), "aun-tools-demo-" + Guid.NewGuid().ToString("N"), "queue.json")
             : ImportQueue.DefaultPath(Environment);
         WorkFiles.Skipped = text => Serilog.Log.Warning("[Import] {Text}", text);
-        Queue = queue ?? new ImportQueue(path, DemoImport.BulkRetry && IsDemo ? [new DemoRetryStep()] : steps, new ServerFailureSink(Api, Reporter, () => shell.Preferences.SendDiagnosticLogs, Release), work: IsDemo ? null : WorkFolders.Default) { LookAtFile = AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default.LookAsync };
+        Queue = queue ?? new ImportQueue(path, DemoImport.BulkRetry && IsDemo ? [new DemoRetryStep()] : steps, new ServerFailureSink(Api, Reporter, () => chosen.SendDiagnosticLogs, Release), work: IsDemo ? null : work) { LookAtFile = AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default.LookAsync };
         if (queue is not null) return;
         if (IsDemo)
         {
@@ -95,7 +98,7 @@ public sealed class ImportWorkspace : IDisposable
         else if (AppInstance.OwnsQueue)
         {
             // Whatever the app was closed in the middle of, the switch on the page holds for the whole queue
-            if (!shell.Preferences.EncodeHere) Queue.SetServerEncodes(true);
+            if (!chosen.EncodeHere) Queue.SetServerEncodes(true);
             Follow();
         }
 #if UPDATE_TEST

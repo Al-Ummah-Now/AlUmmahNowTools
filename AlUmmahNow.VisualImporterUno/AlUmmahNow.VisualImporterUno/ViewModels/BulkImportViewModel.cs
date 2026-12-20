@@ -38,7 +38,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     internal BulkImportViewModel(ShellState shell, ImportWorkspace workspace, DispatcherQueue? dispatcher)
     {
         _shell = shell;
-        _encodeHere = shell.Preferences.EncodeHere;
+        _encodeHere = shell.BrandPreferences.EncodeHere;
         _workspace = workspace;
         QueueRows = new VirtualQueueRows(CreateQueueRow);
         Logs = new ImportQueueLogs(_workspace.Queue, _workspace.Api);
@@ -174,7 +174,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             _models = Array.Empty<SpeechModel>();
         }
         foreach (var m in _models) ModelChoices.Add(Loc.Format("Import_TranscribeModelItem", ModelName(m.Id), Loc.Bytes(m.SizeBytes)));
-        var saved = _shell.Preferences.SpeechModel ?? CoreTranscriber.DefaultModel;
+        var saved = _shell.BrandPreferences.SpeechModel ?? CoreTranscriber.DefaultModel;
         var index = _models.ToList().FindIndex(m => m.Id == saved);
         ModelIndex = _models.Count == 0 ? -1 : Math.Max(index, 0);
         if (!CanTranscribe) TranscribeHere = false;
@@ -424,7 +424,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private void SetSelectedCount(int count)
     {
         SelectedCount = count;
-        AddButtonText = Loc.Plural("Import_AddToQueue", count);
+        // The button that starts an import says for which brand
+        AddButtonText = BrandText.With(Loc.Plural("Import_AddToQueue", count), _shell.ShownBrand);
     }
 
     [RelayCommand]

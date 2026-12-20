@@ -359,7 +359,7 @@ public class TokenRefreshTests
         }
 
         // Genuine sign-out (null, Unauthorized, or HTTP 401) still produces non-retryable 401 signed_out
-        auth.TokenError = new AunException.Unauthorized("invalid_grant");
+        auth.TokenError = new AunException.Unauthorized(null, "invalid_grant");
         var unauth = await Assert.ThrowsAsync<ImportApiException>(() => api.RequestTranslationsAsync("item-1", "ar", ["en"]));
         Assert.Equal(401, unauth.Status);
         Assert.Equal("signed_out", unauth.Code);
@@ -414,7 +414,7 @@ public class TokenRefreshTests
         var rejectedAuth = new FakeAuth
         {
             Saved = new ToolsAccount("usr_1", "staff@example.org", "Staff"),
-            TokenError = new AunException.Unauthorized("invalid_grant"),
+            TokenError = new AunException.Unauthorized(null, "invalid_grant"),
         };
         using var rejectedSession = new ToolsSession(
             ToolsEnvironment.Qa,
@@ -617,7 +617,7 @@ public class TokenRefreshTests
             store.Set("aun/auth/active", Encoding.UTF8.GetBytes("usr_1"));
             store.Set("aun/auth/account/usr_1", storedAccount);
 
-            var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
+            var env = new ToolsEnvironment("default", ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
             using var backend = new CoreAuthBackend(env, store);
             using var session = new ToolsSession(
                 env,
@@ -665,7 +665,8 @@ public class TokenRefreshTests
         finally
         {
             serverCts.Cancel();
-            listener.Stop();
+            // Close, not Stop: a Stop then a Dispose listens on the port again for a moment, and fails when another test has it
+            listener.Close();
             await serverTask;
         }
     }
@@ -834,7 +835,7 @@ public class TokenRefreshTests
         try
         {
             var futureExpiryMs = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
-            var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
+            var env = new ToolsEnvironment("default", ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
 
             // Case 1: SignOutAsync is in progress while a second account (usr_2) is also stored.
             // aun-core switches active to usr_2 before /token/revoke completes; Refresh/AccessToken must return null.
@@ -880,7 +881,8 @@ public class TokenRefreshTests
             releaseRevoke.TrySetResult();
             releaseToken.TrySetResult();
             serverCts.Cancel();
-            listener.Stop();
+            // Close, not Stop: a Stop then a Dispose listens on the port again for a moment, and fails when another test has it
+            listener.Close();
             await serverTask;
         }
     }
@@ -895,7 +897,7 @@ public class TokenRefreshTests
             Encoding.UTF8.GetBytes(
                 "{\"info\":{\"user_id\":\"usr_1\",\"needs_reauth\":false},\"info\":{\"user_id\":\"usr_1\",\"needs_reauth\":false},\"tokens\":{\"access_token\":\"tok-1\",\"refresh_token\":\"rt-1\",\"expires_at_ms\":9999999999999}}"));
 
-        var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, new Uri("https://auth.example"), "tools-test-client", Admin, new Uri("https://videos.api.example"));
+        var env = new ToolsEnvironment("default", ToolsEnvironmentKind.Qa, new Uri("https://auth.example"), "tools-test-client", Admin, new Uri("https://videos.api.example"));
         using var backend = new CoreAuthBackend(env, store);
         await Assert.ThrowsAsync<AunException.Storage>(() => backend.RefreshAccessTokenAsync());
 
@@ -1201,7 +1203,7 @@ public class TokenRefreshTests
             store.Set("aun/auth/active", Encoding.UTF8.GetBytes("usr_1"));
             store.Set("aun/auth/account/usr_1", AccountRecord("usr_1", "tok-1", "rt-1", futureExpiryMs));
 
-            var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
+            var env = new ToolsEnvironment("default", ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
             using var backend = new CoreAuthBackend(env, store);
 
             var refreshTask = backend.RefreshAccessTokenAsync();
@@ -1216,7 +1218,8 @@ public class TokenRefreshTests
         finally
         {
             serverCts.Cancel();
-            listener.Stop();
+            // Close, not Stop: a Stop then a Dispose listens on the port again for a moment, and fails when another test has it
+            listener.Close();
             await serverTask;
         }
     }

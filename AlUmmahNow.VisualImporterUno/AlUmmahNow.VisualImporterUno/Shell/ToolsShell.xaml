@@ -113,8 +113,8 @@
                         <ImageBrush ImageSource="ms-appx:///Assets/Images/staff_mark.png" Stretch="UniformToFill" />
                     </Border.Background>
                 </Border>
-                <StackPanel x:Name="BrandText" VerticalAlignment="Center">
-                    <TextBlock x:Uid="Shell_Brand" Text="Al Ummah Now" Foreground="#FFF5CF92" FontSize="11" FontWeight="SemiBold" CharacterSpacing="40" />
+                <StackPanel x:Name="BrandLockup" VerticalAlignment="Center">
+                    <TextBlock x:Name="BrandName" x:Uid="Shell_Brand" Text="Al Ummah Now" Foreground="#FFF5CF92" FontSize="11" FontWeight="SemiBold" CharacterSpacing="40" />
                     <TextBlock x:Uid="Shell_AppName" Text="Tools" Foreground="#FFF7F1E8" FontSize="16" FontWeight="SemiBold" />
                 </StackPanel>
             </StackPanel>
@@ -146,6 +146,8 @@
                             <RadioMenuFlyoutItem x:Name="EnvStageItem" x:Uid="Shell_EnvStage" Text="Stage" GroupName="env" Click="OnEnvironmentMenuClick" Tag="Stage" />
                             <RadioMenuFlyoutItem x:Name="EnvQaItem" x:Uid="Shell_EnvQa" Text="QA" GroupName="env" Click="OnEnvironmentMenuClick" Tag="Qa" />
                         </MenuFlyoutSubItem>
+                        <!-- Hidden while there is one brand; its look waits for the approved design (ToolsBrands.ChooserApproved) -->
+                        <MenuFlyoutSubItem x:Name="BrandMenu" x:Uid="Shell_BrandMenu" Text="Brand" Visibility="Collapsed" />
                         <MenuFlyoutSeparator />
                         <MenuFlyoutItem x:Uid="Shell_SignOut" Text="Sign out" Click="OnSignOutClick">
                             <MenuFlyoutItem.Icon>
@@ -191,6 +193,12 @@
                         <StackPanel Spacing="6">
                             <TextBlock x:Uid="SignIn_Title" Text="Al Ummah Now Tools" HorizontalAlignment="Center" TextAlignment="Center" FontSize="26" FontWeight="Bold" Foreground="{ThemeResource FanousTextPrimaryBrush}" TextWrapping="Wrap" />
                             <TextBlock x:Uid="SignIn_Subtitle" MaxWidth="340" Text="Bulk imports for Al Ummah Now staff. Sign in with your staff account." HorizontalAlignment="Center" TextAlignment="Center" FontSize="15" Foreground="{ThemeResource FanousTextSecondaryBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <!-- Hidden while there is one brand, as BrandMenu -->
+                        <StackPanel x:Name="BrandChoice" Spacing="8" Visibility="Collapsed">
+                            <TextBlock x:Uid="SignIn_BrandLabel" Text="Brand" FontSize="13" FontWeight="SemiBold" Foreground="{ThemeResource FanousTextMutedBrush}" />
+                            <ComboBox x:Name="BrandBox" HorizontalAlignment="Stretch" SelectionChanged="OnBrandBoxChanged" />
                         </StackPanel>
 
                         <StackPanel Spacing="8">

@@ -41,6 +41,7 @@ public static class AppUpdates
 #else
             UpdateService.CreateHandler(),
 #endif
+            // The app's own updates, whichever brand is open: one app serves them all
             () => ToolsEnvironment.For(state.Preferences.Environment).VideosApi,
             core,
             demo is { Length: > 0 } ? new DemoInstaller() : installer,

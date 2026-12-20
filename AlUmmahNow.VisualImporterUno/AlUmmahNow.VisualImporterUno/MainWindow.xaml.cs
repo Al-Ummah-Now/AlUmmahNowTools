@@ -19,7 +19,11 @@ namespace AlUmmahNow.VisualImporterUno
             InitializeComponent();
             UpdateTitle();
             BuildShell();
-            _state.LanguageChanged += (_, _) => DispatcherQueue.TryEnqueue(BuildShell);
+            _state.LanguageChanged += (_, _) => DispatcherQueue.TryEnqueue(() =>
+            {
+                BuildShell();
+                if (_state.ShowsBrand) UpdateTitle();
+            });
             _state.Changed += (_, _) => DispatcherQueue.TryEnqueue(UpdateTitle);
             Closed += (_, _) => (_shell?.Workspace as IDisposable)?.Dispose();
             // Closing the window quits the app, asking first when imports are running (Tools #78)
@@ -41,7 +45,7 @@ namespace AlUmmahNow.VisualImporterUno
 
         private void UpdateTitle()
         {
-            var title = ToolsShell.L("Shell_WindowTitle");
+            var title = BrandText.With(ToolsShell.L("Shell_WindowTitle"), _state.ShownBrand);
             Title = _state.Session.Environment.Kind switch
             {
                 ToolsEnvironmentKind.Qa => title + " (" + ToolsShell.L("Shell_BadgeQa") + ")",

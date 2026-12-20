@@ -16,6 +16,7 @@ public sealed partial class ToolsShell : UserControl
     private readonly ShellState _state;
     private readonly Func<FrameworkElement> _createWorkspace;
     private FrameworkElement? _workspace;
+    private ToolsSession? _workspaceSession;
 
     public ToolsShell(ShellState state, Func<FrameworkElement> createWorkspace)
     {
@@ -24,6 +25,7 @@ public sealed partial class ToolsShell : UserControl
         InitializeComponent();
         FlowDirection = state.Preferences.IsRightToLeft ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         Language = state.Preferences.Language;
+        SetUpBrands();
         if (ShellState.TextFontFor(state.Preferences.Language) is { } font)
         {
             // Children inherit the font; the account menu opens in its own popup, so it gets it item by item
@@ -32,8 +34,8 @@ public sealed partial class ToolsShell : UserControl
         }
         ApplyTheme();
         // Review frames of its questions, once the demo queue is there
-        DemoDialogs.OnLoaded(this, "sign-out", () => AskToLeaveAsync(null));
-        DemoDialogs.OnLoaded(this, "switch", () => AskToLeaveAsync(ToolsEnvironmentKind.Production));
+        DemoDialogs.OnLoaded(this, "sign-out", () => AskToLeaveAsync(false));
+        DemoDialogs.OnLoaded(this, "switch", () => AskToLeaveAsync(true));
         if (AppUpdates.Service is { } updates)
         {
             UpdateBarHost.Content = new UpdateBar(updates, AppUpdates.IsBusy);
@@ -97,13 +99,15 @@ public sealed partial class ToolsShell : UserControl
     {
         var signedIn = AccountButton.Visibility == Visibility.Visible;
         AccountName.Visibility = ActualWidth < 640 ? Visibility.Collapsed : Visibility.Visible;
-        BrandText.Visibility = signedIn && ActualWidth < 480 ? Visibility.Collapsed : Visibility.Visible;
+        // Once there is a choice of brand, the open one is named at every width
+        BrandLockup.Visibility = !_state.ShowsBrand && signedIn && ActualWidth < 480 ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Render()
     {
         var session = _state.Session;
         var environment = session.Environment.Kind;
+        RenderBrand();
         RenderEnvironment(environment);
 
         var signedIn = session.Account != null && session.State is SessionState.Staff or SessionState.NotStaff or SessionState.Unreachable or SessionState.Checking;
@@ -124,17 +128,19 @@ public sealed partial class ToolsShell : UserControl
         SignInView.Visibility = showSignIn ? Visibility.Visible : Visibility.Collapsed;
         GateView.Visibility = session.State is SessionState.Checking or SessionState.NotStaff or SessionState.Unreachable ? Visibility.Visible : Visibility.Collapsed;
         var staff = session.State == SessionState.Staff;
+        // Another environment or brand: its pages are made anew, and nothing of the old one's stays on screen. Its session may
+        // be past signed out by the time this runs
+        if (_workspace != null && !ReferenceEquals(_workspaceSession, session)) CloseWorkspace();
         if (staff && _workspace == null)
         {
             _workspace = _createWorkspace();
+            _workspaceSession = session;
             WorkspaceHost.Content = _workspace;
         }
         else if (!staff && _workspace != null && session.State != SessionState.Checking)
         {
             // Signed out or not staff: the workspace goes, nothing of it stays on screen
-            WorkspaceHost.Content = null;
-            (_workspace as IDisposable)?.Dispose();
-            _workspace = null;
+            CloseWorkspace();
         }
 
         WorkspaceHost.Visibility = staff ? Visibility.Visible : Visibility.Collapsed;
@@ -143,8 +149,62 @@ public sealed partial class ToolsShell : UserControl
         else if (GateView.Visibility == Visibility.Visible) RenderGate(session);
     }
 
+    private void CloseWorkspace()
+    {
+        WorkspaceHost.Content = null;
+        (_workspace as IDisposable)?.Dispose();
+        _workspace = null;
+        _workspaceSession = null;
+    }
+
+    private bool _renderingBrand;
+
+    /// <summary>Nothing to choose from with one brand, and then nothing is shown.</summary>
+    private void SetUpBrands()
+    {
+        if (!_state.ShowsBrand) return;
+        BrandMenu.Visibility = BrandChoice.Visibility = Visibility.Visible;
+        AutomationProperties.SetName(BrandBox, L("SignIn_BrandLabel/Text"));
+        _renderingBrand = true;
+        foreach (var brand in _state.Brands)
+        {
+            var name = brand.Name(_state.Preferences.Language);
+            var item = new RadioMenuFlyoutItem { Text = name, GroupName = "brand", Tag = brand.Id };
+            item.Click += async (_, _) => await SwitchBrandAsync(brand.Id);
+            BrandMenu.Items.Add(item);
+            BrandBox.Items.Add(new ComboBoxItem { Content = name, Tag = brand.Id });
+        }
+        _renderingBrand = false;
+    }
+
+    private void RenderBrand()
+    {
+        if (_state.ShownBrand is not { } name) return;
+        BrandName.Text = name;
+        foreach (var item in BrandMenu.Items.OfType<RadioMenuFlyoutItem>()) item.IsChecked = (string)item.Tag == _state.Brand.Id;
+        _renderingBrand = true;
+        BrandBox.SelectedItem = BrandBox.Items.OfType<ComboBoxItem>().FirstOrDefault(i => (string)i.Tag == _state.Brand.Id);
+        _renderingBrand = false;
+        BrandBox.IsEnabled = _state.Session.State != SessionState.SigningIn;
+    }
+
+    private async void OnBrandBoxChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_renderingBrand && BrandBox.SelectedItem is ComboBoxItem { Tag: string id }) await SwitchBrandAsync(id);
+    }
+
+    private async Task SwitchBrandAsync(string id)
+    {
+        if (id != _state.Brand.Id) await LeaveAsync(true, () => _state.SwitchBrandAsync(id));
+        // Not left: the choice shows where one is
+        Render();
+    }
+
     private void RenderEnvironment(ToolsEnvironmentKind kind)
     {
+        // Those the open brand has
+        foreach (var (button, item, k) in new (Button, RadioMenuFlyoutItem, ToolsEnvironmentKind)[] { (EnvProduction, EnvProductionItem, ToolsEnvironmentKind.Production), (EnvStage, EnvStageItem, ToolsEnvironmentKind.Stage), (EnvQa, EnvQaItem, ToolsEnvironmentKind.Qa) })
+            button.Visibility = item.Visibility = _state.Brand.Find(k) is null ? Visibility.Collapsed : Visibility.Visible;
         foreach (var (button, k) in new[] { (EnvProduction, ToolsEnvironmentKind.Production), (EnvStage, ToolsEnvironmentKind.Stage), (EnvQa, ToolsEnvironmentKind.Qa) })
         {
             AutomationProperties.SetItemStatus(button, k == kind ? L("Shell_Selected") : string.Empty);
@@ -261,19 +321,19 @@ public sealed partial class ToolsShell : UserControl
 
     private async void OnSignOutClick(object sender, RoutedEventArgs e)
     {
-        await LeaveAsync(null, _state.Session.SignOutAsync);
+        await LeaveAsync(false, _state.Session.SignOutAsync);
     }
 
     private bool _leaving;
 
     /// <summary>One at a time: while the queue is stopping there is nothing left to ask about.</summary>
-    private async Task LeaveAsync(ToolsEnvironmentKind? to, Func<Task> leave)
+    private async Task LeaveAsync(bool switching, Func<Task> leave)
     {
         if (_leaving) return;
         _leaving = true;
         try
         {
-            if (!await AskToLeaveAsync(to)) return;
+            if (!await AskToLeaveAsync(switching)) return;
             // While its tokens still are valid: what was sent is saved as sent
             await ImportWorkspace.HoldAsync();
             try { await leave(); }
@@ -285,23 +345,23 @@ public sealed partial class ToolsShell : UserControl
         }
     }
 
-    /// <summary>Asks before the imports that are running stop: signing out, or another environment.</summary>
-    internal static async Task<bool> AskToLeaveAsync(ToolsEnvironmentKind? to)
+    /// <summary>Asks before the imports that are running stop: signing out, or another environment or brand.</summary>
+    internal static async Task<bool> AskToLeaveAsync(bool switching)
     {
         var files = ImportWorkspace.ActiveFiles;
         if (files == 0) return true;
         var uploads = ImportWorkspace.UnfinishedUploads;
         var lines = new List<string> { Loc.Plural("Leave_Files", files) };
         if (uploads > 0) lines.Add(Loc.Plural("Import_RemoveAllUploads", uploads));
-        lines.Add(Loc.Get(to is null ? "Leave_SignOutResume" : "Leave_SwitchResume"));
+        lines.Add(Loc.Get(switching ? "Leave_SwitchResume" : "Leave_SignOutResume"));
         return await ConfirmDialog.AskAsync(new ConfirmRequest(
-            Loc.Get(to is null ? "Leave_SignOutTitle" : "Leave_SwitchTitle"), lines,
-            Loc.Get(to is null ? "Leave_SignOut" : "Leave_Switch"), Loc.Get(to is null ? "Leave_StaySignedIn" : "Import_Cancel")));
+            Loc.Get(switching ? "Leave_SwitchTitle" : "Leave_SignOutTitle"), lines,
+            Loc.Get(switching ? "Leave_Switch" : "Leave_SignOut"), Loc.Get(switching ? "Import_Cancel" : "Leave_StaySignedIn")));
     }
 
     private async Task SwitchAsync(ToolsEnvironmentKind kind)
     {
-        if (kind != _state.Session.Environment.Kind) await LeaveAsync(kind, () => _state.SwitchEnvironmentAsync(kind));
+        if (kind != _state.Session.Environment.Kind) await LeaveAsync(true, () => _state.SwitchEnvironmentAsync(kind));
     }
 
     private async void OnGatePrimaryClick(object sender, RoutedEventArgs e)

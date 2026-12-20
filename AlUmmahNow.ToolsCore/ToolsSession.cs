@@ -1,6 +1,3 @@
-using System.Text;
-using System.Text.Json;
-using System.Text.Json.Nodes;
 using AlUmmahNow.Core;
 
 namespace AlUmmahNow.ToolsCore;
@@ -39,7 +36,7 @@ public enum SessionState
 }
 
 /// <summary>
-/// Sign-in for one environment (wiki TOOLS-ADMIN TA-10): the system browser with PKCE and a
+/// Sign-in for one environment of one brand (wiki TOOLS-ADMIN TA-10): the system browser with PKCE and a
 /// loopback redirect (aun-core), tokens in the OS store, then the staff check against admin-api.
 /// Only an account with <c>imports:manage</c> gets past the sign-in screen.
 /// </summary>
@@ -308,30 +305,33 @@ public sealed class ToolsSession : IDisposable
     }
 }
 
-/// <summary><see cref="IAuthBackend"/> on aun-core's AuthManager (as Desktop Studio and Admin).</summary>
+/// <summary>
+/// <see cref="IAuthBackend"/> on aun-core's AuthManager (as Desktop Studio and Admin), for one brand: the core keeps another
+/// brand's sign-in under keys of its own, and refuses a token or a saved session that is not this brand's.
+/// </summary>
 public sealed class CoreAuthBackend : IAuthBackend
 {
     private static readonly string[] Scopes = { "openid", "profile", "email", "offline_access" };
     /// <summary>The client's registered loopback redirect (no port); each sign-in passes its own port</summary>
     public const string RegisteredRedirect = "http://127.0.0.1" + LoopbackRedirect.CallbackPath;
 
-    private const string ActiveKey = "aun/auth/active";
-    private const string AccountPrefix = "aun/auth/account/";
     private readonly AuthManager _manager;
-    private readonly ISecureStore _store;
     private readonly object _storeGate = new();
     private int _signingOut;
     private long _signOutEpoch;
 
     public CoreAuthBackend(ToolsEnvironment environment, ISecureStore store)
     {
-        _store = store;
-        _manager = new AuthManager(
-            new AuthConfig(environment.Issuer.AbsoluteUri.TrimEnd('/'), environment.ClientId, RegisteredRedirect, Scopes, null, null, null),
+        using var tenant = new Tenant(new TenantConfig(environment.BrandId, Origin(environment.Issuer), Origin(environment.VideosApi), Origin(environment.AdminApi), null, null, []));
+        _manager = AuthManager.ForTenant(
+            tenant,
+            new AuthConfig(tenant.AuthUrl(), environment.ClientId, RegisteredRedirect, Scopes, null, null, null),
             new SecureStorageAdapter(store));
+
+        static string Origin(Uri uri) => uri.GetLeftPart(UriPartial.Authority);
     }
 
-    public string BeginLogin(string redirectUri) => _manager.BeginLoginWithRedirect(LoginPrompt.Default, redirectUri).Url;
+    public string BeginLogin(string redirectUri) => _manager.BeginLoginWithRedirect(new LoginPrompt.Default(), redirectUri).Url;
 
     public async Task<ToolsAccount> CompleteLoginAsync(string redirect)
     {
@@ -345,17 +345,13 @@ public sealed class CoreAuthBackend : IAuthBackend
         return a is { NeedsReauth: false } ? new ToolsAccount(a.UserId, a.Email, a.DisplayName) : null;
     }
 
-    public Task<string?> AccessTokenAsync() => RunTokenLookupAsync(expireFirst: false);
+    public Task<string?> AccessTokenAsync() => RunTokenLookupAsync(refresh: false);
 
-    /// <summary>
-    /// Forces a refresh via aun-core's <see cref="AuthManager.AccessToken"/> by expiring the active account's
-    /// cached <c>expires_at_ms</c> in the store first (pinned aun-core 0.4.0-rc.7 does not expose a separate force-refresh FFI).
-    /// </summary>
-    public Task<string?> RefreshAccessTokenAsync() => RunTokenLookupAsync(expireFirst: true);
+    public Task<string?> RefreshAccessTokenAsync() => RunTokenLookupAsync(refresh: true);
 
-    private async Task<string?> RunTokenLookupAsync(bool expireFirst)
+    private async Task<string?> RunTokenLookupAsync(bool refresh)
     {
-        var (userId, epoch, tokenTask) = StartTokenLookupLocked(expireFirst);
+        var (userId, epoch, tokenTask) = StartTokenLookup(refresh);
         if (userId is null || tokenTask is null) return null;
 
         try
@@ -370,22 +366,15 @@ public sealed class CoreAuthBackend : IAuthBackend
         }
     }
 
-    private (string? UserId, long Epoch, Task<string?>? TokenTask) StartTokenLookupLocked(bool expireFirst) =>
-        SecureStorageAdapter.Guard(() =>
+    private (string? UserId, long Epoch, Task<string?>? TokenTask) StartTokenLookup(bool refresh)
+    {
+        lock (_storeGate)
         {
-            lock (_storeGate)
-            {
-                var epoch = _signOutEpoch;
-                if (_signingOut > 0) return ((string?)null, epoch, (Task<string?>?)null);
-                var activeBytes = _store.Get(ActiveKey);
-                if (activeBytes is not { Length: > 0 }) return ((string?)null, epoch, (Task<string?>?)null);
-                var userId = Encoding.UTF8.GetString(activeBytes);
-                if (string.IsNullOrEmpty(userId)) return ((string?)null, epoch, (Task<string?>?)null);
-                if (expireFirst && !ExpireAccountLocked(userId)) return ((string?)null, epoch, (Task<string?>?)null);
-                // Start the FFI lookup before releasing _storeGate so SignOutAsync cannot begin in between.
-                return (userId, epoch, _manager.AccessToken());
-            }
-        });
+            if (_signingOut > 0 || _manager.ActiveAccount() is not { } account) return (null, _signOutEpoch, null);
+            // Start the FFI lookup before releasing _storeGate so SignOutAsync cannot begin in between.
+            return (account.UserId, _signOutEpoch, _manager.TokenForAccount(account.UserId, refresh));
+        }
+    }
 
     private bool HasSignedOutSince(long expectedEpoch)
     {
@@ -411,40 +400,9 @@ public sealed class CoreAuthBackend : IAuthBackend
 
     public void Dispose() => _manager.Dispose();
 
-    private bool IsStillActiveAccount(string expectedUserId, long expectedEpoch) =>
-        SecureStorageAdapter.Guard(() =>
-        {
-            lock (_storeGate)
-            {
-                if (_signingOut > 0 || _signOutEpoch != expectedEpoch) return false;
-                var activeBytes = _store.Get(ActiveKey);
-                if (activeBytes is not { Length: > 0 }) return false;
-                return string.Equals(Encoding.UTF8.GetString(activeBytes), expectedUserId, StringComparison.Ordinal);
-            }
-        });
-
-    private bool ExpireAccountLocked(string userId)
+    private bool IsStillActiveAccount(string expectedUserId, long expectedEpoch)
     {
-        var accountKey = AccountPrefix + userId;
-        var accountBytes = _store.Get(accountKey);
-        if (accountBytes is not { Length: > 0 }) return false;
-        try
-        {
-            if (JsonNode.Parse(accountBytes) is not JsonObject root)
-                throw new AunException.Storage("Invalid account record: expected JSON object");
-            if (root["info"] is JsonObject info && info["needs_reauth"] is JsonValue nr && nr.TryGetValue<bool>(out var needsReauth) && needsReauth)
-                return false;
-            if (root["tokens"] is not JsonObject tokens)
-                throw new AunException.Storage("Invalid account record: missing tokens");
-            if (tokens["refresh_token"] is not JsonValue rt || !rt.TryGetValue<string>(out var rtStr) || string.IsNullOrEmpty(rtStr))
-                return false;
-            tokens["expires_at_ms"] = 0L;
-            _store.Set(accountKey, JsonSerializer.SerializeToUtf8Bytes(root));
-            return true;
-        }
-        catch (Exception ex) when (ex is JsonException or ArgumentException)
-        {
-            throw new AunException.Storage(ex.GetType().Name + ": " + ex.Message);
-        }
+        lock (_storeGate)
+            return _signingOut == 0 && _signOutEpoch == expectedEpoch && _manager.ActiveAccount()?.UserId == expectedUserId;
     }
 }

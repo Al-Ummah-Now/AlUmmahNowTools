@@ -537,7 +537,7 @@ public sealed class ImportQueue : IDisposable
     public event Action<string?>? Changed;
 
     public static string DefaultPath(ToolsEnvironment environment) =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNowTools", "queue-" + environment.Kind.ToString().ToLowerInvariant() + ".json");
+        Tenancy.ToolsBrand.PathFor(environment.BrandId, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNowTools", "queue-" + environment.Kind.ToString().ToLowerInvariant() + ".json"));
 
     public IReadOnlyList<QueueItem> Items
     {

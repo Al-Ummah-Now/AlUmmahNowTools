@@ -5,7 +5,11 @@ namespace AlUmmahNow.ToolsCore.Import;
 /// <summary>The app's own folders for what it makes of the person's files: one folder per file for the renditions, one JSON per transcript.</summary>
 public sealed record WorkFolders(string Renditions, string Transcripts)
 {
-    public static WorkFolders Default => new(EncodeStep.DefaultWorkRoot, TranscribeStep.DefaultWorkRoot);
+    public static WorkFolders Default => For(Tenancy.ToolsBrand.DefaultId);
+
+    /// <summary>Each brand's own: the clean-up of one brand's queue never sees another's work.</summary>
+    public static WorkFolders For(string brandId) =>
+        new(Tenancy.ToolsBrand.PathFor(brandId, EncodeStep.DefaultWorkRoot), Tenancy.ToolsBrand.PathFor(brandId, TranscribeStep.DefaultWorkRoot));
 }
 
 /// <summary>
