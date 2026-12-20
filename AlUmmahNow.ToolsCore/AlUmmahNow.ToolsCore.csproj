@@ -20,6 +20,9 @@
     <InternalsVisibleTo Include="AlUmmahNow.ToolsCore.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The platform's brands and this app's sign-in clients (brands/, scripts/brands.mjs) -->
+    <EmbeddedResource Include="../brands/brands.json" LogicalName="brands/brands.json" />
+    <EmbeddedResource Include="../brands/**/tools.json" LogicalName="brands/%(RecursiveDir)tools.json" />
     <!-- The root-signed update key list, byte for byte (its signature covers the exact bytes; .gitattributes) -->
     <EmbeddedResource Include="Updates/keys/update-keys.json" LogicalName="update-keys.json" />
     <EmbeddedResource Include="Updates/keys/update-keys.json.sig" LogicalName="update-keys.json.sig" />

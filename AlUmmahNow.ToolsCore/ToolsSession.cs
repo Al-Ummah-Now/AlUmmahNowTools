@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using AlUmmahNow.Core;
+using AlUmmahNow.ToolsCore.Tenancy;
 
 namespace AlUmmahNow.ToolsCore;
 
@@ -39,7 +40,7 @@ public enum SessionState
 }
 
 /// <summary>
-/// Sign-in for one environment (wiki TOOLS-ADMIN TA-10): the system browser with PKCE and a
+/// Sign-in for one environment of one brand (wiki TOOLS-ADMIN TA-10): the system browser with PKCE and a
 /// loopback redirect (aun-core), tokens in the OS store, then the staff check against admin-api.
 /// Only an account with <c>imports:manage</c> gets past the sign-in screen.
 /// </summary>
@@ -118,6 +119,12 @@ public sealed class ToolsSession : IDisposable
             _browser.Open(url);
             var redirect = await loopback.WaitAsync(both.Token).ConfigureAwait(false);
             Account = await _auth.CompleteLoginAsync(redirect).ConfigureAwait(false);
+            if (!await SignedInHereAsync(ct).ConfigureAwait(false))
+            {
+                // Another brand's sign-in: nothing of it is kept in this one's store
+                await _auth.SignOutAsync(Account.UserId).ConfigureAwait(false);
+                failure = SignInFailure.Failed;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -274,12 +281,27 @@ public sealed class ToolsSession : IDisposable
         _ => false,
     };
 
-    private async Task<string?> FetchTokenAsync(Func<Task<string?>> fetch, CancellationToken ct)
+    /// <summary>The new sign-in's token is this brand's. Whether one can be had at all is <see cref="CheckAsync"/>'s to say.</summary>
+    private async Task<bool> SignedInHereAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await FetchTokenAsync(() => _auth.AccessTokenAsync(), ct, refuse: false).ConfigureAwait(false) is not { } token || BrandToken.Belongs(Environment.BrandId, token);
+        }
+        catch (AunException)
+        {
+            return true;
+        }
+    }
+
+    /// <summary>A token of another brand is never handed out: it counts as signed out here.</summary>
+    private async Task<string?> FetchTokenAsync(Func<Task<string?>> fetch, CancellationToken ct, bool refuse = true)
     {
         await _tokenGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            return await fetch().ConfigureAwait(false);
+            var token = await fetch().ConfigureAwait(false);
+            return refuse && token is not null && !BrandToken.Belongs(Environment.BrandId, token) ? null : token;
         }
         finally
         {
@@ -318,6 +340,9 @@ public sealed class CoreAuthBackend : IAuthBackend
     private const string ActiveKey = "aun/auth/active";
     private const string AccountPrefix = "aun/auth/account/";
     private readonly AuthManager _manager;
+    private readonly string _brandId;
+    /// <summary>The account whose saved tokens were found to be this brand's</summary>
+    private string? _checkedUser;
     private readonly ISecureStore _store;
     private readonly object _storeGate = new();
     private int _signingOut;
@@ -326,6 +351,7 @@ public sealed class CoreAuthBackend : IAuthBackend
     public CoreAuthBackend(ToolsEnvironment environment, ISecureStore store)
     {
         _store = store;
+        _brandId = environment.BrandId;
         _manager = new AuthManager(
             new AuthConfig(environment.Issuer.AbsoluteUri.TrimEnd('/'), environment.ClientId, RegisteredRedirect, Scopes, null, null, null),
             new SecureStorageAdapter(store));
@@ -342,7 +368,7 @@ public sealed class CoreAuthBackend : IAuthBackend
     public ToolsAccount? Active()
     {
         var a = _manager.ActiveAccount();
-        return a is { NeedsReauth: false } ? new ToolsAccount(a.UserId, a.Email, a.DisplayName) : null;
+        return a is { NeedsReauth: false } && SecureStorageAdapter.Guard(() => IsOwnLocked(a.UserId)) ? new ToolsAccount(a.UserId, a.Email, a.DisplayName) : null;
     }
 
     public Task<string?> AccessTokenAsync() => RunTokenLookupAsync(expireFirst: false);
@@ -381,11 +407,38 @@ public sealed class CoreAuthBackend : IAuthBackend
                 if (activeBytes is not { Length: > 0 }) return ((string?)null, epoch, (Task<string?>?)null);
                 var userId = Encoding.UTF8.GetString(activeBytes);
                 if (string.IsNullOrEmpty(userId)) return ((string?)null, epoch, (Task<string?>?)null);
+                // Before anything of it is sent: a refresh would give another brand's token to this one's server
+                if (!IsOwnLocked(userId)) return ((string?)null, epoch, (Task<string?>?)null);
                 if (expireFirst && !ExpireAccountLocked(userId)) return ((string?)null, epoch, (Task<string?>?)null);
                 // Start the FFI lookup before releasing _storeGate so SignOutAsync cannot begin in between.
                 return (userId, epoch, _manager.AccessToken());
             }
         });
+
+    /// <summary>The saved session is this brand's, by the tokens in it (a store copied from another brand's is not).</summary>
+    private bool IsOwnLocked(string userId)
+    {
+        lock (_storeGate)
+        {
+            if (_checkedUser == userId) return true;
+            if (_store.Get(AccountPrefix + userId) is { Length: > 0 } bytes)
+            {
+                try
+                {
+                    if (JsonNode.Parse(bytes) is JsonObject root && root["tokens"] is JsonObject tokens
+                        && new[] { tokens["access_token"], tokens["id_token"] }.Any(t => t is JsonValue v && v.TryGetValue<string>(out var token) && !BrandToken.Belongs(_brandId, token)))
+                        return false;
+                }
+                catch (Exception ex) when (ex is JsonException or ArgumentException)
+                {
+                    // A record that cannot be read is the core's to report
+                    return true;
+                }
+            }
+            _checkedUser = userId;
+            return true;
+        }
+    }
 
     private bool HasSignedOutSince(long expectedEpoch)
     {
@@ -397,6 +450,7 @@ public sealed class CoreAuthBackend : IAuthBackend
         lock (_storeGate)
         {
             _signingOut++;
+            _checkedUser = null;
             _signOutEpoch++;
         }
         try

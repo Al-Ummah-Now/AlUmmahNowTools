@@ -97,6 +97,19 @@ namespace AlUmmahNow.VisualImporterUno.Services
         public string ServiceUrl => _serviceUrl;
         public bool StartAutomatically { get; init; } = true;
 
+        /// <summary>The folder the open brand's scans are kept in; null: the scanner's own place, as before there were brands.</summary>
+        public Func<string?> DataDirectory { get; init; } = () => null;
+        private string? _startedIn;
+
+        /// <summary>
+        /// A scanner that answers has this brand's scans: the one started here for it, or, for Al Ummah Now, also one that was
+        /// running already.
+        /// </summary>
+        private bool ServesOpenBrand
+        {
+            get { lock (_lockObject) return (_serviceProcess is { HasExited: false } ? _startedIn : null) == DataDirectory(); }
+        }
+
         public string? FailureReason { get; private set; }
         public string? FailureDetail { get; private set; }
 
@@ -114,6 +127,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
             {
                 if (await IsServiceRunningAsync(cancellationToken))
                 {
+                    if (!ServesOpenBrand) return Fail("Scanner_ReasonPort", "The scanner that is running belongs to another brand");
                     MarkAnswered();
                     UpdateServiceStatus(ServiceHealthStatus.Running);
                     return true;
@@ -157,7 +171,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
                         // Let its error output finish arriving: it says why it ended
                         try { await process.WaitForExitAsync(cancellationToken).WaitAsync(TimeSpan.FromSeconds(2), cancellationToken); }
                         catch (TimeoutException) { }
-                        if (code == 2 && await IsServiceRunningAsync(cancellationToken))
+                        if (code == 2 && ServesOpenBrand && await IsServiceRunningAsync(cancellationToken))
                         {
                             MarkAnswered();
                             UpdateServiceStatus(ServiceHealthStatus.Running);
@@ -240,6 +254,9 @@ namespace AlUmmahNow.VisualImporterUno.Services
             start.Environment["TOOLS_SCANNER_MANAGED"] = "1";
             start.Environment["TOOLS_SCANNER_LOG_DIR"] =
                 Path.Combine(Path.GetDirectoryName(AlUmmahNow.ToolsCore.ToolsPreferences.DefaultPath)!, "logs");
+
+            _startedIn = DataDirectory();
+            if (_startedIn is not null) start.Environment[AlUmmahNow.Data.Database.ImportDbConnection.DataDirectoryKey] = _startedIn;
 
             var process = new Process { StartInfo = start, EnableRaisingEvents = true };
             process.OutputDataReceived += OnServiceOutputReceived;

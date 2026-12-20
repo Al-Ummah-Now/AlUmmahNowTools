@@ -24,8 +24,7 @@ public static class LocalPaths
         Path.GetTempPath(),
         Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        EncodeStep.DefaultWorkRoot,
-        TranscribeStep.DefaultWorkRoot,
+        .. Tenancy.ToolsBrands.All.Select(b => WorkFolders.For(b.Id)).SelectMany(w => new[] { w.Renditions, w.Transcripts }),
     ];
 
     /// <param name="files">The files it may be about, with their whole paths</param>

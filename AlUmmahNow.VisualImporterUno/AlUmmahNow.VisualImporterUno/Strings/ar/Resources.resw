@@ -4634,4 +4634,16 @@
   <data name="ImportDub_Attempts" xml:space="preserve">
     <value>المحاولات: {0}</value>
   </data>
+  <data name="Shell_BrandMenu.Text" xml:space="preserve">
+    <value>العلامة</value>
+  </data>
+  <data name="SignIn_BrandLabel.Text" xml:space="preserve">
+    <value>العلامة</value>
+  </data>
+  <data name="Brand_For" xml:space="preserve">
+    <value>{0} – {1}</value>
+  </data>
+  <data name="Brand_Open" xml:space="preserve">
+    <value>العلامة: {0}</value>
+  </data>
 </root>

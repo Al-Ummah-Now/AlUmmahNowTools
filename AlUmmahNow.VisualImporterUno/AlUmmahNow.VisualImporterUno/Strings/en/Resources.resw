@@ -4157,4 +4157,16 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportDub_Attempts" xml:space="preserve">
     <value>Attempts: {0}</value>
   </data>
+  <data name="Shell_BrandMenu.Text" xml:space="preserve">
+    <value>Brand</value>
+  </data>
+  <data name="SignIn_BrandLabel.Text" xml:space="preserve">
+    <value>Brand</value>
+  </data>
+  <data name="Brand_For" xml:space="preserve">
+    <value>{0} – {1}</value>
+  </data>
+  <data name="Brand_Open" xml:space="preserve">
+    <value>Brand: {0}</value>
+  </data>
 </root>

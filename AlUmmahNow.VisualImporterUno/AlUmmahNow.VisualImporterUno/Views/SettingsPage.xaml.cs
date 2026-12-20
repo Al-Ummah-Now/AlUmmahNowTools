@@ -28,9 +28,9 @@ namespace AlUmmahNow.VisualImporterUno.Views
         private void ShowDiagnostics()
         {
             DiagnosticsAuto.Header = Loc.Get("Settings_DiagnosticsAuto");
-            DiagnosticsAuto.IsOn = ShellState.Current.Preferences.SendDiagnosticLogs;
+            DiagnosticsAuto.IsOn = ShellState.Current.BrandPreferences.SendDiagnosticLogs;
             HardwareEncoding.Header = Loc.Get("Settings_HardwareEncoding");
-            HardwareEncoding.IsOn = ShellState.Current.Preferences.HardwareEncoding;
+            HardwareEncoding.IsOn = ShellState.Current.BrandPreferences.HardwareEncoding;
         }
 
         /// <summary>
@@ -53,13 +53,13 @@ namespace AlUmmahNow.VisualImporterUno.Views
 
         private void HardwareEncoding_Toggled(object sender, RoutedEventArgs e)
         {
-            if (ShellState.Current.Preferences.HardwareEncoding != HardwareEncoding.IsOn)
+            if (ShellState.Current.BrandPreferences.HardwareEncoding != HardwareEncoding.IsOn)
                 ShellState.Current.SetHardwareEncoding(HardwareEncoding.IsOn);
         }
 
         private void DiagnosticsAuto_Toggled(object sender, RoutedEventArgs e)
         {
-            if (ShellState.Current.Preferences.SendDiagnosticLogs != DiagnosticsAuto.IsOn)
+            if (ShellState.Current.BrandPreferences.SendDiagnosticLogs != DiagnosticsAuto.IsOn)
                 ShellState.Current.SetSendDiagnosticLogs(DiagnosticsAuto.IsOn);
         }
 

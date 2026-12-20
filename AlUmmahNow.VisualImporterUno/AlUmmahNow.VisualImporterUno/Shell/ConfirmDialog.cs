@@ -23,9 +23,13 @@ public static class ConfirmDialog
     internal static Func<ConfirmRequest, Task<bool>>? Answer { get; set; }
 
     /// <summary>From any thread. No, when it cannot be asked: another question is open, or the window is going.</summary>
-    public static async Task<bool> AskAsync(ConfirmRequest request, XamlRoot? root = null) => Answer is { } answer
-        ? await answer(request)
-        : await AppDialogs.ShowAsync(at => Build(request, at), DialogKind.Question, root) == ContentDialogResult.Primary;
+    public static async Task<bool> AskAsync(ConfirmRequest request, XamlRoot? root = null)
+    {
+        request = BrandText.With(request, ShellState.Current?.ShownBrand);
+        return Answer is { } answer
+            ? await answer(request)
+            : await AppDialogs.ShowAsync(at => Build(request, at), DialogKind.Question, root) == ContentDialogResult.Primary;
+    }
 
     internal static ContentDialog Build(ConfirmRequest request, XamlRoot root)
     {

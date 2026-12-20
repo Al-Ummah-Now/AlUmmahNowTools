@@ -617,7 +617,7 @@ public class TokenRefreshTests
             store.Set("aun/auth/active", Encoding.UTF8.GetBytes("usr_1"));
             store.Set("aun/auth/account/usr_1", storedAccount);
 
-            var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
+            var env = new ToolsEnvironment("default", ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
             using var backend = new CoreAuthBackend(env, store);
             using var session = new ToolsSession(
                 env,
@@ -834,7 +834,7 @@ public class TokenRefreshTests
         try
         {
             var futureExpiryMs = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeMilliseconds();
-            var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
+            var env = new ToolsEnvironment("default", ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
 
             // Case 1: SignOutAsync is in progress while a second account (usr_2) is also stored.
             // aun-core switches active to usr_2 before /token/revoke completes; Refresh/AccessToken must return null.
@@ -895,7 +895,7 @@ public class TokenRefreshTests
             Encoding.UTF8.GetBytes(
                 "{\"info\":{\"user_id\":\"usr_1\",\"needs_reauth\":false},\"info\":{\"user_id\":\"usr_1\",\"needs_reauth\":false},\"tokens\":{\"access_token\":\"tok-1\",\"refresh_token\":\"rt-1\",\"expires_at_ms\":9999999999999}}"));
 
-        var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, new Uri("https://auth.example"), "tools-test-client", Admin, new Uri("https://videos.api.example"));
+        var env = new ToolsEnvironment("default", ToolsEnvironmentKind.Qa, new Uri("https://auth.example"), "tools-test-client", Admin, new Uri("https://videos.api.example"));
         using var backend = new CoreAuthBackend(env, store);
         await Assert.ThrowsAsync<AunException.Storage>(() => backend.RefreshAccessTokenAsync());
 
@@ -1201,7 +1201,7 @@ public class TokenRefreshTests
             store.Set("aun/auth/active", Encoding.UTF8.GetBytes("usr_1"));
             store.Set("aun/auth/account/usr_1", AccountRecord("usr_1", "tok-1", "rt-1", futureExpiryMs));
 
-            var env = new ToolsEnvironment(ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
+            var env = new ToolsEnvironment("default", ToolsEnvironmentKind.Qa, issuer, "tools-test-client", Admin, new Uri("https://videos.api.example"));
             using var backend = new CoreAuthBackend(env, store);
 
             var refreshTask = backend.RefreshAccessTokenAsync();

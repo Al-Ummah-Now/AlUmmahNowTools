@@ -46,6 +46,10 @@ The desktop app opens on a sign-in screen. Staff sign in with their browser (the
 
 Arabic text uses the bundled IBM Plex Sans Arabic (SIL Open Font License, `Assets/Fonts`), because Uno's Skia text needs one font that carries both Arabic letters and Latin punctuation to order a line correctly.
 
+## Brands
+
+One app serves every brand of the platform. `brands/brands.json` is a checked copy of AlUmmahNow's `packages/tenancy/brands.json` (never edit it: `node scripts/brands.mjs sync <commit>`), and `brands/<id>/tools.json` has this app's sign-in client per environment; a brand without one is not offered. Each brand has its own sign-in, queue, work files, settings and folder scanner records, under `aun-tenants/<id>/`; Al Ummah Now's stay where they always were. Choosing a brand stays hidden (`ToolsBrands.ChooserApproved`) until its design is approved.
+
 ## Caption languages on import
 
 The folder scan takes each caption file's language from its name first (`lesson.ar.srt`, `lesson.en.vtt`), then from the video's metadata (`lesson.json`, `lesson.info.json` or the folder's CSV). For a file with neither (`lesson.srt`), it reads the start of the file (at most 64 KB, UTF-8 with or without a byte order mark, or UTF-16), leaves out the timings, cue numbers, tags and the WebVTT header, and looks at the letters (`AlUmmahNow.ToolsCore/Import/CaptionLanguageDetector.cs`). It runs on the computer, with no AI and no network:

@@ -1,0 +1,7 @@
+{
+  "clients": {
+    "production": "cf0d26c6-4cd1-4bbf-8247-c63a5d417b15",
+    "stage": "cf0d26c6-4cd1-4bbf-8247-c63a5d417b15",
+    "qa": "75f36653-4dfd-44af-8f67-588a5b7e9613"
+  }
+}
