@@ -22,9 +22,14 @@ public sealed class InMemoryStorageClient<T> : IStorageClient<T>
     /// <summary>Uploads wait for this task first, so a test can hold a run inside its first upload.</summary>
     public Task Gate { get; set; } = Task.CompletedTask;
 
+    /// <summary>Awaited at the start of each upload with its number (1 for the first), so a test can hold one of them.</summary>
+    public Func<int, Task>? BeforeUpload { get; set; }
+    private int _started;
+
     public async Task UploadAsync(Stream stream, string path)
     {
         await Gate;
+        if (BeforeUpload is { } before) await before(Interlocked.Increment(ref _started));
         using var ms = new MemoryStream();
         await stream.CopyToAsync(ms);
         if (UploadDelay > TimeSpan.Zero) await Task.Delay(UploadDelay);
