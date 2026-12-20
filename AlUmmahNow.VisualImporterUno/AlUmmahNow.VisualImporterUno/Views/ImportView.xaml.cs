@@ -359,9 +359,8 @@ public sealed partial class ImportView : Page
                 case "errors-validation":
                     namePair.SetValues("Fiqh Academy", "");
                     descriptionPair.SetValues("Weekly lessons on the jurisprudence of worship.", "");
-                    // What Create answers for these texts: one language is missing in each pair
+                    // What Create answers for these texts: the name needs both languages, the description doesn't
                     namePair.SetErrors(null, ChannelFieldErrorText("NameAr", "required"));
-                    descriptionPair.SetErrors(null, ChannelFieldErrorText("DescAr", "required_pair"));
                     break;
             }
         }
@@ -468,7 +467,6 @@ public sealed partial class ImportView : Page
     {
         null => null,
         "required" => Loc.Get($"Import_NewChannelError_{slot}_Required"),
-        "required_pair" => Loc.Get($"Import_NewChannelError_{slot}_Pair"),
         "too_long" => Loc.Format(
             $"Import_NewChannelError_{slot}_TooLong",
             Loc.Number(slot.StartsWith("Name", StringComparison.Ordinal) ? ChannelValidation.MaxNameLength : ChannelValidation.MaxDescriptionLength)),

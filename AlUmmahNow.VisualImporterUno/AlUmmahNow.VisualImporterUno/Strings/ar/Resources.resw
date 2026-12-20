@@ -2247,12 +2247,6 @@
   <data name="Import_NewChannelError_NameAr_TooLong" xml:space="preserve">
     <value>استخدم {0} حرف على الأكثر.</value>
   </data>
-  <data name="Import_NewChannelError_DescEn_Pair" xml:space="preserve">
-    <value>أضف الوصف بالإنجليزية أو اتركهما فارغين.</value>
-  </data>
-  <data name="Import_NewChannelError_DescAr_Pair" xml:space="preserve">
-    <value>أضف الوصف بالعربية أو اتركهما فارغين.</value>
-  </data>
   <data name="Import_NewChannelError_DescEn_TooLong" xml:space="preserve">
     <value>استخدم {0} حرف على الأكثر.</value>
   </data>

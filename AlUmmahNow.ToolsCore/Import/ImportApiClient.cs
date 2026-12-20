@@ -61,13 +61,9 @@ public static class ChannelValidation
         string? nameEnErr = enName.Length == 0 ? "required" : enName.Length > MaxNameLength ? "too_long" : null;
         string? nameArErr = arName.Length == 0 ? "required" : arName.Length > MaxNameLength ? "too_long" : null;
 
-        string? descEnErr = null;
-        string? descArErr = null;
-        if (enDesc.Length > 0 || arDesc.Length > 0)
-        {
-            descEnErr = enDesc.Length == 0 ? "required_pair" : enDesc.Length > MaxDescriptionLength ? "too_long" : null;
-            descArErr = arDesc.Length == 0 ? "required_pair" : arDesc.Length > MaxDescriptionLength ? "too_long" : null;
-        }
+        // A description is optional, in one language or both
+        string? descEnErr = enDesc.Length > MaxDescriptionLength ? "too_long" : null;
+        string? descArErr = arDesc.Length > MaxDescriptionLength ? "too_long" : null;
 
         return new ChannelFormErrors(nameEnErr, nameArErr, descEnErr, descArErr);
     }
@@ -475,13 +471,11 @@ public partial class ImportApiClient
         if (!string.IsNullOrWhiteSpace(handle)) body["handle"] = handle.Trim().TrimStart('@');
         var enDesc = string.IsNullOrWhiteSpace(descriptionEn) ? null : descriptionEn.Trim();
         var arDesc = string.IsNullOrWhiteSpace(descriptionAr) ? null : descriptionAr.Trim();
-        if ((enDesc is null) != (arDesc is null))
-        {
-            throw new ArgumentException("Both English and Arabic descriptions must be provided together, or both omitted.");
-        }
+        // In one language it goes as the plain description, which every page shows when there is no translation:
+        // admin-api takes descriptionLocalized only with both
+        if ((enDesc ?? arDesc) is { } description) body["description"] = description;
         if (enDesc is not null && arDesc is not null)
         {
-            body["description"] = enDesc;
             body["descriptionLocalized"] = new Dictionary<string, string> { ["en"] = enDesc, ["ar"] = arDesc };
         }
         var result = await SendAsync(HttpMethod.Post, "/api/admin/import/channels", body, ct).ConfigureAwait(false);
