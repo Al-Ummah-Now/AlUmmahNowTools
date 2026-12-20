@@ -2355,6 +2355,9 @@ Try again.</value>
   <data name="ImportLog_session_ended" xml:space="preserve">
     <value>The upload session ended; opening it again</value>
   </data>
+  <data name="ImportLog_upload_not_taken" xml:space="preserve">
+    <value>The server stopped taking this upload before it was complete; opening it again</value>
+  </data>
   <data name="ImportLog_report_failed" xml:space="preserve">
     <value>The failure couldn’t be sent to the Errors page:</value>
   </data>

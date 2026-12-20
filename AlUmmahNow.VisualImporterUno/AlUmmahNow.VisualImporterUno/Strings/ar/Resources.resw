@@ -2670,6 +2670,9 @@
   <data name="ImportLog_session_ended" xml:space="preserve">
     <value>انتهت جلسة الرفع، وتُفتح من جديد</value>
   </data>
+  <data name="ImportLog_upload_not_taken" xml:space="preserve">
+    <value>توقّف الخادم عن استقبال هذا الرفع قبل اكتماله، ويُفتح من جديد</value>
+  </data>
   <data name="ImportLog_report_failed" xml:space="preserve">
     <value>تعذّر إرسال الخطأ إلى صفحة الأخطاء:</value>
   </data>
