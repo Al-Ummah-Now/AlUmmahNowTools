@@ -3675,6 +3675,9 @@
   <data name="SocialKind_video" xml:space="preserve">
     <value>مرئي</value>
   </data>
+  <data name="SocialKind_article" xml:space="preserve">
+    <value>مقال</value>
+  </data>
   <data name="SocialKind_unknown" xml:space="preserve">
     <value>عنصر</value>
   </data>
@@ -3778,7 +3781,7 @@
     <value>أُضيف المصدر.</value>
   </data>
   <data name="Social_Hint_rss" xml:space="preserve">
-    <value>عنوان الخلاصة أو البودكاست، مثل:</value>
+    <value>عنوان خلاصة المدونة أو البودكاست، مثل:</value>
   </data>
   <data name="Social_Hint_bluesky" xml:space="preserve">
     <value>معرّف الحساب، مثل:</value>
@@ -3790,7 +3793,7 @@
     <value>معرّف قناة يوتيوب، مثل:</value>
   </data>
   <data name="SocialNetwork_rss" xml:space="preserve">
-    <value>خلاصة أو بودكاست</value>
+    <value>خلاصة مدونة أو بودكاست</value>
   </data>
   <data name="SocialNetwork_bluesky" xml:space="preserve">
     <value>بلوسكاي</value>
@@ -3815,6 +3818,24 @@
   </data>
   <data name="SocialSchedule_weekly" xml:space="preserve">
     <value>كل أسبوع</value>
+  </data>
+  <data name="Social_ImportModeLabel.Text" xml:space="preserve">
+    <value>طريقة الاستيراد</value>
+  </data>
+  <data name="Social_ImportModeNewLabel.Text" xml:space="preserve">
+    <value>طريقة استيراد المنشورات</value>
+  </data>
+  <data name="SocialImportMode_summary_link" xml:space="preserve">
+    <value>ملخص مع رابط</value>
+  </data>
+  <data name="SocialImportMode_full_post" xml:space="preserve">
+    <value>المنشور الكامل</value>
+  </data>
+  <data name="SocialError_invalid_import_mode" xml:space="preserve">
+    <value>اختر طريقة استيراد المنشورات من هذه الخلاصة.</value>
+  </data>
+  <data name="SocialError_not_rss" xml:space="preserve">
+    <value>طريقة الاستيراد مخصصة لخلاصات المدونات فقط.</value>
   </data>
   <data name="Social_RemoveTitle" xml:space="preserve">
     <value>إزالة هذا المصدر؟</value>

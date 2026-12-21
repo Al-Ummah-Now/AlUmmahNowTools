@@ -37,6 +37,15 @@ public static class SourceSchedules
     public static readonly IReadOnlyList<string> All = new[] { Manual, Hourly, Daily, Weekly };
 }
 
+/// <summary>How an RSS / blog feed item is imported into the channel's community posts.</summary>
+public static class SourceImportModes
+{
+    public const string SummaryLink = "summary_link";
+    public const string FullPost = "full_post";
+
+    public static readonly IReadOnlyList<string> All = new[] { SummaryLink, FullPost };
+}
+
 /// <summary>Whose written permission a super admin recorded for a source the owner did not connect, and when.</summary>
 public sealed record SourcePermission(
     [property: JsonPropertyName("by")] string By,
@@ -59,7 +68,8 @@ public sealed record ImportSource(
     [property: JsonPropertyName("lastJobId")] string? LastJobId,
     [property: JsonPropertyName("lastError")] string? LastError,
     [property: JsonPropertyName("counts")] IReadOnlyDictionary<string, int>? Counts,
-    [property: JsonPropertyName("createdAt")] DateTimeOffset? CreatedAt)
+    [property: JsonPropertyName("createdAt")] DateTimeOffset? CreatedAt,
+    [property: JsonPropertyName("importMode")] string? ImportMode = null)
 {
     /// <summary>The owner connected this account themselves (Studio, or the YouTube import's Google consent).</summary>
     public bool IsConnected => Auth == "connected";
@@ -145,7 +155,8 @@ public sealed record NewSource(
     [property: JsonPropertyName("address")] string Address,
     [property: JsonPropertyName("label"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Label,
     [property: JsonPropertyName("schedule")] string Schedule,
-    [property: JsonPropertyName("permission"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NewSourcePermission? Permission);
+    [property: JsonPropertyName("permission"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NewSourcePermission? Permission,
+    [property: JsonPropertyName("importMode"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ImportMode = null);
 
 public sealed record NewSourcePermission(
     [property: JsonPropertyName("by")] string By,
@@ -302,10 +313,12 @@ public static class SourceForm
         string schedule,
         string? permissionBy,
         string? permissionNote,
-        IReadOnlyCollection<SourceConnection> connections)
+        IReadOnlyCollection<SourceConnection> connections,
+        string? importMode = null)
     {
         if (string.IsNullOrWhiteSpace(channelId)) return (null, "channel_missing");
         if (!SourceSchedules.All.Contains(schedule)) return (null, "invalid_schedule");
+        if (network == SourceNetworks.Rss && importMode is not null && !SourceImportModes.All.Contains(importMode)) return (null, "invalid_import_mode");
         var (normalized, problem) = NormalizeAddress(network, address);
         if (problem is not null) return (null, problem);
         var connected = connections.Any(c => c.Network == network && string.Equals(c.Address, normalized, StringComparison.Ordinal));
@@ -327,7 +340,8 @@ public static class SourceForm
             permission = new NewSourcePermission(Cut(givenBy, MaxPermissionBy), Cut(givenNote, MaxPermissionNote));
         }
         var name = (label ?? "").Trim();
-        return (new NewSource(channelId.Trim(), network, normalized!, name.Length == 0 ? null : Cut(name, MaxLabel), schedule, permission), null);
+        var resolvedImportMode = network == SourceNetworks.Rss ? (importMode ?? SourceImportModes.SummaryLink) : null;
+        return (new NewSource(channelId.Trim(), network, normalized!, name.Length == 0 ? null : Cut(name, MaxLabel), schedule, permission, resolvedImportMode), null);
     }
 
     private static string Cut(string value, int max) => value.Length <= max ? value : value[..max];

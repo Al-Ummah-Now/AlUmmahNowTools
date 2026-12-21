@@ -57,6 +57,23 @@ public class SourceFormTests
         Assert.Equal("Lessons feed", request!.Label);
         Assert.Equal(new NewSourcePermission("Shaykh Ahmad", "Email of 12 Nov 2026"), request.Permission);
         Assert.Equal("daily", request.Schedule);
+        Assert.Equal(SourceImportModes.SummaryLink, request.ImportMode);
+    }
+
+    [Fact]
+    public void Rss_sources_send_chosen_import_mode_and_other_networks_omit_it()
+    {
+        var (full, fullErr) = SourceForm.Build("ch_1", "rss", "https://alummahnow.com/feed", null, "daily", "Shaykh Ahmad", "Email", None, SourceImportModes.FullPost);
+        Assert.Null(fullErr);
+        Assert.Equal(SourceImportModes.FullPost, full!.ImportMode);
+
+        var (bad, badErr) = SourceForm.Build("ch_1", "rss", "https://alummahnow.com/feed", null, "daily", "Shaykh Ahmad", "Email", None, "bogus");
+        Assert.Null(bad);
+        Assert.Equal("invalid_import_mode", badErr);
+
+        var (masto, mastoErr) = SourceForm.Build("ch_1", "mastodon", "@shaykh@mastodon.social", null, "daily", "Shaykh Ahmad", "Email", None, SourceImportModes.FullPost);
+        Assert.Null(mastoErr);
+        Assert.Null(masto!.ImportMode);
     }
 
     [Fact]
@@ -224,6 +241,9 @@ public class SourcesApiTests
         await api.UpdateSourceAsync("isrc_0123456789abcdef0123456789abcdef", enabled: false);
         Assert.Equal(HttpMethod.Patch, handler.Requests[0].Method);
         Assert.Equal("{\"enabled\":false}", sent);
+
+        await api.UpdateSourceAsync("isrc_0123456789abcdef0123456789abcdef", importMode: SourceImportModes.FullPost);
+        Assert.Equal("{\"importMode\":\"full_post\"}", sent);
     }
 
     [Theory]

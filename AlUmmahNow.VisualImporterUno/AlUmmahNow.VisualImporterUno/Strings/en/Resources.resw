@@ -3258,6 +3258,9 @@ Try again.</value>
   <data name="SocialKind_video" xml:space="preserve">
     <value>Video</value>
   </data>
+  <data name="SocialKind_article" xml:space="preserve">
+    <value>Article</value>
+  </data>
   <data name="SocialKind_unknown" xml:space="preserve">
     <value>Item</value>
   </data>
@@ -3361,7 +3364,7 @@ Try again.</value>
     <value>Source added.</value>
   </data>
   <data name="Social_Hint_rss" xml:space="preserve">
-    <value>The address of the feed (RSS, Atom or a podcast), for example:</value>
+    <value>The address of the RSS, Atom or podcast feed, for example:</value>
   </data>
   <data name="Social_Hint_bluesky" xml:space="preserve">
     <value>The account’s handle, for example:</value>
@@ -3373,7 +3376,7 @@ Try again.</value>
     <value>The YouTube channel’s id, for example:</value>
   </data>
   <data name="SocialNetwork_rss" xml:space="preserve">
-    <value>Feed or podcast</value>
+    <value>RSS / Blog feed</value>
   </data>
   <data name="SocialNetwork_bluesky" xml:space="preserve">
     <value>Bluesky</value>
@@ -3398,6 +3401,24 @@ Try again.</value>
   </data>
   <data name="SocialSchedule_weekly" xml:space="preserve">
     <value>Every week</value>
+  </data>
+  <data name="Social_ImportModeLabel.Text" xml:space="preserve">
+    <value>Import as</value>
+  </data>
+  <data name="Social_ImportModeNewLabel.Text" xml:space="preserve">
+    <value>How posts are imported</value>
+  </data>
+  <data name="SocialImportMode_summary_link" xml:space="preserve">
+    <value>Summary with link</value>
+  </data>
+  <data name="SocialImportMode_full_post" xml:space="preserve">
+    <value>Full post</value>
+  </data>
+  <data name="SocialError_invalid_import_mode" xml:space="preserve">
+    <value>Choose how to import posts from this feed.</value>
+  </data>
+  <data name="SocialError_not_rss" xml:space="preserve">
+    <value>Import mode applies only to RSS feeds.</value>
   </data>
   <data name="Social_RemoveTitle" xml:space="preserve">
     <value>Remove this source?</value>

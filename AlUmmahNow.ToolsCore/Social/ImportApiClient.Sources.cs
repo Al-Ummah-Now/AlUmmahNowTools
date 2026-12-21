@@ -60,12 +60,13 @@ public partial class ImportApiClient
     /// Changes a source's schedule or turns it on or off. Turning a connected source back on fails with
     /// <c>409 not_connected</c> until the owner connects that account again.
     /// </summary>
-    public virtual async Task<ImportSource> UpdateSourceAsync(string sourceId, string? schedule = null, bool? enabled = null, string? label = null, CancellationToken ct = default)
+    public virtual async Task<ImportSource> UpdateSourceAsync(string sourceId, string? schedule = null, bool? enabled = null, string? label = null, string? importMode = null, CancellationToken ct = default)
     {
         var patch = new Dictionary<string, object>();
         if (schedule is not null) patch["schedule"] = schedule;
         if (enabled is not null) patch["enabled"] = enabled.Value;
         if (label is not null) patch["label"] = label;
+        if (importMode is not null) patch["importMode"] = importMode;
         var result = await SendAsync(HttpMethod.Patch, "/api/admin/import/sources/" + SafePathSegment(sourceId, nameof(sourceId)), patch, ct).ConfigureAwait(false);
         return result?["source"]?.Deserialize<ImportSource>(Json) ?? throw Unreadable();
     }

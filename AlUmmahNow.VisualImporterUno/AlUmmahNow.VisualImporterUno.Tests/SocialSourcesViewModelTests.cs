@@ -328,4 +328,46 @@ public sealed class SocialSourcesViewModelTests
             }
         });
     }
+
+    [Fact]
+    public void Rss_network_label_and_import_mode_choices_are_localized_and_rss_only()
+    {
+        WithCulture("en-US", () =>
+        {
+            using var vm = new SocialSourcesViewModel(workspace: null);
+            vm.NetworkChoices[0].Should().Contain("RSS");
+            vm.ImportModeChoices.Should().Equal("Summary with link", "Full post");
+            vm.ShowImportMode.Should().BeTrue("RSS is selected by default");
+
+            vm.NetworkIndex = 1; // Bluesky
+            vm.ShowImportMode.Should().BeFalse();
+
+            vm.NetworkIndex = 0; // Back to RSS
+            vm.ShowImportMode.Should().BeTrue();
+
+            var rssFull = new ImportSource("isrc_rss", "ch_1", SourceNetworks.Rss, "https://example.org/feed.xml", "Blog", "recorded", null, SourceSchedules.Daily, true, null, null, null, null, null, null, SourceImportModes.FullPost);
+            var row = new SourceRow(rssFull.Id);
+            row.Update(rssFull, null, null);
+            row.CanChangeImportMode.Should().BeTrue();
+            row.ImportModeIndex.Should().Be(1);
+
+            var masto = MakeSource(network: SourceNetworks.Mastodon);
+            var mastoRow = new SourceRow(masto.Id);
+            mastoRow.Update(masto, null, null);
+            mastoRow.CanChangeImportMode.Should().BeFalse();
+        });
+
+        WithCulture("ar", () =>
+        {
+            using var vm = new SocialSourcesViewModel(workspace: null);
+            vm.NetworkChoices[0].Should().NotMatchRegex("[A-Za-z]", "Arabic network label must not mix Latin");
+            vm.NetworkChoices[0].Should().NotMatchRegex("[\u064B-\u065F\u0670]", "no Arabic diacritics");
+            foreach (var choice in vm.ImportModeChoices)
+            {
+                choice.Should().NotMatchRegex("[A-Za-z]", "Arabic import mode must not mix Latin");
+                choice.Should().NotMatchRegex("[\u064B-\u065F\u0670]", "no Arabic diacritics");
+            }
+            Loc.Get("SocialKind_article").Should().Be("مقال");
+        });
+    }
 }
