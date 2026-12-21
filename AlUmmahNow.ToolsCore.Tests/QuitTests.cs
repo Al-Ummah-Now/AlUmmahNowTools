@@ -351,6 +351,13 @@ public class QuitCoordinatorTests
 /// <summary>Quitting stops what runs, to the child processes, and saves the queue (Tools #78).</summary>
 public class QuitStopsWorkTests
 {
+    /// <summary>
+    /// How long a wait may take before the test calls it a hang. Each wait ends as soon as what it waits for happens: the
+    /// queue's loop and every step start on pool threads, and a busy runner running other tests can take seconds to get to
+    /// them, so a deadline in seconds was a race with the runner, not a check of the queue.
+    /// </summary>
+    private static readonly TimeSpan Hang = TimeSpan.FromMinutes(1);
+
     private static string QueuePath() => Path.Combine(Temp.Folder(), "queue.json");
 
     private static QueueItem NewItem() =>
@@ -377,10 +384,11 @@ public class QuitStopsWorkTests
         var queue = new ImportQueue(path, ImportQueueTests.All(hash));
         queue.Add(new[] { NewItem() });
         queue.Start();
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await started.Task.WaitAsync(Hang);
         Assert.Equal(ItemPhase.Running, queue.Items[0].Phase);
 
-        await queue.StopAsync();
+        // True: everything ended, rather than the stop's own grace running out first
+        Assert.True(await queue.StopAsync(Hang));
 
         // Not "stopping soon": the step has finished stopping when StopAsync answers
         Assert.True(cleaned);
@@ -403,7 +411,7 @@ public class QuitStopsWorkTests
         var queue = new ImportQueue(path, ImportQueueTests.All(new ScriptedStep(ImportStepKind.Hash, (_, _, _) => { started.SetResult(); return never.Task; })));
         queue.Add(new[] { NewItem() });
         queue.Start();
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await started.Task.WaitAsync(Hang);
 
         var watch = Stopwatch.StartNew();
         await queue.StopAsync(TimeSpan.FromMilliseconds(300));
@@ -431,9 +439,10 @@ public class QuitStopsWorkTests
         var queue = new ImportQueue(path, ImportQueueTests.All(hash));
         queue.Add(new[] { NewItem(), NewItem(), NewItem() });
         queue.Start();
-        await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await started.Task.WaitAsync(Hang);
 
-        await queue.StopAsync();
+        // True: every step has ended, rather than the stop's own grace running out first
+        Assert.True(await queue.StopAsync(Hang));
 
         // Every step that ran was cancelled and has finished stopping; the loop starts none after the stop
         Assert.Equal(hash.Runs, cancelled);
