@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Http.Connections.Client;
 using Microsoft.AspNetCore.SignalR.Client;
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading.Tasks;
 using AlUmmahNow.Data.Models.FileScanning;
@@ -28,8 +30,21 @@ public class FileScanSignalRClient : IAsyncDisposable
     {
         _hubUrl = $"{serviceUrl.TrimEnd('/')}/scanHub";
         
+        var bypassProxy = Uri.TryCreate(_hubUrl, UriKind.Absolute, out var hubUri) && hubUri.IsLoopback;
         _connection = new HubConnectionBuilder()
-            .WithUrl(_hubUrl)
+            .WithUrl(_hubUrl, options =>
+            {
+                if (!bypassProxy) return;
+                options.HttpMessageHandlerFactory = handler =>
+                {
+                    if (handler is HttpClientHandler clientHandler)
+                        clientHandler.UseProxy = false;
+                    else if (handler is SocketsHttpHandler socketsHandler)
+                        socketsHandler.UseProxy = false;
+                    return handler;
+                };
+                options.WebSocketConfiguration = ws => ws.Proxy = null;
+            })
             .WithAutomaticReconnect(new[] { TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10) })
             .Build();
 

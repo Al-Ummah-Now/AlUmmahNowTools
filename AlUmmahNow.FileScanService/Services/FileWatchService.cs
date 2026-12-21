@@ -50,6 +50,9 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
     /// <summary>Watchers currently running in this process (for status and tests).</summary>
     internal IReadOnlyCollection<Guid> RunningWatchIds => _watchers.Keys.ToList();
 
+    /// <summary>Checks whether a watch folder exists. Overridden in tests to simulate slow or unreachable shares.</summary>
+    internal virtual bool WatchPathExists(string path) => Directory.Exists(path);
+
     /// <summary>Starts a watcher for every active watch in the database.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -62,15 +65,35 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
 
         foreach (var watch in active)
         {
-            if (!Directory.Exists(watch.WatchPath))
+            if (_disposed || cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            if (!WatchPathExists(watch.WatchPath))
             {
                 _logger.LogWarning("Active watch {WatchId} path {WatchPath} does not exist; not watching it until it is updated or restarted",
                     watch.Id, watch.WatchPath);
                 continue;
             }
+            if (_disposed || cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
             try
             {
-                StartFileSystemWatcher(watch);
+                using var scope = _scopes.CreateScope();
+                var db = scope.ServiceProvider.GetRequiredService<ImportDbContext>();
+                var current = await db.ChannelWatches.AsNoTracking()
+                    .FirstOrDefaultAsync(w => w.Id == watch.Id && w.IsActive, cancellationToken);
+                if (current == null)
+                {
+                    continue;
+                }
+                StartFileSystemWatcher(current);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (Exception ex)
             {
@@ -733,5 +756,34 @@ public class FileWatchService : IFileWatchService, IHostedService, IDisposable
             StopAll();
             _disposed = true;
         }
+    }
+}
+
+/// <summary>
+/// Restores active <see cref="FileWatchService"/> watches on a background turn so slow or unreachable
+/// network-share paths cannot delay Kestrel from binding the loopback <c>/health</c> and <c>/scanHub</c> endpoints.
+/// </summary>
+internal sealed class FileWatchHostedService(FileWatchService watches, ILogger<FileWatchHostedService> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        await Task.Yield();
+        try
+        {
+            await watches.StartAsync(stoppingToken);
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not restore active channel watches during startup");
+        }
+    }
+
+    public override async Task StopAsync(CancellationToken cancellationToken)
+    {
+        await base.StopAsync(cancellationToken);
+        await watches.StopAsync(cancellationToken);
     }
 }

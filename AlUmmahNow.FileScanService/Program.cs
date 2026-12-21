@@ -260,7 +260,8 @@ namespace AlUmmahNow.FileScanService
 
             if (registerBackgroundWorkers)
             {
-                builder.Services.AddHostedService(sp => sp.GetRequiredService<FileWatchService>());
+                // Restore watches after yielding so slow/offline network shares cannot block Kestrel from binding /health.
+                builder.Services.AddHostedService<FileWatchHostedService>();
                 builder.Services.AddHostedService<FileScanWorker>();
                 builder.Services.AddHostedService<ImportWorker>();
             }

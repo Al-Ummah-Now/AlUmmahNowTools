@@ -16,10 +16,13 @@ public sealed class ScannerTestHost
     {
         var url = Environment.GetEnvironmentVariable("Kestrel__Endpoints__Http__Url");
         if (url == null) return;
-        await using var app = Build(new ScannerTestState(), url);
-        _ = Task.Run(() =>
+        var state = new ScannerTestState();
+        await using var app = Build(state, url);
+        _ = Task.Run(async () =>
         {
             Console.ReadLine();
+            if (Volatile.Read(ref state.IgnoreShutdown))
+                await Task.Delay(Timeout.InfiniteTimeSpan);
             app.Lifetime.StopApplication();
         });
         await app.RunAsync();
@@ -35,10 +38,29 @@ public sealed class ScannerTestHost
         builder.Services.AddSingleton(state);
         builder.Services.AddSignalR();
         var app = builder.Build();
-        app.MapGet("/health", () =>
+        app.MapGet("/health", async (HttpContext http) =>
         {
+            if (Volatile.Read(ref state.HangHealth))
+            {
+                await Task.Delay(Timeout.InfiniteTimeSpan, http.RequestAborted);
+            }
+            if (state.BeforeHealthAsync is { } beforeHealth)
+            {
+                if (!await beforeHealth(http.RequestAborted))
+                    return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
             Interlocked.Increment(ref state.HealthChecks);
             return Results.Ok(new { service = "FileScanService" });
+        });
+        app.MapPost("/test/wedge", () =>
+        {
+            Volatile.Write(ref state.HangHealth, true);
+            Volatile.Write(ref state.IgnoreShutdown, true);
+            foreach (var connection in state.Connections.Values)
+            {
+                connection.Abort();
+            }
+            return Results.Ok();
         });
         app.MapHub<ScannerTestHub>("/scanHub");
         return app;
@@ -48,16 +70,21 @@ public sealed class ScannerTestHost
 public sealed class ScannerTestState
 {
     public int HealthChecks;
+    public bool HangHealth;
+    public bool IgnoreShutdown;
+    public Func<CancellationToken, Task<bool>>? BeforeHealthAsync;
+    public TimeSpan ConnectDelay;
     public readonly ConcurrentDictionary<string, HubCallerContext> Connections = new();
     public ScanSessionDto[] Sessions = [];
 }
 
 public sealed class ScannerTestHub(ScannerTestState state) : Microsoft.AspNetCore.SignalR.Hub
 {
-    public override Task OnConnectedAsync()
+    public override async Task OnConnectedAsync()
     {
+        if (state.ConnectDelay > TimeSpan.Zero)
+            await Task.Delay(state.ConnectDelay, Context.ConnectionAborted);
         state.Connections[Context.ConnectionId] = Context;
-        return Task.CompletedTask;
     }
 
     public override Task OnDisconnectedAsync(Exception? exception)

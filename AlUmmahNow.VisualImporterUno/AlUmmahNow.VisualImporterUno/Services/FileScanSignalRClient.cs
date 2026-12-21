@@ -1,6 +1,8 @@
+using Microsoft.AspNetCore.Http.Connections.Client;
 using Microsoft.AspNetCore.SignalR.Client;
 using System;
 using System.Collections.Generic;
+using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -93,11 +95,25 @@ public class FileScanSignalRClient : IAsyncDisposable
         _hubUrl = $"{serviceUrl.TrimEnd('/')}/scanHub";
 
         _connection = new HubConnectionBuilder()
-            .WithUrl(_hubUrl)
+            .WithUrl(_hubUrl, options => ConfigureHubConnection(options, _hubUrl))
             .Build();
         _connection.HandshakeTimeout = _attemptTimeout;
 
         SetupEventHandlers();
+    }
+
+    internal static void ConfigureHubConnection(HttpConnectionOptions options, string hubUrl)
+    {
+        if (!Uri.TryCreate(hubUrl, UriKind.Absolute, out var uri) || !uri.IsLoopback) return;
+        options.HttpMessageHandlerFactory = handler =>
+        {
+            if (handler is HttpClientHandler clientHandler)
+                clientHandler.UseProxy = false;
+            else if (handler is SocketsHttpHandler socketsHandler)
+                socketsHandler.UseProxy = false;
+            return handler;
+        };
+        options.WebSocketConfiguration = ws => ws.Proxy = null;
     }
 
     private void SetupEventHandlers()
@@ -358,13 +374,13 @@ public class FileScanSignalRClient : IAsyncDisposable
 
             try
             {
-                using var attempt = CancellationTokenSource.CreateLinkedTokenSource(recovery.Token);
-                // The child process can need time to initialize its database and open the port.
-                attempt.CancelAfter(_attemptTimeout);
                 if (_manager != null)
                 {
                     reason = "Scanner_ReasonStart";
-                    if (!await _manager.EnsureServiceRunningAsync(attempt.Token))
+                    using var startAttempt = CancellationTokenSource.CreateLinkedTokenSource(recovery.Token);
+                    // The child process can need time to initialize its database and open the port.
+                    startAttempt.CancelAfter(_attemptTimeout);
+                    if (!await _manager.EnsureServiceRunningAsync(startAttempt.Token))
                     {
                         if (IsStopping(intent)) return false;
                         reason = _manager.FailureReason ?? reason;
@@ -373,10 +389,12 @@ public class FileScanSignalRClient : IAsyncDisposable
                 }
 
                 reason = "Scanner_ReasonConnection";
-                await _connection.StartAsync(attempt.Token);
+                using var connectAttempt = CancellationTokenSource.CreateLinkedTokenSource(recovery.Token);
+                connectAttempt.CancelAfter(_attemptTimeout);
+                await _connection.StartAsync(connectAttempt.Token);
                 try
                 {
-                    await _connection.InvokeAsync("JoinApprovalsGroup", attempt.Token);
+                    await _connection.InvokeAsync("JoinApprovalsGroup", connectAttempt.Token);
                 }
                 catch (Exception error)
                 {
