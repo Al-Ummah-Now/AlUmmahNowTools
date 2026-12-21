@@ -1,1 +1,2 @@
 When you switch between Production, Stage and QA, every page now opens again for the one you chose. Before, a page of the previous one could stay on screen.
+Pause new uploads now holds queued files that have only been checked (hashed) so they do not start encoding or uploading while paused.
