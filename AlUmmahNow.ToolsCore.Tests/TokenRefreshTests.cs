@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using AlUmmahNow.Core;
@@ -546,11 +545,8 @@ public class TokenRefreshTests
     public async Task CoreAuthBackend_forces_real_refresh_on_early_401_even_outside_skew_window()
     {
         var tokenRequests = new List<string>();
-        var port = FreeLoopbackPort();
-        var issuer = new Uri($"http://127.0.0.1:{port}");
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(issuer.AbsoluteUri);
-        listener.Start();
+        var (server, issuer) = LoopbackServer.Start();
+        using var listener = server;
 
         using var serverCts = new CancellationTokenSource();
         var serverTask = Task.Run(async () =>
@@ -671,13 +667,6 @@ public class TokenRefreshTests
         }
     }
 
-    private static int FreeLoopbackPort()
-    {
-        using var tcp = new TcpListener(IPAddress.Loopback, 0);
-        tcp.Start();
-        return ((IPEndPoint)tcp.LocalEndpoint).Port;
-    }
-
     private static byte[] AccountRecord(string userId, string accessToken, string refreshToken, long expiresAtMs) =>
         JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -771,11 +760,8 @@ public class TokenRefreshTests
         var holdToken = false;
         var tokenCalls = 0;
 
-        var port = FreeLoopbackPort();
-        var issuer = new Uri($"http://127.0.0.1:{port}");
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(issuer.AbsoluteUri);
-        listener.Start();
+        var (server, issuer) = LoopbackServer.Start();
+        using var listener = server;
 
         using var serverCts = new CancellationTokenSource();
         var serverTask = Task.Run(async () =>
@@ -1144,11 +1130,8 @@ public class TokenRefreshTests
         var tokenStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var releaseTokenFault = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        var port = FreeLoopbackPort();
-        var issuer = new Uri($"http://127.0.0.1:{port}");
-        using var listener = new HttpListener();
-        listener.Prefixes.Add(issuer.AbsoluteUri);
-        listener.Start();
+        var (server, issuer) = LoopbackServer.Start();
+        using var listener = server;
 
         using var serverCts = new CancellationTokenSource();
         var serverTask = Task.Run(async () =>

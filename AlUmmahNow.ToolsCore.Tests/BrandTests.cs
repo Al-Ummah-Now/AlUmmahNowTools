@@ -176,29 +176,6 @@ public class BrandTests
         }
     }
 
-    /// <summary>A listener on a free port: another test may take the port between finding it and listening on it, so it tries again.</summary>
-    private static (System.Net.HttpListener, Uri) LocalServer()
-    {
-        for (var attempt = 0; ; attempt++)
-        {
-            var port = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
-            port.Start();
-            var issuer = new Uri($"http://127.0.0.1:{((System.Net.IPEndPoint)port.LocalEndpoint).Port}/");
-            port.Stop();
-            var server = new System.Net.HttpListener();
-            server.Prefixes.Add(issuer.AbsoluteUri);
-            try
-            {
-                server.Start();
-                return (server, issuer);
-            }
-            catch (System.Net.HttpListenerException) when (attempt < 10)
-            {
-                server.Close();
-            }
-        }
-    }
-
     /// <summary>A whole sign-in against a local sign-in server that answers with a token of <paramref name="tenant"/>.</summary>
     [Theory]
     [InlineData("default", true)]
@@ -207,7 +184,7 @@ public class BrandTests
     [InlineData("testbrand", false)]
     public async Task A_sign_in_is_kept_under_its_brands_keys_and_another_brands_token_is_refused(string brand, bool own)
     {
-        var (server, issuer) = LocalServer();
+        var (server, issuer) = LoopbackServer.Start();
         var token = Jwt($$"""{"sub":"usr_1","tenant_id":"{{(own ? brand : "another")}}"} """);
         var serving = Task.Run(async () =>
         {
