@@ -131,8 +131,10 @@ public class PauseAllTests
         public void Dispose() => Queue.Dispose();
     }
 
-    // Each pump starts at most one step per file. Wait for those workers before pumping
-    // again, without a deadline for all the remaining steps together.
+    // Each pump starts at most one step per file. Wait for those workers before pumping again. One deadline for the whole
+    // run, not one per wait: a busy runner can take seconds to commit a step's save under the queue's lock, and a 5 s
+    // deadline per wait ran out there once (the queue's notification came, after it). The wait is on the condition
+    // itself, so an event that came early or late is never lost.
     private static async Task FinishFiles(ImportQueue queue, params QueueItem[] files)
     {
         bool Done() => files.All(file => file.Phase == ItemPhase.Done);
@@ -143,6 +145,7 @@ public class PauseAllTests
             if (!queue.HasRunningSteps) idle.Writer.TryWrite(true);
         }
 
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         queue.Changed += OnChanged;
         try
         {
@@ -153,8 +156,11 @@ public class PauseAllTests
 
                 var started = queue.Pump();
                 Assert.True(wasRunning || started > 0 || Done(), "No step could start for the unfinished files.");
-                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-                while (queue.HasRunningSteps) await idle.Reader.ReadAsync(timeout.Token);
+                while (queue.HasRunningSteps)
+                {
+                    await idle.Reader.WaitToReadAsync(deadline.Token);
+                    idle.Reader.TryRead(out _);
+                }
             }
         }
         finally

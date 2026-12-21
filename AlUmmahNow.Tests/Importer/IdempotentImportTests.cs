@@ -199,19 +199,40 @@ public class IdempotentImportTests : IDisposable
     [Fact]
     public async Task A_run_whose_session_is_taken_over_stops()
     {
-        _videos.UploadDelay = TimeSpan.FromMilliseconds(250);
+        // Conditions, not timings (a slow runner once let the run finish every file before its heartbeat looked):
+        // the first upload goes through, the second is held until the run's heartbeat has found its session
+        // taken over, then let go. The run must stop at its next file.
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var lost = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _videos.BeforeUpload = n =>
+        {
+            if (n != 2) return Task.CompletedTask;
+            held.TrySetResult();
+            return release.Task;
+        };
+        var takenOver = false;
+        _db.NonQueryExecuted = (sql, rows) =>
+        {
+            // The heartbeat's update of HeartbeatAt that found no session still in progress
+            if (Volatile.Read(ref takenOver) && rows == 0 && sql.Contains("UPDATE \"ImportSessions\"") && sql.Contains("\"HeartbeatAt\""))
+                lost.TrySetResult();
+        };
         var import = ImportAsync(lease: TimeSpan.FromMilliseconds(400));
 
-        // Wait until the run is under way (it has uploaded something), then take its session away.
-        for (var i = 0; i < 500 && _videos.Puts == 0; i++) await Task.Delay(10);
-        Assert.True(_videos.Puts > 0);
+        await held.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.Equal(1, _videos.Puts);
+        // Before the change: a heartbeat right after it must count (one before it still finds the session, 1 row)
+        Volatile.Write(ref takenOver, true);
         using (var db = _db.NewContext())
         {
             // What another run does when it finds the heartbeat stale.
             await db.ImportSessions.ExecuteUpdateAsync(u => u.SetProperty(s => s.Status, ImportStatus.Failed));
         }
+        await lost.Task.WaitAsync(TimeSpan.FromSeconds(60));
+        release.SetResult();
 
-        await Assert.ThrowsAsync<ImportLeaseLostException>(() => import);
+        await Assert.ThrowsAsync<ImportLeaseLostException>(() => import.WaitAsync(TimeSpan.FromSeconds(60)));
         Assert.True(_videos.Puts < Files);
     }
 
