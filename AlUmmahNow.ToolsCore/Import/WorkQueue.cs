@@ -308,15 +308,20 @@ public sealed class QueueItem
     /// </summary>
     [JsonIgnore] public bool Pausable => !Paused && Phase is not (ItemPhase.Done or ItemPhase.NoVideo) && CurrentStep is not { Status: StepStatus.Failed, CanTryAgain: false };
 
-    /// <summary>A step of it was started once (saved: a step stopped by a pause or the app's end does not count as an attempt).</summary>
+    /// <summary>An upload or post-upload step of it was started once (saved: a step stopped by a pause or the app's end does not count as an attempt).</summary>
     public bool Began { get; set; }
 
     /// <summary>
-    /// Some step of it has begun (or is done, or failed): Pause new uploads lets it go on to its end. Steps skipped from the start
-    /// (attaching to a video that exists, a step this file does not need) do not count.
+    /// Its actual upload (or post-upload work) has begun, finished, or failed: Pause new uploads lets it finish.
+    /// Checking (Hash) and encoding (Encode) have not started uploading yet, so Pause new uploads holds and stops them.
     /// </summary>
     [JsonIgnore]
-    public bool Started => Began || Steps.Any(s => s.Attempts > 0 || s.Status is StepStatus.Running or StepStatus.Done or StepStatus.Failed);
+    public bool Started => Began || HasStartedUpload;
+
+    [JsonIgnore]
+    internal bool HasStartedUpload => UploadOpened
+        || Steps.Any(s => s.Kind is not (ImportStepKind.Hash or ImportStepKind.Encode)
+            && (s.Attempts > 0 || s.Status is StepStatus.Running or StepStatus.Done or StepStatus.Failed));
 
     /// <summary>Pause new uploads was on when the queue last looked at it (not saved: the queue's own switch is). Only counts while it has not started.</summary>
     [JsonIgnore] internal bool HeldNew { get; set; }
@@ -624,6 +629,8 @@ public sealed class ImportQueue : IDisposable
             foreach (var item in _items)
             {
                 item.HeldNew = on && !item.Started;
+                // Stop any running Hash or Encode right away: only files that already started uploading keep running
+                if (item.HeldNew && _running.TryGetValue(item.Id, out var cts)) Cancel(cts);
                 _schedule.Update(item, _byId[item.Id].Sequence, _running.ContainsKey(item.Id));
             }
             SaveLocked();
@@ -1244,7 +1251,9 @@ public sealed class ImportQueue : IDisposable
                 _busy[parallel] = _busy.GetValueOrDefault(parallel) + 1;
                 step.Status = StepStatus.Running;
                 step.Attempts++;
-                item.Began = true;
+                // Only actual upload (and post-upload) work counts as started for Pause new uploads; Hash and Encode are held/stopped
+                if (step.Kind is not (ImportStepKind.Hash or ImportStepKind.Encode))
+                    item.Began = true;
                 step.NextAttemptAt = null;
                 item.Progress = 0;
                 if (step.Kind == ImportStepKind.Encode) item.EncodeRun = item.ServerEncodes;
@@ -1459,6 +1468,7 @@ public sealed class ImportQueue : IDisposable
             if (uploadKey is { } key) _runningUploads.Remove(key);
             i.Wait = StepWait.None;
             i.Copying = false;
+            i.HeldNew = _newPaused && !i.Started;
             // Removed while it ran: its files are free now
             if (!Contains(i)) DeleteWork(new[] { i });
             else _dirty.Add(i);
@@ -1616,6 +1626,16 @@ public sealed class ImportQueue : IDisposable
             }
             // Saved by a version that did not note it, or the app ended in the middle of the upload
             if (item.UploadUrl is not null && item.EncodeStep is { Status: StepStatus.Done or StepStatus.Skipped }) item.UploadOpened = true;
+            // Older versions set Began on Hash and Encode, so files that had not started uploading were never held by Pause new uploads.
+            var hadUploadStart = item.Log.Any(l => l.Code is "started" or "attempt"
+                && l.Args is { Length: > 0 } a
+                && a[0] != nameof(ImportStepKind.Hash)
+                && a[0] != nameof(ImportStepKind.Encode));
+            if (item.Began && !item.HasStartedUpload && !hadUploadStart)
+            {
+                item.Began = false;
+                migrate = true;
+            }
             if (item.Phase != ItemPhase.Paused) item.Paused = false;
             item.HeldNew = _newPaused && !item.Started;
             ArchiveEarlierLog(item);

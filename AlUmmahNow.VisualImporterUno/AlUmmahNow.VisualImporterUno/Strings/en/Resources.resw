@@ -1720,7 +1720,7 @@ Try again.</value>
     <value>Resume new uploads</value>
   </data>
   <data name="Import_PauseNewTip" xml:space="preserve">
-    <value>Pause new uploads: files already being imported finish, and files that have not started stay in the queue until you choose Resume new uploads.</value>
+    <value>Pause new uploads: files already uploading finish, and files that have not started uploading (including checking and encoding) pause until you choose Resume new uploads.</value>
   </data>
   <data name="Import_ResumeNewTip" xml:space="preserve">
     <value>Resume new uploads: the files waiting to start begin again, in their order in the queue.</value>

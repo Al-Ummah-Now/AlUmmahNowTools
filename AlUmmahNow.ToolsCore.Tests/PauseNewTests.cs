@@ -4,56 +4,98 @@ using Xunit;
 namespace AlUmmahNow.ToolsCore.Tests;
 
 /// <summary>
-/// Pause new uploads (also "stop after the current files"): what runs finishes, nothing that has not started starts, and
-/// Resume uploads goes on from there. It is kept over a restart and sits beside Pause all.
+/// Pause new uploads: files whose actual upload (or post-upload work) already started finish to the end;
+/// every file that has not started uploading yet is held — including stopping a running Hash or Encode —
+/// until Resume new uploads. Kept over a restart and sits beside Pause all.
 /// </summary>
 public class PauseNewTests
 {
     private static ScannedVideo Video(string name) =>
         new(Path.Combine(Path.GetTempPath(), name), 10, 0, "video/mp4", Array.Empty<CaptionFile>(), null, null, null, new ImportMetadata { FallbackTitle = name }, Array.Empty<ScanNote>());
 
-    /// <summary>A queue whose hash step waits on a gate per file, one hash at a time; every other step is done at once.</summary>
+    /// <summary>
+    /// Models the real queue: Hash (Parallel = 2), Encode (Parallel = 1), and Upload (Parallel = 3).
+    /// Any step can be gated per file; ServerEncodes items skip Encode immediately just like EncodeStep.
+    /// </summary>
     private sealed class Rig : IDisposable
     {
         public readonly string Path = System.IO.Path.Combine(Temp.Folder(), "queue.json");
         public readonly DateTimeOffset Now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
-        public readonly Dictionary<string, TaskCompletionSource> Gates = new();
+        public readonly Dictionary<string, TaskCompletionSource> HashGates = new();
+        public readonly Dictionary<string, TaskCompletionSource> EncodeGates = new();
+        public readonly Dictionary<string, TaskCompletionSource> UploadGates = new();
+        public bool GateHash;
+        public bool GateEncode;
+        public bool GateUpload;
         public ScriptedStep Hash = null!;
+        public ScriptedStep Encode = null!;
+        public ScriptedStep Upload = null!;
         public ImportQueue Queue;
 
-        public Rig() => Queue = Open();
+        public Rig(bool gateHash = false, bool gateEncode = false, bool gateUpload = true)
+        {
+            GateHash = gateHash;
+            GateEncode = gateEncode;
+            GateUpload = gateUpload;
+            Queue = Open();
+        }
+
+        private static Task WaitGate(Dictionary<string, TaskCompletionSource> gates, string name, CancellationToken ct)
+        {
+            TaskCompletionSource gate;
+            lock (gates)
+            {
+                if (!gates.TryGetValue(name, out gate!)) gates[name] = gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
+            return gate.Task.WaitAsync(ct);
+        }
 
         public ImportQueue Open()
         {
             Hash = new ScriptedStep(ImportStepKind.Hash, async (item, _, ct) =>
             {
-                TaskCompletionSource gate;
-                lock (Gates)
-                {
-                    if (!Gates.TryGetValue(item.Video.FileName, out gate!)) Gates[item.Video.FileName] = gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                }
-                await gate.Task.WaitAsync(ct);
+                if (GateHash) await WaitGate(HashGates, item.Video.FileName, ct);
                 return StepResult.Done;
             });
-            var queue = new ImportQueue(Path, ImportQueueTests.All(Hash));
-            queue.SetParallel(ImportStepKind.Hash, 1);
-            return queue;
+            Encode = new ScriptedStep(ImportStepKind.Encode, async (item, _, ct) =>
+            {
+                if (item.ServerEncodes) return StepResult.Skipped;
+                if (GateEncode) await WaitGate(EncodeGates, item.Video.FileName, ct);
+                return StepResult.Done;
+            });
+            Upload = new ScriptedStep(ImportStepKind.Upload, async (item, _, ct) =>
+            {
+                if (GateUpload) await WaitGate(UploadGates, item.Video.FileName, ct);
+                return StepResult.Done;
+            });
+            return new ImportQueue(Path, ImportQueueTests.All(Hash, Encode, Upload));
         }
 
-        public QueueItem File(string name, int order = 0) => QueueItem.For(Video(name), "b1", "ch1", Now.AddSeconds(order));
+        public QueueItem File(string name, int order = 0, bool serverEncodes = false) =>
+            QueueItem.For(Video(name), "b1", "ch1", Now.AddSeconds(order), serverEncodes: serverEncodes);
 
-        public void Release(string name)
+        public void Release(Dictionary<string, TaskCompletionSource> gates, string name)
         {
-            lock (Gates)
+            lock (gates)
             {
-                if (!Gates.TryGetValue(name, out var gate)) Gates[name] = gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (!gates.TryGetValue(name, out var gate)) gates[name] = gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 gate.TrySetResult();
             }
         }
 
-        public void ReleaseAll(params string[] names)
+        public void ReleaseHash(params string[] names)
         {
-            foreach (var name in names) Release(name);
+            foreach (var name in names) Release(HashGates, name);
+        }
+
+        public void ReleaseEncode(params string[] names)
+        {
+            foreach (var name in names) Release(EncodeGates, name);
+        }
+
+        public void ReleaseUpload(params string[] names)
+        {
+            foreach (var name in names) Release(UploadGates, name);
         }
 
         public Task Until(Func<bool> done) => Temp.WaitUntil(() =>
@@ -71,68 +113,146 @@ public class PauseNewTests
         Assert.False(item.Started);
         // Held is no failure and no pause: the row offers Pause and nothing else
         Assert.Equal((true, false, false), (item.CanPause, item.CanResume, item.CanRetry));
-        Assert.All(item.Steps, s => Assert.Equal(0, s.Attempts));
+        Assert.All(item.Steps.Where(s => s.Kind is not (ImportStepKind.Hash or ImportStepKind.Encode)),
+            s => Assert.Equal(0, s.Attempts));
     }
 
     [Fact]
-    public async Task The_running_file_finishes_and_the_queued_ones_wait_until_resume()
+    public async Task Running_upload_finishes_while_running_encode_and_hashed_files_pause_and_hold()
     {
-        using var rig = new Rig();
-        var (a, b, c) = (rig.File("a.mp4", 0), rig.File("b.mp4", 1), rig.File("c.mp4", 2));
-        rig.Queue.Add(new[] { a, b, c });
-        await rig.Until(() => rig.Hash.Running == 1);
-        Assert.Equal(ItemPhase.Running, a.Phase);
+        using var rig = new Rig(gateEncode: true, gateUpload: true);
+        rig.Queue.SetParallel(ImportStepKind.Upload, 1);
+        var (uploading, encoding, hashed) = (rig.File("a.mp4", 0), rig.File("b.mp4", 1), rig.File("c.mp4", 2));
+        // a finishes encode and enters Upload; b is actively encoding; c finished Hash and waits for Encode
+        rig.ReleaseEncode("a.mp4");
+        rig.Queue.Add(new[] { uploading, encoding, hashed });
+        await rig.Until(() => rig.Upload.Running == 1
+            && rig.Encode.Running == 1
+            && hashed.Steps.Single(s => s.Kind == ImportStepKind.Hash).Status == StepStatus.Done);
+        Assert.Equal(ItemPhase.Running, uploading.Phase);
+        Assert.Equal(ItemPhase.Running, encoding.Phase);
 
         rig.Queue.PauseNew();
         rig.Queue.PauseNew();
         Assert.True(rig.Queue.NewPaused);
-        // The running step is not stopped
-        Assert.Equal(ItemPhase.Running, a.Phase);
-        AssertHeld(b);
-        AssertHeld(c);
-        // Not removed, not failed
+        // Running Upload is untouched; running Encode is cancelled immediately; hashed item is held
+        Assert.Equal(ItemPhase.Running, uploading.Phase);
+        AssertHeld(encoding);
+        AssertHeld(hashed);
+        await Temp.WaitUntil(() => rig.Encode.Running == 0);
+        Assert.Equal(StepStatus.Pending, encoding.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status);
+        Assert.Equal(0, encoding.Steps.Single(s => s.Kind == ImportStepKind.Encode).Attempts);
         Assert.Equal(3, rig.Queue.Count);
 
-        // It finishes every step of its own, not only the one it was on
-        rig.Release("a.mp4");
-        await rig.Until(() => a.Phase == ItemPhase.Done);
+        // a finishes Upload and every remaining step; b and c stay held and never start Encode or Upload
+        rig.ReleaseUpload("a.mp4");
+        await rig.Until(() => uploading.Phase == ItemPhase.Done);
         Assert.Equal(0, rig.Queue.Pump());
-        Assert.Equal(1, rig.Hash.Runs);
-        AssertHeld(b);
-        AssertHeld(c);
+        Assert.Equal(1, rig.Upload.Runs);
+        AssertHeld(encoding);
+        AssertHeld(hashed);
 
+        // Resume new uploads: b and c encode and upload in queue order
         rig.Queue.ResumeNew();
         rig.Queue.ResumeNew();
         Assert.False(rig.Queue.NewPaused);
-        Assert.Equal(ItemPhase.Waiting, c.Phase);
-        rig.ReleaseAll("b.mp4", "c.mp4");
-        await rig.Until(() => b.Phase == ItemPhase.Done && c.Phase == ItemPhase.Done);
-        // In their order in the queue
-        Assert.True(b.Log.First(l => l.Code == "started").At <= c.Log.First(l => l.Code == "started").At);
+        Assert.Equal(ItemPhase.Waiting, hashed.Phase);
+        rig.ReleaseEncode("b.mp4", "c.mp4");
+        rig.ReleaseUpload("b.mp4", "c.mp4");
+        await rig.Until(() => encoding.Phase == ItemPhase.Done && hashed.Phase == ItemPhase.Done);
+        Assert.True(rig.Queue.LogLines(encoding).First(l => l.Code == "started" && l.Args is ["Upload", ..]).At
+            <= rig.Queue.LogLines(hashed).First(l => l.Code == "started" && l.Args is ["Upload", ..]).At);
     }
 
     [Fact]
-    public async Task A_file_between_two_steps_has_started_and_goes_on()
+    public async Task Running_hash_is_stopped_and_held_when_pause_new_uploads_is_pressed()
     {
-        using var rig = new Rig();
-        var midway = rig.File("a.mp4");
-        midway.Steps.Single(s => s.Kind == ImportStepKind.Hash).Status = StepStatus.Done;
-        var fresh = rig.File("b.mp4", 1);
-        rig.Queue.PauseNew();
-        rig.Queue.Add(new[] { midway, fresh });
+        using var rig = new Rig(gateHash: true, gateEncode: false, gateUpload: true);
+        rig.Queue.SetParallel(ImportStepKind.Hash, 1);
+        var (a, b) = (rig.File("a.mp4", 0), rig.File("b.mp4", 1));
+        rig.Queue.Add(new[] { a, b });
+        await rig.Until(() => rig.Hash.Running == 1);
 
-        Assert.True(midway.Started);
-        Assert.Equal(ItemPhase.Waiting, midway.Phase);
-        AssertHeld(fresh);
-        await rig.Until(() => midway.Phase == ItemPhase.Done);
-        AssertHeld(fresh);
-        Assert.Equal(0, rig.Hash.Runs);
+        rig.Queue.PauseNew();
+        AssertHeld(a);
+        AssertHeld(b);
+        await Temp.WaitUntil(() => rig.Hash.Running == 0 && !rig.Queue.HasRunningSteps);
+        Assert.Equal(0, rig.Queue.Pump());
+        Assert.Equal(0, rig.Encode.Runs);
+        Assert.Equal(0, rig.Upload.Runs);
+    }
+
+    [Fact]
+    public async Task Already_encoded_file_that_has_not_started_uploading_is_held_before_upload()
+    {
+        using var rig = new Rig(gateEncode: false, gateUpload: true);
+        var uploaded = rig.File("a.mp4", 0);
+        uploaded.Steps.Single(s => s.Kind == ImportStepKind.Hash).Status = StepStatus.Done;
+        uploaded.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status = StepStatus.Done;
+        uploaded.Steps.Single(s => s.Kind == ImportStepKind.Upload).Status = StepStatus.Done;
+
+        var encodedOnly = rig.File("b.mp4", 1);
+        encodedOnly.Steps.Single(s => s.Kind == ImportStepKind.Hash).Status = StepStatus.Done;
+        encodedOnly.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status = StepStatus.Done;
+
+        var serverEncodeSkipped = rig.File("c.mp4", 2, serverEncodes: true);
+        serverEncodeSkipped.Steps.Single(s => s.Kind == ImportStepKind.Hash).Status = StepStatus.Done;
+        serverEncodeSkipped.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status = StepStatus.Skipped;
+        serverEncodeSkipped.Steps.Single(s => s.Kind == ImportStepKind.Encode).Attempts = 1;
+
+        rig.Queue.PauseNew();
+        rig.Queue.Add(new[] { uploaded, encodedOnly, serverEncodeSkipped });
+
+        Assert.True(uploaded.Started);
+        Assert.Equal(ItemPhase.Waiting, uploaded.Phase);
+        AssertHeld(encodedOnly);
+        AssertHeld(serverEncodeSkipped);
+
+        await rig.Until(() => uploaded.Phase == ItemPhase.Done);
+        Assert.Equal(0, rig.Queue.Pump());
+        Assert.Equal(0, rig.Upload.Runs);
+        AssertHeld(encodedOnly);
+        AssertHeld(serverEncodeSkipped);
+
+        // Resuming starts Upload straight away on b without re-encoding it
+        rig.Queue.ResumeNew();
+        rig.ReleaseUpload("b.mp4", "c.mp4");
+        await rig.Until(() => encodedOnly.Phase == ItemPhase.Done && serverEncodeSkipped.Phase == ItemPhase.Done);
+        Assert.Equal(0, rig.Encode.Runs);
+    }
+
+    [Fact]
+    public async Task Server_encode_files_that_already_hashed_and_skipped_encode_wait_before_uploading()
+    {
+        using var rig = new Rig(gateUpload: true);
+        rig.Queue.SetParallel(ImportStepKind.Upload, 1);
+        var (a, b, c) = (rig.File("a.mp4", 0, serverEncodes: true), rig.File("b.mp4", 1, serverEncodes: true), rig.File("c.mp4", 2, serverEncodes: true));
+        rig.Queue.Add(new[] { a, b, c });
+        await rig.Until(() => rig.Upload.Running == 1
+            && b.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status == StepStatus.Skipped
+            && c.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status == StepStatus.Skipped);
+
+        rig.Queue.PauseNew();
+        Assert.Equal(ItemPhase.Running, a.Phase);
+        AssertHeld(b);
+        AssertHeld(c);
+
+        rig.ReleaseUpload("a.mp4");
+        await rig.Until(() => a.Phase == ItemPhase.Done);
+        Assert.Equal(0, rig.Queue.Pump());
+        Assert.Equal(1, rig.Upload.Runs);
+        AssertHeld(b);
+        AssertHeld(c);
+
+        rig.Queue.ResumeNew();
+        rig.ReleaseUpload("b.mp4", "c.mp4");
+        await rig.Until(() => b.Phase == ItemPhase.Done && c.Phase == ItemPhase.Done);
     }
 
     [Fact]
     public async Task Files_added_while_it_is_on_wait_and_nothing_starts()
     {
-        using var rig = new Rig();
+        using var rig = new Rig(gateUpload: true);
         rig.Queue.PauseNew();
         var added = rig.File("a.mp4");
         rig.Queue.Add(new[] { added });
@@ -141,19 +261,30 @@ public class PauseNewTests
         Assert.Equal(0, QuitGuard.ActiveFiles(rig.Queue.Items));
 
         rig.Queue.ResumeNew();
-        rig.Release("a.mp4");
+        rig.ReleaseUpload("a.mp4");
         await rig.Until(() => added.Phase == ItemPhase.Done);
     }
 
     [Fact]
-    public async Task It_is_kept_over_a_restart_and_the_queue_with_it()
+    public async Task It_is_kept_over_a_restart_and_repairs_legacy_began_on_non_uploaded_items()
     {
-        var rig = new Rig();
-        var (a, b) = (rig.File("a.mp4", 0), rig.File("b.mp4", 1));
+        var rig = new Rig(gateEncode: true, gateUpload: true);
+        rig.Queue.SetParallel(ImportStepKind.Upload, 1);
+        var (a, b, legacyHashed, legacyEncoded) = (rig.File("a.mp4", 0), rig.File("b.mp4", 1), rig.File("legacy-hash.mp4", 2), rig.File("legacy-enc.mp4", 3));
+        // Simulate files saved by v2026.12.20.2 that set Began = true during Hash or Encode
+        legacyHashed.Steps.Single(s => s.Kind == ImportStepKind.Hash).Status = StepStatus.Done;
+        legacyHashed.Began = true;
+        legacyEncoded.Steps.Single(s => s.Kind == ImportStepKind.Hash).Status = StepStatus.Done;
+        legacyEncoded.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status = StepStatus.Done;
+        legacyEncoded.Began = true;
+
+        rig.ReleaseEncode("a.mp4");
         rig.Queue.Add(new[] { a, b });
-        await rig.Until(() => rig.Hash.Running == 1);
+        await rig.Until(() => rig.Upload.Running == 1 && rig.Encode.Running == 1);
         rig.Queue.PauseNew();
-        // Quit in the middle of a's hash
+        await Temp.WaitUntil(() => rig.Encode.Running == 0);
+        rig.Queue.Add(new[] { legacyHashed, legacyEncoded });
+        // Quit in the middle of a's upload
         Assert.True(await rig.Queue.StopAsync());
         rig.Queue.Dispose();
 
@@ -161,43 +292,49 @@ public class PauseNewTests
         using var _ = rig;
         Assert.True(rig.Queue.NewPaused);
         var restored = rig.Queue.Items;
-        Assert.Equal(2, restored.Count);
-        // a started before the quit, so it goes on; b waits
+        Assert.Equal(4, restored.Count);
+        // a had started uploading before quit so it resumes; b, legacyHashed, and legacyEncoded all hold
         Assert.Equal(ItemPhase.Waiting, restored[0].Phase);
         AssertHeld(restored[1]);
-        rig.Release("a.mp4");
+        AssertHeld(restored[2]);
+        AssertHeld(restored[3]);
+        rig.ReleaseUpload("a.mp4");
         await rig.Until(() => restored[0].Phase == ItemPhase.Done);
         AssertHeld(restored[1]);
+        AssertHeld(restored[2]);
+        AssertHeld(restored[3]);
 
         rig.Queue.ResumeNew();
         rig.Queue.Dispose();
         rig.Queue = rig.Open();
         Assert.False(rig.Queue.NewPaused);
-        var again = rig.Queue.Items[1];
-        Assert.Equal(ItemPhase.Waiting, again.Phase);
-        rig.Release("b.mp4");
-        await rig.Until(() => again.Phase == ItemPhase.Done);
+        rig.ReleaseEncode("b.mp4", "legacy-hash.mp4");
+        rig.ReleaseUpload("b.mp4", "legacy-hash.mp4", "legacy-enc.mp4");
+        await rig.Until(() => rig.Queue.Items.All(i => i.Phase == ItemPhase.Done));
     }
 
     [Fact]
     public async Task Pause_all_and_resume_all_leave_it_on()
     {
-        using var rig = new Rig();
+        using var rig = new Rig(gateEncode: true, gateUpload: true);
+        rig.Queue.SetParallel(ImportStepKind.Upload, 1);
         var (a, b) = (rig.File("a.mp4", 0), rig.File("b.mp4", 1));
+        rig.ReleaseEncode("a.mp4");
         rig.Queue.Add(new[] { a, b });
-        await rig.Until(() => rig.Hash.Running == 1);
+        await rig.Until(() => rig.Upload.Running == 1 && rig.Encode.Running == 1);
         rig.Queue.PauseNew();
+        await Temp.WaitUntil(() => rig.Encode.Running == 0);
         rig.Queue.PauseAll();
         // Pause all stops what runs; the held file reads paused like the rest
         Assert.Equal((ItemPhase.Paused, ItemPhase.Paused), (a.Phase, b.Phase));
-        await Temp.WaitUntil(() => rig.Hash.Running == 0 && !rig.Queue.HasRunningSteps);
+        await Temp.WaitUntil(() => rig.Upload.Running == 0 && !rig.Queue.HasRunningSteps);
 
         rig.Queue.ResumeAll();
         Assert.True(rig.Queue.NewPaused);
-        // a had started: it goes on; b had not: it waits for Resume uploads
+        // a had started uploading: it goes on; b had not: it waits for Resume new uploads
         Assert.Equal(ItemPhase.Waiting, a.Phase);
         AssertHeld(b);
-        rig.Release("a.mp4");
+        rig.ReleaseUpload("a.mp4");
         await rig.Until(() => a.Phase == ItemPhase.Done);
         AssertHeld(b);
 
