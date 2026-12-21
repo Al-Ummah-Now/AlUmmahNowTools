@@ -355,12 +355,11 @@ public partial class App : Application
             Log.Information("App starting from directory: {Directory}", appDirectory);
             Log.Information("Logs will be written to: {LogPath}", logPath);
 
-            // Initialize services
             // Before anything reads or saves them
             if (Environment.GetEnvironmentVariable("TOOLS_DEMO") != "1") AlUmmahNow.ToolsCore.UserSettingsFile.Default.TakeOverOld();
-            InitializeServices();
 
-            // The shell (wiki TOOLS-ADMIN TA-10): preferences, language and the sign-in session first
+            // The shell (wiki TOOLS-ADMIN TA-10): preferences, language and the sign-in session first,
+            // before scanner/database services read ShellState.Current.ScannerDataDirectory.
             var demo = Shell.ShellDemo.FromEnvironment();
             var shellState = Shell.ShellState.Start(AlUmmahNow.ToolsCore.ToolsPreferences.DefaultPath, demo);
             Shell.ShellState.ApplyLanguage(shellState.Preferences.Language);
@@ -372,6 +371,8 @@ public partial class App : Application
                     return true;
                 },
                 () => Host?.Services?.GetService<FileScanSignalRClient>()?.EnableAsync() ?? Task.CompletedTask);
+
+            InitializeServices();
 
             // Update checks (wiki AUN-APP-UPDATES §5): before the window, so every shell it builds shows the notice
 #if WINDOWS

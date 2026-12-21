@@ -282,6 +282,96 @@ public sealed class FileScanServiceStartupTests : IDisposable
         throw new FileNotFoundException("The scanner's appsettings.json was not found above the test output");
     }
 
+    /// <summary>
+    /// Active channel watches can point to disconnected or sleeping SMB/network shares where Directory.Exists
+    /// blocks for a minute or more. Kestrel must bind /health and /scanHub immediately instead of waiting on
+    /// watch restoration (which otherwise causes Tools' scanner startup attempts to time out).
+    /// </summary>
+    [Fact]
+    public async Task RealStartupPath_WithBlockedActiveWatchPath_BindsLoopbackHealthAndHubImmediately()
+    {
+        var port = PickUnusedLoopbackPort();
+        using var db = _db.NewContext();
+        db.ChannelWatches.Add(new ChannelWatch
+        {
+            ChannelName = "nas-channel",
+            WatchPath = @"\\offline-nas\share\videos",
+            IsActive = true,
+        });
+        await db.SaveChangesAsync();
+
+        using var enteredWatchCheck = new ManualResetEventSlim(false);
+        using var releaseWatchCheck = new ManualResetEventSlim(false);
+
+        var (builder, resolvedPort) = FileScanProgram.CreateSignalRBuilder(
+            [],
+            config => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Kestrel:Endpoints:Http:Url"] = $"http://127.0.0.1:{port}",
+            }),
+            registerBackgroundWorkers: true);
+
+        resolvedPort.Should().Be(port);
+        builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(2));
+        foreach (var descriptor in builder.Services
+            .Where(d => d.ServiceType == typeof(ImportDbContext)
+                || d.ServiceType == typeof(DbContextOptions<ImportDbContext>)
+                || d.ServiceType == typeof(FileWatchService)
+                || d.ServiceType == typeof(IFileWatchService))
+            .ToList())
+        {
+            builder.Services.Remove(descriptor);
+        }
+
+        builder.Services.AddScoped<ImportDbContext>(_ => _db.NewContext());
+        builder.Services.AddSingleton<FileWatchService>(sp => new BlockingFileWatchService(
+            sp.GetRequiredService<ILogger<FileWatchService>>(),
+            sp.GetRequiredService<IServiceScopeFactory>(),
+            enteredWatchCheck,
+            releaseWatchCheck));
+        builder.Services.AddSingleton<IFileWatchService>(sp => sp.GetRequiredService<FileWatchService>());
+        builder.Logging.ClearProviders();
+
+        await using var app = FileScanProgram.BuildSignalRApp(builder, resolvedPort);
+        await app.StartAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        try
+        {
+            // Wait until background watch restoration is actively blocked inside WatchPathExists.
+            enteredWatchCheck.Wait(TimeSpan.FromSeconds(5)).Should().BeTrue();
+            releaseWatchCheck.IsSet.Should().BeFalse();
+
+            // Even while watch restoration is blocked on the offline share, Kestrel answers /health and /scanHub.
+            using var handler = new SocketsHttpHandler { UseProxy = false, PooledConnectionLifetime = TimeSpan.Zero };
+            using var http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
+            var health = await http.GetAsync($"http://127.0.0.1:{resolvedPort}/health");
+            health.StatusCode.Should().Be(HttpStatusCode.OK);
+
+            await using var client = new FileScanSignalRClient($"http://127.0.0.1:{resolvedPort}");
+            (await client.ConnectAsync()).Should().BeTrue();
+            client.IsConnected.Should().BeTrue();
+        }
+        finally
+        {
+            releaseWatchCheck.Set();
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            try { await app.StopAsync(cts.Token); } catch (OperationCanceledException) { }
+        }
+    }
+
+    private sealed class BlockingFileWatchService(
+        ILogger<FileWatchService> logger,
+        IServiceScopeFactory scopes,
+        ManualResetEventSlim entered,
+        ManualResetEventSlim release) : FileWatchService(logger, scopes)
+    {
+        internal override bool WatchPathExists(string path)
+        {
+            entered.Set();
+            release.Wait(TimeSpan.FromSeconds(30));
+            return false;
+        }
+    }
+
     [Fact]
     public async Task RealStartupPath_WithWildcardKestrelAndAspNetUrls_BindsLoopbackOnlyOnResolvedPort()
     {

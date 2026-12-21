@@ -26,6 +26,7 @@ namespace AlUmmahNow.FileScanService.Services
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
+            await Task.Yield();
             _logger.LogInformation("Import Worker started");
 
             while (!stoppingToken.IsCancellationRequested)

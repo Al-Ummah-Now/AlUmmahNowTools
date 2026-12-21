@@ -170,7 +170,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
                 // Test the service URL
                 var uri = new Uri(FileScanServiceUrl);
                 
-                using var httpClient = new System.Net.Http.HttpClient();
+                using var httpClient = new System.Net.Http.HttpClient(FileScanServiceManager.CreateHttpHandler(FileScanServiceUrl));
                 httpClient.Timeout = TimeSpan.FromSeconds(10);
                 
                 var response = await httpClient.GetAsync($"{uri.Scheme}://{uri.Authority}/health");

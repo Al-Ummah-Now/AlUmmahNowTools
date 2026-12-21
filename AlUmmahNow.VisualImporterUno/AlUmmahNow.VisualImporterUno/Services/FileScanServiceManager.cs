@@ -44,7 +44,7 @@ namespace AlUmmahNow.VisualImporterUno.Services
             _serviceUrl = serviceUrl.TrimEnd('/');
             _serviceExecutablePath = serviceExecutablePath;
             
-            _httpClient = new HttpClient
+            _httpClient = new HttpClient(CreateHttpHandler(_serviceUrl))
             {
                 Timeout = TimeSpan.FromSeconds(10)
             };
@@ -78,6 +78,12 @@ namespace AlUmmahNow.VisualImporterUno.Services
                 lock (_lockObject)
                     return StillStarting(_serviceProcess is { HasExited: false }, _processAnswered, DateTimeOffset.UtcNow - _processStartedAt);
             }
+        }
+
+        internal static SocketsHttpHandler CreateHttpHandler(string serviceUrl)
+        {
+            var bypassProxy = Uri.TryCreate(serviceUrl, UriKind.Absolute, out var uri) && uri.IsLoopback;
+            return bypassProxy ? new SocketsHttpHandler { UseProxy = false } : new SocketsHttpHandler();
         }
 
         internal static bool StillStarting(bool alive, bool answered, TimeSpan age) => alive && !answered && age < StartupGrace;
@@ -145,19 +151,40 @@ namespace AlUmmahNow.VisualImporterUno.Services
                 }
 
                 UpdateServiceStatus(ServiceHealthStatus.Starting);
-                Process process;
-                lock (_lockObject)
+                Process? process = null;
+                while (process == null)
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    if (_closed) return false;
-                    if (_serviceProcess is { HasExited: false } running)
+                    var replaceStuck = false;
+                    lock (_lockObject)
                     {
-                        process = running;
+                        cancellationToken.ThrowIfCancellationRequested();
+                        if (_closed || _isDisposed) return false;
+                        if (_serviceProcess is { HasExited: false } running)
+                        {
+                            if (StillStarting(alive: true, _processAnswered, DateTimeOffset.UtcNow - _processStartedAt) &&
+                                _startedIn == DataDirectory())
+                            {
+                                process = running;
+                            }
+                            else
+                            {
+                                replaceStuck = true;
+                            }
+                        }
+                        else
+                        {
+                            CleanupProcess();
+                            process = StartProcess(command, uri);
+                        }
                     }
-                    else
+
+                    if (replaceStuck)
                     {
-                        CleanupProcess();
-                        process = StartProcess(command, uri);
+                        _logger.LogWarning("Managed scanner process is unresponsive; stopping it before starting a replacement");
+                        if (!await StopServiceAsync(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3)))
+                        {
+                            return Fail("Scanner_ReasonStart", "Scanner process could not be stopped");
+                        }
                     }
                 }
 

@@ -343,6 +343,113 @@ public sealed class ScannerRecoveryTests
         Assert.True(FileScanSignalRClient.DefaultRecoveryTimeout >= TimeSpan.FromSeconds(120));
     }
 
+    [Fact]
+    public async Task Hung_managed_process_is_stopped_and_replaced_during_recovery_instead_of_timing_out()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        var testAssembly = typeof(ScannerTestHost).Assembly.Location;
+        var reports = new List<(string Kind, Exception Error)>();
+        await using var manager = new FileScanServiceManager(NullLogger<FileScanServiceManager>.Instance, $"http://127.0.0.1:{port}", testAssembly);
+        await using var scanner = new FileScanSignalRClient(
+            manager.ServiceUrl,
+            manager,
+            logger: null,
+            report: (kind, error) => reports.Add((kind, error)),
+            recoveryTimeout: TimeSpan.FromSeconds(30),
+            attemptTimeout: TimeSpan.FromSeconds(15),
+            retryDelays: [TimeSpan.Zero, TimeSpan.FromMilliseconds(200)]);
+
+        Assert.True(await scanner.EnableAsync());
+        var initial = await manager.GetServiceInfoAsync();
+        Assert.NotNull(initial.ProcessId);
+
+        var reconnected = AfterReconnect(scanner);
+        using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false });
+        using var wedgeResponse = await http.PostAsync($"http://127.0.0.1:{port}/test/wedge", content: null);
+        Assert.True(wedgeResponse.IsSuccessStatusCode);
+
+        await reconnected.WaitAsync(TimeSpan.FromSeconds(25));
+        var replacement = await manager.GetServiceInfoAsync();
+        Assert.True(replacement.IsRunning);
+        Assert.True(replacement.IsManaged);
+        Assert.NotEqual(initial.ProcessId, replacement.ProcessId);
+        Assert.DoesNotContain(reports, r => r.Kind == "scanner_recovery_failed");
+        Assert.Empty(await scanner.GetAllSessionsAsync());
+    }
+
+    [Fact]
+    public void Loopback_scanner_and_hub_bypass_http_and_websocket_proxies()
+    {
+        foreach (var loopback in new[] { "http://localhost:47923", "http://127.0.0.1:47923", "http://[::1]:47923" })
+        {
+            using var handler = FileScanServiceManager.CreateHttpHandler(loopback);
+            Assert.False(handler.UseProxy);
+
+            var options = new Microsoft.AspNetCore.Http.Connections.Client.HttpConnectionOptions();
+            FileScanSignalRClient.ConfigureHubConnection(options, $"{loopback}/scanHub");
+            Assert.NotNull(options.HttpMessageHandlerFactory);
+            using var clientHandler = new HttpClientHandler { UseProxy = true };
+            options.HttpMessageHandlerFactory!(clientHandler);
+            Assert.False(clientHandler.UseProxy);
+            using var socketsHandler = new SocketsHttpHandler { UseProxy = true };
+            options.HttpMessageHandlerFactory!(socketsHandler);
+            Assert.False(socketsHandler.UseProxy);
+
+            Assert.NotNull(options.WebSocketConfiguration);
+            using var ws = new System.Net.WebSockets.ClientWebSocket();
+            ws.Options.Proxy = new WebProxy("http://127.0.0.1:8888");
+            options.WebSocketConfiguration!(ws.Options);
+            Assert.Null(ws.Options.Proxy);
+        }
+
+        using var remoteHandler = FileScanServiceManager.CreateHttpHandler("http://scanner.example.internal:47923");
+        Assert.True(remoteHandler.UseProxy);
+
+        var remoteOptions = new Microsoft.AspNetCore.Http.Connections.Client.HttpConnectionOptions();
+        FileScanSignalRClient.ConfigureHubConnection(remoteOptions, "http://scanner.example.internal:47923/scanHub");
+        Assert.Null(remoteOptions.HttpMessageHandlerFactory);
+        Assert.Null(remoteOptions.WebSocketConfiguration);
+    }
+
+    [Fact]
+    public async Task Slow_scanner_start_near_attempt_timeout_still_gets_a_full_hub_connection_budget()
+    {
+        // Service health check takes 750ms (out of a 1.1s attempt budget), then hub connect itself takes 550ms.
+        // A shared attempt token (750ms + 550ms > 1.1s) would cancel mid-handshake; separate budgets succeed on attempt 1.
+        var firstHealthCheck = 1;
+        var state = new ScannerTestState
+        {
+            BeforeHealthAsync = async ct =>
+            {
+                if (Interlocked.Exchange(ref firstHealthCheck, 0) == 1)
+                    await Task.Delay(TimeSpan.FromMilliseconds(750), ct);
+                return true;
+            },
+            ConnectDelay = TimeSpan.FromMilliseconds(550),
+        };
+        await using var host = ScannerTestHost.Build(state);
+        await host.StartAsync();
+
+        var reports = new List<(string Kind, Exception Error)>();
+        await using var manager = new FileScanServiceManager(NullLogger<FileScanServiceManager>.Instance, host.Urls.Single());
+        await using var scanner = new FileScanSignalRClient(
+            manager.ServiceUrl,
+            manager,
+            logger: null,
+            report: (kind, error) => reports.Add((kind, error)),
+            recoveryTimeout: TimeSpan.FromSeconds(5),
+            attemptTimeout: TimeSpan.FromMilliseconds(1100),
+            retryDelays: [TimeSpan.Zero]);
+
+        Assert.True(await scanner.EnableAsync());
+        Assert.Equal(ServiceStatus.Connected, scanner.GetServiceStatus());
+        Assert.Empty(reports);
+    }
+
     private static Task AfterReconnect(FileScanSignalRClient scanner)
     {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
