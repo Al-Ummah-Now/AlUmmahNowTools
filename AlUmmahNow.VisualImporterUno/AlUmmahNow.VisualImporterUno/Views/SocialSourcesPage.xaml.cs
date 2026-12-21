@@ -261,6 +261,15 @@ public sealed partial class SocialSourcesPage : Page
         }
     }
 
+    private async void ImportMode_Changed(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox box && RowOf(box) is { } row && box.SelectedIndex >= 0 && box.SelectedIndex != row.ImportModeIndex)
+        {
+            await ViewModel.SetImportModeAsync(row, box.SelectedIndex);
+            if (box.SelectedIndex != row.ImportModeIndex) box.SelectedIndex = row.ImportModeIndex;
+        }
+    }
+
     private void Job_Click(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { } row) ViewModel.ToggleJob(row);

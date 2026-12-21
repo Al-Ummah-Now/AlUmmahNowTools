@@ -138,6 +138,11 @@
                                                 <ComboBox MinWidth="170" ItemsSource="{x:Bind ScheduleChoices}" SelectedIndex="{x:Bind ScheduleIndex, Mode=OneWay}"
                                                           IsEnabled="{x:Bind IsIdle, Mode=OneWay}" Tag="{x:Bind}" SelectionChanged="Schedule_Changed" />
                                             </StackPanel>
+                                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0" Visibility="{x:Bind CanChangeImportMode, Mode=OneWay}">
+                                                <TextBlock x:Uid="Social_ImportModeLabel" Text="Import as" Style="{StaticResource ToolsLabel}" VerticalAlignment="Center" />
+                                                <ComboBox MinWidth="200" ItemsSource="{x:Bind ImportModeChoices}" SelectedIndex="{x:Bind ImportModeIndex, Mode=OneWay}"
+                                                          IsEnabled="{x:Bind IsIdle, Mode=OneWay}" Tag="{x:Bind}" SelectionChanged="ImportMode_Changed" />
+                                            </StackPanel>
                                             <shell:LinesText Text="{x:Bind ActionError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind HasActionError, Mode=OneWay}" />
                                             <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,2,0,0">
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Sync_Click" Visibility="{x:Bind CanSync, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}">
@@ -387,6 +392,11 @@
                                     <TextBlock x:Name="NetworkLabel" x:Uid="Social_NetworkLabel" Text="Where" Style="{StaticResource ToolsLabel}" />
                                     <ComboBox x:Name="NetworkBox" MinWidth="260" ItemsSource="{x:Bind ViewModel.NetworkChoices}" SelectedIndex="{x:Bind ViewModel.NetworkIndex, Mode=TwoWay}"
                                               AutomationProperties.LabeledBy="{Binding ElementName=NetworkLabel}" />
+                                </StackPanel>
+                                <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.ShowImportMode, Mode=OneWay}">
+                                    <TextBlock x:Name="ImportModeNewLabel" x:Uid="Social_ImportModeNewLabel" Text="How posts are imported" Style="{StaticResource ToolsLabel}" />
+                                    <ComboBox x:Name="ImportModeBox" MinWidth="260" ItemsSource="{x:Bind ViewModel.ImportModeChoices}" SelectedIndex="{x:Bind ViewModel.ImportModeIndex, Mode=TwoWay}"
+                                              AutomationProperties.LabeledBy="{Binding ElementName=ImportModeNewLabel}" />
                                 </StackPanel>
                                 <TextBlock x:Uid="Social_TelegramNote" Text="A Telegram channel is added from the owner’s connection above, once they connect it in Studio: our bot reads its posts." Style="{StaticResource ToolsMuted}"
                                            Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.ShowTelegramNote, Mode=OneWay}" />

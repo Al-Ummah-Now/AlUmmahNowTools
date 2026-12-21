@@ -44,6 +44,7 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
         foreach (var c in DemoImport.Channels.Where(_ => isDemo)) _channelNames[c.Id] = c.Name;
         NetworkChoices = SourceNetworks.All.Select(NetworkName).ToArray();
         ScheduleChoices = SourceSchedules.All.Select(ScheduleName).ToArray();
+        ImportModeChoices = SourceImportModes.All.Select(ImportModeName).ToArray();
         _scheduleIndex = SourceSchedules.All.ToList().IndexOf(SourceSchedules.Daily);
         UpdateNetworkHelp();
         if (isDemo && DemoSocial.Channel is { } channel)
@@ -280,6 +281,11 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
 
     public Task SetScheduleAsync(SourceRow row, int index) =>
         index < 0 || index >= SourceSchedules.All.Count ? Task.CompletedTask : Act(row, "schedule", () => _workspace.Api.UpdateSourceAsync(row.Id, schedule: SourceSchedules.All[index]));
+
+    public Task SetImportModeAsync(SourceRow row, int index) =>
+        index < 0 || index >= SourceImportModes.All.Count || row.Network != SourceNetworks.Rss
+            ? Task.CompletedTask
+            : Act(row, "import_mode", () => _workspace.Api.UpdateSourceAsync(row.Id, importMode: SourceImportModes.All[index]));
 
     public Task RemoveAsync(SourceRow row) => Act(row, "remove", () => _workspace.Api.RemoveSourceAsync(row.Id));
 
@@ -586,8 +592,10 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
 
     public string[] NetworkChoices { get; }
     public string[] ScheduleChoices { get; }
+    public string[] ImportModeChoices { get; }
 
     [ObservableProperty] private int _networkIndex;
+    [ObservableProperty] private int _importModeIndex;
     [ObservableProperty] private string _address = "";
     [ObservableProperty] private string _label = "";
     [ObservableProperty] private int _scheduleIndex;
@@ -596,6 +604,7 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
     [ObservableProperty] private string _formError = "";
     [ObservableProperty] private string _formMessage = "";
     [ObservableProperty] private string _addressHint = "";
+    [ObservableProperty] private bool _showImportMode = true;
     [ObservableProperty] private bool _showPermission = true;
     [ObservableProperty] private bool _showTelegramNote;
     [ObservableProperty] private bool _showAddressBox = true;
@@ -615,6 +624,7 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
 
     private string SelectedNetwork => SourceNetworks.All[Math.Clamp(NetworkIndex, 0, SourceNetworks.All.Count - 1)];
     private string SelectedSchedule => SourceSchedules.All[Math.Clamp(ScheduleIndex, 0, SourceSchedules.All.Count - 1)];
+    private string SelectedImportMode => SourceImportModes.All[Math.Clamp(ImportModeIndex, 0, SourceImportModes.All.Count - 1)];
 
     private void UpdateNetworkHelp()
     {
@@ -627,6 +637,7 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
             SourceNetworks.Rss => Loc.GetWithDetail("Social_Hint_rss", "https://alummahnow.com/feed.xml"),
             _ => "",
         };
+        ShowImportMode = network == SourceNetworks.Rss;
         // Telegram is added only from the owner's connection (our bot reads the posts)
         ShowTelegramNote = SourceNetworks.ConnectedOnly(network);
         ShowAddressBox = !ShowTelegramNote;
@@ -638,7 +649,7 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
     private async Task AddAsync()
     {
         var (request, problem) = SourceForm.Build(SelectedChannel?.Id, SelectedNetwork, Address, Label, SelectedSchedule, PermissionBy, PermissionNote,
-            Connections.Select(c => c.Connection).ToList());
+            Connections.Select(c => c.Connection).ToList(), SelectedNetwork == SourceNetworks.Rss ? SelectedImportMode : null);
         if (problem is not null)
         {
             FormError = Loc.KeepLastWords(Loc.Get("SocialError_" + problem));
@@ -684,6 +695,8 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
     public static string NetworkName(string network) => Loc.Get("SocialNetwork_" + network);
 
     public static string ScheduleName(string schedule) => Loc.Get("SocialSchedule_" + schedule);
+
+    public static string ImportModeName(string mode) => Loc.Get("SocialImportMode_" + mode);
 
     /// <summary>The message shown after a source is added (drops "Sync it now" while uploads are off).</summary>
     internal static string AddedMessage(string label, bool uploadsOn) =>
@@ -741,10 +754,12 @@ public sealed partial class SourceRow : ObservableObject
     {
         Id = id;
         ScheduleChoices = SourceSchedules.All.Select(SocialSourcesViewModel.ScheduleName).ToArray();
+        ImportModeChoices = SourceImportModes.All.Select(SocialSourcesViewModel.ImportModeName).ToArray();
     }
 
     public string Id { get; }
     public string[] ScheduleChoices { get; }
+    public string[] ImportModeChoices { get; }
     public bool SpinnerMoves => BulkImportViewModel.SpinnersMove;
 
     public string Network { get; private set; } = "";
@@ -765,6 +780,7 @@ public sealed partial class SourceRow : ObservableObject
     [ObservableProperty] private string _counts = "";
     [ObservableProperty] private bool _hasCounts;
     [ObservableProperty] private int _scheduleIndex;
+    [ObservableProperty] private int _importModeIndex;
     [ObservableProperty] private bool _isOk;
     [ObservableProperty] private bool _isSyncing;
     [ObservableProperty] private bool _isRetrying;
@@ -796,6 +812,7 @@ public sealed partial class SourceRow : ObservableObject
     [ObservableProperty] private bool _canTurnOff;
     [ObservableProperty] private bool _canTurnOn;
     [ObservableProperty] private bool _canChangeSchedule;
+    [ObservableProperty] private bool _canChangeImportMode;
     [ObservableProperty] private bool _hasJob;
     [ObservableProperty] private bool _showJob;
     [ObservableProperty] private bool _showItems;
@@ -925,6 +942,7 @@ public sealed partial class SourceRow : ObservableObject
             ? Loc.Get("Social_AuthConnected")
             : Loc.WithDetail(Loc.WithDetail(source.Permission?.At is { } at ? Loc.Format("Social_AuthRecordedAt", SocialSourcesViewModel.When(at)) : Loc.Get("Social_AuthRecorded"), source.Permission?.By), source.Permission?.Note);
         ScheduleIndex = Math.Max(0, SourceSchedules.All.ToList().IndexOf(source.Schedule));
+        ImportModeIndex = Math.Max(0, SourceImportModes.All.ToList().IndexOf(source.ImportMode ?? SourceImportModes.SummaryLink));
 
         var phase = SourceText.PhaseOf(source, job);
         IsOk = phase is SourcePhase.Manual or SourcePhase.Scheduled;
@@ -941,6 +959,7 @@ public sealed partial class SourceRow : ObservableObject
         CanTurnOff = source.Enabled;
         CanTurnOn = !source.Enabled;
         CanChangeSchedule = source.Enabled;
+        CanChangeImportMode = source.Enabled && source.Network == SourceNetworks.Rss;
         var retryAt = job?.NextRunAt;
         Status = phase switch
         {

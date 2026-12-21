@@ -58,6 +58,7 @@ internal static class DemoSocial
             ytImportId = network == "youtube" ? "yti_demo" : null,
             permission = permission is { } p ? new { by = p.By, note = p.Note, at = Iso(p.At) } : null,
             schedule,
+            importMode = network == "rss" ? "summary_link" : (string?)null,
             enabled,
             nextSyncAt = next is { } n ? Iso(n) : null,
             lastSyncAt = last is { } l ? Iso(l) : null,
