@@ -105,7 +105,7 @@ jobs:
           cd dl; ls -l; shasum -a 256 --ignore-missing -c SHA256SUMS.txt | grep 'dmg: OK'
       - name: Put it in Applications
         run: |
-          mkdir mnt; hdiutil attach dl/*.dmg -nobrowse -readonly -mountpoint mnt
+          mkdir mnt; scripts/hdiutil-attach.sh dl/*.dmg mnt
           ditto "$(find mnt -maxdepth 1 -name '*.app' -type d | head -1)" "/Applications/$(basename "$(find mnt -maxdepth 1 -name '*.app' -type d | head -1)")"
           hdiutil detach mnt
           app=$(find /Applications -maxdepth 1 -name '*Tools.app' -type d | head -1)
