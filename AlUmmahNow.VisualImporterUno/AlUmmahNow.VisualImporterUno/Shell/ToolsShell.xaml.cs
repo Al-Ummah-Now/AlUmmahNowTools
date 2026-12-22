@@ -34,6 +34,7 @@ public sealed partial class ToolsShell : UserControl
         }
         ApplyTheme();
         // Review frames of its questions, once the demo queue is there
+        DemoDialogs.OnLoaded(this, "language", ChooseLanguageAsync);
         DemoDialogs.OnLoaded(this, "sign-out", () => AskToLeaveAsync(false));
         DemoDialogs.OnLoaded(this, "switch", () => AskToLeaveAsync(true));
         if (AppUpdates.Service is { } updates)
@@ -305,7 +306,34 @@ public sealed partial class ToolsShell : UserControl
         return parts.Length > 1 && !name.Contains('@') ? first + char.ToUpperInvariant(parts[1][0]) : first;
     }
 
-    private void OnLanguageClick(object sender, RoutedEventArgs e) => _state.SetLanguage(_state.Preferences.Language == "ar" ? "en" : "ar");
+    private async void OnLanguageClick(object sender, RoutedEventArgs e) => await ChooseLanguageAsync();
+
+    private async Task ChooseLanguageAsync()
+    {
+        var panel = new StackPanel { Spacing = 8 };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = L("Shell_LanguageButtonName"), Content = panel,
+            CloseButtonText = L("Import_Cancel"), FlowDirection = FlowDirection, RequestedTheme = RequestedTheme,
+            FontFamily = FontFamily
+        };
+        var prefs = _state.Preferences;
+        var device = AppLanguage.Resolve(AppLanguage.Device, prefs.PrimaryLanguage);
+        string? selected = null;
+        foreach (var code in new[] { AppLanguage.Device, "en", "ar" })
+        {
+            var option = new RadioButton
+            {
+                Content = L("Shell_Language_" + (code == AppLanguage.Device ? "device_" + device : code)),
+                IsChecked = prefs.LanguageChoice == code,
+                HorizontalAlignment = HorizontalAlignment.Stretch
+            };
+            option.Click += (_, _) => { selected = code; dialog.Hide(); };
+            panel.Children.Add(option);
+        }
+        await dialog.ShowAsync();
+        if (selected != null) _state.SetLanguage(selected);
+    }
 
     private void OnThemeClick(object sender, RoutedEventArgs e)
     {

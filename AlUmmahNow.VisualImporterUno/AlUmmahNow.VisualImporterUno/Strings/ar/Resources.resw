@@ -118,10 +118,22 @@
     <value>الأدوات</value>
   </data>
   <data name="Shell_LanguageButtonLabel.Text" xml:space="preserve">
-    <value>English</value>
+    <value>اللغة</value>
   </data>
   <data name="Shell_LanguageButtonName" xml:space="preserve">
-    <value>التبديل إلى الإنجليزية</value>
+    <value>اللغة</value>
+  </data>
+  <data name="Shell_Language_en" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Shell_Language_ar" xml:space="preserve">
+    <value>العربية</value>
+  </data>
+  <data name="Shell_Language_device_en" xml:space="preserve">
+    <value>مطابقة الجهاز (الإنجليزية)</value>
+  </data>
+  <data name="Shell_Language_device_ar" xml:space="preserve">
+    <value>مطابقة الجهاز (العربية)</value>
   </data>
   <data name="Shell_ThemeToLight" xml:space="preserve">
     <value>التبديل إلى الوضع الفاتح</value>

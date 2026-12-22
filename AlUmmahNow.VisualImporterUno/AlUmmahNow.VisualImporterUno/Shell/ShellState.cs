@@ -78,6 +78,8 @@ public sealed class ShellState
     {
         Windows.Globalization.ApplicationLanguages.PrimaryLanguageOverride = language;
         var culture = new CultureInfo(language);
+        CultureInfo.CurrentCulture = culture;
+        CultureInfo.DefaultThreadCurrentCulture = culture;
         CultureInfo.CurrentUICulture = culture;
         CultureInfo.DefaultThreadCurrentUICulture = culture;
     }
@@ -94,12 +96,22 @@ public sealed class ShellState
         null;
 #endif
 
+    public void RefreshDeviceLanguage()
+    {
+        if (Demo != null) return;
+        var previous = Preferences.Language;
+        Preferences.PrimaryLanguage = AppLanguage.Primary();
+        if (previous == Preferences.Language) return;
+        ApplyLanguage(Preferences.Language);
+        LanguageChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SetLanguage(string language)
     {
-        if (Preferences.Language == language) return;
+        if (Preferences.LanguageChoice == language) return;
         Preferences.Language = language;
         Save();
-        ApplyLanguage(language);
+        ApplyLanguage(Preferences.Language);
         LanguageChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -269,7 +281,7 @@ public sealed class ShellDemo
         if (Environment.GetEnvironmentVariable("TOOLS_DEMO") != "1") return null;
         var prefs = new ToolsPreferences
         {
-            Language = Environment.GetEnvironmentVariable("TOOLS_DEMO_LANG") == "ar" ? "ar" : "en",
+            PrimaryLanguage = Environment.GetEnvironmentVariable("TOOLS_DEMO_LANG") ?? "en",
             NavigationCollapsed = Environment.GetEnvironmentVariable("TOOLS_DEMO_NAV") == "collapsed",
             Theme = Environment.GetEnvironmentVariable("TOOLS_DEMO_THEME") == "light" ? ToolsTheme.Light : ToolsTheme.Dark,
             Environment = Enum.TryParse<ToolsEnvironmentKind>(Environment.GetEnvironmentVariable("TOOLS_DEMO_ENV"), true, out var e) ? e : ToolsEnvironmentKind.Production,
