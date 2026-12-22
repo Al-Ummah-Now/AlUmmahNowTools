@@ -36,7 +36,7 @@ public sealed class ImportWorkspace : IDisposable
             isActive() ? session.AccessTokenAsync(ct) : Task.FromResult<string?>(null);
         HttpMessageHandler? adminHandler = IsDemo ? new DemoImportServer() : null;
         // The server's error messages come in the app's language (admin-api's error envelope reads X-App-Locale)
-        Api = CreateApiClient(Environment, session, isActive, adminHandler, () => Loc.IsArabic ? "ar" : "en");
+        Api = CreateApiClient(Environment, session, isActive, adminHandler, () => shell.Preferences.Language);
         // A YouTube source's Takeout files go up through the record's own upload (wiki TOOLS-ADMIN TA-9/TA-13)
         Takeout = new AlUmmahNow.ToolsCore.Social.TakeoutUploader(Api, new TusClient(), Environment.VideosApi, token);
         Reporter = new ErrorReporter(Api.ReportErrorsAsync, Release, () => shell.Preferences.Language);

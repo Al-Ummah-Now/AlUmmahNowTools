@@ -56,13 +56,21 @@ public class BrandPreferences
 }
 
 /// <summary>
-/// What the app remembers between runs: language (en/ar), theme, the open brand, and Al Ummah Now's own choices. A small JSON file
+/// What the app remembers between runs: language (device/en/ar), theme, the open brand, and Al Ummah Now's own choices. A small JSON file
 /// next to the app's other data. Theme is Light or Dark, never "System" (wiki Theming, owner
 /// 2026-11-13): until the first click nothing is saved and the app follows the device.
 /// </summary>
 public sealed class ToolsPreferences : BrandPreferences
 {
-    public string Language { get; set; } = "en";
+    // Keep the original JSON key, including explicit choices made before device matching.
+    [JsonPropertyName("Language")] public string LanguageChoice { get; set; } = AppLanguage.Device;
+    [JsonIgnore] public string? PrimaryLanguage { get; set; } = AppLanguage.Primary();
+    [JsonIgnore] public string Language
+    {
+        get => AppLanguage.Resolve(LanguageChoice, PrimaryLanguage);
+        set => LanguageChoice = value;
+    }
+
     /// <summary>Null until the viewer picks one: follow the device</summary>
     public ToolsTheme? Theme { get; set; }
 
@@ -84,7 +92,7 @@ public sealed class ToolsPreferences : BrandPreferences
     public static ToolsPreferences Load(string path)
     {
         var loaded = Read<ToolsPreferences>(path);
-        if (loaded.Language is not ("en" or "ar")) loaded.Language = "en";
+        if (loaded.LanguageChoice is not ("en" or "ar" or AppLanguage.Device)) loaded.LanguageChoice = AppLanguage.Device;
         if (loaded.Theme is { } theme && !Enum.IsDefined(theme)) loaded.Theme = null;
         return loaded;
     }

@@ -19,10 +19,14 @@ namespace AlUmmahNow.VisualImporterUno
             InitializeComponent();
             UpdateTitle();
             BuildShell();
+            Activated += (_, args) =>
+            {
+                if (args.WindowActivationState != WindowActivationState.Deactivated) _state.RefreshDeviceLanguage();
+            };
             _state.LanguageChanged += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 BuildShell();
-                if (_state.ShowsBrand) UpdateTitle();
+                UpdateTitle();
             });
             _state.Changed += (_, _) => DispatcherQueue.TryEnqueue(UpdateTitle);
             Closed += (_, _) => (_shell?.Workspace as IDisposable)?.Dispose();

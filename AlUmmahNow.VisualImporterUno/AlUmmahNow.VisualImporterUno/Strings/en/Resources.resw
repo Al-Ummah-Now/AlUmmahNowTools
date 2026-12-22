@@ -130,10 +130,22 @@
     <value>Tools</value>
   </data>
   <data name="Shell_LanguageButtonLabel.Text" xml:space="preserve">
-    <value>العربية</value>
+    <value>Language</value>
   </data>
   <data name="Shell_LanguageButtonName" xml:space="preserve">
-    <value>Switch to Arabic</value>
+    <value>Language</value>
+  </data>
+  <data name="Shell_Language_en" xml:space="preserve">
+    <value>English</value>
+  </data>
+  <data name="Shell_Language_ar" xml:space="preserve">
+    <value>العربية</value>
+  </data>
+  <data name="Shell_Language_device_en" xml:space="preserve">
+    <value>Match device (English)</value>
+  </data>
+  <data name="Shell_Language_device_ar" xml:space="preserve">
+    <value>Match device (Arabic)</value>
   </data>
   <data name="Shell_ThemeToLight" xml:space="preserve">
     <value>Switch to light mode</value>

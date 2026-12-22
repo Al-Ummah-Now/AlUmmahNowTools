@@ -23,11 +23,46 @@ public class PreferencesTests
 {
     private static string TempFile() => Path.Combine(Path.GetTempPath(), "aun-tools-" + Guid.NewGuid().ToString("N"), "preferences.json");
 
+    [Theory]
+    [InlineData("en", "en")]
+    [InlineData("en-GB", "en")]
+    [InlineData("ar", "ar")]
+    [InlineData("ar-EG", "ar")]
+    [InlineData("ar_EG.UTF-8", "ar")]
+    [InlineData("fr", "en")]
+    [InlineData("fr:ar", "en")]
+    [InlineData("ur", "en")]
+    [InlineData("", "en")]
+    public void Only_the_primary_language_matters(string primary, string expected)
+    {
+        Assert.Equal(expected, AppLanguage.Resolve(AppLanguage.Device, primary));
+        Assert.Equal("ar", AppLanguage.Resolve("ar", primary));
+        Assert.Equal("en", AppLanguage.Resolve("en", primary));
+    }
+
     [Fact]
-    public void Defaults_are_english_the_device_theme_production_and_survive_a_round_trip()
+    public void Changing_device_language_only_affects_device_choice()
+    {
+        var path = TempFile();
+        var p = new ToolsPreferences { PrimaryLanguage = "ar" };
+        Assert.True(p.IsRightToLeft);
+        p.Save(path);
+        p = ToolsPreferences.Load(path);
+        p.PrimaryLanguage = "fr:ar";
+        Assert.False(p.IsRightToLeft);
+        File.WriteAllText(path, "{\"Language\":\"en\"}");
+        p = ToolsPreferences.Load(path);
+        p.PrimaryLanguage = "ar";
+        Assert.Equal("en", p.Language);
+    }
+
+    [Fact]
+    public void Defaults_follow_device_language_and_theme_production_and_survive_a_round_trip()
     {
         var path = TempFile();
         var p = ToolsPreferences.Load(path);
+        Assert.Equal(AppLanguage.Device, p.LanguageChoice);
+        p.PrimaryLanguage = "en-GB";
         Assert.Equal(("en", (ToolsTheme?)null, ToolsEnvironmentKind.Production), (p.Language, p.Theme, p.Environment));
         Assert.Equal(ToolsTheme.Light, p.EffectiveTheme(deviceIsDark: false));
         Assert.Equal(ToolsTheme.Dark, p.EffectiveTheme(deviceIsDark: true));
@@ -50,9 +85,11 @@ public class PreferencesTests
         var path = TempFile();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, "{not json");
-        Assert.Equal("en", ToolsPreferences.Load(path).Language);
+        Assert.Equal(AppLanguage.Device, ToolsPreferences.Load(path).LanguageChoice);
         File.WriteAllText(path, "{\"Language\":\"fr\",\"Theme\":\"Light\"}");
         var p = ToolsPreferences.Load(path);
+        Assert.Equal(AppLanguage.Device, p.LanguageChoice);
+        p.PrimaryLanguage = "en";
         Assert.Equal("en", p.Language);
         Assert.Equal(ToolsTheme.Light, p.Theme);
     }
