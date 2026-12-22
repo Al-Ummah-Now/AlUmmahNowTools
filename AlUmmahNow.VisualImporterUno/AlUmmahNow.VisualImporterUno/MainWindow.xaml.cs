@@ -19,10 +19,7 @@ namespace AlUmmahNow.VisualImporterUno
             InitializeComponent();
             UpdateTitle();
             BuildShell();
-            Activated += (_, args) =>
-            {
-                if (args.WindowActivationState != WindowActivationState.Deactivated) _state.RefreshDeviceLanguage();
-            };
+            Activated += (_, _) => _state.RefreshDeviceLanguage();
             _state.LanguageChanged += (_, _) => DispatcherQueue.TryEnqueue(() =>
             {
                 BuildShell();
