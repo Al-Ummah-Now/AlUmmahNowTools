@@ -470,7 +470,7 @@ internal sealed class DesktopWidgets : IDisposable
             case WM_LBUTTONDOWN:
                 Guarded("a press", () =>
                 {
-                    GetCursorPos(out piece.Grip);
+                    piece.Grip = MessagePoint();
                     piece.Hold = ((piece.Grip.X - piece.Box.X) / (double)piece.Box.Width, (piece.Grip.Y - piece.Box.Y) / (double)piece.Box.Height);
                     (piece.Pressed, piece.Down) = (true, Target(piece));
                     SetCapture(window);
@@ -493,6 +493,13 @@ internal sealed class DesktopWidgets : IDisposable
                 return 0;
         }
         return DefWindowProcW(window, message, w, l);
+    }
+
+    /// <summary>Where the pointer was at the message being answered. When the computer is busy it has moved on since, and a widget would be left behind by as much.</summary>
+    private static Point MessagePoint()
+    {
+        var at = GetMessagePos();
+        return new Point { X = (short)(at & 0xFFFF), Y = (short)(at >> 16) };
     }
 
     /// <summary>The pointer's place on the panel, in effective pixels.</summary>
@@ -554,6 +561,8 @@ internal sealed class DesktopWidgets : IDisposable
         ReleaseCapture();
         if (dragged)
         {
+            // Where the button came up, which may be further than the last move that was seen
+            Drag(piece, MessagePoint());
             piece.Spot = WidgetPlacer.SpotOf(piece.Box, _screens);
             _commands.Move(piece.Kind, piece.Spot, byHand: true);
             return;

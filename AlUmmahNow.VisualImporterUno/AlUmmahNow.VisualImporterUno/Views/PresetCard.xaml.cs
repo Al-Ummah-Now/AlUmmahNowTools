@@ -31,7 +31,7 @@ internal sealed partial class PresetCard : UserControl
         var used = scene.Preset == _preset && entries.Count > 0;
         Ring.BorderBrush = used ? (Brush)Application.Current.Resources["FanousPrimaryBrush"] : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         UseButton.Content = Loc.Get(used ? "Widgets_Presets_InUse" : "Widgets_Presets_Use");
-        UseButton.Style = (Style)Application.Current.Resources[used ? "ToolsPrimaryButton" : "ToolsSecondaryButton"];
+        UseButton.Style = (Style)Application.Current.Resources[used ? "ToolsActiveButton" : "ToolsSecondaryButton"];
         // Nothing to go back to before the first change by hand
         UseButton.Visibility = entries.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         AutomationProperties.SetName(UseButton, Loc.Format(used ? "Widgets_Presets_InUseName" : "Widgets_Presets_UseName", Title.Text));
