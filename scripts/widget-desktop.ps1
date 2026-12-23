@@ -179,13 +179,8 @@ function Hub { [Desk]::All() | Where-Object { [Desk]::Class($_) -eq 'AlUmmahNowT
 # The app's other windows: its main one
 function Main-Windows { @([Desk]::All() | Where-Object { [Desk]::IsWindowVisible($_) -and [Desk]::Owner($_) -eq $script:app.Id -and [Desk]::Class($_) -notlike 'AlUmmahNowTools*' -and [Desk]::Title($_) }) }
 function Box($window) { $r = [Desk+Rect]::new(); [void][Desk]::GetWindowRect($window, [ref]$r); $r }
-# What the app wrote about its widgets, while it still runs
-function Written {
-  Get-ChildItem "$env:LOCALAPPDATA\AlUmmahNow\VisualImporterUno\Logs" -Filter '*.txt' -ErrorAction SilentlyContinue | ForEach-Object {
-    $file = [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite'); $reader = [IO.StreamReader]::new($file)
-    try { $reader.ReadToEnd() -split "`n" | Where-Object { $_ -match '\[Widgets\]' } } finally { $reader.Dispose() }
-  }
-}
+# Why the app thinks nobody can see its widgets: "None" when somebody can
+function Unseen([string]$why, [int]$seconds = 20) { Wait-For { [Desk]::Title((Hub)) -eq $why } $seconds }
 # The pointer comes to rest on a part of a widget: x and y from its panel's corner, x from the side it is read from
 function Rest-On($window, [int]$x, [int]$y, [bool]$rightToLeft = $false) {
   $r = Box $window
@@ -194,7 +189,7 @@ function Rest-On($window, [int]$x, [int]$y, [bool]$rightToLeft = $false) {
 }
 function Named([string]$start) { Widgets | Where-Object { [Desk]::Title($_).StartsWith($start) } | Select-Object -First 1 }
 # The pointer over nothing
-function Park { $size = [Desk]::Screen(); [Desk]::Move([int]($size[0] * 0.35), [int]($size[1] * 0.75)) }
+function Park { $size = [Desk]::Screen(); [Desk]::Move([int]($size[0] * 0.1), [int]($size[1] * 0.85)) }
 # One part of the run: what goes wrong in it is a failed check, and the next part still runs
 function Part([string]$name, [scriptblock]$do) {
   Note "-- $name"
@@ -327,9 +322,14 @@ try {
     Check 'after it they go behind the other window again' ([Desk]::At($x, $y) -eq $explorer) ([Desk]::Class([Desk]::At($x, $y)))
     # A window over the whole screen: nobody can see them, so nothing is asked for them until it goes
     [void][Desk]::ShowWindow($explorer, 3)
-    Check 'covered by a full window, they rest' (Wait-For { @(Written)[-1] -match 'sight by: "?Covered' } 20) "$(@(Written)[-1])"
+    Check 'covered by a full window, they rest' (Unseen 'Covered') ([Desk]::Title((Hub)))
     [void][Desk]::PostMessageW($explorer, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-    Check 'in sight again, they go on' (Wait-For { @(Written)[-1] -match 'sight by: "?None' } 20) "$(@(Written)[-1])"
+    Check 'in sight again, they go on' (Unseen 'None') ([Desk]::Title((Hub)))
+    # What Windows says when the computer is locked, and when it is opened again
+    [void][Desk]::PostMessageW((Hub), 0x2B1, [IntPtr]7, [IntPtr]::Zero)
+    Check 'told that the computer is locked, they rest' (Unseen 'Locked') ([Desk]::Title((Hub)))
+    [void][Desk]::PostMessageW((Hub), 0x2B1, [IntPtr]8, [IntPtr]::Zero)
+    Check 'told that it is open again, they go on' (Unseen 'None') ([Desk]::Title((Hub)))
   } else { Check 'a window of another program opened' $false }
   }
 
@@ -469,7 +469,6 @@ try {
   }
 } finally {
   Stop-App
-  Get-ChildItem "$env:LOCALAPPDATA\AlUmmahNow\VisualImporterUno\Logs" -Filter '*.txt' -ErrorAction SilentlyContinue | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[Widgets\]' | ForEach-Object { $_.Line } } | Set-Content (Join-Path $Out 'widgets.log')
 }
 Note "$($script:failed) checks failed"
 if ($script:failed) { exit 1 }

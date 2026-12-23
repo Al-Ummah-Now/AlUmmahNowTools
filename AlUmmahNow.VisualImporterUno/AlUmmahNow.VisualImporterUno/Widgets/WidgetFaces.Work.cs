@@ -87,7 +87,8 @@ internal static partial class WidgetFaces
         face = face with
         {
             Context = incident is null ? Loc.Format("Widget_Health_Working", Loc.Number(well), Loc.Number(health.Components.Count)) : Loc.IsArabic ? incident.Ar : incident.En,
-            Headline = Say(Loc.Get(worst == HealthState.Operational ? "Widget_Health_All" : "Widget_Health_" + worst)),
+            // One part down is not the site down
+            Headline = Say(Loc.Get(worst == HealthState.Operational ? "Widget_Health_All" : "Widget_Health_" + (worst == HealthState.Major && health.Components.Any(c => c.State != HealthState.Major) ? HealthState.Partial : worst))),
             Aside = new Aside(sign, Uptime(health.Uptime), tone, Loc.Get(small ? "Widget_Uptime" : "Widget_Uptime90")) { Plain = true },
             Chart = new StripChart(days.Select(d => d.Uptime switch { null => (Tone?)null, >= 0.999 => Tone.Good, >= 0.98 => Tone.Warn, _ => Tone.Bad }).ToList(), days.Count == 0 ? "" : ShortDay(days[0].Day), Loc.Get("Widget_TodayWord"))
             {
