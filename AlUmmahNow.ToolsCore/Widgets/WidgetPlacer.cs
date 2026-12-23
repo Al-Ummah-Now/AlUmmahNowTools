@@ -72,7 +72,7 @@ public static class WidgetPlacer
 
     /// <summary>
     /// The first free place: columns from the screen's far side (the desktop's icons start at the other), top to bottom, each
-    /// widget under the one before it.
+    /// widget under the one before it. On a screen with no such place, one right against its edge or a neighbour will do.
     /// </summary>
     public static PixelBox NextFree(WidgetSize size, ScreenArea screen, IReadOnlyList<PixelBox> taken, bool iconsAtRight = false)
     {
@@ -80,19 +80,42 @@ public static class WidgetPlacer
         int Px(int effective) => (int)Math.Round(effective * screen.Scale);
         var (gap, margin, work) = (Px(Gap), Px(Margin), screen.Work);
         var step = Px(Unit + Gap);
-        for (var column = 0; ; column++)
+        foreach (var (slack, apart) in new[] { (0, gap - 1), (margin, 0) })
         {
-            var x = iconsAtRight ? work.X + margin + column * step : work.Right - margin - width - column * step;
-            if (x < work.X || x + width > work.Right) break;
-            for (var y = work.Y + margin; y + height <= work.Bottom; y += step)
+            for (var column = 0; ; column++)
             {
-                var box = new PixelBox(x, y, width, height);
-                if (!taken.Any(t => t.Overlaps(box, gap - 1))) return box;
+                var x = iconsAtRight ? work.X + margin + column * step : work.Right - margin - width - column * step;
+                if (x < work.X - slack || x + width > work.Right + slack) break;
+                for (var y = work.Y + margin; y + height <= work.Bottom + slack; y += step)
+                {
+                    var box = Inside(new PixelBox(x, y, width, height), work);
+                    if (!taken.Any(t => t.Overlaps(box, apart))) return box;
+                }
             }
         }
         // A full screen: on top of the others, a little apart, to be dragged where it should go
         var shift = Px(Gap) * (taken.Count + 1);
         return Inside(new PixelBox(work.X + shift, work.Y + shift, width, height), work);
+    }
+
+    /// <summary>
+    /// Where all the widgets stand. Those with a box already keep it. Saved spots come next: on a smaller or more scaled screen two
+    /// of them can meet, and the second then takes the next free place. New ones fill the free places of the main screen.
+    /// </summary>
+    public static IReadOnlyList<PixelBox> Lay(IReadOnlyList<(WidgetSize Size, WidgetSpot? Spot, PixelBox? Now)> widgets, IReadOnlyList<ScreenArea> screens, bool iconsAtRight = false)
+    {
+        var boxes = widgets.Select(w => w.Now).ToArray();
+        for (var i = 0; i < boxes.Length; i++)
+        {
+            if (boxes[i] is not null || widgets[i].Spot is not { } spot) continue;
+            var box = Place(spot, widgets[i].Size, screens);
+            var taken = Taken();
+            boxes[i] = taken.Any(t => t.Overlaps(box)) ? NextFree(widgets[i].Size, ScreenOf(box, screens), taken, iconsAtRight) : box;
+        }
+        for (var i = 0; i < boxes.Length; i++) boxes[i] ??= NextFree(widgets[i].Size, Main(screens), Taken(), iconsAtRight);
+        return boxes.Select(b => b!.Value).ToList();
+
+        List<PixelBox> Taken() => boxes.OfType<PixelBox>().ToList();
     }
 
     /// <summary>
