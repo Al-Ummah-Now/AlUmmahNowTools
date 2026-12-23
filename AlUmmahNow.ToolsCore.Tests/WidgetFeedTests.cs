@@ -249,6 +249,43 @@ public class WidgetFeedTests
         Assert.True(rig.Feed.Current is { Summary: null, Problem: WidgetProblem.SignedOut });
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.OK)]
+    [InlineData(HttpStatusCode.InternalServerError)]
+    public async Task An_answer_that_comes_after_signing_out_is_dropped(HttpStatusCode status)
+    {
+        using var rig = await new Rig().SignedIn();
+        rig.Summary = _ =>
+        {
+            rig.Session.SignOutAsync().GetAwaiter().GetResult();
+            return Status(status, WidgetJson.Of());
+        };
+
+        await rig.Feed.TickAsync();
+
+        Assert.True(rig.Feed.Current is { Summary: null, At: null, Problem: WidgetProblem.SignedOut, Refreshing: false });
+    }
+
+    [Fact]
+    public async Task An_answer_for_the_account_before_is_not_shown_to_the_next_one()
+    {
+        using var rig = await new Rig().SignedIn();
+        rig.Summary = _ =>
+        {
+            if (rig.Asked > 1) return Status(HttpStatusCode.OK, WidgetJson.Of(costs: WidgetJson.Forbidden));
+            rig.Session.SignOutAsync().GetAwaiter().GetResult();
+            rig.Auth.Saved = new ToolsAccount("usr_2", null, null);
+            rig.Session.RestoreAsync().GetAwaiter().GetResult();
+            return Status(HttpStatusCode.OK, WidgetJson.Of());
+        };
+
+        await rig.Feed.TickAsync();
+
+        // The first answer was dropped, and the next account asked for its own at once
+        Assert.Equal(2, rig.Asked);
+        Assert.Equal(SectionState.Forbidden, rig.Feed.Current.Summary!.Costs.State);
+    }
+
     [Fact]
     public async Task A_part_that_fails_keeps_its_last_figures_and_is_asked_for_again_soon()
     {
