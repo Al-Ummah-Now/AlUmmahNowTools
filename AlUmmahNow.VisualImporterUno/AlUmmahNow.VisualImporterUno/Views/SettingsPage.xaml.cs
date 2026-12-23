@@ -1,6 +1,8 @@
 using AlUmmahNow.ToolsCore.Updates;
 using AlUmmahNow.VisualImporterUno.Shell;
 using AlUmmahNow.VisualImporterUno.ViewModels;
+using AlUmmahNow.VisualImporterUno.Widgets;
+using AlUmmahNow.ToolsCore.Widgets;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
@@ -19,6 +21,8 @@ namespace AlUmmahNow.VisualImporterUno.Views
             ViewModel = App.GetService<SettingsViewModel>();
             InitializeComponent();
             Loaded += (_, _) => ConnectUpdates();
+            Loaded += (_, _) => ConnectWidgets();
+            Unloaded += (_, _) => DisconnectWidgets();
             Loaded += (_, _) => OpenDemo();
             Unloaded += (_, _) => DisconnectUpdates();
             ShowDiagnostics();
@@ -34,22 +38,66 @@ namespace AlUmmahNow.VisualImporterUno.Views
         }
 
         /// <summary>
-        /// Review frames (<c>TOOLS_DEMO_SETTINGS=encoding|encoding-on</c>): the Encoding card at the top, its switch as saved or on
-        /// (the demo saves nothing).
+        /// Review frames (<c>TOOLS_DEMO_SETTINGS=encoding|encoding-on|widgets</c>): the Encoding card at the top, its switch as saved or on
+        /// (the demo saves nothing), or the card of the desktop widgets.
         /// </summary>
         private void OpenDemo()
         {
             if (ShellState.Current.Demo is null) return;
             var open = Environment.GetEnvironmentVariable("TOOLS_DEMO_SETTINGS");
-            if (open is not ("encoding" or "encoding-on")) return;
+            if (open is not ("encoding" or "encoding-on" or "widgets")) return;
             if (open == "encoding-on") HardwareEncoding.IsOn = true;
             PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
-                var top = EncodingCard.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                var top = (open == "widgets" ? WidgetsCard : EncodingCard).TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
                 PageScroll.ChangeView(null, Math.Max(0, top - 8), null, true);
             });
         }
+
+        // ---- Desktop widgets ----
+
+        private bool _showingPace;
+
+        private void ConnectWidgets()
+        {
+            if (!WidgetService.PageShown || WidgetService.Current is not { } widgets) return;
+            WidgetsCard.Visibility = Visibility.Visible;
+            WidgetsTitle.Text = Loc.Get("Widgets_PaceTitle");
+            WidgetsHint.Text = Loc.KeepLastWords(Loc.Get("Widgets_PaceHint"));
+            WidgetsLink.Content = Loc.Get("Widgets_PageLink");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WidgetsPace, WidgetsTitle.Text);
+            _showingPace = true;
+            WidgetsPace.ItemsSource = Enum.GetValues<WidgetPace>().Select(p => Loc.Get("Widgets_Pace_" + p)).ToList();
+            _showingPace = false;
+            widgets.Changed += WidgetsChanged;
+            ShowPace();
+        }
+
+        private void DisconnectWidgets()
+        {
+            if (WidgetService.Current is { } widgets) widgets.Changed -= WidgetsChanged;
+        }
+
+        // Also changed from a widget's own menu and from the tray
+        private void WidgetsChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ShowPace);
+
+        private void ShowPace()
+        {
+            if (WidgetService.Current is not { } widgets) return;
+            var pace = widgets.Read(b => b.Pace);
+            _showingPace = true;
+            if (WidgetsPace.SelectedIndex != (int)pace) WidgetsPace.SelectedIndex = (int)pace;
+            _showingPace = false;
+            WidgetsPaceAbout.Text = Loc.KeepLastWords(Loc.Get("Widgets_PaceAbout_" + pace));
+        }
+
+        private void WidgetsPace_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_showingPace && WidgetsPace.SelectedIndex >= 0) WidgetService.Current?.SetPace((WidgetPace)WidgetsPace.SelectedIndex);
+        }
+
+        private void WidgetsLink_Click(object sender, RoutedEventArgs e) => WidgetService.Current?.OpenPage(widgets: true);
 
         private void HardwareEncoding_Toggled(object sender, RoutedEventArgs e)
         {

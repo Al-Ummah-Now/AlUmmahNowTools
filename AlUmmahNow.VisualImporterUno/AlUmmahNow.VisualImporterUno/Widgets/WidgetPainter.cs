@@ -7,10 +7,13 @@ namespace AlUmmahNow.VisualImporterUno.Widgets;
 /// <param name="Opacity">Of the panel only, 0 to 1. Text and charts are always solid.</param>
 /// <param name="Tools">The pointer is over it: its three buttons show</param>
 /// <param name="Hot">The button under the pointer</param>
-internal readonly record struct WidgetLook(bool Dark, float Opacity, bool Tools = false, WidgetAction Hot = WidgetAction.None, bool Busy = false);
+/// <param name="Hover">The point or the line under the pointer, whose exact figures show</param>
+/// <param name="Pictures">A video's picture by its ID; null while there is none</param>
+internal readonly record struct WidgetLook(bool Dark, float Opacity, bool Tools = false, WidgetAction Hot = WidgetAction.None, bool Busy = false, WidgetHover Hover = default, Func<string, SKImage?>? Pictures = null);
 
 /// <summary>A place on a widget that can be pressed.</summary>
-internal readonly record struct WidgetTarget(WidgetAction Action, SKRect Area);
+/// <param name="Page">The admin page it opens, for <see cref="WidgetAction.OpenPage"/></param>
+internal readonly record struct WidgetTarget(WidgetAction Action, SKRect Area, string? Page = null);
 
 /// <summary>
 /// Draws a widget onto a transparent canvas, in effective pixels; the canvas is scaled for the screen. The panel stands
@@ -52,6 +55,9 @@ internal static class WidgetPainter
     {
         var targets = new List<WidgetTarget>();
         if (face.Message is { Button: not null } message) targets.Add(new WidgetTarget(message.Action, ButtonArea(face, message)));
+        var width = WidgetPlacer.SizeOf(face.Size).Width;
+        foreach (var place in new FaceLayout(face).Rows)
+            if (place.Row.Page is { } page) targets.Add(new WidgetTarget(WidgetAction.OpenPage, face.RightToLeft ? new SKRect(width - place.Area.Right, place.Area.Top, width - place.Area.Left, place.Area.Bottom) : place.Area, page));
         if (tools)
             for (var i = 0; i < Tools.Length; i++) targets.Add(new WidgetTarget(Tools[i], ToolArea(face, i)));
         return targets;
@@ -86,6 +92,7 @@ internal static class WidgetPainter
         private readonly float _w = WidgetPlacer.SizeOf(face.Size).Width;
         private readonly float _h = WidgetPlacer.SizeOf(face.Size).Height;
         private readonly float _pad = Pad(face);
+        private readonly FaceLayout _l = new(face);
         private bool Small => face.Size == WidgetSize.Small;
         private bool Large => face.Size == WidgetSize.Large;
         /// <summary>One physical pixel</summary>
@@ -168,8 +175,8 @@ internal static class WidgetPainter
 
         private void Header()
         {
-            const float middle = 27;
-            Sign(face.Kind switch { WidgetKind.Users => WidgetSign.People, WidgetKind.Visits => WidgetSign.Eye, _ => WidgetSign.Coin }, new SKPoint(X(_pad + 9), middle), 18, look.Dark ? _p.Accent : _p.Edge);
+            const float middle = FaceLayout.HeaderMiddle;
+            Sign(SignOf(face.Kind), new SKPoint(X(_pad + 9), middle), 18, look.Dark ? _p.Accent : _p.Edge);
             var end = look.Tools ? _w - 11 - Tools.Length * (ToolSize + 2) : _w - _pad;
             var at = _pad + 26f;
             // A small widget's buttons may need the label's place; its sign stays
@@ -178,14 +185,17 @@ internal static class WidgetPainter
             {
                 for (var i = 0; i < Tools.Length; i++) Tool(Tools[i], ToolArea(face, i));
             }
-            else if (face.Stamp is { } stamp)
+            else
             {
-                var width = WidgetText.Width(stamp.Text, 13, TextWeight.Medium);
-                TextToEnd(stamp.Text, end, middle + 4.5f, 13, TextWeight.Medium, _p.TextSecondary);
-                Sign(stamp.Sign, new SKPoint(X(end - width - 13), middle), 14, _p.TextSecondary);
-                end -= width + 28;
+                if (face.Stamp is { } stamp && WidgetText.Width(stamp.Text, 12.5f, TextWeight.Regular) is var width && at + 10 + width + (stamp.Sign == WidgetSign.None ? 0 : 19) <= end)
+                {
+                    var old = stamp.Sign != WidgetSign.None;
+                    TextToEnd(stamp.Text, end, middle + 4.5f, 12.5f, old ? TextWeight.Medium : TextWeight.Regular, old ? _p.TextSecondary : _p.TextMuted);
+                    if (old) Sign(stamp.Sign, new SKPoint(X(end - width - 12), middle), 13, _p.TextSecondary);
+                    end -= width + (old ? 27 : 9);
+                }
+                if (face.Pill is { } pill && at + 20 + WidgetText.Width(pill, 12, TextWeight.SemiBold) <= end) end -= Pill(pill, end, middle, _p.TextSecondary, _p.Outline) + 8;
             }
-            else if (face.Pill is { } pill && !face.Loading) end -= Pill(pill, end, middle, _p.TextSecondary, _p.Outline) + 8;
 
             if (face.Environment is { } environment)
             {
@@ -196,8 +206,26 @@ internal static class WidgetPainter
                     at += 8 + width;
                 }
             }
-            if (!Small && at + 9 + WidgetText.Width(face.Context, 14, TextWeight.Regular) <= end - 8) Text(face.Context, at + 9, middle + 5, 14, TextWeight.Regular, _p.TextMuted);
+            // Cut rather than left out when it is a sentence (an open incident); a stump of a word says nothing
+            var room = end - 8 - at - 9;
+            if (!Small && room >= Math.Min(90, WidgetText.Width(face.Context, 14, TextWeight.Regular))) Text(Fit(face.Context, 14, TextWeight.Regular, room), at + 9, middle + 5, 14, TextWeight.Regular, _p.TextMuted);
         }
+
+        private static WidgetSign SignOf(WidgetKind kind) => kind switch
+        {
+            WidgetKind.Users => WidgetSign.People,
+            WidgetKind.Visits => WidgetSign.Eye,
+            WidgetKind.Costs => WidgetSign.Coin,
+            WidgetKind.Attention => WidgetSign.Bell,
+            WidgetKind.Health => WidgetSign.Pulse,
+            WidgetKind.Live => WidgetSign.Broadcast,
+            WidgetKind.Playback => WidgetSign.Play,
+            WidgetKind.Videos => WidgetSign.Ranking,
+            WidgetKind.Content => WidgetSign.Film,
+            WidgetKind.Jobs => WidgetSign.Gear,
+            WidgetKind.Cloud => WidgetSign.Cloud,
+            _ => WidgetSign.Mail,
+        };
 
         private float Pill(string text, float end, float middle, SKColor ink, SKColor line, bool filled = false)
         {
@@ -248,36 +276,27 @@ internal static class WidgetPainter
 
         private void Figures()
         {
-            if (face.Headline is not { } headline) return;
-            var size = Large ? 62f : Small ? 45f : 54f;
-            var baseline = Large ? 112f : Small ? 90f : 98f;
-            var end = _w - _pad;
-            var aside = Small ? 0 : AsideWidth();
-            // A long figure gets smaller, never cut and never into its neighbour
-            var width = HeadlineWidth(headline, size);
-            var room = end - _pad - (aside > 0 ? aside + 18 : 0);
-            if (width > room) size *= room / width;
-            DrawHeadline(headline, size, baseline);
-            if (Small)
+            if (face.Headline is { } headline)
             {
-                SmallAside();
-                if (face.Meter is { } meter) Meter(meter, new SKRect(_pad, 152, _w - _pad, 164));
-                else Chart(new SKRect(_pad, 140, _w - _pad, _h - 20), labels: false);
-                return;
+                var end = _w - _pad;
+                var aside = Small ? 0 : AsideWidth();
+                // A long figure gets smaller, never cut and never into its neighbour
+                var size = _l.HeadlineSize;
+                var width = HeadlineWidth(headline, size);
+                var room = end - _pad - (aside > 0 ? aside + 18 : 0);
+                if (width > room) size *= room / width;
+                DrawHeadline(headline, size, _l.HeadlineBaseline);
+                if (Small) SmallAside();
+                else Aside(end, _l.HeadlineBaseline);
             }
-            Aside(end, baseline);
-            if (Large)
-            {
-                if (face.Chart is MonthChart month)
-                {
-                    Chart(new SKRect(_pad, 140, _w - _pad, 222), labels: false);
-                    Days(new SKRect(_pad, 238, _w - _pad, 280), month);
-                    Axis(new SKRect(_pad, 238, _w - _pad, 280), month);
-                }
-                else Chart(new SKRect(_pad, 152, _w - _pad, 272), labels: true);
-                Rows(334);
-            }
-            else Chart(new SKRect(_pad, 124, _w - _pad, 184), labels: true);
+            if (_l.Meter is { } track && face.Meter is { } meter) Meter(meter, track);
+            if (_l.Chart is { } area && face.Chart is { } chart) Chart(area, chart);
+            if (_l.Stats is { } stats) Stats(stats);
+            if (_l.Rule is { } rule)
+                using (var line = Stroke(_p.Outline.WithAlpha(60), 1)) canvas.DrawLine(_pad, rule, _w - _pad, rule, line);
+            foreach (var (text, place) in _l.Titles) Text(Fit(text, FaceLayout.TitleText, TextWeight.SemiBold, place.Width), place.Left, place.Top + 12, FaceLayout.TitleText, TextWeight.SemiBold, _p.TextMuted);
+            Rows();
+            if (look.Hover.Part != FacePart.None) Hover(look.Hover);
         }
 
         private static float Lesser(float size) => size * 0.5f;
@@ -306,14 +325,14 @@ internal static class WidgetPainter
             WidgetText.Width(a.Figure, FigureSize, TextWeight.SemiBold) + (a.Sign == WidgetSign.None ? 0 : 20),
             WidgetText.Width(a.Caption, CaptionSize, TextWeight.Regular));
 
-        private SKColor Of(Tone tone) => tone switch { Tone.Good => _p.Success, Tone.Bad => _p.Error, _ => _p.TextSecondary };
+        private SKColor Of(Tone tone) => tone switch { Tone.Good => _p.Success, Tone.Bad => _p.Error, Tone.Warn => _p.Warning, _ => _p.TextSecondary };
 
         private void Aside(float end, float baseline)
         {
             if (face.Aside is not { } aside) return;
             TextToEnd(aside.Caption, end, baseline, CaptionSize, TextWeight.Regular, _p.TextMuted);
             if (aside.Figure.Length == 0) return;
-            TextToEnd(aside.Figure, end, baseline - 21, FigureSize, TextWeight.SemiBold, face.Kind == WidgetKind.Costs && aside.Tone != Tone.Bad ? _p.Text : Of(aside.Tone));
+            TextToEnd(aside.Figure, end, baseline - 21, FigureSize, TextWeight.SemiBold, aside.Plain ? _p.Text : Of(aside.Tone));
             if (aside.Sign != WidgetSign.None)
                 Sign(aside.Sign, new SKPoint(X(end - WidgetText.Width(aside.Figure, FigureSize, TextWeight.SemiBold) - 12), baseline - 27), 14, Of(aside.Tone));
         }
@@ -322,39 +341,163 @@ internal static class WidgetPainter
         {
             if (face.Aside is not { } aside) return;
             const float baseline = 118;
-            if (face.Meter is not null || face.Kind == WidgetKind.Costs)
+            if (face.Meter is { } meter)
             {
-                Text(face.Meter?.Caption ?? aside.Caption, _pad, baseline, 14, TextWeight.Regular, aside.Tone == Tone.Bad ? _p.Error : _p.TextMuted);
+                Text(meter.Caption, _pad, baseline, 14, TextWeight.Regular, aside.Tone == Tone.Bad ? _p.Error : _p.TextMuted);
                 return;
             }
             var at = _pad;
             if (aside.Sign != WidgetSign.None)
             {
                 Sign(aside.Sign, new SKPoint(X(at + 6), baseline - 5), 13, Of(aside.Tone));
-                at += 17;
+                at += 18;
             }
-            if (aside.Figure.Length > 0) at += Text(aside.Figure, at, baseline, 14.5f, TextWeight.SemiBold, Of(aside.Tone)) + 8;
-            Text(aside.Caption, at, baseline, 14, TextWeight.Regular, _p.TextMuted);
+            if (aside.Figure.Length > 0) at += Text(aside.Figure, at, baseline, 14.5f, TextWeight.SemiBold, aside.Plain ? _p.Text : Of(aside.Tone)) + 7;
+            var room = _w - _pad - at;
+            var size = Math.Clamp(14 * room / Math.Max(1, WidgetText.Width(aside.Caption, 14, TextWeight.Regular)), 12.5f, 14);
+            Text(Fit(aside.Caption, size, TextWeight.Regular, room), at, baseline, size, TextWeight.Regular, _p.TextMuted);
         }
 
-        private void Rows(float top)
+        private void Stats(SKRect area)
         {
-            if (face.Rows.Count == 0) return;
-            using (var rule = Stroke(_p.Outline.WithAlpha(60), 1)) canvas.DrawLine(_pad, top - 14, _w - _pad, top - 14, rule);
-            const float step = 25;
-            var values = face.Rows.Max(r => WidgetText.Width(r.Value, 14, TextWeight.SemiBold));
-            var names = Math.Min(170, face.Rows.Max(r => WidgetText.Width(r.Name, 14, TextWeight.Regular)));
-            var notes = face.Rows.Max(r => r.Note is null ? 0 : WidgetText.Width(r.Note, 12.5f, TextWeight.Regular) + 14);
-            for (var i = 0; i < face.Rows.Count; i++)
+            var width = area.Width / face.Stats.Count;
+            for (var i = 0; i < face.Stats.Count; i++)
             {
-                var row = face.Rows[i];
-                var baseline = top + 8 + i * step;
-                Text(row.Name, _pad, baseline, 14, TextWeight.Regular, _p.TextSecondary);
-                TextToEnd(row.Value, _w - _pad, baseline, 14, TextWeight.SemiBold, _p.Text);
-                if (row.Note is not null) TextToEnd(row.Note, _w - _pad - values - 14, baseline, 12.5f, TextWeight.Regular, _p.TextMuted);
-                var (from, to) = (_pad + names + 14, _w - _pad - values - notes - 14);
-                Bar(new SKRect(from, baseline - 8, to, baseline - 2), (float)row.Share, _p.Accent);
+                var stat = face.Stats[i];
+                // The first stands on the margin, and each of the others a little after its divider
+                var left = area.Left + i * width + (i == 0 ? 0 : 12);
+                if (i > 0)
+                    using (var line = Stroke(_p.Outline.WithAlpha(60), 1)) canvas.DrawLine(X(area.Left + i * width), area.Top + 2, X(area.Left + i * width), area.Bottom - 1, line);
+                var room = area.Left + (i + 1) * width - left - 6;
+                Text(Fit(stat.Label, 12.5f, TextWeight.Regular, room), left, area.Top + 12, 12.5f, TextWeight.Regular, _p.TextMuted);
+                var change = stat.Change is null ? 0 : WidgetText.Width(stat.Change, 12.5f, TextWeight.SemiBold) + 20;
+                var size = Math.Min(19, 19 * (room - change) / Math.Max(1, WidgetText.Width(stat.Value, 19, TextWeight.SemiBold)));
+                var at = left + Text(stat.Value, left, area.Top + 35, size, TextWeight.SemiBold, stat.Tone == Tone.Bad && stat.Change is null ? _p.Error : _p.Text) + 7;
+                if (stat.Change is null) continue;
+                Sign(stat.Sign, new SKPoint(X(at + 4.5f), area.Top + 29), 9.5f, Of(stat.Tone));
+                Text(stat.Change, at + 12, area.Top + 34, 12.5f, TextWeight.SemiBold, Of(stat.Tone));
             }
+        }
+
+        // ---- Lists ----
+
+        private void Rows()
+        {
+            foreach (var list in _l.Rows.GroupBy(r => (r.Area.Left, Stacked: face.SideBySide ? 0 : ListOf(r.Index))))
+            {
+                var rows = list.ToList();
+                var values = rows.Max(r => WidgetText.Width(r.Row.Value, FaceLayout.RowText, TextWeight.SemiBold) + (r.Row.ValueToned && r.Row.Sign != WidgetSign.None ? 16 : 0));
+                var notes = rows.Max(r => r.Row.Note is null ? 0 : WidgetText.Width(r.Row.Note, 12.5f, TextWeight.Regular) + 12);
+                var lead = rows.Any(Leads) ? 20 : 0;
+                var names = rows.Max(r => WidgetText.Width(r.Row.Name, FaceLayout.RowText, TextWeight.Regular));
+                foreach (var row in rows)
+                    if (FaceLayout.Tall(row.Row)) TallRow(row);
+                    else Row(row, lead, names, values, notes);
+            }
+
+            static bool Leads(FaceLayout.RowPlace r) => r.Row.Sign != WidgetSign.None && !r.Row.ValueToned || r.Row is { ValueToned: true, Sign: WidgetSign.Cross or WidgetSign.Warning or WidgetSign.Clock };
+        }
+
+        private int ListOf(int row)
+        {
+            var list = 0;
+            foreach (var one in face.Lists)
+            {
+                if (row < one.Rows.Count) break;
+                row -= one.Rows.Count;
+                list++;
+            }
+            return list;
+        }
+
+        /// <summary>An arrow belongs to the change it shows; any other sign stands before the name.</summary>
+        private static bool ByValue(WidgetRow row) => row.ValueToned && row.Sign is WidgetSign.Up or WidgetSign.Down or WidgetSign.Level && row.ValueToned;
+
+        private void Row(FaceLayout.RowPlace place, float lead, float names, float values, float notes)
+        {
+            var (row, area) = (place.Row, place.Area);
+            Lit(place);
+            var baseline = area.MidY + 5;
+            var at = area.Left;
+            if (row.Sign != WidgetSign.None && !ByValue(row)) Sign(row.Sign, new SKPoint(X(at + 6), area.MidY), row.Sign == WidgetSign.Dot ? 9 : 12, Of(row.Tone));
+            at += lead;
+            Value(row, area.Right, baseline);
+            if (row.Note is not null) TextToEnd(row.Note, area.Right - values - 12, baseline, 12.5f, TextWeight.Regular, _p.TextMuted);
+            // A note keeps to its column; without one, a name has all the line but for its own value
+            var room = area.Right - at - 10 - (row.Note is null ? WidgetText.Width(row.Value, FaceLayout.RowText, TextWeight.SemiBold) + (ByValue(row) && row.Sign != WidgetSign.None ? 16 : 0) : values + notes);
+            // Beside another list, or with a note, there is no room on the line: the bar is a fine one under it
+            var under = area.Width < 300 || notes > 0;
+            Title(row.Name, at, baseline, FaceLayout.RowText, TextWeight.Regular, _p.TextSecondary, row.Share is null || under ? room : Math.Min(room, 200));
+            if (row.Share is not { } share) return;
+            if (!under)
+            {
+                var from = at + Math.Min(200, names) + 14;
+                Bar(new SKRect(from, area.MidY - 3, area.Right - values - notes - 14, area.MidY + 3), (float)share, BarInk(row));
+            }
+            else if (area.Height >= 20) Bar(new SKRect(at, area.Bottom - 2.5f, area.Right, area.Bottom), (float)share, BarInk(row));
+        }
+
+        private SKColor BarInk(WidgetRow row) => row.Tone == Tone.Bad ? _p.Error : _p.Accent;
+
+        private void TallRow(FaceLayout.RowPlace place)
+        {
+            var (row, area) = (place.Row, place.Area);
+            Lit(place);
+            var at = area.Left;
+            if (row.Picture is not null)
+            {
+                var height = Math.Min(38, area.Height - 7);
+                var box = SKRect.Create(at, area.MidY - height / 2, height * 16 / 9, height);
+                Picture(row.Picture, Mirrored(box));
+                at = box.Right + 11;
+            }
+            else if (row.Sign != WidgetSign.None)
+            {
+                Sign(row.Sign, new SKPoint(X(at + 7), area.MidY - 5), row.Sign == WidgetSign.Dot ? 11 : 14, Of(row.Tone));
+                at += 24;
+            }
+            var end = area.Right - Value(row, area.Right, row.Value.Length == 0 ? 0 : area.MidY + 5) - 14;
+            Title(row.Name, at, area.MidY - 2, 14.5f, TextWeight.Medium, _p.Text, end - at);
+            if (row.Under is not null) Text(Fit(row.Under, 12.5f, TextWeight.Regular, end - at), at, area.MidY + 15, 12.5f, TextWeight.Regular, _p.TextMuted);
+        }
+
+        private float Value(WidgetRow row, float end, float baseline)
+        {
+            if (row.Value.Length == 0) return 0;
+            TextToEnd(row.Value, end, baseline, FaceLayout.RowText, TextWeight.SemiBold, row.ValueToned ? Of(row.Tone) : _p.Text);
+            var width = WidgetText.Width(row.Value, FaceLayout.RowText, TextWeight.SemiBold);
+            if (!ByValue(row)) return width;
+            Sign(row.Sign, new SKPoint(X(end - width - 9), baseline - 5), 10, Of(row.Tone));
+            return width + 16;
+        }
+
+        /// <summary>A line that opens a page shows it when the pointer is over it.</summary>
+        private void Lit(FaceLayout.RowPlace place)
+        {
+            if (place.Row.Page is null || look.Hover != new WidgetHover(FacePart.Row, place.Index)) return;
+            using var back = new SKPaint { IsAntialias = true, Color = _p.Outline.WithAlpha(look.Dark ? (byte)64 : (byte)48) };
+            canvas.DrawRoundRect(SKRect.Inflate(Mirrored(place.Area), 8, -1), 7, 7, back);
+        }
+
+        private void Picture(string id, SKRect box)
+        {
+            using var shape = new SKRoundRect(box, 5);
+            canvas.Save();
+            canvas.ClipRoundRect(shape, SKClipOperation.Intersect, antialias: true);
+            using (var back = new SKPaint { Color = _p.Outline.WithAlpha(70) }) canvas.DrawRect(box, back);
+            if (look.Pictures?.Invoke(id) is { } picture)
+            {
+                // Filled, as the site's own cards are: what is over the edges is cut
+                var fit = Math.Max(box.Width / picture.Width, box.Height / picture.Height);
+                var (w, h) = (picture.Width * fit, picture.Height * fit);
+                canvas.DrawImage(picture, SKRect.Create(box.MidX - w / 2, box.MidY - h / 2, w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+            }
+            else
+            {
+                using var play = new SKPaint { IsAntialias = true, Color = _p.TextMuted.WithAlpha(170) };
+                Shape(play, (box.MidX - 4, box.MidY - 6), (box.MidX + 6, box.MidY), (box.MidX - 4, box.MidY + 6));
+            }
+            canvas.Restore();
         }
 
         private void Bar(SKRect track, float share, SKColor ink)
@@ -392,24 +535,57 @@ internal static class WidgetPainter
 
         // ---- Charts ----
 
-        private void Chart(SKRect area, bool labels)
+        private void Chart(SKRect area, WidgetChart chart)
         {
-            if (face.Chart is not { } chart) return;
-            using (var ground = Stroke(_p.Outline.WithAlpha(look.Dark ? (byte)70 : (byte)80), Math.Max(1, Hair))) canvas.DrawLine(area.Left, area.Bottom + 0.5f, area.Right, area.Bottom + 0.5f, ground);
-            if (Large && chart is LineChart or BarChart && chart.Top is { } top) Scale(area, top);
+            Ground(area);
+            if (Large && chart.Top is { } top) Scale(area, top);
             switch (chart)
             {
                 case LineChart line: Curve(area, line.Values); break;
                 case BarChart bars: Bars(area, bars.Values); break;
+                case StackChart stack: Stack(area, stack); break;
+                case StripChart strip: Strip(area, strip); break;
                 case MonthChart month: Month(area, month); break;
             }
-            if (labels) Axis(area, chart);
+            if (_l.Under is { } under)
+            {
+                Ground(under);
+                if (chart is MonthChart { Daily: var daily } same) QuietBars(under, daily.Select(d => (FaceLayout.DayX(same, area, d.Day), d.Usd)).ToList(), (area.Width - FaceLayout.LineEnd) / Math.Max(1, same.Days - 1), _p.Outline);
+                else if (face.Under is BarChart { Quiet: true } quiet) QuietBars(under, quiet.Values.Select((v, i) => (FaceLayout.PointX(chart, area, i), v)).ToList(), area.Width / Math.Max(1, quiet.Values.Count), quiet.Tone == Tone.Bad ? _p.Error : _p.Outline);
+            }
+            if (_l.ChartLabels) Axis(_l.Under ?? area, chart);
+        }
+
+        private void Ground(SKRect area)
+        {
+            using var ground = Stroke(_p.Outline.WithAlpha(look.Dark ? (byte)70 : (byte)80), Math.Max(1, Hair));
+            canvas.DrawLine(area.Left, area.Bottom + 0.5f, area.Right, area.Bottom + 0.5f, ground);
         }
 
         private void Axis(SKRect area, WidgetChart chart)
         {
-            Text(chart.From, area.Left, area.Bottom + 20, 13, TextWeight.Regular, _p.TextMuted);
-            TextToEnd(chart.To, area.Right, area.Bottom + 20, 13, chart is MonthChart ? TextWeight.Regular : TextWeight.Medium, chart is MonthChart ? _p.TextMuted : _p.TextSecondary);
+            var baseline = area.Bottom + 20;
+            var from = Text(chart.From, area.Left, baseline, 13, TextWeight.Regular, _p.TextMuted);
+            var today = chart is LineChart or BarChart or StackChart { Bad: false };
+            TextToEnd(chart.To, area.Right, baseline, 13, today ? TextWeight.Medium : TextWeight.Regular, today ? _p.TextSecondary : _p.TextMuted);
+            var to = WidgetText.Width(chart.To, 13, TextWeight.Medium);
+            var (left, right) = (area.Left + from + 14, area.Right - to - 14);
+            if (chart is StackChart { Legend: { } legend })
+            {
+                const float key = 8;
+                var width = 2 * (key + 5) + 14 + WidgetText.Width(legend.Lower, 12.5f, TextWeight.Regular) + WidgetText.Width(legend.Upper, 12.5f, TextWeight.Regular);
+                if (width > right - left) return;
+                var at = (left + right - width) / 2;
+                foreach (var (name, colour) in new[] { (legend.Lower, _p.Accent), (legend.Upper, UpperInk((StackChart)chart)) })
+                {
+                    using var mark = new SKPaint { IsAntialias = true, Color = colour };
+                    canvas.DrawRoundRect(Mirrored(SKRect.Create(at, baseline - 9, key, key)), 2, 2, mark);
+                    at += key + 5;
+                    at += Text(name, at, baseline, 12.5f, TextWeight.Regular, _p.TextMuted) + 14;
+                }
+            }
+            else if ((face.Under?.Label ?? chart.Label) is { } label && WidgetText.Width(label, 12.5f, TextWeight.Regular) is var wide && wide <= right - left)
+                Text(label, (left + right - wide) / 2, baseline, 12.5f, TextWeight.Regular, _p.TextMuted);
         }
 
         /// <summary>The busiest day's figure on a faint line at its height.</summary>
@@ -418,16 +594,16 @@ internal static class WidgetPainter
             using var dash = Stroke(_p.Outline.WithAlpha(90), 1);
             dash.PathEffect = SKPathEffect.CreateDash([2, 4], 0);
             canvas.DrawLine(area.Left, area.Top, area.Right, area.Top, dash);
-            Text(top, area.Left, area.Top - 6, 13, TextWeight.Regular, _p.TextMuted);
+            Text(top, area.Left, area.Top - 5, 12.5f, TextWeight.Regular, _p.TextMuted);
         }
+
+        private float LineY(SKRect area, IReadOnlyList<double> values, int index) => area.Bottom - 2 - (area.Height - 4) * (float)(values[index] / Math.Max(1, values.Max()));
 
         private void Curve(SKRect area, IReadOnlyList<double> values)
         {
             if (values.Count < 3) return;
-            var most = Math.Max(1, values.Max());
-            // Room at the end for the light around today
-            var right = area.Right - 6;
-            var points = values.Select((v, i) => new SKPoint(X(area.Left + (right - area.Left) * i / (values.Count - 1)), area.Bottom - 2 - (area.Height - 4) * (float)(v / most))).ToArray();
+            var chart = face.Chart!;
+            var points = values.Select((_, i) => new SKPoint(X(FaceLayout.PointX(chart, area, i)), LineY(area, values, i))).ToArray();
             var full = points[..^1];
             Glowing(full, area, smooth: true);
             using (var way = Stroke(look.Dark ? _p.Glow : _p.Accent, 2.2f))
@@ -471,12 +647,23 @@ internal static class WidgetPainter
             canvas.DrawCircle(at, 2.4f, core);
         }
 
+        /// <summary>A column with round shoulders; one far narrower than a day's place would be a hair, so it is never under a pixel and a half.</summary>
+        private static float BarWidth(float step) => step >= 6 ? (float)Math.Floor(step * 0.62f) : Math.Max(1.5f, step * 0.66f);
+
+        private void Column(SKRect bar, bool shoulders, SKPaint paint)
+        {
+            using var shape = new SKRoundRect();
+            var round = shoulders ? Math.Min(4, bar.Width / 2) : 0;
+            shape.SetRectRadii(bar, [new(round, round), new(round, round), new(0, 0), new(0, 0)]);
+            canvas.DrawRoundRect(shape, paint);
+        }
+
         private void Bars(SKRect area, IReadOnlyList<double> values)
         {
             if (values.Count == 0) return;
             var most = Math.Max(1, values.Max());
             var step = area.Width / values.Count;
-            var width = (float)Math.Floor(step * 0.62f);
+            var width = BarWidth(step);
             for (var i = 0; i < values.Count; i++)
             {
                 var left = area.Left + i * step + (step - width) / 2;
@@ -490,58 +677,105 @@ internal static class WidgetPainter
                 }
                 var height = Math.Max(4, area.Height * (float)(values[i] / most));
                 var bar = Mirrored(SKRect.Create(left, area.Bottom - height, width, height));
-                using var shape = new SKRoundRect();
-                var round = Math.Min(4, width / 2);
-                shape.SetRectRadii(bar, [new(round, round), new(round, round), new(0, 0), new(0, 0)]);
                 if (today)
                 {
                     var ink = look.Dark ? _p.Glow : _p.Accent;
                     using var inside = new SKPaint { IsAntialias = true, Color = _p.Primary.WithAlpha(look.Dark ? (byte)70 : (byte)80) };
-                    canvas.DrawRoundRect(shape, inside);
-                    using var line = Stroke(ink, 1.6f);
-                    using var outline = new SKRoundRect();
-                    outline.SetRectRadii(SKRect.Inflate(bar, -0.8f, -0.8f), [new(round, round), new(round, round), new(0, 0), new(0, 0)]);
-                    canvas.DrawRoundRect(outline, line);
+                    Column(bar, true, inside);
+                    using var line = Stroke(ink, width < 6 ? 1 : 1.6f);
+                    Column(SKRect.Inflate(bar, width < 6 ? -0.5f : -0.8f, -0.8f), true, line);
                     continue;
                 }
                 var quiet = look.Dark ? new[] { _p.Outline.WithAlpha(190), _p.Outline.WithAlpha(90) } : [_p.Outline.WithAlpha(150), _p.Outline.WithAlpha(100)];
                 using var paint = new SKPaint { IsAntialias = true, Shader = SKShader.CreateLinearGradient(new SKPoint(0, bar.Top), new SKPoint(0, area.Bottom), lit ? Lit(_p.Accent) : quiet, SKShaderTileMode.Clamp) };
-                canvas.DrawRoundRect(shape, paint);
+                Column(bar, true, paint);
             }
         }
 
-        /// <summary>Each day's own amount, under the running total and on the same days.</summary>
-        private void Days(SKRect area, MonthChart month)
+        private SKColor UpperInk(StackChart stack) => stack.Bad ? _p.Error : look.Dark ? _p.Outline : WidgetPalette.Mix(_p.Outline, _p.Text, 0.25f);
+
+        private void Stack(SKRect area, StackChart stack)
         {
-            using (var ground = Stroke(_p.Outline.WithAlpha(look.Dark ? (byte)70 : (byte)80), Math.Max(1, Hair))) canvas.DrawLine(area.Left, area.Bottom + 0.5f, area.Right, area.Bottom + 0.5f, ground);
-            var name = WidgetText.Width(month.DailyLabel, 13, TextWeight.Regular);
-            Text(month.DailyLabel, _w / 2 - name / 2, area.Bottom + 20, 13, TextWeight.Regular, _p.TextMuted);
-            if (month.Daily.Count == 0) return;
-            var most = Math.Max(0.01, month.Daily.Max(d => d.Usd));
-            var step = (area.Width - 6) / Math.Max(1, month.Days - 1);
-            var width = (float)Math.Floor(step * 0.6f);
-            for (var i = 0; i < month.Daily.Count; i++)
+            var count = stack.Lower.Count;
+            if (count == 0) return;
+            var most = Math.Max(1, Enumerable.Range(0, count).Max(i => stack.Lower[i] + stack.Upper[i]));
+            var step = area.Width / count;
+            var width = BarWidth(step);
+            for (var i = 0; i < count; i++)
             {
-                var (day, usd) = month.Daily[i];
-                var height = Math.Max(2, area.Height * (float)(usd / most));
-                // Centred on the day's point above, so the first one is cut in half by the edge
-                var middle = area.Left + (day - 1) * step;
-                var bar = Mirrored(new SKRect(Math.Max(area.Left, middle - width / 2), area.Bottom - height, middle + width / 2, area.Bottom));
-                using var shape = new SKRoundRect();
-                shape.SetRectRadii(bar, [new(3, 3), new(3, 3), new(0, 0), new(0, 0)]);
-                using var paint = new SKPaint { IsAntialias = true, Color = _p.Outline.WithAlpha(i == month.Daily.Count - 1 ? (byte)110 : (byte)190) };
-                canvas.DrawRoundRect(shape, paint);
+                var left = area.Left + i * step + (step - width) / 2;
+                var (lower, upper) = ((float)(area.Height * stack.Lower[i] / most), (float)(area.Height * stack.Upper[i] / most));
+                if (stack.Lower[i] > 0) lower = Math.Max(3, lower);
+                // One failure among hundreds must still be seen
+                if (stack.Upper[i] > 0) upper = Math.Max(3, upper);
+                if (lower + upper <= 0)
+                {
+                    using var none = new SKPaint { IsAntialias = true, Color = _p.Outline.WithAlpha(130) };
+                    canvas.DrawRoundRect(Mirrored(SKRect.Create(left, area.Bottom - 2, width, 2)), 1, 1, none);
+                    continue;
+                }
+                if (lower > 0)
+                {
+                    var bar = Mirrored(SKRect.Create(left, area.Bottom - lower, width, lower));
+                    using var paint = new SKPaint { IsAntialias = true, Shader = SKShader.CreateLinearGradient(new SKPoint(0, bar.Top), new SKPoint(0, area.Bottom), Lit(_p.Accent), SKShaderTileMode.Clamp) };
+                    Column(bar, upper <= 0, paint);
+                }
+                if (upper <= 0) continue;
+                using var over = new SKPaint { IsAntialias = true, Color = UpperInk(stack) };
+                Column(Mirrored(SKRect.Create(left, area.Bottom - lower - upper - (lower > 0 ? 1 : 0), width, upper)), true, over);
             }
         }
+
+        /// <summary>A bad day is shorter as well as another colour, so the strip can be read without seeing colours.</summary>
+        private void Strip(SKRect area, StripChart strip)
+        {
+            var step = area.Width / Math.Max(1, strip.Days.Count);
+            var width = BarWidth(step);
+            for (var i = 0; i < strip.Days.Count; i++)
+            {
+                var (part, ink) = strip.Days[i] switch
+                {
+                    Tone.Good => (1f, _p.Success.WithAlpha(look.Dark ? (byte)205 : (byte)190)),
+                    Tone.Bad => (0.4f, _p.Error),
+                    null => (0.06f, _p.Outline.WithAlpha(130)),
+                    _ => (0.72f, _p.Primary),
+                };
+                using var paint = new SKPaint { IsAntialias = true, Color = ink };
+                var height = Math.Max(2, area.Height * part);
+                Column(Mirrored(SKRect.Create(area.Left + i * step + (step - width) / 2, area.Bottom - height, width, height)), true, paint);
+            }
+        }
+
+        /// <summary>A second chart under the first and on the same days: what each day added, or what went wrong on it.</summary>
+        private void QuietBars(SKRect area, IReadOnlyList<(float Middle, double Value)> bars, float step, SKColor ink)
+        {
+            if (bars.Count == 0) return;
+            var most = Math.Max(0.01, bars.Max(b => b.Value));
+            var width = Math.Min(14, BarWidth(step));
+            for (var i = 0; i < bars.Count; i++)
+            {
+                if (bars[i].Value <= 0) continue;
+                var height = Math.Max(2, area.Height * (float)(bars[i].Value / most));
+                using var paint = new SKPaint { IsAntialias = true, Color = ink.WithAlpha(i == bars.Count - 1 ? (byte)110 : (byte)190) };
+                // Centred under the day's point; the first and the last keep inside the drawing
+                var middle = Math.Clamp(bars[i].Middle, area.Left + width / 2, area.Right - width / 2);
+                Column(Mirrored(new SKRect(middle - width / 2, area.Bottom - height, middle + width / 2, area.Bottom)), true, paint);
+            }
+        }
+
+        private (bool Fits, double Most) MonthScale(MonthChart month)
+        {
+            // A budget far above the spending would press the line flat on the ground: it is then named, not drawn to scale
+            var fits = month.Budget is not { } b || b <= Math.Max(month.Projected, 1) * 4;
+            return (fits, fits ? Math.Max(1, new[] { month.Projected, month.Budget ?? 0, month.Running.Count == 0 ? 0 : month.Running[^1].Usd }.Max()) : Math.Max(1, month.Projected) * 1.6);
+        }
+
+        private float MonthY(MonthChart month, SKRect area, double usd) => area.Bottom - 2 - (area.Height - 4) * (float)(usd / MonthScale(month).Most);
 
         private void Month(SKRect area, MonthChart month)
         {
-            var most = Math.Max(1, new[] { month.Projected, month.Budget ?? 0, month.Running.Count == 0 ? 0 : month.Running[^1].Usd }.Max());
-            // A budget far above the spending would press the line flat on the ground: it is then named, not drawn to scale
-            var fits = month.Budget is not { } b || b <= Math.Max(month.Projected, 1) * 4;
-            if (!fits) most = Math.Max(1, month.Projected) * 1.6;
-            float Across(double day) => area.Left + (area.Width - 6) * (float)((day - 1) / Math.Max(1, month.Days - 1));
-            float Up(double usd) => area.Bottom - 2 - (area.Height - 4) * (float)(usd / most);
+            var fits = MonthScale(month).Fits;
+            float Up(double usd) => MonthY(month, area, usd);
             var bad = month.Over ? _p.Error : (SKColor?)null;
             if (month.Budget is { } budget)
             {
@@ -554,13 +788,13 @@ internal static class WidgetPainter
                 Text(name, area.Left, y + 4.5f, 13, TextWeight.Regular, _p.TextMuted);
             }
             if (month.Running.Count == 0) return;
-            var points = month.Running.Select(d => new SKPoint(X(Across(d.Day)), Up(d.Usd))).ToList();
+            var points = month.Running.Select(d => new SKPoint(X(FaceLayout.DayX(month, area, d.Day)), Up(d.Usd))).ToList();
             var last = points[^1];
             if (month.Running[^1].Day < month.Days)
             {
                 using var way = Stroke((bad ?? (look.Dark ? _p.Motif : _p.Edge)).WithAlpha(210), 2);
                 way.PathEffect = SKPathEffect.CreateDash([1, 6], 0);
-                var goal = new SKPoint(X(Across(month.Days)), Up(month.Projected));
+                var goal = new SKPoint(X(FaceLayout.DayX(month, area, month.Days)), Up(month.Projected));
                 canvas.DrawLine(last, goal, way);
                 using var ring = Stroke(bad ?? (look.Dark ? _p.Motif : _p.Edge), 2);
                 canvas.DrawCircle(goal, 3.6f, ring);
@@ -569,6 +803,74 @@ internal static class WidgetPainter
             if (points.Count == 1) points.Insert(0, new SKPoint(X(area.Left), Up(0)));
             Glowing([.. points], area, smooth: false, bad);
             Lamp(last, bad);
+        }
+
+        // ---- Under the pointer ----
+
+        private void Hover(WidgetHover over)
+        {
+            switch (over.Part)
+            {
+                case FacePart.Headline when face.HeadlineTip is { } exact:
+                    Tip(exact, new SKPoint(_pad + 60, _l.HeadlineBaseline + 4), below: true);
+                    break;
+                case FacePart.Row when _l.Rows.FirstOrDefault(r => r.Index == over.Index) is { Row.Tip: { } tip } place:
+                    Tip(tip, new SKPoint(place.Area.MidX, place.Area.Top - 2), below: false, clear: place.Area);
+                    break;
+                case FacePart.Chart when _l.Chart is { } area && face.Chart is { } chart && over.Index < chart.Tips.Count:
+                    var at = FaceLayout.PointX(chart, area, over.Index);
+                    using (var line = Stroke(_p.Text.WithAlpha(120), 1)) canvas.DrawLine(X(at), area.Top - 2, X(at), (_l.Under ?? area).Bottom, line);
+                    float? point = chart switch
+                    {
+                        LineChart curve => LineY(area, curve.Values, over.Index),
+                        MonthChart month => MonthY(month, area, month.Running[over.Index].Usd),
+                        _ => null,
+                    };
+                    if (point is { } y)
+                    {
+                        using var core = new SKPaint { IsAntialias = true, Color = _p.Text };
+                        using var edge = Stroke(_p.Surface, 2);
+                        canvas.DrawCircle(X(at), y, 4.5f, core);
+                        canvas.DrawCircle(X(at), y, 5.5f, edge);
+                    }
+                    // Beside the point, on the side with more room, so the drawing around it stays in sight
+                    var width = TipSize(chart.Tips[over.Index]).Width;
+                    var side = at + 14 + width <= _w - 8 ? at + 14 + width / 2 : at - 14 - width / 2;
+                    Tip(chart.Tips[over.Index], new SKPoint(side, area.Top - 4), below: true);
+                    break;
+            }
+        }
+
+        /// <summary>A line's figures leave the widget's name in sight.</summary>
+        private const float HeaderFoot = 42;
+
+        private static (float Width, float Height, float Names) TipSize(WidgetTip tip)
+        {
+            var names = tip.Lines.Max(l => WidgetText.Width(l.Name, 12.5f, TextWeight.Regular));
+            var values = tip.Lines.Max(l => WidgetText.Width(l.Value, 13, TextWeight.SemiBold));
+            return (Math.Max(names + 18 + values, Math.Min(230, WidgetText.Width(tip.Title, 12.5f, TextWeight.SemiBold))) + 22, 24 + tip.Lines.Count * 18 + 9, names);
+        }
+
+        /// <param name="at">The middle of its top edge when it hangs below this point, of its foot when it stands above it</param>
+        /// <param name="clear">What it must not cover: with no room above, it goes below this</param>
+        private void Tip(WidgetTip tip, SKPoint at, bool below, SKRect? clear = null)
+        {
+            var (width, height, _) = TipSize(tip);
+            var left = Math.Clamp(at.X - width / 2, 8, _w - width - 8);
+            var top = below ? at.Y : at.Y - height;
+            if (top < HeaderFoot && clear is { } spare) top = spare.Bottom + 2;
+            top = Math.Clamp(top, 8, Math.Max(8, _h - height - 8));
+            var box = Mirrored(SKRect.Create(left, top, width, height));
+            using (var shadow = new SKPaint { IsAntialias = true, Color = SKColors.Black.WithAlpha(look.Dark ? (byte)150 : (byte)60), MaskFilter = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, 5) }) canvas.DrawRoundRect(SKRect.Create(box.Left, box.Top + 2, box.Width, box.Height), 9, 9, shadow);
+            using (var fill = new SKPaint { IsAntialias = true, Color = _p.Raised }) canvas.DrawRoundRect(box, 9, 9, fill);
+            using (var edge = Stroke(look.Dark ? _p.Accent.WithAlpha(120) : _p.Motif.WithAlpha(200), 1)) canvas.DrawRoundRect(SKRect.Inflate(box, -0.5f, -0.5f), 8.5f, 8.5f, edge);
+            Title(tip.Title, left + 11, top + 18, 12.5f, TextWeight.SemiBold, _p.Text, width - 22);
+            for (var i = 0; i < tip.Lines.Count; i++)
+            {
+                var baseline = top + 37 + i * 18;
+                Text(tip.Lines[i].Name, left + 11, baseline, 12.5f, TextWeight.Regular, _p.TextSecondary);
+                TextToEnd(tip.Lines[i].Value, left + width - 11, baseline, 13, TextWeight.SemiBold, _p.Text);
+            }
         }
 
         // ---- Without figures ----
@@ -643,7 +945,7 @@ internal static class WidgetPainter
             canvas.Save();
             canvas.Translate(at.X, at.Y);
             canvas.Scale(size / 20);
-            using var ink = Stroke(colour, sign is WidgetSign.Up or WidgetSign.Down or WidgetSign.Level or WidgetSign.Check ? 2.6f : 1.9f);
+            using var ink = Stroke(colour, sign is WidgetSign.Up or WidgetSign.Down or WidgetSign.Level or WidgetSign.Check or WidgetSign.Cross ? 2.6f : 1.9f);
             using var fill = new SKPaint { IsAntialias = true, Color = colour };
             switch (sign)
             {
@@ -659,6 +961,53 @@ internal static class WidgetPainter
                 case WidgetSign.Coin:
                     canvas.DrawCircle(0, 0, 8.6f, ink);
                     Curved(ink, "M 3 -3 C 2.4 -4.1 1.3 -4.6 0 -4.6 C -1.8 -4.6 -3 -3.7 -3 -2.3 C -3 0.7 3.1 -0.7 3.1 2.3 C 3.1 3.7 1.8 4.6 0 4.6 C -1.4 4.6 -2.6 4 -3.2 2.9 M 0 -6.3 L 0 -4.6 M 0 4.6 L 0 6.3");
+                    break;
+                case WidgetSign.Bell:
+                    Curved(ink, "M -6.4 4.6 C -4.9 3 -5 1 -5 -1.6 C -5 -4.8 -3 -7 0 -7 C 3 -7 5 -4.8 5 -1.6 C 5 1 4.9 3 6.4 4.6 Z M -2.2 7.4 C -1.5 8.7 1.5 8.7 2.2 7.4 M 0 -7 L 0 -8.8");
+                    break;
+                case WidgetSign.Pulse:
+                    Curved(ink, "M -9.4 0.6 L -5 0.6 L -2.4 -6.6 L 1.6 7 L 4.2 0.6 L 9.4 0.6");
+                    break;
+                case WidgetSign.Broadcast:
+                    canvas.DrawCircle(0, 0, 2.2f, fill);
+                    Curved(ink, "M -4 -4 C -6.2 -1.8 -6.2 1.8 -4 4 M 4 -4 C 6.2 -1.8 6.2 1.8 4 4 M -7 -7 C -10.8 -3.2 -10.8 3.2 -7 7 M 7 -7 C 10.8 -3.2 10.8 3.2 7 7");
+                    break;
+                case WidgetSign.Play:
+                    canvas.DrawCircle(0, 0, 8.6f, ink);
+                    Shape(fill, (-2.6f, -4), (4.4f, 0), (-2.6f, 4));
+                    break;
+                case WidgetSign.Ranking:
+                    canvas.DrawRoundRect(SKRect.Create(-9, -1.4f, 5, 9.4f), 1.2f, 1.2f, ink);
+                    canvas.DrawRoundRect(SKRect.Create(-2.5f, -8, 5, 16), 1.2f, 1.2f, ink);
+                    canvas.DrawRoundRect(SKRect.Create(4, 2, 5, 6), 1.2f, 1.2f, ink);
+                    break;
+                case WidgetSign.Film:
+                    canvas.DrawRoundRect(SKRect.Create(-8.8f, -4, 17.6f, 12), 2.2f, 2.2f, ink);
+                    Curved(ink, "M -6.2 -7.6 L 6.2 -7.6");
+                    Shape(fill, (-2, -1), (3.4f, 2), (-2, 5));
+                    break;
+                case WidgetSign.Gear:
+                    canvas.DrawCircle(0, 0, 5.6f, ink);
+                    canvas.DrawCircle(0, 0, 1.7f, fill);
+                    for (var tooth = 0; tooth < 8; tooth++)
+                    {
+                        var (sin, cos) = MathF.SinCos(MathF.PI / 4 * tooth);
+                        Lines(ink, (cos * 6.8f, sin * 6.8f), (cos * 8.8f, sin * 8.8f));
+                    }
+                    break;
+                case WidgetSign.Cloud:
+                    Curved(ink, "M -4.6 6.2 L 5 6.2 C 7.6 6.2 9.2 4.6 9.2 2.4 C 9.2 0.2 7.6 -1.3 5.4 -1.4 C 4.8 -4.4 2.6 -6 -0.2 -6 C -3.2 -6 -5.4 -4 -5.7 -1.3 C -7.9 -1.1 -9.2 0.4 -9.2 2.4 C -9.2 4.6 -7.4 6.2 -4.6 6.2 Z");
+                    break;
+                case WidgetSign.Mail:
+                    canvas.DrawRoundRect(SKRect.Create(-9, -6.4f, 18, 12.8f), 2.2f, 2.2f, ink);
+                    Lines(ink, (-8, -5), (0, 1.4f), (8, -5));
+                    break;
+                case WidgetSign.Cross:
+                    Lines(ink, (-6, -6), (6, 6));
+                    Lines(ink, (6, -6), (-6, 6));
+                    break;
+                case WidgetSign.Dot:
+                    canvas.DrawCircle(0, 0, 8, fill);
                     break;
                 case WidgetSign.Up:
                     Shape(fill, (0, -7), (8, 6), (-8, 6));
@@ -715,6 +1064,16 @@ internal static class WidgetPainter
 
         private void TextToEnd(string text, float end, float baseline, float size, TextWeight weight, SKColor colour) =>
             Text(text, end - WidgetText.Width(text, size, weight), baseline, size, weight, colour);
+
+        /// <summary>A person's own words, such as a video's title: cut to the room there is, and read in their own direction whatever the app's language.</summary>
+        private void Title(string text, float fromStart, float baseline, float size, TextWeight weight, SKColor colour, float room)
+        {
+            var line = WidgetText.Shape(Fit(text, size, weight, room), size, weight, BidiRuns.StartsRightToLeft(text) ?? _rtl);
+            using var ink = new SKPaint { IsAntialias = true, Color = colour };
+            line.Draw(canvas, _rtl ? _w - fromStart - line.Width : fromStart, baseline, ink);
+        }
+
+        private static string Fit(string text, float size, TextWeight weight, float room) => WidgetText.Fit(text, size, weight, room);
 
         private static SKPaint Stroke(SKColor colour, float width) =>
             new() { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = width, Color = colour, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round };

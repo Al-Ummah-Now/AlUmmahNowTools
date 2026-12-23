@@ -179,6 +179,19 @@ function Hub { [Desk]::All() | Where-Object { [Desk]::Class($_) -eq 'AlUmmahNowT
 # The app's other windows: its main one
 function Main-Windows { @([Desk]::All() | Where-Object { [Desk]::IsWindowVisible($_) -and [Desk]::Owner($_) -eq $script:app.Id -and [Desk]::Class($_) -notlike 'AlUmmahNowTools*' -and [Desk]::Title($_) }) }
 function Box($window) { $r = [Desk+Rect]::new(); [void][Desk]::GetWindowRect($window, [ref]$r); $r }
+# What the app wrote about its widgets, while it still runs
+function Written {
+  Get-ChildItem "$env:LOCALAPPDATA\AlUmmahNow\VisualImporterUno\Logs" -Filter '*.txt' -ErrorAction SilentlyContinue | ForEach-Object {
+    $file = [IO.File]::Open($_.FullName, 'Open', 'Read', 'ReadWrite'); $reader = [IO.StreamReader]::new($file)
+    try { $reader.ReadToEnd() -split "`n" | Where-Object { $_ -match '\[Widgets\]' } } finally { $reader.Dispose() }
+  }
+}
+# The pointer comes to rest on a part of a widget: x and y from its panel's corner, x from the side it is read from
+function Rest-On($window, [int]$x, [int]$y, [bool]$rightToLeft = $false) {
+  $r = Box $window
+  $at = $(if ($rightToLeft) { $r.Right - 12 - $x } else { $r.Left + 12 + $x })
+  [Desk]::Move($at - 4, $r.Top + 12 + $y); Start-Sleep -Milliseconds 300; [Desk]::Move($at, $r.Top + 12 + $y); Start-Sleep -Milliseconds 900
+}
 function Named([string]$start) { Widgets | Where-Object { [Desk]::Title($_).StartsWith($start) } | Select-Object -First 1 }
 # The pointer over nothing
 function Park { $size = [Desk]::Screen(); [Desk]::Move([int]($size[0] * 0.35), [int]($size[1] * 0.75)) }
@@ -198,7 +211,7 @@ function Wallpaper([string]$which) {
   Start-Sleep -Milliseconds 1500
 }
 function Start-App([hashtable]$with = @{}, [string[]]$arguments = @('--widgets')) {
-  $values = @{ TOOLS_DEMO = '1'; TOOLS_DEMO_UPDATE = 'none'; TOOLS_DEMO_LANG = 'en'; TOOLS_DEMO_THEME = 'dark'; TOOLS_DEMO_IMPORT = 'empty'; TOOLS_DEMO_WIDGETS_ON = 'medium'; TOOLS_DEMO_WIDGET_BOARD = '' } + @{}
+  $values = @{ TOOLS_DEMO = '1'; TOOLS_DEMO_UPDATE = 'none'; TOOLS_DEMO_LANG = 'en'; TOOLS_DEMO_THEME = 'dark'; TOOLS_DEMO_IMPORT = 'empty'; TOOLS_DEMO_WIDGETS_ON = 'medium:users,visits,costs'; TOOLS_DEMO_WIDGET_BOARD = '' } + @{}
   foreach ($key in $with.Keys) { $values[$key] = $with[$key] }
   foreach ($key in $values.Keys) { [Environment]::SetEnvironmentVariable($key, $(if ($values[$key]) { $values[$key] } else { $null })) }
   $start = @{ FilePath = $Exe; PassThru = $true; RedirectStandardOutput = (Join-Path $Out 'app.log'); RedirectStandardError = (Join-Path $Out 'app-errors.log') }
@@ -237,24 +250,41 @@ Park
 
 try {
  if ($Part -eq 'all') {
-  # ---- The four desktops, and each theme over the other wallpaper ----
-  foreach ($one in @(@('en', 'dark', 'dark'), @('ar', 'dark', 'dark'), @('en', 'light', 'light'), @('ar', 'light', 'light'), @('en', 'dark', 'light'), @('ar', 'dark', 'light'))) {
-    $lang, $theme, $wall = $one
-    Part "$lang, $theme, on a $wall wallpaper" {
+  # ---- The ready layouts on whole desktops, and each theme over the other wallpaper ----
+  foreach ($one in @(
+      @('everything', 12, 'en', 'dark', 'dark'), @('everything', 12, 'ar', 'dark', 'dark'), @('everything', 12, 'en', 'dark', 'light'), @('everything', 12, 'ar', 'dark', 'light'),
+      @('everything', 12, 'en', 'light', 'light'), @('everything', 12, 'ar', 'light', 'light'), @('calm', 4, 'en', 'dark', 'dark'), @('calm', 4, 'ar', 'dark', 'dark'), @('calm', 4, 'en', 'light', 'light'), @('calm', 4, 'ar', 'light', 'light'))) {
+    $layout, $count, $lang, $theme, $wall = $one
+    Part "$layout, $lang, $theme, on a $wall wallpaper" {
     Wallpaper $wall
-    Start-App @{ TOOLS_DEMO_LANG = $lang; TOOLS_DEMO_THEME = $theme }
-    $up = Wait-For { (Widgets).Count -eq 3 } 60
-    Check "three widgets are on the desktop, $lang $theme on a $wall wallpaper" $up "$((Widgets).Count)"
-    [void](Wait-For { @(Widgets | Where-Object { [Desk]::Title($_) -match '\d|[\u0660-\u0669]' }).Count -eq 3 } 30)
+    Start-App @{ TOOLS_DEMO_LANG = $lang; TOOLS_DEMO_THEME = $theme; TOOLS_DEMO_WIDGETS_ON = $layout }
+    $up = Wait-For { (Widgets).Count -eq $count } 60
+    Check "$count widgets are on the desktop: $layout, $lang $theme on a $wall wallpaper" $up "$((Widgets).Count)"
+    [void](Wait-For { @(Widgets | Where-Object { [Desk]::Title($_) -match '\d|[\u0660-\u0669]' }).Count -eq $count } 30)
     Start-Sleep -Seconds 2
-    Shoot "desktop-$lang-$theme-on-$wall-wallpaper"
+    Shoot "desktop-$layout-$lang-$theme-on-$wall-wallpaper"
     if ($lang -eq 'en' -and $theme -eq 'dark' -and $wall -eq 'dark') {
       Check 'started for the widgets, the main window stays closed' ((Main-Windows).Count -eq 0) ((Main-Windows | ForEach-Object { [Desk]::Title($_) }) -join '; ')
       Check 'they did not take the focus' ((Widgets) -notcontains [Desk]::GetForegroundWindow())
       $styles = Widgets | ForEach-Object { [Desk]::GetWindowLongW($_, -20) }
-      Check 'they are not on the taskbar or in Alt+Tab, and never take the focus' (@($styles | Where-Object { ($_ -band 0x80) -and ($_ -band 0x8000000) -and -not ($_ -band 0x40000) }).Count -eq 3)
-      foreach ($w in Widgets) { $r = Box $w; Note "      $([Desk]::Title($w).Split(',')[0]): $($r.Left),$($r.Top) to $($r.Right),$($r.Bottom)" }
-      Check 'they have words for a screen reader' ([Desk]::Title((Named 'Users')) -like 'Users, All accounts, *K, *') ([Desk]::Title((Named 'Users')))
+      Check 'they are not on the taskbar or in Alt+Tab, and never take the focus' (@($styles | Where-Object { ($_ -band 0x80) -and ($_ -band 0x8000000) -and -not ($_ -band 0x40000) }).Count -eq $count)
+      $boxes = @(); foreach ($w in Widgets) { $r = Box $w; $boxes += $r; Note "      $([Desk]::Title($w).Split(',')[0]): $($r.Left),$($r.Top) to $($r.Right),$($r.Bottom)" }
+      # The panels, without the shadow of 12 around each
+      $apart = $true
+      for ($a = 0; $a -lt $boxes.Count; $a++) { for ($b = $a + 1; $b -lt $boxes.Count; $b++) { if ($boxes[$a].Left + 12 -lt $boxes[$b].Right - 12 -and $boxes[$b].Left + 12 -lt $boxes[$a].Right - 12 -and $boxes[$a].Top + 12 -lt $boxes[$b].Bottom - 12 -and $boxes[$b].Top + 12 -lt $boxes[$a].Bottom - 12) { $apart = $false } } }
+      $left = ($boxes | ForEach-Object { $_.Left } | Measure-Object -Minimum).Minimum; $foot = ($boxes | ForEach-Object { $_.Bottom } | Measure-Object -Maximum).Maximum
+      Check 'none stands on another, on the desktop''s icons or under the taskbar' ($apart -and $left -gt 200 -and $foot -le $screen[1] - 40) "apart: $apart, from $left on, down to $foot"
+      Check 'they have words for a screen reader' ([Desk]::Title((Named 'Users')) -like 'Users, All accounts: *K, *') ([Desk]::Title((Named 'Users')))
+    }
+    if ($layout -eq 'everything' -and $theme -eq $wall) {
+      # The exact figures under the pointer
+      $rtl = $lang -eq 'ar'
+      $names = $(if ($rtl) { @{ costs = 'التكاليف'; visits = 'زيارات الموقع'; cloud = 'استخدام Cloudflare'; videos = 'الأكثر مشاهدة' } } else { @{ costs = 'Costs'; visits = 'Site visits'; cloud = 'Cloudflare usage'; videos = 'Top videos' } })
+      foreach ($spot in @(@('costs', 175, 160), @('visits', 190, 150), @('cloud', 150, 210), @('videos', 160, 300))) {
+        Rest-On (Named $names[$spot[0]]) $spot[1] $spot[2] $rtl
+        Shoot "hover-$($spot[0])-$lang-$theme"
+      }
+      Park
     }
     Stop-App
     }
@@ -295,8 +325,11 @@ try {
     [void][Desk]::SetForegroundWindow($explorer)
     Start-Sleep -Seconds 2
     Check 'after it they go behind the other window again' ([Desk]::At($x, $y) -eq $explorer) ([Desk]::Class([Desk]::At($x, $y)))
+    # A window over the whole screen: nobody can see them, so nothing is asked for them until it goes
+    [void][Desk]::ShowWindow($explorer, 3)
+    Check 'covered by a full window, they rest' (Wait-For { @(Written)[-1] -match 'sight by: "?Covered' } 20) "$(@(Written)[-1])"
     [void][Desk]::PostMessageW($explorer, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
-    Start-Sleep -Seconds 1
+    Check 'in sight again, they go on' (Wait-For { @(Written)[-1] -match 'sight by: "?None' } 20) "$(@(Written)[-1])"
   } else { Check 'a window of another program opened' $false }
   }
 
@@ -308,7 +341,11 @@ try {
   [Desk]::Right($r.Left + 205, $r.Top + 122); Start-Sleep -Seconds 1
   Check 'the right button opens a menu' ([bool]([Desk]::All() | Where-Object { [Desk]::Class($_) -eq '#32768' -and [Desk]::IsWindowVisible($_) }))
   Shoot 'menu-en-dark'
-  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 700
+  # Its last submenu: how often they update
+  [System.Windows.Forms.SendKeys]::SendWait('{DOWN 6}{RIGHT}'); Start-Sleep -Milliseconds 900
+  Check 'its submenus open with the keyboard' (@([Desk]::All() | Where-Object { [Desk]::Class($_) -eq '#32768' -and [Desk]::IsWindowVisible($_) }).Count -eq 2)
+  Shoot 'menu-update-en-dark'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}'); Start-Sleep -Milliseconds 700
   $fromX = $r.Left + 205; $fromY = $r.Top + 122
   [Desk]::Move($fromX, $fromY); [Desk]::Down($fromX, $fromY)
   # Left by 600, and up to a few pixels from the top edge's margin: it snaps to it
@@ -354,6 +391,23 @@ try {
   $env:TOOLS_DEMO_PAGE = $null
   }
 
+  # ---- How often they update, in the app's settings ----
+  Part 'the settings' {
+  foreach ($lang in 'en', 'ar') {
+    Start-App @{ TOOLS_DEMO_PAGE = 'settings'; TOOLS_DEMO_SETTINGS = 'widgets'; TOOLS_DEMO_LANG = $lang } @()
+    [void](Wait-For { (Main-Windows).Count -gt 0 -and (Widgets).Count -eq 3 } 60); Start-Sleep -Seconds 4
+    $main = (Main-Windows)[0]
+    [void][Desk]::SetWindowPos($main, [IntPtr]::Zero, 420, 130, 1400, 1080, 0); [void][Desk]::SetForegroundWindow($main); Start-Sleep -Seconds 2
+    $r = Box $main
+    $x = $(if ($lang -eq 'ar') { $r.Right - 8 - 430 } else { $r.Left + 8 + 430 })
+    [Desk]::Move($x, $r.Top + 31 + 252); Start-Sleep -Milliseconds 400
+    [Desk]::Down($x, $r.Top + 31 + 252); Start-Sleep -Milliseconds 80; [Desk]::Up($x, $r.Top + 31 + 252); Start-Sleep -Seconds 2
+    Shoot "tools-settings-$lang-dark"
+    Stop-App
+  }
+  $env:TOOLS_DEMO_PAGE = $null; $env:TOOLS_DEMO_SETTINGS = $null
+  }
+
   # ---- Arabic: the page beside its widgets, and the menu ----
   Part 'Arabic' {
   Start-App @{ TOOLS_DEMO_PAGE = 'widgets'; TOOLS_DEMO_LANG = 'ar' } @()
@@ -380,7 +434,7 @@ try {
   Shoot 'sizes-en-dark'
   Check 'their places are saved' ((Get-Content $board -Raw) -match '"FromRight": true')
   Stop-App
-  Set-Content $board '{"Widgets":[{"Kind":"Users"},{"Kind":"Visits"},{"Kind":"Costs"}],"OnTop":true}'
+  Set-Content $board '{"Widgets":[{"Kind":"Users"},{"Kind":"Visits"},{"Kind":"Costs"}],"OnTop":true,"Pace":"Manual"}'
   Start-App @{ TOOLS_DEMO_WIDGET_BOARD = $board }
   [void](Wait-For { (Widgets).Count -eq 3 } 60); Start-Sleep -Seconds 2
   Check 'Keep on top puts them over the other windows' (@(Widgets | Where-Object { [Desk]::GetWindowLongW($_, -20) -band 8 }).Count -eq 3)

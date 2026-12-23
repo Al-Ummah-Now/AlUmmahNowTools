@@ -7,8 +7,8 @@ namespace AlUmmahNow.VisualImporterUno.Widgets;
 
 /// <summary>
 /// Review pictures of the widgets without a desktop (<c>TOOLS_DEMO=1 TOOLS_WIDGET_FRAMES=folder</c>): every widget, size and
-/// state over a dark and a light wallpaper, in both languages and themes, and the two wallpapers themselves. The wallpapers are
-/// drawn here, so they are ours to publish.
+/// state in both languages and themes, exact figures under the pointer, the ready layouts on a whole screen, and the two
+/// wallpapers themselves. The wallpapers and the videos' pictures are drawn here, so they are ours to publish.
 /// </summary>
 internal static class WidgetFrames
 {
@@ -20,45 +20,64 @@ internal static class WidgetFrames
         Save(night, Path.Combine(folder, "wallpaper-dark.png"));
         Save(day, Path.Combine(folder, "wallpaper-light.png"));
         var now = DateTimeOffset.Now;
+        WidgetSnapshot Of(string state) => new(WidgetSummary.Parse(WidgetDemo.Summary(state, now)), now, WidgetProblem.None, false);
+        WidgetFace Face(WidgetKind kind, WidgetSize size, WidgetSnapshot snapshot, string state = "ok", ToolsEnvironmentKind environment = ToolsEnvironmentKind.Production) =>
+            WidgetFaces.Of(kind, size, snapshot, environment, now, WidgetDemo.Imports(state));
         foreach (var language in new[] { "en", "ar" })
         {
             ShellState.ApplyLanguage(language);
-            var ok = new WidgetSnapshot(WidgetSummary.Parse(WidgetDemo.Summary("ok", now)), now, WidgetProblem.None, false);
+            var ok = Of("ok");
             foreach (var dark in new[] { true, false })
             {
                 var name = $"{language}-{(dark ? "dark" : "light")}";
-                var looks = new WidgetLook(dark, WidgetBoard.DefaultOpacity / 100f);
-                foreach (var kind in Enum.GetValues<WidgetKind>())
-                    foreach (var size in WidgetBoard.SizesOf(kind))
-                        foreach (var (wall, wallName) in new[] { (night, "dark"), (day, "light") })
-                            Save(Over(wall, [(Face(kind, size, ok), looks)], 1), Path.Combine(folder, $"{kind.ToString().ToLowerInvariant()}-{size.ToString().ToLowerInvariant()}-{name}-on-{wallName}-wallpaper.png"));
+                var wall = dark ? night : day;
+                var looks = new WidgetLook(dark, WidgetBoard.DefaultOpacity / 100f, Pictures: WidgetDemo.Picture);
+                void Sheet(string file, IEnumerable<(WidgetFace, WidgetLook)> widgets, int columns, float scale = 1) => Save(Over(wall, widgets.ToList(), columns, scale), Path.Combine(folder, $"{file}-{name}.png"));
 
-                var states = new List<(WidgetFace, WidgetLook)>();
-                WidgetSnapshot Of(string state) => new(WidgetSummary.Parse(WidgetDemo.Summary(state, now)), now, WidgetProblem.None, false);
+                foreach (var kind in Enum.GetValues<WidgetKind>())
+                    foreach (var size in Enum.GetValues<WidgetSize>())
+                        Sheet($"{kind.ToString().ToLowerInvariant()}-{size.ToString().ToLowerInvariant()}", [(Face(kind, size, ok), looks)], 1);
+                foreach (var size in Enum.GetValues<WidgetSize>())
+                    Sheet("all-" + size.ToString().ToLowerInvariant(), Enum.GetValues<WidgetKind>().Select(k => (Face(k, size, ok), looks)), size == WidgetSize.Medium ? 3 : 4);
+                // The other wallpaper behind it: a light picture behind the dark panels, a dark one behind the light ones
+                Save(Over(dark ? day : night, Enum.GetValues<WidgetKind>().Select(k => (Face(k, WidgetSize.Medium, ok), looks)).ToList(), 3), Path.Combine(folder, $"all-medium-{name}-on-the-other-wallpaper.png"));
+
                 WidgetSnapshot Without(WidgetProblem problem) => new(null, null, problem, false);
-                var medium = new (WidgetKind Kind, WidgetSnapshot Snapshot, WidgetLook Look)[]
-                {
-                    (WidgetKind.Users, WidgetSnapshot.Loading, looks),
-                    (WidgetKind.Users, Without(WidgetProblem.SignedOut), looks),
-                    (WidgetKind.Visits, Without(WidgetProblem.Offline), looks),
-                    (WidgetKind.Costs, Of("forbidden"), looks),
-                    (WidgetKind.Visits, ok with { Problem = WidgetProblem.Offline }, looks),
-                    (WidgetKind.Costs, Of("over"), looks),
-                    (WidgetKind.Users, Of("empty"), looks),
-                    (WidgetKind.Visits, Of("empty"), looks),
-                    (WidgetKind.Users, ok, looks with { Tools = true, Hot = WidgetAction.OpenInAdmin }),
-                    (WidgetKind.Users, Without(WidgetProblem.NotThere), looks),
-                };
-                foreach (var one in medium) states.Add((Face(one.Kind, WidgetSize.Medium, one.Snapshot, one.Snapshot == ok && one.Look.Tools ? ToolsEnvironmentKind.Qa : ToolsEnvironmentKind.Production), one.Look));
-                Save(Over(dark ? night : day, states, 2), Path.Combine(folder, $"states-medium-{name}.png"));
-                Save(Over(dark ? night : day, medium.Select(m => (Face(m.Kind, WidgetSize.Small, m.Snapshot), m.Look)).ToList(), 5), Path.Combine(folder, $"states-small-{name}.png"));
+                (WidgetKind Kind, WidgetSnapshot Snapshot, string State, WidgetLook Look)[] states =
+                [
+                    (WidgetKind.Users, WidgetSnapshot.Loading, "ok", looks),
+                    (WidgetKind.Attention, Without(WidgetProblem.SignedOut), "ok", looks),
+                    (WidgetKind.Visits, Without(WidgetProblem.Offline), "ok", looks),
+                    (WidgetKind.Costs, Of("forbidden"), "ok", looks),
+                    (WidgetKind.Visits, ok with { Problem = WidgetProblem.Offline }, "ok", looks),
+                    (WidgetKind.Costs, Of("over"), "over", looks),
+                    (WidgetKind.Health, Of("over"), "over", looks),
+                    (WidgetKind.Jobs, Of("over"), "over", looks),
+                    (WidgetKind.Cloud, Of("over"), "over", looks),
+                    (WidgetKind.Attention, Of("quiet"), "quiet", looks),
+                    (WidgetKind.Live, Of("quiet"), "quiet", looks),
+                    (WidgetKind.Jobs, Of("quiet"), "quiet", looks),
+                    (WidgetKind.Live, Of("empty"), "empty", looks),
+                    (WidgetKind.Users, Of("empty"), "empty", looks),
+                    (WidgetKind.Playback, Of("empty"), "empty", looks),
+                    (WidgetKind.Videos, Of("failed"), "ok", looks),
+                    (WidgetKind.Users, Without(WidgetProblem.NotThere), "ok", looks),
+                    (WidgetKind.Users, ok, "ok", looks with { Tools = true, Hot = WidgetAction.OpenInAdmin }),
+                ];
+                foreach (var size in Enum.GetValues<WidgetSize>())
+                    Sheet("states-" + size.ToString().ToLowerInvariant(), states.Select(s => (Face(s.Kind, size, s.Snapshot, s.State, s.Look.Tools ? ToolsEnvironmentKind.Qa : ToolsEnvironmentKind.Production), s.Look)), size == WidgetSize.Medium ? 3 : 6);
                 foreach (var scale in new[] { 1.25f, 1.5f, 2f })
-                    Save(Over(dark ? night : day, [(Face(WidgetKind.Users, WidgetSize.Medium, ok), looks), (Face(WidgetKind.Visits, WidgetSize.Medium, ok), looks), (Face(WidgetKind.Costs, WidgetSize.Medium, ok), looks)], 1, scale), Path.Combine(folder, $"scaling-{scale * 100:0}-{name}.png"));
+                    Sheet($"scaling-{scale * 100:0}", new[] { WidgetKind.Users, WidgetKind.Costs, WidgetKind.Attention }.Select(k => (Face(k, WidgetSize.Large, ok), looks)), 3, scale);
+                (WidgetKind Kind, WidgetHover Hover)[] hovers =
+                [
+                    (WidgetKind.Users, new(FacePart.Chart, 24)), (WidgetKind.Visits, new(FacePart.Chart, 4)), (WidgetKind.Costs, new(FacePart.Chart, now.Day / 2)), (WidgetKind.Health, new(FacePart.Chart, 52)),
+                    (WidgetKind.Playback, new(FacePart.Chart, 5)), (WidgetKind.Jobs, new(FacePart.Chart, 17)), (WidgetKind.Cloud, new(FacePart.Row, 2)), (WidgetKind.Videos, new(FacePart.Row, 1)),
+                ];
+                Sheet("hover-large", hovers.Select(h => (Face(h.Kind, WidgetSize.Large, ok), looks with { Hover = h.Hover, Tools = true })), 4);
+                Sheet("hover-medium", hovers.Select(h => (Face(h.Kind, WidgetSize.Medium, ok), looks with { Hover = h.Hover, Tools = true })), 4);
+                foreach (var layout in Enum.GetValues<WidgetLayout>()) Save(WidgetScreenPicture.Draw(wall, layout, k => Face(k.Kind, k.Size, ok), looks), Path.Combine(folder, $"drawn-{layout.ToString().ToLowerInvariant()}-{name}.png"));
             }
         }
-
-        WidgetFace Face(WidgetKind kind, WidgetSize size, WidgetSnapshot snapshot, ToolsEnvironmentKind environment = ToolsEnvironmentKind.Production) =>
-            WidgetFaces.Of(kind, size, snapshot, environment, now);
     }
 
     /// <summary>Widgets on a piece of wallpaper, in rows, at real pixel size.</summary>

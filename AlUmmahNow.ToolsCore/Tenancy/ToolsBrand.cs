@@ -94,7 +94,7 @@ public static class ToolsBrands
                 var hosts = environment.GetProperty("hosts");
                 if (Host("auth") is not { } auth || Host("adminApi") is not { } admin || Host("api") is not { } api) continue;
                 if (!clients.TryGetValue(name, out var client)) continue;
-                environments.Add(new ToolsEnvironment(id!, kind, auth, client, admin, api) { AdminSite = Host("admin") });
+                environments.Add(new ToolsEnvironment(id!, kind, auth, client, admin, api) { AdminSite = Host("admin"), VideosSite = Host("web") });
 
                 Uri? Host(string key)
                 {

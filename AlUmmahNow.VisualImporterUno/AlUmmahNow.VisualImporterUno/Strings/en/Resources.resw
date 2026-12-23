@@ -4211,9 +4211,6 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Widget_Context_Users" xml:space="preserve">
     <value>All accounts</value>
   </data>
-  <data name="Widget_Context_Visits" xml:space="preserve">
-    <value>Last 30 days</value>
-  </data>
   <data name="Widget_Today" xml:space="preserve">
     <value>Today: {0}</value>
   </data>
@@ -4225,12 +4222,6 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Widget_New7Short" xml:space="preserve">
     <value>{0} new</value>
-  </data>
-  <data name="Widget_Visits7" xml:space="preserve">
-    <value>{0} in 7 days</value>
-  </data>
-  <data name="Widget_Forecast" xml:space="preserve">
-    <value>{0} by month end</value>
   </data>
   <data name="Widget_ForecastCaption" xml:space="preserve">
     <value>forecast for the month</value>
@@ -4290,7 +4281,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Resend</value>
   </data>
   <data name="Widget_Vendor_fixed" xml:space="preserve">
-    <value>Fixed and other</value>
+    <value>Fixed, other</value>
   </data>
   <data name="Widget_Updated" xml:space="preserve">
     <value>Updated {0}</value>
@@ -4368,19 +4359,19 @@ The posts and videos it already brought stay on the channel.</value>
     <value>No visits yet</value>
   </data>
   <data name="Widget_NoVisits_Body" xml:space="preserve">
-    <value>Nobody came in the last 30 days.</value>
+    <value>Nobody came in these days.</value>
   </data>
   <data name="Widget_OpenAdmin" xml:space="preserve">
     <value>Open in admin</value>
   </data>
   <data name="Widget_Spoken_Up" xml:space="preserve">
-    <value>up {0} on the 7 days before</value>
+    <value>up {0}</value>
   </data>
   <data name="Widget_Spoken_Down" xml:space="preserve">
-    <value>down {0} on the 7 days before</value>
+    <value>down {0}</value>
   </data>
   <data name="Widget_Spoken_Same" xml:space="preserve">
-    <value>the same as the 7 days before</value>
+    <value>no change</value>
   </data>
   <data name="Nav_Widgets.Content" xml:space="preserve">
     <value>Desktop widgets</value>
@@ -4389,13 +4380,13 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Desktop widgets</value>
   </data>
   <data name="Page_Widgets_Subtitle" xml:space="preserve">
-    <value>Users, visits and costs on your Windows desktop, always in sight.</value>
+    <value>Your site on your Windows desktop, always in sight.</value>
   </data>
   <data name="Widgets_About_Users" xml:space="preserve">
     <value>How many accounts there are, and how many joined each day.</value>
   </data>
   <data name="Widgets_About_Visits" xml:space="preserve">
-    <value>Visits to the site in the last 30 days. The large one adds where they came from.</value>
+    <value>Visits to the site. The large one adds where they came from and the first page they saw.</value>
   </data>
   <data name="Widgets_About_Costs" xml:space="preserve">
     <value>The month so far, its forecast and the budget. The large one adds each day and who it is paid to.</value>
@@ -4470,7 +4461,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Drag a widget to move it. It snaps to the screen's edges and to the others; hold Ctrl to place it freely.</value>
   </data>
   <data name="Widgets_Tip2" xml:space="preserve">
-    <value>Right-click one for its size, a refresh or its admin page. Double-click opens that page.</value>
+    <value>Right-click one for its size, period, a refresh or its admin page. Double-click opens that page.</value>
   </data>
   <data name="Widgets_Tip3" xml:space="preserve">
     <value>Closing Tools leaves them on. To quit, right-click its icon beside the clock; Windows may keep it under the small arrow there.</value>
@@ -4522,5 +4513,959 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="WidgetTray_StillOn_Body" xml:space="preserve">
     <value>Open or quit Tools from this icon.</value>
+  </data>
+  <data name="Widget_Label_Attention" xml:space="preserve">
+    <value>Needs attention</value>
+  </data>
+  <data name="Widget_Label_Health" xml:space="preserve">
+    <value>Site health</value>
+  </data>
+  <data name="Widget_Label_Live" xml:space="preserve">
+    <value>Live now</value>
+  </data>
+  <data name="Widget_Label_Playback" xml:space="preserve">
+    <value>Playback</value>
+  </data>
+  <data name="Widget_Label_Videos" xml:space="preserve">
+    <value>Top videos</value>
+  </data>
+  <data name="Widget_Label_Content" xml:space="preserve">
+    <value>Content</value>
+  </data>
+  <data name="Widget_Label_Jobs" xml:space="preserve">
+    <value>Jobs</value>
+  </data>
+  <data name="Widget_Label_Cloud" xml:space="preserve">
+    <value>Cloudflare usage</value>
+  </data>
+  <data name="Widget_Label_Newsletter" xml:space="preserve">
+    <value>Newsletter</value>
+  </data>
+  <data name="Widget_Context_Newsletter" xml:space="preserve">
+    <value>Confirmed subscribers</value>
+  </data>
+  <data name="Widget_Context_Attention" xml:space="preserve">
+    <value>Waiting for a person</value>
+  </data>
+  <data name="Widget_Context_Cloud" xml:space="preserve">
+    <value>Used this month</value>
+  </data>
+  <data name="Widget_Exact" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Widget_Exactly" xml:space="preserve">
+    <value>Exactly</value>
+  </data>
+  <data name="Widget_OfAll" xml:space="preserve">
+    <value>Of all</value>
+  </data>
+  <data name="Widget_TodayWord" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="Widget_YesterdayWord" xml:space="preserve">
+    <value>Yesterday</value>
+  </data>
+  <data name="Widget_NowWord" xml:space="preserve">
+    <value>Now</value>
+  </data>
+  <data name="Widget_NewWord" xml:space="preserve">
+    <value>New</value>
+  </data>
+  <data name="Widget_Never" xml:space="preserve">
+    <value>Never</value>
+  </data>
+  <data name="Widget_Last_7" xml:space="preserve">
+    <value>Last 7 days</value>
+  </data>
+  <data name="Widget_Last_30" xml:space="preserve">
+    <value>Last 30 days</value>
+  </data>
+  <data name="Widget_Last_90" xml:space="preserve">
+    <value>Last 90 days</value>
+  </data>
+  <data name="Widget_Before_7" xml:space="preserve">
+    <value>on the 7 days before</value>
+  </data>
+  <data name="Widget_Before_30" xml:space="preserve">
+    <value>on the 30 days before</value>
+  </data>
+  <data name="Widget_Before_90" xml:space="preserve">
+    <value>on the 90 days before</value>
+  </data>
+  <data name="Widget_Earlier_7" xml:space="preserve">
+    <value>7 days before</value>
+  </data>
+  <data name="Widget_Earlier_30" xml:space="preserve">
+    <value>30 days before</value>
+  </data>
+  <data name="Widget_Earlier_90" xml:space="preserve">
+    <value>90 days before</value>
+  </data>
+  <data name="Widget_Age" xml:space="preserve">
+    <value>{0}</value>
+  </data>
+  <data name="Widget_Days_One" xml:space="preserve">
+    <value>{0} day</value>
+  </data>
+  <data name="Widget_Days_Other" xml:space="preserve">
+    <value>{0} days</value>
+  </data>
+  <data name="Widget_Hours_One" xml:space="preserve">
+    <value>{0} hour</value>
+  </data>
+  <data name="Widget_Hours_Other" xml:space="preserve">
+    <value>{0} hours</value>
+  </data>
+  <data name="Widget_Minutes_One" xml:space="preserve">
+    <value>{0} minute</value>
+  </data>
+  <data name="Widget_Minutes_Other" xml:space="preserve">
+    <value>{0} minutes</value>
+  </data>
+  <data name="Widget_NewAccounts" xml:space="preserve">
+    <value>New accounts</value>
+  </data>
+  <data name="Widget_NewSubscribers" xml:space="preserve">
+    <value>New subscribers</value>
+  </data>
+  <data name="Widget_NewIn_7" xml:space="preserve">
+    <value>{0} new in 7 days</value>
+  </data>
+  <data name="Widget_NewIn_30" xml:space="preserve">
+    <value>{0} new in 30 days</value>
+  </data>
+  <data name="Widget_NewIn_90" xml:space="preserve">
+    <value>{0} new in 90 days</value>
+  </data>
+  <data name="Widget_Busiest" xml:space="preserve">
+    <value>Busiest day, {0}</value>
+  </data>
+  <data name="Widget_Creators" xml:space="preserve">
+    <value>Creators</value>
+  </data>
+  <data name="Widget_NeedsTier" xml:space="preserve">
+    <value>Creators without a tier</value>
+  </data>
+  <data name="Widget_Language_ar" xml:space="preserve">
+    <value>In Arabic</value>
+  </data>
+  <data name="Widget_Language_en" xml:space="preserve">
+    <value>In English</value>
+  </data>
+  <data name="Widget_Videos" xml:space="preserve">
+    <value>Videos</value>
+  </data>
+  <data name="Widget_Shorts" xml:space="preserve">
+    <value>Shorts</value>
+  </data>
+  <data name="Widget_NothingAdded" xml:space="preserve">
+    <value>Nothing added</value>
+  </data>
+  <data name="Widget_Added" xml:space="preserve">
+    <value>{0} added</value>
+  </data>
+  <data name="Widget_AddedIn_7" xml:space="preserve">
+    <value>{0} added in 7 days</value>
+  </data>
+  <data name="Widget_AddedIn_30" xml:space="preserve">
+    <value>{0} added in 30 days</value>
+  </data>
+  <data name="Widget_AddedIn_90" xml:space="preserve">
+    <value>{0} added in 90 days</value>
+  </data>
+  <data name="Widget_Files" xml:space="preserve">
+    <value>Stored files</value>
+  </data>
+  <data name="Widget_StorageWeek" xml:space="preserve">
+    <value>Storage, 7 days</value>
+  </data>
+  <data name="Widget_Stat_Today" xml:space="preserve">
+    <value>Today</value>
+  </data>
+  <data name="Widget_Stat_7" xml:space="preserve">
+    <value>7 days</value>
+  </data>
+  <data name="Widget_Stat_30" xml:space="preserve">
+    <value>30 days</value>
+  </data>
+  <data name="Widget_Stat_90" xml:space="preserve">
+    <value>90 days</value>
+  </data>
+  <data name="Widget_Stat_Average" xml:space="preserve">
+    <value>Average a day</value>
+  </data>
+  <data name="Widget_Stat_Phones" xml:space="preserve">
+    <value>On phones</value>
+  </data>
+  <data name="Widget_Stat_Left" xml:space="preserve">
+    <value>Unsubscribed</value>
+  </data>
+  <data name="Widget_Stat_LastSent" xml:space="preserve">
+    <value>Last sent</value>
+  </data>
+  <data name="Widget_Stat_Shorts" xml:space="preserve">
+    <value>Shorts</value>
+  </data>
+  <data name="Widget_Stat_Channels" xml:space="preserve">
+    <value>Channels</value>
+  </data>
+  <data name="Widget_Stat_Storage" xml:space="preserve">
+    <value>Storage</value>
+  </data>
+  <data name="Widget_Stat_Change" xml:space="preserve">
+    <value>Change</value>
+  </data>
+  <data name="Widget_Stat_Queued" xml:space="preserve">
+    <value>Queued</value>
+  </data>
+  <data name="Widget_Stat_Retrying" xml:space="preserve">
+    <value>Retrying</value>
+  </data>
+  <data name="Widget_Stat_Done24" xml:space="preserve">
+    <value>Done in 24 h</value>
+  </data>
+  <data name="Widget_Stat_Failed24" xml:space="preserve">
+    <value>Failed in 24 h</value>
+  </data>
+  <data name="Widget_Stat_Left_Budget" xml:space="preserve">
+    <value>Left of the budget</value>
+  </data>
+  <data name="Widget_Stat_Over_Budget" xml:space="preserve">
+    <value>Over the budget</value>
+  </data>
+  <data name="Widget_List_EachDay" xml:space="preserve">
+    <value>Day by day</value>
+  </data>
+  <data name="Widget_List_Glance" xml:space="preserve">
+    <value>At a glance</value>
+  </data>
+  <data name="Widget_List_Sources" xml:space="preserve">
+    <value>Where they came from</value>
+  </data>
+  <data name="Widget_List_Landing" xml:space="preserve">
+    <value>First page they saw</value>
+  </data>
+  <data name="Widget_List_OnAir" xml:space="preserve">
+    <value>On air</value>
+  </data>
+  <data name="Widget_List_Next" xml:space="preserve">
+    <value>Next</value>
+  </data>
+  <data name="Widget_List_Finished" xml:space="preserve">
+    <value>Finished</value>
+  </data>
+  <data name="Widget_List_Before_7" xml:space="preserve">
+    <value>Against the 7 days before</value>
+  </data>
+  <data name="Widget_List_Before_30" xml:space="preserve">
+    <value>Against the 30 days before</value>
+  </data>
+  <data name="Widget_List_Before_90" xml:space="preserve">
+    <value>Against the 90 days before</value>
+  </data>
+  <data name="Widget_List_AtWork" xml:space="preserve">
+    <value>At work</value>
+  </data>
+  <data name="Widget_List_Queues" xml:space="preserve">
+    <value>By kind</value>
+  </data>
+  <data name="Widget_List_Vendors" xml:space="preserve">
+    <value>Paid to</value>
+  </data>
+  <data name="Widget_List_Products" xml:space="preserve">
+    <value>At Cloudflare</value>
+  </data>
+  <data name="Widget_Landing_home" xml:space="preserve">
+    <value>Home</value>
+  </data>
+  <data name="Widget_Landing_watch" xml:space="preserve">
+    <value>Watch page</value>
+  </data>
+  <data name="Widget_Landing_shorts" xml:space="preserve">
+    <value>Shorts</value>
+  </data>
+  <data name="Widget_Landing_channel" xml:space="preserve">
+    <value>Channel page</value>
+  </data>
+  <data name="Widget_Landing_playlist" xml:space="preserve">
+    <value>Playlist</value>
+  </data>
+  <data name="Widget_Landing_search" xml:space="preserve">
+    <value>Search results</value>
+  </data>
+  <data name="Widget_Landing_explore" xml:space="preserve">
+    <value>Explore</value>
+  </data>
+  <data name="Widget_Landing_videos" xml:space="preserve">
+    <value>Videos list</value>
+  </data>
+  <data name="Widget_Landing_channels" xml:space="preserve">
+    <value>Channels list</value>
+  </data>
+  <data name="Widget_Landing_live" xml:space="preserve">
+    <value>Live</value>
+  </data>
+  <data name="Widget_Landing_library" xml:space="preserve">
+    <value>Account pages</value>
+  </data>
+  <data name="Widget_Landing_other" xml:space="preserve">
+    <value>Other pages</value>
+  </data>
+  <data name="Widget_Live_Private" xml:space="preserve">
+    <value>Not public</value>
+  </data>
+  <data name="Widget_Live_For" xml:space="preserve">
+    <value>On air for {0}, peak {1}</value>
+  </data>
+  <data name="Widget_Live_Watching" xml:space="preserve">
+    <value>Watching</value>
+  </data>
+  <data name="Widget_Live_Peak" xml:space="preserve">
+    <value>Most at once</value>
+  </data>
+  <data name="Widget_Live_Since" xml:space="preserve">
+    <value>Since</value>
+  </data>
+  <data name="Widget_Live_Ended" xml:space="preserve">
+    <value>{0}, lasted {1}</value>
+  </data>
+  <data name="Widget_Live_Lasted" xml:space="preserve">
+    <value>Lasted</value>
+  </data>
+  <data name="Widget_Live_OnAir" xml:space="preserve">
+    <value>Streams on air</value>
+  </data>
+  <data name="Widget_Live_WatchingNow" xml:space="preserve">
+    <value>Watching now</value>
+  </data>
+  <data name="Widget_Live_Streams_One" xml:space="preserve">
+    <value>{0} stream</value>
+  </data>
+  <data name="Widget_Live_Streams_Other" xml:space="preserve">
+    <value>{0} streams</value>
+  </data>
+  <data name="Widget_Live_StreamsCaption_One" xml:space="preserve">
+    <value>stream on air</value>
+  </data>
+  <data name="Widget_Live_StreamsCaption_Other" xml:space="preserve">
+    <value>streams on air</value>
+  </data>
+  <data name="Widget_Live_None" xml:space="preserve">
+    <value>Nobody on air</value>
+  </data>
+  <data name="Widget_Live_Nothing_Title" xml:space="preserve">
+    <value>Nobody on air</value>
+  </data>
+  <data name="Widget_Live_Nothing_Body" xml:space="preserve">
+    <value>No stream is planned yet.</value>
+  </data>
+  <data name="Widget_Seconds" xml:space="preserve">
+    <value>{0} s</value>
+  </data>
+  <data name="Widget_HoursShort" xml:space="preserve">
+    <value>{0} h</value>
+  </data>
+  <data name="Widget_Plays" xml:space="preserve">
+    <value>Plays</value>
+  </data>
+  <data name="Widget_WatchTime" xml:space="preserve">
+    <value>Watch time</value>
+  </data>
+  <data name="Widget_Start" xml:space="preserve">
+    <value>Time to start</value>
+  </data>
+  <data name="Widget_PlayErrors" xml:space="preserve">
+    <value>Playback errors</value>
+  </data>
+  <data name="Widget_PlayFailures" xml:space="preserve">
+    <value>Never started</value>
+  </data>
+  <data name="Widget_Buffering" xml:space="preserve">
+    <value>Waiting while playing</value>
+  </data>
+  <data name="Widget_Was" xml:space="preserve">
+    <value>was {0}</value>
+  </data>
+  <data name="Widget_ErrorsEachDay" xml:space="preserve">
+    <value>Errors each day</value>
+  </data>
+  <data name="Widget_NoPlays_Title" xml:space="preserve">
+    <value>Nothing played yet</value>
+  </data>
+  <data name="Widget_NoPlays_Body" xml:space="preserve">
+    <value>Plays appear here within a minute or two.</value>
+  </data>
+  <data name="Widget_NoViews_Title" xml:space="preserve">
+    <value>No views yet</value>
+  </data>
+  <data name="Widget_NoViews_Body" xml:space="preserve">
+    <value>The most viewed videos appear here.</value>
+  </data>
+  <data name="Widget_Views" xml:space="preserve">
+    <value>Views</value>
+  </data>
+  <data name="Widget_ViewsCount" xml:space="preserve">
+    <value>{0} views</value>
+  </data>
+  <data name="Widget_ViewsIn_7" xml:space="preserve">
+    <value>{0} views in 7 days</value>
+  </data>
+  <data name="Widget_ViewsIn_30" xml:space="preserve">
+    <value>{0} views in 30 days</value>
+  </data>
+  <data name="Widget_ViewsIn_90" xml:space="preserve">
+    <value>{0} views in 90 days</value>
+  </data>
+  <data name="Widget_Attention_errors" xml:space="preserve">
+    <value>Open errors</value>
+  </data>
+  <data name="Widget_Attention_jobs" xml:space="preserve">
+    <value>Failed jobs</value>
+  </data>
+  <data name="Widget_Attention_reports" xml:space="preserve">
+    <value>Reports</value>
+  </data>
+  <data name="Widget_Attention_reviews" xml:space="preserve">
+    <value>Videos to review</value>
+  </data>
+  <data name="Widget_Attention_signals" xml:space="preserve">
+    <value>Moderation signals</value>
+  </data>
+  <data name="Widget_Attention_contact" xml:space="preserve">
+    <value>Unread messages</value>
+  </data>
+  <data name="Widget_Attention_tiers" xml:space="preserve">
+    <value>Tier requests</value>
+  </data>
+  <data name="Widget_Attention_approvals" xml:space="preserve">
+    <value>Your approvals</value>
+  </data>
+  <data name="Widget_Attention_Under_errors" xml:space="preserve">
+    <value>Causes nobody has closed</value>
+  </data>
+  <data name="Widget_Attention_Under_jobs" xml:space="preserve">
+    <value>Need a retry or a decision</value>
+  </data>
+  <data name="Widget_Attention_Under_reports" xml:space="preserve">
+    <value>Sent by viewers</value>
+  </data>
+  <data name="Widget_Attention_Under_reviews" xml:space="preserve">
+    <value>Held until someone decides</value>
+  </data>
+  <data name="Widget_Attention_Under_signals" xml:space="preserve">
+    <value>Flagged automatically</value>
+  </data>
+  <data name="Widget_Attention_Under_contact" xml:space="preserve">
+    <value>From the contact page</value>
+  </data>
+  <data name="Widget_Attention_Under_tiers" xml:space="preserve">
+    <value>Creators asking to upload</value>
+  </data>
+  <data name="Widget_Attention_Under_approvals" xml:space="preserve">
+    <value>Only you can answer these</value>
+  </data>
+  <data name="Widget_Overdue_One" xml:space="preserve">
+    <value>{0} overdue</value>
+  </data>
+  <data name="Widget_Overdue_Other" xml:space="preserve">
+    <value>{0} overdue</value>
+  </data>
+  <data name="Widget_OverdueCaption" xml:space="preserve">
+    <value>overdue</value>
+  </data>
+  <data name="Widget_OldestIs" xml:space="preserve">
+    <value>oldest {0}</value>
+  </data>
+  <data name="Widget_OldestCaption" xml:space="preserve">
+    <value>the oldest</value>
+  </data>
+  <data name="Widget_Waiting_One" xml:space="preserve">
+    <value>{0} waiting</value>
+  </data>
+  <data name="Widget_Waiting_Other" xml:space="preserve">
+    <value>{0} waiting</value>
+  </data>
+  <data name="Widget_AllClear_Title" xml:space="preserve">
+    <value>All clear</value>
+  </data>
+  <data name="Widget_AllClear_Body" xml:space="preserve">
+    <value>Nothing is waiting for you.</value>
+  </data>
+  <data name="Widget_Health_All" xml:space="preserve">
+    <value>All working</value>
+  </data>
+  <data name="Widget_Health_Maintenance" xml:space="preserve">
+    <value>Maintenance</value>
+  </data>
+  <data name="Widget_Health_Degraded" xml:space="preserve">
+    <value>Slower</value>
+  </data>
+  <data name="Widget_Health_Partial" xml:space="preserve">
+    <value>Partly down</value>
+  </data>
+  <data name="Widget_Health_Major" xml:space="preserve">
+    <value>Down</value>
+  </data>
+  <data name="Widget_Health_Working" xml:space="preserve">
+    <value>{0} of {1} working</value>
+  </data>
+  <data name="Widget_Health_Now" xml:space="preserve">
+    <value>Now</value>
+  </data>
+  <data name="Widget_Health_Answers" xml:space="preserve">
+    <value>Answers in</value>
+  </data>
+  <data name="Widget_Health_State_Operational" xml:space="preserve">
+    <value>Working</value>
+  </data>
+  <data name="Widget_Health_State_Maintenance" xml:space="preserve">
+    <value>Maintenance</value>
+  </data>
+  <data name="Widget_Health_State_Degraded" xml:space="preserve">
+    <value>Slower</value>
+  </data>
+  <data name="Widget_Health_State_Partial" xml:space="preserve">
+    <value>Partly down</value>
+  </data>
+  <data name="Widget_Health_State_Major" xml:space="preserve">
+    <value>Down</value>
+  </data>
+  <data name="Widget_Uptime" xml:space="preserve">
+    <value>Uptime</value>
+  </data>
+  <data name="Widget_Uptime90" xml:space="preserve">
+    <value>uptime, 90 days</value>
+  </data>
+  <data name="Widget_NotMeasured" xml:space="preserve">
+    <value>Not measured</value>
+  </data>
+  <data name="Widget_Milliseconds" xml:space="preserve">
+    <value>{0} ms</value>
+  </data>
+  <data name="Widget_Jobs_Done" xml:space="preserve">
+    <value>Done</value>
+  </data>
+  <data name="Widget_Jobs_Failed" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Widget_Jobs_Local_One" xml:space="preserve">
+    <value>{0} import on this computer</value>
+  </data>
+  <data name="Widget_Jobs_Local_Other" xml:space="preserve">
+    <value>{0} imports on this computer</value>
+  </data>
+  <data name="Widget_Jobs_Queue_One" xml:space="preserve">
+    <value>{0} more queued</value>
+  </data>
+  <data name="Widget_Jobs_Queue_Other" xml:space="preserve">
+    <value>{0} more queued</value>
+  </data>
+  <data name="Widget_Jobs_AtWorkNow" xml:space="preserve">
+    <value>At work now</value>
+  </data>
+  <data name="Widget_Jobs_Idle" xml:space="preserve">
+    <value>Nothing running</value>
+  </data>
+  <data name="Widget_Jobs_FailedCaption" xml:space="preserve">
+    <value>need a retry</value>
+  </data>
+  <data name="Widget_Jobs_Done24" xml:space="preserve">
+    <value>done in 24 hours</value>
+  </data>
+  <data name="Widget_Jobs_Running" xml:space="preserve">
+    <value>Running</value>
+  </data>
+  <data name="Widget_Jobs_ThisComputer" xml:space="preserve">
+    <value>This computer</value>
+  </data>
+  <data name="Widget_Jobs_Importing" xml:space="preserve">
+    <value>Importing</value>
+  </data>
+  <data name="Widget_Jobs_AtWork" xml:space="preserve">
+    <value>Working</value>
+  </data>
+  <data name="Widget_Pipeline_media" xml:space="preserve">
+    <value>Transcoding</value>
+  </data>
+  <data name="Widget_Pipeline_captions" xml:space="preserve">
+    <value>Captions</value>
+  </data>
+  <data name="Widget_Pipeline_shorts" xml:space="preserve">
+    <value>Shorts</value>
+  </data>
+  <data name="Widget_Pipeline_dub" xml:space="preserve">
+    <value>Audio tracks</value>
+  </data>
+  <data name="Widget_Pipeline_imports" xml:space="preserve">
+    <value>Imports</value>
+  </data>
+  <data name="Widget_Pipeline_publish" xml:space="preserve">
+    <value>Publishing</value>
+  </data>
+  <data name="Widget_Pipeline_review" xml:space="preserve">
+    <value>Moderation</value>
+  </data>
+  <data name="Widget_Pipeline_mail" xml:space="preserve">
+    <value>Email</value>
+  </data>
+  <data name="Widget_Pipeline_duplicates" xml:space="preserve">
+    <value>Duplicates</value>
+  </data>
+  <data name="Widget_Pipeline_social" xml:space="preserve">
+    <value>Social posting</value>
+  </data>
+  <data name="Widget_Pipeline_notes" xml:space="preserve">
+    <value>Release notes</value>
+  </data>
+  <data name="Widget_Pipeline_apps" xml:space="preserve">
+    <value>App releases</value>
+  </data>
+  <data name="Widget_Pipeline_cost" xml:space="preserve">
+    <value>Cost collection</value>
+  </data>
+  <data name="Widget_Pipeline_checks" xml:space="preserve">
+    <value>Status checks</value>
+  </data>
+  <data name="Widget_Pipeline_admin" xml:space="preserve">
+    <value>Admin jobs</value>
+  </data>
+  <data name="Widget_Pipeline_events" xml:space="preserve">
+    <value>Events and indexing</value>
+  </data>
+  <data name="Widget_ThatDay" xml:space="preserve">
+    <value>That day</value>
+  </data>
+  <data name="Widget_SoFar" xml:space="preserve">
+    <value>Month so far</value>
+  </data>
+  <data name="Widget_HowSure" xml:space="preserve">
+    <value>How sure</value>
+  </data>
+  <data name="Widget_Product_workers" xml:space="preserve">
+    <value>Workers</value>
+  </data>
+  <data name="Widget_Product_d1" xml:space="preserve">
+    <value>D1</value>
+  </data>
+  <data name="Widget_Product_kv" xml:space="preserve">
+    <value>KV</value>
+  </data>
+  <data name="Widget_Product_r2" xml:space="preserve">
+    <value>R2</value>
+  </data>
+  <data name="Widget_Product_queues" xml:space="preserve">
+    <value>Queues</value>
+  </data>
+  <data name="Widget_Product_durable_objects" xml:space="preserve">
+    <value>Durable Objects</value>
+  </data>
+  <data name="Widget_Product_containers" xml:space="preserve">
+    <value>Containers</value>
+  </data>
+  <data name="Widget_Product_workers_ai" xml:space="preserve">
+    <value>Workers AI</value>
+  </data>
+  <data name="Widget_Product_plan" xml:space="preserve">
+    <value>Paid plan</value>
+  </data>
+  <data name="Widget_Meter_workers_requests" xml:space="preserve">
+    <value>Workers requests</value>
+  </data>
+  <data name="Widget_Meter_workers_cpu_ms" xml:space="preserve">
+    <value>Workers CPU time</value>
+  </data>
+  <data name="Widget_Meter_logs_events" xml:space="preserve">
+    <value>Log events</value>
+  </data>
+  <data name="Widget_Meter_logpush_requests" xml:space="preserve">
+    <value>Logpush requests</value>
+  </data>
+  <data name="Widget_Meter_d1_rows_read" xml:space="preserve">
+    <value>D1 rows read</value>
+  </data>
+  <data name="Widget_Meter_d1_rows_written" xml:space="preserve">
+    <value>D1 rows written</value>
+  </data>
+  <data name="Widget_Meter_d1_storage_gb" xml:space="preserve">
+    <value>D1 storage</value>
+  </data>
+  <data name="Widget_Meter_r2_class_a" xml:space="preserve">
+    <value>R2 writes, class A</value>
+  </data>
+  <data name="Widget_Meter_r2_class_b" xml:space="preserve">
+    <value>R2 reads, class B</value>
+  </data>
+  <data name="Widget_Meter_r2_storage_gb" xml:space="preserve">
+    <value>R2 storage</value>
+  </data>
+  <data name="Widget_Meter_kv_reads" xml:space="preserve">
+    <value>KV reads</value>
+  </data>
+  <data name="Widget_Meter_kv_writes" xml:space="preserve">
+    <value>KV writes</value>
+  </data>
+  <data name="Widget_Meter_kv_deletes" xml:space="preserve">
+    <value>KV deletes</value>
+  </data>
+  <data name="Widget_Meter_kv_lists" xml:space="preserve">
+    <value>KV lists</value>
+  </data>
+  <data name="Widget_Meter_kv_storage_gb" xml:space="preserve">
+    <value>KV storage</value>
+  </data>
+  <data name="Widget_Meter_queues_operations" xml:space="preserve">
+    <value>Queue operations</value>
+  </data>
+  <data name="Widget_Meter_do_requests" xml:space="preserve">
+    <value>Durable Objects requests</value>
+  </data>
+  <data name="Widget_Meter_do_gb_seconds" xml:space="preserve">
+    <value>Durable Objects duration</value>
+  </data>
+  <data name="Widget_Meter_do_storage_reads" xml:space="preserve">
+    <value>Durable Objects reads</value>
+  </data>
+  <data name="Widget_Meter_do_storage_writes" xml:space="preserve">
+    <value>Durable Objects writes</value>
+  </data>
+  <data name="Widget_Meter_do_storage_deletes" xml:space="preserve">
+    <value>Durable Objects deletes</value>
+  </data>
+  <data name="Widget_Meter_do_rows_read" xml:space="preserve">
+    <value>Durable Objects rows read</value>
+  </data>
+  <data name="Widget_Meter_do_rows_written" xml:space="preserve">
+    <value>Durable Objects rows written</value>
+  </data>
+  <data name="Widget_Meter_do_storage_gb" xml:space="preserve">
+    <value>Durable Objects storage</value>
+  </data>
+  <data name="Widget_Meter_do_sql_storage_gb" xml:space="preserve">
+    <value>Durable Objects SQL storage</value>
+  </data>
+  <data name="Widget_Meter_browser_hours" xml:space="preserve">
+    <value>Browser Run</value>
+  </data>
+  <data name="Widget_Meter_analytics_engine_writes" xml:space="preserve">
+    <value>Analytics Engine writes</value>
+  </data>
+  <data name="Widget_Meter_images_transformations" xml:space="preserve">
+    <value>Image transformations</value>
+  </data>
+  <data name="Widget_Meter_containers_vcpu_s" xml:space="preserve">
+    <value>Containers CPU</value>
+  </data>
+  <data name="Widget_Meter_containers_memory_gib_s" xml:space="preserve">
+    <value>Containers memory</value>
+  </data>
+  <data name="Widget_Meter_containers_disk_gb_s" xml:space="preserve">
+    <value>Containers disk</value>
+  </data>
+  <data name="Widget_Meter_containers_egress_na_eu_gb" xml:space="preserve">
+    <value>Containers egress, West</value>
+  </data>
+  <data name="Widget_Meter_containers_egress_oc_kr_tw_gb" xml:space="preserve">
+    <value>Containers egress, Oceania</value>
+  </data>
+  <data name="Widget_Meter_containers_egress_other_gb" xml:space="preserve">
+    <value>Containers egress, elsewhere</value>
+  </data>
+  <data name="Widget_Meter_workers_ai_neurons" xml:space="preserve">
+    <value>Workers AI neurons</value>
+  </data>
+  <data name="Widget_Meter_artifacts_operations" xml:space="preserve">
+    <value>Artifacts operations</value>
+  </data>
+  <data name="Widget_Unit_ms" xml:space="preserve">
+    <value>ms</value>
+  </data>
+  <data name="Widget_Unit_gb" xml:space="preserve">
+    <value>GB</value>
+  </data>
+  <data name="Widget_Unit_gb_s" xml:space="preserve">
+    <value>GB-s</value>
+  </data>
+  <data name="Widget_Unit_gib_s" xml:space="preserve">
+    <value>GiB-s</value>
+  </data>
+  <data name="Widget_Unit_vcpu_s" xml:space="preserve">
+    <value>vCPU-s</value>
+  </data>
+  <data name="Widget_Under" xml:space="preserve">
+    <value>under {0}</value>
+  </data>
+  <data name="Widget_UsedOf" xml:space="preserve">
+    <value>{0} of {1}</value>
+  </data>
+  <data name="Widget_Used" xml:space="preserve">
+    <value>Used</value>
+  </data>
+  <data name="Widget_Included_day" xml:space="preserve">
+    <value>Included each day</value>
+  </data>
+  <data name="Widget_Included_month" xml:space="preserve">
+    <value>Included each month</value>
+  </data>
+  <data name="Widget_Included_total" xml:space="preserve">
+    <value>Included</value>
+  </data>
+  <data name="Widget_Forbidden_Attention" xml:space="preserve">
+    <value>Your account has no queue to look after.</value>
+  </data>
+  <data name="Widget_Forbidden_Health" xml:space="preserve">
+    <value>Your account can't see site health.</value>
+  </data>
+  <data name="Widget_Forbidden_Live" xml:space="preserve">
+    <value>Your account can't see live streams.</value>
+  </data>
+  <data name="Widget_Forbidden_Playback" xml:space="preserve">
+    <value>Your account can't see playback.</value>
+  </data>
+  <data name="Widget_Forbidden_Videos" xml:space="preserve">
+    <value>Your account can't see views.</value>
+  </data>
+  <data name="Widget_Forbidden_Content" xml:space="preserve">
+    <value>Your account can't see the content.</value>
+  </data>
+  <data name="Widget_Forbidden_Jobs" xml:space="preserve">
+    <value>Your account can't see jobs.</value>
+  </data>
+  <data name="Widget_Forbidden_Cloud" xml:space="preserve">
+    <value>Your account can't see usage.</value>
+  </data>
+  <data name="Widget_Forbidden_Newsletter" xml:space="preserve">
+    <value>Your account can't see the newsletter.</value>
+  </data>
+  <data name="Widgets_About_Attention" xml:space="preserve">
+    <value>What waits for a person: errors, failed jobs, reports, reviews, messages. Press a line to open its page.</value>
+  </data>
+  <data name="Widgets_About_Health" xml:space="preserve">
+    <value>Whether every part of the site works, and the last 90 days. The large one lists each part.</value>
+  </data>
+  <data name="Widgets_About_Live" xml:space="preserve">
+    <value>Streams on air and how many are watching. With none, the next and the last.</value>
+  </data>
+  <data name="Widgets_About_Playback" xml:space="preserve">
+    <value>Plays each day. The large one adds watch time, start time and errors.</value>
+  </data>
+  <data name="Widgets_About_Videos" xml:space="preserve">
+    <value>The most viewed public videos and how they changed.</value>
+  </data>
+  <data name="Widgets_About_Content" xml:space="preserve">
+    <value>Videos, Shorts and channels, and what was added each day.</value>
+  </data>
+  <data name="Widgets_About_Jobs" xml:space="preserve">
+    <value>Work running, queued and failed on the server, with the imports of this computer.</value>
+  </data>
+  <data name="Widgets_About_Cloud" xml:space="preserve">
+    <value>How much of the Cloudflare plan is used this month, the fullest first.</value>
+  </data>
+  <data name="Widgets_About_Newsletter" xml:space="preserve">
+    <value>Confirmed subscribers and the new ones each day.</value>
+  </data>
+  <data name="Widgets_Group_Watch" xml:space="preserve">
+    <value>Look after the site</value>
+  </data>
+  <data name="Widgets_Group_Audience" xml:space="preserve">
+    <value>People and viewing</value>
+  </data>
+  <data name="Widgets_Group_Money" xml:space="preserve">
+    <value>Content and costs</value>
+  </data>
+  <data name="Widgets_StartTitle" xml:space="preserve">
+    <value>Start with a layout</value>
+  </data>
+  <data name="Widgets_StartHint" xml:space="preserve">
+    <value>It fits your screen and takes the place of what is there now. You can change everything after.</value>
+  </data>
+  <data name="Widgets_Layout_Calm" xml:space="preserve">
+    <value>Calm</value>
+  </data>
+  <data name="Widgets_Layout_CalmAbout" xml:space="preserve">
+    <value>Needs attention, users, visits and costs in one column.</value>
+  </data>
+  <data name="Widgets_Layout_Everything" xml:space="preserve">
+    <value>Everything</value>
+  </data>
+  <data name="Widgets_Layout_EverythingAbout" xml:space="preserve">
+    <value>All twelve, with the details, in four columns.</value>
+  </data>
+  <data name="Widgets_Layout_Use" xml:space="preserve">
+    <value>Use this</value>
+  </data>
+  <data name="Widgets_Layout_UseName" xml:space="preserve">
+    <value>Use the layout {0}</value>
+  </data>
+  <data name="Widgets_Layout_Done" xml:space="preserve">
+    <value>The layout is on your desktop.</value>
+  </data>
+  <data name="Widgets_Layout_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="Widgets_PeriodLabel" xml:space="preserve">
+    <value>Period</value>
+  </data>
+  <data name="Widgets_PaceTitle" xml:space="preserve">
+    <value>Update widgets</value>
+  </data>
+  <data name="Widgets_PaceHint" xml:space="preserve">
+    <value>How often their figures are read again. Each widget shows when its figures are from.</value>
+  </data>
+  <data name="Widgets_Pace_NearRealTime" xml:space="preserve">
+    <value>Near real time</value>
+  </data>
+  <data name="Widgets_Pace_FiveMinutes" xml:space="preserve">
+    <value>Every 5 minutes</value>
+  </data>
+  <data name="Widgets_Pace_FifteenMinutes" xml:space="preserve">
+    <value>Every 15 minutes</value>
+  </data>
+  <data name="Widgets_Pace_ThirtyMinutes" xml:space="preserve">
+    <value>Every 30 minutes</value>
+  </data>
+  <data name="Widgets_Pace_Hour" xml:space="preserve">
+    <value>Every hour</value>
+  </data>
+  <data name="Widgets_Pace_Manual" xml:space="preserve">
+    <value>Only when I refresh</value>
+  </data>
+  <data name="Widgets_PaceAbout_NearRealTime" xml:space="preserve">
+    <value>About once a minute for what changes fast. It uses more data and battery, and pauses while the screen is off or locked.</value>
+  </data>
+  <data name="Widgets_PaceAbout_FiveMinutes" xml:space="preserve">
+    <value>Costs and other figures the site collects less often keep their own time.</value>
+  </data>
+  <data name="Widgets_PaceAbout_FifteenMinutes" xml:space="preserve">
+    <value>Costs and other figures the site collects less often keep their own time.</value>
+  </data>
+  <data name="Widgets_PaceAbout_ThirtyMinutes" xml:space="preserve">
+    <value>Costs and other figures the site collects less often keep their own time.</value>
+  </data>
+  <data name="Widgets_PaceAbout_Hour" xml:space="preserve">
+    <value>Refresh from a widget or the tray icon whenever you want newer ones.</value>
+  </data>
+  <data name="Widgets_PaceAbout_Manual" xml:space="preserve">
+    <value>Refresh from a widget or the tray icon. They still load once when Tools starts.</value>
+  </data>
+  <data name="Widgets_PaceLink" xml:space="preserve">
+    <value>Change in Settings</value>
+  </data>
+  <data name="Widgets_PageLink" xml:space="preserve">
+    <value>Open Widgets</value>
+  </data>
+  <data name="WidgetMenu_Period" xml:space="preserve">
+    <value>Period</value>
+  </data>
+  <data name="WidgetMenu_Size" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="WidgetMenu_Pace" xml:space="preserve">
+    <value>How often they update</value>
+  </data>
+  <data name="Widgets_Tip4" xml:space="preserve">
+    <value>Rest the pointer on a bar, a point or a line for its exact figures.</value>
+  </data>
+  <data name="Widget_Forecast" xml:space="preserve">
+    <value>{0} by month end</value>
   </data>
 </root>

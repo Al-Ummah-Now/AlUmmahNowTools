@@ -10,6 +10,19 @@ public enum WidgetSize
     Large,
 }
 
+/// <summary>How often the widgets are brought up to date. The names are in saved boards.</summary>
+public enum WidgetPace
+{
+    /// <summary>About once a minute, for what changes that fast; the rest at the pace the server collects it</summary>
+    NearRealTime,
+    FiveMinutes,
+    FifteenMinutes,
+    ThirtyMinutes,
+    Hour,
+    /// <summary>Only when asked. The first figures still come by themselves.</summary>
+    Manual,
+}
+
 /// <summary>
 /// Where a widget is: the distance of its nearest corner from that corner of the screen's work area, in effective pixels, so
 /// one placed at the right edge stays there when the resolution or the scaling changes.
@@ -27,8 +40,14 @@ public sealed class WidgetEntry
 {
     public WidgetKind Kind { get; set; }
     public WidgetSize Size { get; set; } = WidgetSize.Medium;
+    /// <summary>The period its figures are for, one of <see cref="WidgetAsk.Periods"/>; null is the kind's usual one</summary>
+    public int? Days { get; set; }
     /// <summary>Null until it was first placed: it takes the next free place</summary>
     public WidgetSpot? Spot { get; set; }
+
+    [JsonIgnore] public WidgetAsk Ask => new(Kind, Days ?? WidgetAsk.UsualDays(Kind));
+
+    public WidgetEntry Copy() => new() { Kind = Kind, Size = Size, Days = Days, Spot = Spot };
 }
 
 /// <summary>What the admin chose for the desktop widgets: a small JSON file beside the preferences, per computer.</summary>
@@ -37,10 +56,13 @@ public sealed class WidgetBoard
     /// <summary>Below this a bright photo behind the panel makes text hard to read (WidgetPaletteTests)</summary>
     public const int LeastOpacity = 75;
     public const int DefaultOpacity = 85;
+    public const WidgetPace DefaultPace = WidgetPace.FifteenMinutes;
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
 
+    /// <summary>In the order they were added, which is the order they take free places in</summary>
     public List<WidgetEntry> Widgets { get; set; } = [];
+    public WidgetPace Pace { get; set; } = DefaultPace;
     /// <summary>Put away for now, from the tray: they stay chosen</summary>
     public bool Hidden { get; set; }
     /// <summary>They cannot be dragged</summary>
@@ -58,29 +80,51 @@ public sealed class WidgetBoard
 
     public WidgetEntry? Find(WidgetKind kind) => Widgets.Find(w => w.Kind == kind);
 
-    /// <summary>Users has nothing more to say in a large widget, so it is not offered one.</summary>
-    public static IReadOnlyList<WidgetSize> SizesOf(WidgetKind kind) =>
-        kind == WidgetKind.Users ? [WidgetSize.Small, WidgetSize.Medium] : [WidgetSize.Small, WidgetSize.Medium, WidgetSize.Large];
+    /// <summary>The file as it is on disk. A widget or a pace that a later version added must not take the rest of the board with it.</summary>
+    private sealed class Stored
+    {
+        public List<JsonElement>? Widgets { get; set; }
+        public JsonElement Pace { get; set; }
+        public bool Hidden { get; set; }
+        public bool Locked { get; set; }
+        public bool ClickThrough { get; set; }
+        public bool OnTop { get; set; }
+        public int Opacity { get; set; } = DefaultOpacity;
+    }
 
     /// <summary>Reads the file; anything missing, unreadable or unknown falls back to the defaults.</summary>
     public static WidgetBoard Load(string path)
     {
         try
         {
-            if (AtomicFile.TryReadBytes(path) is not { } bytes) return new WidgetBoard();
-            var board = JsonSerializer.Deserialize<WidgetBoard>(bytes, Json) ?? new WidgetBoard();
-            board.Widgets = (board.Widgets ?? []).Where(w => w is not null && Enum.IsDefined(w.Kind)).DistinctBy(w => w.Kind).ToList();
-            foreach (var widget in board.Widgets)
+            if (AtomicFile.TryReadBytes(path) is not { } bytes || JsonSerializer.Deserialize<Stored>(bytes, Json) is not { } stored) return new WidgetBoard();
+            return new WidgetBoard
             {
-                if (!SizesOf(widget.Kind).Contains(widget.Size)) widget.Size = WidgetSize.Medium;
-                if (widget.Spot is { } spot && !(double.IsFinite(spot.X) && double.IsFinite(spot.Y))) widget.Spot = null;
-            }
-            board.Opacity = Math.Clamp(board.Opacity, LeastOpacity, 100);
-            return board;
+                Widgets = (stored.Widgets ?? []).Select(Entry).OfType<WidgetEntry>().DistinctBy(w => w.Kind).ToList(),
+                Pace = stored.Pace.ValueKind == JsonValueKind.String && Enum.TryParse<WidgetPace>(stored.Pace.GetString(), out var pace) && Enum.IsDefined(pace) ? pace : DefaultPace,
+                Hidden = stored.Hidden, Locked = stored.Locked, ClickThrough = stored.ClickThrough, OnTop = stored.OnTop,
+                Opacity = Math.Clamp(stored.Opacity, LeastOpacity, 100),
+            };
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             return new WidgetBoard();
+        }
+    }
+
+    private static WidgetEntry? Entry(JsonElement saved)
+    {
+        try
+        {
+            if (saved.Deserialize<WidgetEntry>(Json) is not { } entry || !Enum.IsDefined(entry.Kind)) return null;
+            if (!Enum.IsDefined(entry.Size)) entry.Size = WidgetSize.Medium;
+            if (entry.Days is { } days && !(WidgetAsk.HasPeriod(entry.Kind) && WidgetAsk.Periods.Contains(days))) entry.Days = null;
+            if (entry.Spot is { } spot && !(double.IsFinite(spot.X) && double.IsFinite(spot.Y))) entry.Spot = null;
+            return entry;
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

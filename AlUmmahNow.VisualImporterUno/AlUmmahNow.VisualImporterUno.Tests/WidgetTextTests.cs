@@ -41,6 +41,26 @@ public sealed class WidgetTextTests
         joined.Should().BeLessThan("سنسن".Sum(c => WidgetText.Width(c.ToString(), 20, TextWeight.Regular)));
     }
 
+    /// <summary>A video's title is in any language, whatever the app's own.</summary>
+    [Theory]
+    [InlineData("Friday from Istanbul", false)]
+    [InlineData("الجمعة من إسطنبول", true)]
+    [InlineData("«2026» سورة الرحمن", true)]
+    [InlineData("12:30", null)]
+    public void A_title_is_read_from_its_own_side(string text, bool? rightToLeft) => BidiRuns.StartsRightToLeft(text).Should().Be(rightToLeft);
+
+    /// <summary>The widgets' fonts have Latin and Arabic letters; others come from the system's, and none is lost.</summary>
+    [Theory]
+    [InlineData("Привет")]
+    [InlineData("मेरा गाँव")]
+    [InlineData("東京のモスク")]
+    [InlineData("Live 🕌 now")]
+    public void Another_script_is_drawn_too(string text)
+    {
+        WidgetText.Width(text, 20, TextWeight.Regular).Should().BeGreaterThan(20);
+        WidgetText.Fit(text, 20, TextWeight.Regular, 30).Should().EndWith("…");
+    }
+
     [Fact]
     public void Lines_are_about_as_long_as_each_other()
     {

@@ -21,5 +21,6 @@ Keep this table current: a Tools PR that needs a new server route adds its row (
 | Social sources: Cancel sync, YouTube Takeout files (TA-13) | AlUmmahNow #1752 (`/sources/:id/cancel`, `/sources/:id/takeout`) | `v2026.11.24` |
 | Social sources: sync job state, log and Retry (TA-13) | `GET /api/content/jobs/:id` and its `/retry`; the attempts and log in them are AlUmmahNow #1738 | `v2026.11.22.6` |
 | Social sources: Sync now and uploads hidden while uploads are off (TA-13) | AlUmmahNow #1755 (`GET /api/features`), #1756 (`404 feature_off`); without them uploads count as on | `v2026.11.24` |
-| Desktop widgets: users, site visits, costs (Windows) | AlUmmahNow #2724 (`GET /api/widgets/summary`). On an older server each widget says it isn't ready yet and asks again every 15 minutes | Pending first tagged videos release containing #2724 |
+| Desktop widgets: users, site visits, costs (Windows) | AlUmmahNow #2724 (`GET /api/widgets/summary`). On an older server each widget says it isn't ready yet and asks again every 15 minutes | `v2026.12.23.3` |
+| Desktop widgets: the nine others, longer periods, comparisons (Windows) | AlUmmahNow #2726 (the names in the same address). Without it users, site visits and costs still work, and each of the others says this server doesn't have it yet | Pending first tagged videos release containing #2726 |
 | Update notice and self-update (AUN-APP-UPDATES) | AlUmmahNow #1797, #1806, #1969, #1971 (`GET /api/v1/app-config`) with the app updates switch on; without it no update is offered | `v2026.11.24.8` |

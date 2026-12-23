@@ -13,6 +13,9 @@ internal sealed record WidgetPalette(
     SKColor Accent, SKColor Glow, SKColor Edge, SKColor Motif, SKColor Outline,
     SKColor Success, SKColor Error, SKColor Primary, SKColor OnPrimary)
 {
+    /// <summary>Worth a look: the theme's gold, as its accents</summary>
+    public SKColor Warning { get; init; } = Accent;
+
     public static readonly WidgetPalette Night = new(true,
         C(0x0E2B3D), C(0x184456), C(0x09151E), C(0xF7F1E8), C(0xD6DFE2), C(0xB0C0C8),
         C(0xF4AE3A), C(0xFBC661), C(0xFFD98A), C(0xF5CF92), C(0x8BA3AE), C(0x4ADE80), C(0xFF9C94), C(0xF4AE3A), C(0x09151E));
@@ -33,6 +36,7 @@ internal sealed record WidgetPalette(
             TextMuted = palette.TextSecondary,
             Success = Mix(palette.Success, palette.Text, 0.65f),
             Error = Mix(palette.Error, palette.Text, 0.65f),
+            Warning = Mix(palette.Warning, palette.Text, 0.65f),
         };
     }
 

@@ -104,7 +104,7 @@ internal static class Win32
     public const int SW_HIDE = 0, SW_SHOWNA = 8, SW_RESTORE = 9, SW_SHOW = 5;
     public const uint WM_NULL = 0, WM_DESTROY = 0x2, WM_SETTINGCHANGE = 0x1A, WM_SETCURSOR = 0x20, WM_MOUSEACTIVATE = 0x21, WM_WINDOWPOSCHANGING = 0x46,
         WM_CONTEXTMENU = 0x7B, WM_DISPLAYCHANGE = 0x7E, WM_NCHITTEST = 0x84, WM_TIMER = 0x113, WM_MOUSEMOVE = 0x200, WM_LBUTTONDOWN = 0x201, WM_LBUTTONUP = 0x202,
-        WM_LBUTTONDBLCLK = 0x203, WM_RBUTTONUP = 0x205, WM_CAPTURECHANGED = 0x215, WM_POWERBROADCAST = 0x218, WM_MOUSELEAVE = 0x2A3, WM_DPICHANGED = 0x2E0,
+        WM_LBUTTONDBLCLK = 0x203, WM_RBUTTONUP = 0x205, WM_CAPTURECHANGED = 0x215, WM_POWERBROADCAST = 0x218, WM_MOUSELEAVE = 0x2A3, WM_WTSSESSION_CHANGE = 0x2B1, WM_DPICHANGED = 0x2E0,
         WM_APP = 0x8000;
     public const uint MF_SEPARATOR = 0x800, MF_CHECKED = 0x8, MF_GRAYED = 0x1, MF_POPUP = 0x10;
     public const uint TPM_RETURNCMD = 0x100, TPM_NONOTIFY = 0x80, TPM_RIGHTBUTTON = 0x2, TPM_LAYOUTRTL = 0x8000;
@@ -172,6 +172,17 @@ internal static class Win32
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern bool Shell_NotifyIconW(uint message, ref TrayIcon icon);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconExW(string file, int index, out nint large, out nint small, uint count);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern nint GetModuleHandleW(string? name);
+
+    /// <summary>The start of what a power setting's message carries; the value is one more number after it.</summary>
+    [StructLayout(LayoutKind.Sequential, Pack = 4)]
+    public struct PowerSetting { public Guid Id; public int Length, Value; }
+
+    [DllImport("wtsapi32.dll")] public static extern bool WTSRegisterSessionNotification(nint window, uint which);
+    [DllImport("wtsapi32.dll")] public static extern bool WTSUnRegisterSessionNotification(nint window);
+    [DllImport("user32.dll")] public static extern nint RegisterPowerSettingNotification(nint window, ref Guid setting, uint kind);
+    [DllImport("user32.dll")] public static extern bool UnregisterPowerSettingNotification(nint registration);
+    [DllImport("user32.dll")] public static extern nint WindowFromPoint(Point at);
+    [DllImport("user32.dll")] public static extern nint GetAncestor(nint window, uint which);
 
     public static string ClassOf(nint window)
     {
