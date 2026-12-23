@@ -6059,4 +6059,67 @@
   <data name="WidgetTray_First_Body" xml:space="preserve">
     <value>انقر على هذه الأيقونة بالزر الأيمن لاختيار ترتيب آخر أو لإخفائها.</value>
   </data>
+  <data name="Widgets_Waits" xml:space="preserve">
+    <value>بانتظار مكان</value>
+  </data>
+  <data name="Widgets_Screen_Title" xml:space="preserve">
+    <value>الشاشة</value>
+  </data>
+  <data name="Widgets_Screen_Hint" xml:space="preserve">
+    <value>مكان أدواتك المصغّرة، وعليها تظهر الجديدة أيضًا. لنقل واحدة فقط اسحبها، أو انقر عليها بالزر الأيمن.</value>
+  </data>
+  <data name="Widgets_Screen_Main" xml:space="preserve">
+    <value>الشاشة الرئيسية</value>
+  </data>
+  <data name="Widgets_Screen_MainAbout" xml:space="preserve">
+    <value>أيًّا كانت الشاشة الرئيسية في ويندوز</value>
+  </data>
+  <data name="Widgets_Screen_Number" xml:space="preserve">
+    <value>الشاشة {0}</value>
+  </data>
+  <data name="Widgets_Screen_Pixels" xml:space="preserve">
+    <value>{0} × {1}</value>
+  </data>
+  <data name="Widgets_Screen_IsMain" xml:space="preserve">
+    <value>الرئيسية</value>
+  </data>
+  <data name="Widgets_Screen_BuiltIn" xml:space="preserve">
+    <value>الشاشة المدمجة</value>
+  </data>
+  <data name="Widgets_Screen_Yours" xml:space="preserve">
+    <value>الشاشة التي اخترتها</value>
+  </data>
+  <data name="Widgets_Screen_NotConnected" xml:space="preserve">
+    <value>غير متصلة</value>
+  </data>
+  <data name="Widgets_Screen_Numbers" xml:space="preserve">
+    <value>أظهر الأرقام على الشاشات</value>
+  </data>
+  <data name="Widgets_Screen_AwayNamed" xml:space="preserve">
+    <value>الشاشة {0} غير متصلة الآن. أدواتك المصغّرة على الشاشة الرئيسية إلى أن تعود.</value>
+  </data>
+  <data name="Widgets_Screen_Away" xml:space="preserve">
+    <value>الشاشة التي اخترتها غير متصلة الآن. أدواتك المصغّرة على الشاشة الرئيسية إلى أن تعود.</value>
+  </data>
+  <data name="Widgets_Screen_Elsewhere" xml:space="preserve">
+    <value>هذه الشاشة ممتلئة. على شاشة أخرى مؤقتًا: {0}.</value>
+  </data>
+  <data name="Widgets_Screen_Waiting" xml:space="preserve">
+    <value>لا يوجد مكان لها كلها. بانتظار مكان: {0}.</value>
+  </data>
+  <data name="Widgets_Full_Title" xml:space="preserve">
+    <value>لا يوجد مكان كافٍ</value>
+  </data>
+  <data name="Widgets_Full_Size" xml:space="preserve">
+    <value>بقي حجم «{0}» كما كان. انقل أداة أخرى أو أزلها أولًا.</value>
+  </data>
+  <data name="Widgets_Full_Move" xml:space="preserve">
+    <value>{0} ممتلئة. بقيت أداة «{1}» في مكانها.</value>
+  </data>
+  <data name="WidgetMenu_ToScreen" xml:space="preserve">
+    <value>نقل إلى شاشة</value>
+  </data>
+  <data name="WidgetMenu_AllToScreen" xml:space="preserve">
+    <value>نقل الكل إلى شاشة</value>
+  </data>
 </root>

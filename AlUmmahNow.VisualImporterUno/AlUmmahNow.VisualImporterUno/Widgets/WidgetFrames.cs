@@ -19,6 +19,8 @@ internal static class WidgetFrames
         using var day = WidgetWallpaper.Draw(2560, 1440, dark: false);
         Save(night, Path.Combine(folder, "wallpaper-dark.png"));
         Save(day, Path.Combine(folder, "wallpaper-light.png"));
+        // What this computer's own monitors are read as; of the path only whether there is one
+        File.WriteAllLines(Path.Combine(folder, "monitors.txt"), Monitors.Now().Select(m => $"{Monitors.Named(m)}; {Monitors.About(m)}; scale {m.Scale}; known by its own path: {m.Id.StartsWith(@"\\?\", StringComparison.Ordinal)}"));
         var now = DateTimeOffset.Now;
         WidgetSnapshot Of(string state) => new(WidgetSummary.Parse(WidgetDemo.Summary(state, now)), now, WidgetProblem.None, false);
         WidgetFace Face(WidgetKind kind, WidgetSize size, WidgetSnapshot snapshot, string state = "ok", ToolsEnvironmentKind environment = ToolsEnvironmentKind.Production) =>
@@ -26,6 +28,7 @@ internal static class WidgetFrames
         foreach (var language in new[] { "en", "ar" })
         {
             ShellState.ApplyLanguage(language);
+            Save(Number(2, 280), Path.Combine(folder, $"screen-number-{language}.png"));
             var ok = Of("ok");
             foreach (var dark in new[] { true, false })
             {
@@ -76,7 +79,7 @@ internal static class WidgetFrames
                 Sheet("hover-large", hovers.Select(h => (Face(h.Kind, WidgetSize.Large, ok), looks with { Hover = h.Hover, Tools = true })), 4);
                 Sheet("hover-medium", hovers.Select(h => (Face(h.Kind, WidgetSize.Medium, ok), looks with { Hover = h.Hover, Tools = true })), 4);
                 void Screen(WidgetPreset preset, ScreenArea screen, string on, bool iconsAtRight = false) =>
-                    Save(WidgetScreenPicture.Draw(wall, WidgetPresets.On(preset, screen, iconsAtRight), screen, k => Face(k.Kind, k.Size, ok), looks, screen.Work.Width), Path.Combine(folder, $"preset-{preset.ToString().ToLowerInvariant()}{on}-{name}.png"));
+                    Save(WidgetScreenPicture.Draw(wall, WidgetPresets.On(preset, screen, iconsAtRight), screen, [screen], k => Face(k.Kind, k.Size, ok), looks, screen.Work.Width), Path.Combine(folder, $"preset-{preset.ToString().ToLowerInvariant()}{on}-{name}.png"));
                 foreach (var preset in WidgetPresets.Ready) Screen(preset, WidgetScreenPicture.Usual, "");
                 // A Windows in Arabic has its icons on the right, and the widgets begin at the left
                 if (language == "ar" && dark) foreach (var preset in WidgetPresets.Ready) Screen(preset, WidgetScreenPicture.Usual, "-on-a-windows-in-arabic", iconsAtRight: true);
@@ -105,6 +108,14 @@ internal static class WidgetFrames
             using var picture = WidgetPainter.Render(widgets[i].Face, widgets[i].Look, scale);
             surface.Canvas.DrawImage(picture, (margin - WidgetPainter.Halo + i % columns * (width + gap)) * scale, (margin - WidgetPainter.Halo + i / columns * (height + gap)) * scale);
         }
+        return surface.Snapshot();
+    }
+
+    /// <summary>What a screen shows for a moment to tell which it is.</summary>
+    private static SKImage Number(int number, int side)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(side, side, SKColorType.Bgra8888, SKAlphaType.Premul));
+        ScreenNumbers.Paint(surface.Canvas, number, side);
         return surface.Snapshot();
     }
 

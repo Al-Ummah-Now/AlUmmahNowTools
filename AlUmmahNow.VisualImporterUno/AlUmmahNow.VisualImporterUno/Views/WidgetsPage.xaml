@@ -8,6 +8,9 @@
     <ScrollViewer x:Name="PageScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="16" Padding="24,8,24,24" MaxWidth="1200" HorizontalAlignment="Stretch">
 
+            <!-- Which monitor they are on; only where there is more than one (ScreenChoice) -->
+            <ContentPresenter x:Name="ScreenPart" HorizontalContentAlignment="Stretch" Visibility="Collapsed" />
+
             <!-- Which widgets are on the desktop: the presets and My layout, each as it stands on this screen -->
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="14">
@@ -15,6 +18,7 @@
                         <TextBlock x:Name="StartTitle" Style="{StaticResource ToolsCardTitle}" />
                         <TextBlock x:Name="StartHint" Style="{StaticResource ToolsBody}" />
                     </StackPanel>
+                    <TextBlock x:Name="RoomNote" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                     <Grid x:Name="Presets" ColumnSpacing="20" RowSpacing="24" />
                     <StackPanel x:Name="Applied" Orientation="Horizontal" Spacing="14" Visibility="Collapsed">
                         <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource FanousSuccessTextBrush}" />

@@ -50,11 +50,11 @@ internal sealed partial class PresetCard : UserControl
     private void Draw(WidgetScene scene, IReadOnlyList<WidgetEntry> entries, ScreenArea screen, bool dark)
     {
         var places = string.Join(";", entries.Select(e => $"{e.Kind},{e.Size},{e.Spot?.Screen},{e.Spot?.FromRight},{e.Spot?.FromBottom},{e.Spot?.X},{e.Spot?.Y}"));
-        var drawn = (scene.Snapshot with { Refreshing = false }, scene.Imports, scene.PicturesCome, scene.Opacity, scene.Environment, screen, places, dark);
+        var drawn = (scene.Snapshot with { Refreshing = false }, scene.Imports, scene.PicturesCome, scene.Opacity, scene.Environment, screen, places, dark, string.Join(';', scene.Screens));
         if (drawn.Equals(_drawn)) return;
         _drawn = drawn;
         var now = DateTimeOffset.Now;
-        using var picture = WidgetScreenPicture.Draw(WidgetCard.Wall(dark), entries, screen, e => scene.Face(e.Kind, e.Size, now), new WidgetLook(dark, scene.Opacity, Pictures: scene.Pictures), PictureWidth);
+        using var picture = WidgetScreenPicture.Draw(WidgetCard.Wall(dark), entries, screen, scene.Screens, e => scene.Face(e.Kind, e.Size, now), new WidgetLook(dark, scene.Opacity, Pictures: scene.Pictures), PictureWidth);
         Picture.Source = WidgetCard.Bitmap(picture);
     }
 

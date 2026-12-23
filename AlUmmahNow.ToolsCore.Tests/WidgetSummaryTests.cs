@@ -347,7 +347,7 @@ public class WidgetPlacerTests
     public void The_first_ones_stand_in_a_column_at_the_right()
     {
         List<PixelBox> taken = [];
-        foreach (var size in new[] { WidgetSize.Medium, WidgetSize.Medium, WidgetSize.Medium }) taken.Add(WidgetPlacer.NextFree(size, Main, taken));
+        foreach (var size in new[] { WidgetSize.Medium, WidgetSize.Medium, WidgetSize.Medium }) taken.Add(WidgetPlacer.NextFree(size, Main, taken)!.Value);
 
         Assert.Equal([new(2072, 24, 464, 224), new(2072, 264, 464, 224), new(2072, 504, 464, 224)], taken);
     }
@@ -364,7 +364,7 @@ public class WidgetPlacerTests
         List<PixelBox> taken = [];
         foreach (var size in new[] { WidgetSize.Small, WidgetSize.Large, WidgetSize.Medium })
         {
-            var box = WidgetPlacer.NextFree(size, screen, taken);
+            var box = WidgetPlacer.NextFree(size, screen, taken)!.Value;
             Assert.DoesNotContain(taken, t => t.Overlaps(box));
             Assert.Equal(box, WidgetPlacer.Inside(box, screen.Work));
             taken.Add(box);
@@ -375,12 +375,17 @@ public class WidgetPlacerTests
     public void Icons_at_the_right_send_them_to_the_left() =>
         Assert.Equal(new PixelBox(24, 24, 224, 224), WidgetPlacer.NextFree(WidgetSize.Small, Main, [], iconsAtRight: true));
 
+    /// <summary>Widgets are never put over each other: one without room waits, and has its place as soon as there is one.</summary>
     [Fact]
-    public void A_full_screen_still_gives_a_place_on_it()
+    public void A_full_screen_gives_no_place_until_there_is_room()
     {
-        var box = WidgetPlacer.NextFree(WidgetSize.Large, Main, [Main.Work]);
+        Assert.Null(WidgetPlacer.NextFree(WidgetSize.Large, Main, [Main.Work]));
+
+        List<PixelBox> taken = [new(0, 0, 2560, 700), new(0, 700, 1700, 692)];
+        var box = WidgetPlacer.NextFree(WidgetSize.Large, Main, taken)!.Value;
 
         Assert.Equal(box, WidgetPlacer.Inside(box, Main.Work));
+        Assert.DoesNotContain(taken, t => t.Overlaps(box));
     }
 
     [Fact]
@@ -424,10 +429,10 @@ public class WidgetPlacerTests
     public void A_column_does_not_run_into_itself_when_the_scaling_changes(double scale)
     {
         (WidgetSize, WidgetSpot?, PixelBox?) Medium(WidgetSpot? spot) => (WidgetSize.Medium, spot, null);
-        var first = WidgetPlacer.Lay([Medium(null), Medium(null), Medium(null)], [FullHd]);
+        var first = WidgetPlacer.Lay([Medium(null), Medium(null), Medium(null)], [FullHd]).Select(b => b!.Value).ToList();
         var spots = first.Select(b => Medium(WidgetPlacer.SpotOf(b, [FullHd]))).ToList();
 
-        var scaled = WidgetPlacer.Lay(spots, [FullHd with { Scale = scale }]);
+        var scaled = WidgetPlacer.Lay(spots, [FullHd with { Scale = scale }]).Select(b => b!.Value).ToList();
 
         for (var i = 0; i < 3; i++)
         {
@@ -435,7 +440,7 @@ public class WidgetPlacerTests
             Assert.DoesNotContain(scaled.Skip(i + 1), b => b.Overlaps(scaled[i]));
         }
         // Back at 100% each is where it was
-        Assert.Equal(first, WidgetPlacer.Lay(spots, [FullHd]));
+        Assert.Equal(first, WidgetPlacer.Lay(spots, [FullHd]).Select(b => b!.Value));
     }
 
     [Fact]
@@ -445,12 +450,12 @@ public class WidgetPlacerTests
 
         var boxes = WidgetPlacer.Lay([(WidgetSize.Medium, null, null), (WidgetSize.Medium, null, stands), (WidgetSize.Medium, new WidgetSpot { Screen = "main", FromRight = true, X = 24, Y = 100 }, null)], [Main]);
 
-        Assert.Equal([new(2072, 504, 464, 224), stands, new(2072, 264, 464, 224)], boxes);
+        Assert.Equal([new(2072, 504, 464, 224), stands, new(2072, 264, 464, 224)], boxes.Select(b => b!.Value));
     }
 
     [Fact]
     public void Without_spots_all_go_back_to_the_corner() =>
-        Assert.Equal([new(2072, 24, 464, 224), new(2312, 264, 224, 224)], WidgetPlacer.Lay([(WidgetSize.Medium, null, null), (WidgetSize.Small, null, null)], [Main]));
+        Assert.Equal([new(2072, 24, 464, 224), new(2312, 264, 224, 224)], WidgetPlacer.Lay([(WidgetSize.Medium, null, null), (WidgetSize.Small, null, null)], [Main]).Select(b => b!.Value));
 
     [Theory]
     [InlineData(2080, 30, 2072, 24)] // the margin

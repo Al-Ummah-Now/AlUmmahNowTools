@@ -16,6 +16,7 @@ public sealed partial class WidgetsPage : Page
     private readonly List<(ToggleSwitch Switch, Func<WidgetBoard, bool> Value, Func<WidgetBoard, bool> Enabled)> _switches = [];
     private readonly Button _placeAgain;
     private readonly List<PresetCard> _presets = [];
+    private readonly ScreenChoice _screen;
     private static readonly (string Title, WidgetKind[] Kinds)[] Sorted =
     [
         ("Watch", [WidgetKind.Attention, WidgetKind.Health, WidgetKind.Live, WidgetKind.Jobs]),
@@ -29,6 +30,7 @@ public sealed partial class WidgetsPage : Page
     {
         _widgets = WidgetService.Current ?? throw new InvalidOperationException("The widgets have not started");
         InitializeComponent();
+        ScreenPart.Content = _screen = new ScreenChoice(_widgets);
         StartTitle.Text = Loc.Get("Widgets_Presets_Title");
         StartHint.Text = Loc.KeepLastWords(Loc.Get("Widgets_Presets_Hint"));
         AppliedText.Text = Loc.Get("Widgets_Presets_Replaced");
@@ -97,7 +99,14 @@ public sealed partial class WidgetsPage : Page
             var scene = _widgets.Scene;
             var dark = ActualTheme == ElementTheme.Dark;
             foreach (var card in _cards) card.Show(scene, dark);
-            ShowPresets(scene, dark);
+            var screen = _widgets.Target;
+            foreach (var card in _presets) card.Show(scene, screen, dark);
+            var several = scene.Screens.Count > 1;
+            ScreenPart.Visibility = several ? Visibility.Visible : Visibility.Collapsed;
+            if (several) _screen.Show(scene, screen);
+            // With one monitor there is no choice of a screen to say it at. A preset's own card says what it has no room for
+            RoomNote.Text = !several && scene.Preset == WidgetPreset.Mine && _widgets.ScreenNote() is { } note ? Loc.KeepLastWords(note) : "";
+            RoomNote.Visibility = RoomNote.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             Applied.Visibility = _widgets.CanUndo ? Visibility.Visible : Visibility.Collapsed;
             PaceNow.Text = Loc.Get("Widgets_Pace_" + scene.Pace);
             _widgets.Read(board =>
@@ -114,12 +123,6 @@ public sealed partial class WidgetsPage : Page
         {
             _showing = false;
         }
-    }
-
-    private void ShowPresets(WidgetScene scene, bool dark)
-    {
-        var screen = WidgetService.MainScreen();
-        foreach (var card in _presets) card.Show(scene, screen, dark);
     }
 
     /// <summary>One under the other, and one more beside each other from each of these widths on, of the same height.</summary>

@@ -29,7 +29,6 @@ internal sealed partial class WidgetCard : UserControl
         Title.Text = Loc.Get("Widget_Label_" + kind);
         About.Text = Loc.KeepLastWords(Loc.Get("Widgets_About_" + kind));
         SizeLabel.Text = Loc.Get("Widgets_SizeLabel");
-        OnText.Text = Loc.Get("Widgets_On");
         AddButton.Content = Loc.Get("Widgets_Add");
         RemoveButton.Content = Loc.Get("Widgets_Remove");
         AutomationProperties.SetName(AddButton, Loc.Format("Widgets_AddName", Title.Text));
@@ -72,6 +71,9 @@ internal sealed partial class WidgetCard : UserControl
         _showing = false;
         AddButton.Visibility = piece is null ? Visibility.Visible : Visibility.Collapsed;
         RemoveButton.Visibility = OnNote.Visibility = piece is null ? Visibility.Collapsed : Visibility.Visible;
+        var waits = scene.Waiting.Contains(_kind);
+        OnText.Text = Loc.Get(waits ? "Widgets_Waits" : "Widgets_On");
+        OnMark.Visibility = waits ? Visibility.Collapsed : Visibility.Visible;
         Draw(scene, dark);
     }
 

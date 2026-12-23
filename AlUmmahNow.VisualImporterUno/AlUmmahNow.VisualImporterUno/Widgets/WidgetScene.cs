@@ -14,6 +14,12 @@ internal sealed record WidgetScene(
     public WidgetPreset Preset { get; init; } = WidgetPreset.Mine;
     /// <summary>There is a My layout, on the desktop or kept</summary>
     public bool HasMine { get; init; }
+    /// <summary>The monitors there are now, numbered</summary>
+    public IReadOnlyList<ScreenArea> Screens { get; init; } = [];
+    /// <summary>The one that was chosen for the widgets (<see cref="WidgetBoard.Screen"/>); null is the main one</summary>
+    public string? Screen { get; init; }
+    /// <summary>Those no screen has room for now</summary>
+    public IReadOnlyCollection<WidgetKind> Waiting { get; init; } = [];
     /// <summary>This computer's own import queue</summary>
     public LocalImports Imports { get; init; } = LocalImports.None;
     /// <summary>A video's picture by its ID, null until it has come</summary>
@@ -50,7 +56,13 @@ internal interface IWidgetCommands
     /// <param name="byHand">A person dragged it there; otherwise it was given that place</param>
     void Move(WidgetKind kind, WidgetSpot spot, bool byHand);
     void Choose(WidgetPreset preset);
-    void ScreensChanged();
+    /// <summary>The monitors, their resolution or their scaling may be others than before.</summary>
+    /// <returns>Whether they are: then there is a new scene for them</returns>
+    bool LookAtScreens();
+    /// <param name="id">The screen for all of them; null for the main one</param>
+    void ChooseScreen(string? id);
+    /// <summary>One widget to a screen, beside those that are there</summary>
+    void SendTo(WidgetKind kind, string id);
     void Resize(WidgetKind kind, WidgetSize size);
     void SetDays(WidgetKind kind, int days);
     void SetPace(WidgetPace pace);

@@ -5501,4 +5501,67 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="WidgetTray_First_Body" xml:space="preserve">
     <value>Right-click this icon to choose another preset or hide them.</value>
   </data>
+  <data name="Widgets_Waits" xml:space="preserve">
+    <value>Waiting for room</value>
+  </data>
+  <data name="Widgets_Screen_Title" xml:space="preserve">
+    <value>Screen</value>
+  </data>
+  <data name="Widgets_Screen_Hint" xml:space="preserve">
+    <value>Where your widgets are. New ones go there too. To move only one, drag it or right-click it.</value>
+  </data>
+  <data name="Widgets_Screen_Main" xml:space="preserve">
+    <value>Main screen</value>
+  </data>
+  <data name="Widgets_Screen_MainAbout" xml:space="preserve">
+    <value>Whichever one is the main screen in Windows</value>
+  </data>
+  <data name="Widgets_Screen_Number" xml:space="preserve">
+    <value>Screen {0}</value>
+  </data>
+  <data name="Widgets_Screen_Pixels" xml:space="preserve">
+    <value>{0} × {1}</value>
+  </data>
+  <data name="Widgets_Screen_IsMain" xml:space="preserve">
+    <value>Main</value>
+  </data>
+  <data name="Widgets_Screen_BuiltIn" xml:space="preserve">
+    <value>Built-in screen</value>
+  </data>
+  <data name="Widgets_Screen_Yours" xml:space="preserve">
+    <value>The screen you chose</value>
+  </data>
+  <data name="Widgets_Screen_NotConnected" xml:space="preserve">
+    <value>Not connected</value>
+  </data>
+  <data name="Widgets_Screen_Numbers" xml:space="preserve">
+    <value>Show numbers on screens</value>
+  </data>
+  <data name="Widgets_Screen_AwayNamed" xml:space="preserve">
+    <value>{0} isn't connected. Your widgets are on the main screen until it is back.</value>
+  </data>
+  <data name="Widgets_Screen_Away" xml:space="preserve">
+    <value>The screen you chose isn't connected. Your widgets are on the main screen until it is back.</value>
+  </data>
+  <data name="Widgets_Screen_Elsewhere" xml:space="preserve">
+    <value>This screen is full. On another screen for now: {0}.</value>
+  </data>
+  <data name="Widgets_Screen_Waiting" xml:space="preserve">
+    <value>There is no room for all of them. Waiting for room: {0}.</value>
+  </data>
+  <data name="Widgets_Full_Title" xml:space="preserve">
+    <value>Not enough room</value>
+  </data>
+  <data name="Widgets_Full_Size" xml:space="preserve">
+    <value>{0} stays the size it was. Move or remove another widget first.</value>
+  </data>
+  <data name="Widgets_Full_Move" xml:space="preserve">
+    <value>{0} is full. {1} stays where it was.</value>
+  </data>
+  <data name="WidgetMenu_ToScreen" xml:space="preserve">
+    <value>Move to screen</value>
+  </data>
+  <data name="WidgetMenu_AllToScreen" xml:space="preserve">
+    <value>Move all to screen</value>
+  </data>
 </root>

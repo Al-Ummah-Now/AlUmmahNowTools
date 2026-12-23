@@ -23,7 +23,7 @@ internal sealed class DesktopWidgets : IDisposable
 {
     private const uint SyncMessage = WM_APP + 1, TrayMessage = WM_APP + 2, QuitMessage = WM_APP + 3, BalloonMessage = WM_APP + 4;
     private const uint TrayId = 1;
-    private const nuint DesktopTimer = 1, SightTimer = 2, MinuteTimer = 3;
+    private const nuint DesktopTimer = 1, SightTimer = 2, MinuteTimer = 3, DisplayTimer = 4;
     private const nint PerMonitorV2 = -4;
     private static readonly Guid DisplayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
 
@@ -97,7 +97,6 @@ internal sealed class DesktopWidgets : IDisposable
             _hub = CreateWindowExW(WS_EX_TOOLWINDOW, "AlUmmahNowToolsWidgets", "", WS_POPUP, 0, 0, 0, 0, 0, 0, instance, 0);
             if (_hub == 0) throw new System.ComponentModel.Win32Exception();
             _taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
-            _screens = Screens();
             const uint outOfContext = 0;
             // Locked, asleep, the screen off or all of them covered: nobody sees the figures, so none are asked for
             const uint thisSession = 0, toWindow = 0;
@@ -156,12 +155,9 @@ internal sealed class DesktopWidgets : IDisposable
                 // Resolution, scaling, a monitor or the taskbar changed: each goes back to its own corner
                 Guarded("new displays", () =>
                 {
-                    var screens = Screens();
-                    if (message == WM_SETTINGCHANGE && screens.SequenceEqual(_screens)) return;
-                    _screens = screens;
-                    Arrange([.. _windows.Values]);
-                    foreach (var piece in _windows.Values) Draw(piece);
-                    _commands.ScreensChanged();
+                    if (!_commands.LookAtScreens() && message == WM_DISPLAYCHANGE) foreach (var piece in Shown) Draw(piece);
+                    // Windows itself moves windows off a monitor that goes, and does so after it told of it
+                    if (message == WM_DISPLAYCHANGE) SetTimer(_hub, DisplayTimer, 1_500, 0);
                 });
                 // Windows changed between light and dark, and the app follows it
                 Guarded("the theme", () => { if (_commands.Scene.Dark != _scene.Dark) Match(); });
@@ -176,7 +172,19 @@ internal sealed class DesktopWidgets : IDisposable
                 Guarded("the view", () => Unseen(WidgetAway.Covered, AllCovered()));
                 return 0;
             case WM_TIMER when (nuint)w == MinuteTimer:
-                Guarded("the minute", Ages);
+                Guarded("the minute", () =>
+                {
+                    // Not every dock and driver tells when a monitor comes back
+                    _commands.LookAtScreens();
+                    Ages();
+                });
+                return 0;
+            case WM_TIMER when (nuint)w == DisplayTimer:
+                Guarded("settled displays", () =>
+                {
+                    KillTimer(_hub, DisplayTimer);
+                    if (!_commands.LookAtScreens()) foreach (var piece in Shown) Draw(piece);
+                });
                 return 0;
             case WM_TIMER when (nuint)w == DesktopTimer:
                 Guarded("the desktop", LookAgain);
@@ -206,6 +214,7 @@ internal sealed class DesktopWidgets : IDisposable
                 break;
             case resume or resumeByItself:
                 Unseen(WidgetAway.Asleep, false);
+                _commands.LookAtScreens();
                 _commands.Wake();
                 break;
             case settingChange when setting != 0 && Marshal.PtrToStructure<PowerSetting>(setting) is var changed && changed.Id == DisplayState:
@@ -230,7 +239,7 @@ internal sealed class DesktopWidgets : IDisposable
     {
         if (_windows.Count == 0 || _scene.OnTop || _raised) return false;
         const uint root = 2;
-        foreach (var piece in _windows.Values)
+        foreach (var piece in Shown)
             for (var row = 0; row < 3; row++)
                 for (var column = 0; column < 3; column++)
                 {
@@ -243,7 +252,7 @@ internal sealed class DesktopWidgets : IDisposable
     /// <summary>"On air for 12 minutes" goes on while no new figures come.</summary>
     private void Ages()
     {
-        foreach (var piece in _windows.Values)
+        foreach (var piece in Shown)
             if (_scene.Face(piece.Kind, piece.Size, DateTimeOffset.Now).Spoken != piece.Face?.Spoken) Draw(piece);
     }
 
@@ -272,6 +281,8 @@ internal sealed class DesktopWidgets : IDisposable
         public double Scale = 1;
         public WidgetFace? Face;
         public bool Resized;
+        /// <summary>No screen has room for it now: it has a window, and that is not shown</summary>
+        public bool Waits;
         public bool Hover, Tracking, Pressed, Dragging;
         public WidgetAction Hot;
         public WidgetTarget Down;
@@ -282,24 +293,38 @@ internal sealed class DesktopWidgets : IDisposable
         public (double X, double Y) Hold;
     }
 
+    private IEnumerable<Piece> Shown => _windows.Values.Where(p => !p.Waits);
+
     private void Match()
     {
+        var before = _scene;
         _scene = _commands.Scene;
         var wanted = _scene.Hidden ? [] : _scene.Pieces;
-        foreach (var gone in _windows.Values.Where(p => wanted.All(w => w.Kind != p.Kind)).ToList()) Close(gone);
+        var closing = _windows.Values.Where(p => wanted.All(w => w.Kind != p.Kind)).ToList();
+        foreach (var gone in closing) Close(gone);
+        // Other screens, or another one chosen: all find their places anew
+        var anew = !_scene.Screens.SequenceEqual(_screens) || _scene.Screen != before.Screen;
+        _screens = _scene.Screens;
         var moved = new List<Piece>();
         foreach (var want in wanted)
         {
             var piece = _windows.Values.FirstOrDefault(p => p.Kind == want.Kind) ?? Open(want.Kind);
             // A new spot is a new object, and none is a wish for the first free place
-            if (!piece.Dragging && (piece.Face is null || piece.Size != want.Size || !ReferenceEquals(piece.Spot, want.Spot))) moved.Add(piece);
-            piece.Resized = piece.Face is not null && piece.Size != want.Size;
+            if (!piece.Dragging && (anew || (piece.Face is null && !piece.Waits) || piece.Size != want.Size || !ReferenceEquals(piece.Spot, want.Spot))) moved.Add(piece);
+            piece.Resized = (piece.Face is not null || piece.Waits) && piece.Size != want.Size;
             piece.Size = want.Size;
             if (!piece.Dragging) piece.Spot = want.Spot;
         }
+        // Room may have come for those that found none on their own screen
+        if (moved.Count > 0 || closing.Count > 0) moved.AddRange(_windows.Values.Where(p => !p.Dragging && !moved.Contains(p) && Elsewhere(p)));
         Arrange(moved);
         foreach (var piece in _windows.Values)
         {
+            if (piece.Waits)
+            {
+                ShowWindow(piece.Window, SW_HIDE);
+                continue;
+            }
             var style = GetWindowLongW(piece.Window, GWL_EXSTYLE);
             var passing = _scene.PassesClicks ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT;
             if (passing != style) SetWindowLongW(piece.Window, GWL_EXSTYLE, passing);
@@ -327,9 +352,19 @@ internal sealed class DesktopWidgets : IDisposable
         DestroyWindow(piece.Window);
     }
 
+    /// <summary>The screen it belongs to, while that is connected: its own, or for one without a place yet the chosen one.</summary>
+    private ScreenArea? Home(Piece piece)
+    {
+        var id = piece.Spot is { } spot ? spot.Screen : _scene.Screen;
+        return WidgetScreens.Away(id, _screens) ? null : WidgetScreens.Chosen(id, _screens);
+    }
+
+    /// <summary>Its own screen is connected and had no room for it.</summary>
+    private bool Elsewhere(Piece piece) => piece.Waits || (Home(piece) is { } home && WidgetPlacer.ScreenOf(piece.Box, _screens) != home);
+
     /// <summary>
     /// Puts these at their saved places, or at free ones (<see cref="WidgetPlacer.Lay"/>). A new or resized one's place is saved;
-    /// one that only gave way on a changed screen is not, so it goes back when the screen does.
+    /// one that only gave way on a changed or a full screen is not, so it goes back when it can.
     /// </summary>
     private void Arrange(IReadOnlyCollection<Piece> moved)
     {
@@ -337,12 +372,15 @@ internal sealed class DesktopWidgets : IDisposable
         // In the order of the board: new ones fill the free places in that order
         var order = _scene.Pieces.Select((p, i) => (p.Kind, i)).ToDictionary(p => p.Kind, p => p.i);
         var pieces = _windows.Values.OrderBy(p => order.GetValueOrDefault(p.Kind, int.MaxValue)).ToList();
-        var boxes = WidgetPlacer.Lay(pieces.Select(p => (p.Size, p.Spot, moved.Contains(p) ? (PixelBox?)null : p.Box)).ToList(), _screens, WidgetService.IconsAtRight);
-        foreach (var (piece, box) in pieces.Zip(boxes))
+        var boxes = WidgetPlacer.Lay(pieces.Select(p => (p.Size, p.Spot, moved.Contains(p) || p.Waits ? (PixelBox?)null : p.Box)).ToList(), _screens, WidgetService.IconsAtRight, WidgetScreens.Chosen(_scene.Screen, _screens));
+        foreach (var (piece, place) in pieces.Zip(boxes))
         {
-            (piece.Box, piece.Scale) = (box, WidgetPlacer.ScreenOf(box, _screens).Scale);
-            if (!moved.Contains(piece) || (piece.Spot is { } spot && (!piece.Resized || box == WidgetPlacer.Place(spot, piece.Size, _screens)))) continue;
-            piece.Spot = WidgetPlacer.SpotOf(box, _screens);
+            piece.Waits = place is null;
+            if (place is not { } box) continue;
+            var screen = WidgetPlacer.ScreenOf(box, _screens);
+            (piece.Box, piece.Scale) = (box, screen.Scale);
+            if (!moved.Contains(piece) || Home(piece) != screen || (piece.Spot is { } spot && (!piece.Resized || box == WidgetPlacer.Place(spot, piece.Size, _screens)))) continue;
+            piece.Spot = WidgetPlacer.SpotOf(box, _screens, followsMain: _scene.Screen is null);
             _commands.Move(piece.Kind, piece.Spot, byHand: false);
         }
     }
@@ -354,28 +392,6 @@ internal sealed class DesktopWidgets : IDisposable
         const uint still = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER;
         SetWindowPos(piece.Window, after, 0, 0, 0, 0, still);
         if (after == HWND_NOTOPMOST) SetWindowPos(piece.Window, HWND_BOTTOM, 0, 0, 0, 0, still);
-    }
-
-    /// <summary>In real pixels, whatever the calling thread's own scaling is.</summary>
-    internal static List<ScreenArea> Screens()
-    {
-        var before = SetThreadDpiAwarenessContext(PerMonitorV2);
-        try { return ScreensNow(); }
-        finally { if (before != 0) SetThreadDpiAwarenessContext(before); }
-    }
-
-    private static List<ScreenArea> ScreensNow()
-    {
-        var screens = new List<ScreenArea>();
-        EnumDisplayMonitors(0, 0, (nint monitor, nint _, ref Rect _, nint _) =>
-        {
-            var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-            if (!GetMonitorInfoW(monitor, ref info)) return true;
-            var scale = GetDpiForMonitor(monitor, 0, out var dpi, out _) == 0 ? dpi / 96d : 1;
-            screens.Add(new ScreenArea(info.Device, new PixelBox(info.Work.Left, info.Work.Top, info.Work.Right - info.Work.Left, info.Work.Bottom - info.Work.Top), scale, (info.Flags & 1) != 0));
-            return true;
-        }, 0);
-        return screens;
     }
 
     // ---- Drawing ----
@@ -394,42 +410,10 @@ internal sealed class DesktopWidgets : IDisposable
         if (piece.Face is not { } face) return;
         var scale = (float)piece.Scale;
         var halo = (int)Math.Round(WidgetPainter.Halo * scale);
-        var (width, height) = (piece.Box.Width + 2 * halo, piece.Box.Height + 2 * halo);
-        var info = new BitmapInfo { Size = Marshal.SizeOf<BitmapInfo>(), Width = width, Height = -height, Planes = 1, Bits = 32 };
-        var screen = GetDC(0);
-        var memory = CreateCompatibleDC(screen);
-        var bitmap = CreateDIBSection(screen, ref info, 0, out var bits, 0, 0);
-        if (bitmap == 0)
-        {
-            DeleteDC(memory);
-            ReleaseDC(0, screen);
-            Log.Warning("[Widgets] No memory for a {Width} x {Height} picture", width, height);
-            return;
-        }
-        var before = SelectObject(memory, bitmap);
-        try
-        {
-            using (var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), bits, width * 4))
-            {
-                surface.Canvas.Clear(SKColors.Transparent);
-                WidgetPainter.Paint(surface.Canvas, face, new WidgetLook(_scene.Dark, _scene.Opacity, piece.Hover && !piece.Dragging, piece.Hot, _scene.Snapshot.Refreshing, piece.Dragging ? WidgetHover.None : piece.Over, _scene.Pictures), scale);
-                surface.Canvas.Flush();
-            }
-            var to = new Point { X = piece.Box.X - halo, Y = piece.Box.Y - halo };
-            var size = new Win32.Size { Width = width, Height = height };
-            var from = new Point();
-            var blend = new Blend { Alpha = 255, Format = 1 };
-            const uint byAlpha = 2;
-            if (!UpdateLayeredWindow(piece.Window, screen, ref to, ref size, memory, ref from, 0, ref blend, byAlpha))
-                Log.Warning("[Widgets] A picture was not taken: {Error}", Marshal.GetLastWin32Error());
-        }
-        finally
-        {
-            SelectObject(memory, before);
-            DeleteObject(bitmap);
-            DeleteDC(memory);
-            ReleaseDC(0, screen);
-        }
+        var look = new WidgetLook(_scene.Dark, _scene.Opacity, piece.Hover && !piece.Dragging, piece.Hot, _scene.Snapshot.Refreshing, piece.Dragging ? WidgetHover.None : piece.Over, _scene.Pictures);
+        var box = new PixelBox(piece.Box.X - halo, piece.Box.Y - halo, piece.Box.Width + 2 * halo, piece.Box.Height + 2 * halo);
+        if (!LayeredPicture.Put(piece.Window, box, canvas => WidgetPainter.Paint(canvas, face, look, scale)))
+            Log.Warning("[Widgets] A picture of {Width} x {Height} was not taken: {Error}", box.Width, box.Height, Marshal.GetLastWin32Error());
     }
 
     // ---- A widget's own messages ----
@@ -540,7 +524,7 @@ internal sealed class DesktopWidgets : IDisposable
         var (width, height) = WidgetPlacer.PixelsOf(piece.Size, screen.Scale);
         var box = new PixelBox((int)(at.X - piece.Hold.X * width), (int)(at.Y - piece.Hold.Y * height), width, height);
         const int control = 0x11;
-        if (GetKeyState(control) >= 0) box = WidgetPlacer.Snap(box, screen, _windows.Values.Where(p => p != piece).Select(p => p.Box).ToList());
+        if (GetKeyState(control) >= 0) box = WidgetPlacer.Snap(box, screen, Shown.Where(p => p != piece).Select(p => p.Box).ToList());
         box = WidgetPlacer.Inside(box, screen.Work);
         if (box == piece.Box) return;
         var redraw = screen.Scale != piece.Scale || piece.Hover;
@@ -563,7 +547,7 @@ internal sealed class DesktopWidgets : IDisposable
         {
             // Where the button came up, which may be further than the last move that was seen
             Drag(piece, MessagePoint());
-            piece.Spot = WidgetPlacer.SpotOf(piece.Box, _screens);
+            piece.Spot = WidgetPlacer.SpotOf(piece.Box, _screens, followsMain: _scene.Screen is null);
             _commands.Move(piece.Kind, piece.Spot, byHand: true);
             return;
         }
@@ -606,8 +590,23 @@ internal sealed class DesktopWidgets : IDisposable
             var periods = menu.Sub(T("Period"));
             foreach (var days in WidgetAsk.Periods) periods.Item(Shell.Loc.Get("Widget_Last_" + days), () => _commands.SetDays(kind, days), days == piece.Days);
         }
+        if (_screens.Count > 1)
+        {
+            var on = _windows.Values.FirstOrDefault(p => p.Kind == kind && !p.Waits) is { } shown ? WidgetPlacer.ScreenOf(shown.Box, _screens) : null;
+            var screens = menu.Sub(T("ToScreen"));
+            foreach (var screen in _screens) screens.Item(Monitors.Named(screen), () => _commands.SendTo(kind, screen.Id), screen == on);
+        }
         menu.Line();
         menu.Item(T("Remove"), () => _commands.Remove(kind));
+    }
+
+    /// <summary>Those of the page: the main one, whichever it is, and each by itself.</summary>
+    private void ScreenItems(Menu menu)
+    {
+        menu.Item(Shell.Loc.Get("Widgets_Screen_Main"), () => _commands.ChooseScreen(null), _scene.Screen is null);
+        menu.Line();
+        var chosen = WidgetScreens.Find(_scene.Screen, _screens);
+        foreach (var screen in _screens) menu.Item(Monitors.Named(screen), () => _commands.ChooseScreen(screen.Id), screen == chosen);
     }
 
     private void PresetItems(Menu menu)
@@ -635,6 +634,7 @@ internal sealed class DesktopWidgets : IDisposable
         menu.Item(T("OpenTools"), () => _commands.OpenTools(widgetsPage: false), main: true);
         menu.Line();
         PresetItems(menu.Sub(T("Presets")));
+        if (_screens.Count > 1) ScreenItems(menu.Sub(T("AllToScreen")));
         menu.Line();
         foreach (var piece in _scene.Pieces) PieceItems(menu.Sub(Shell.Loc.Get("Widget_Label_" + piece.Kind)), piece.Kind);
         menu.Line();
@@ -793,7 +793,7 @@ internal sealed class DesktopWidgets : IDisposable
         if (IsDesktop(front))
         {
             // The desktop is also "in front" after a click on the wallpaper, with the other windows still over it: only one that covers a widget counts
-            if (_raised || !_windows.Values.Any(p => CoveredByDesktop(p.Window))) return;
+            if (_raised || !Shown.Any(p => CoveredByDesktop(p.Window))) return;
             _raised = true;
         }
         else
