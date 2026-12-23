@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AlUmmahNow.VisualImporterUno.Views.ScreenChoice"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border Style="{StaticResource ToolsCard}">
+        <StackPanel Spacing="14">
+            <StackPanel Spacing="4">
+                <TextBlock x:Name="Title" Style="{StaticResource ToolsCardTitle}" />
+                <TextBlock x:Name="Hint" Style="{StaticResource ToolsBody}" />
+            </StackPanel>
+            <Grid x:Name="Parts" ColumnSpacing="28" RowSpacing="14">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <!-- Not mirrored: the monitors themselves are not. For the pointer only; the choices beside it say the same in words -->
+                <Border CornerRadius="12" Padding="14" Background="{ThemeResource FanousBackgroundBrush}" FlowDirection="LeftToRight" VerticalAlignment="Top" HorizontalAlignment="Left">
+                    <Canvas x:Name="Picture" Width="320" Height="170" AutomationProperties.AccessibilityView="Raw" />
+                </Border>
+                <StackPanel x:Name="Words" Grid.Column="1" Spacing="12">
+                    <StackPanel x:Name="Choices" Spacing="2" />
+                    <Button x:Name="NumbersButton" Style="{StaticResource ToolsSecondaryButton}" HorizontalAlignment="Left" Click="Numbers_Click" />
+                </StackPanel>
+            </Grid>
+            <TextBlock x:Name="Note" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </Border>
+</UserControl>

@@ -11,7 +11,20 @@ public readonly record struct PixelBox(int X, int Y, int Width, int Height)
 }
 
 /// <summary>One monitor: its work area (without the taskbar) and scaling (1.5 is 150%).</summary>
-public sealed record ScreenArea(string Id, PixelBox Work, double Scale, bool Primary);
+/// <param name="Id">Stays the same when the monitor is unplugged and comes back, and when others come and go</param>
+public sealed record ScreenArea(string Id, PixelBox Work, double Scale, bool Primary)
+{
+    /// <summary>All of it, with the taskbar</summary>
+    public PixelBox Whole { get; init; } = Work;
+    /// <summary>What Windows calls the place it is connected at now (<c>\\.\DISPLAY1</c>)</summary>
+    public string Device { get; init; } = "";
+    /// <summary>Its maker's name for it; empty when it tells none</summary>
+    public string Name { get; init; } = "";
+    /// <summary>The screen of the laptop itself</summary>
+    public bool BuiltIn { get; init; }
+    /// <summary>From 1 (<see cref="WidgetScreens.Numbered"/>)</summary>
+    public int Number { get; init; }
+}
 
 /// <summary>
 /// Sizes and places of the widgets, without a window. Sizes sit on one grid, so any mix of them lines up: a medium one is two
@@ -23,6 +36,8 @@ public static class WidgetPlacer
     public const int Gap = 16;
     /// <summary>From the edge of the screen</summary>
     public const int Margin = 24;
+    /// <summary>The column the desktop's icons stand in, on the main screen, in effective pixels</summary>
+    public const int Icons = 112;
     private const int SnapWithin = 14;
 
     public static (int Width, int Height) SizeOf(WidgetSize size) => size switch
@@ -41,7 +56,7 @@ public static class WidgetPlacer
     /// <summary>Where a saved spot is now. A screen that is gone gives way to the main one, and nothing ends off the screen.</summary>
     public static PixelBox Place(WidgetSpot spot, WidgetSize size, IReadOnlyList<ScreenArea> screens)
     {
-        var screen = screens.FirstOrDefault(s => s.Id == spot.Screen) ?? Main(screens);
+        var screen = WidgetScreens.Chosen(spot.Screen, screens);
         var (width, height) = PixelsOf(size, screen.Scale);
         var x = (int)Math.Round(spot.X * screen.Scale);
         var y = (int)Math.Round(spot.Y * screen.Scale);
@@ -51,14 +66,15 @@ public static class WidgetPlacer
             width, height), screen.Work);
     }
 
-    public static WidgetSpot SpotOf(PixelBox box, IReadOnlyList<ScreenArea> screens)
+    /// <param name="followsMain">On the main screen it is saved as the main one's, whichever that is later</param>
+    public static WidgetSpot SpotOf(PixelBox box, IReadOnlyList<ScreenArea> screens, bool followsMain = false)
     {
         var screen = ScreenOf(box, screens);
         var (left, right) = (box.X - screen.Work.X, screen.Work.Right - box.Right);
         var (top, bottom) = (box.Y - screen.Work.Y, screen.Work.Bottom - box.Bottom);
         return new WidgetSpot
         {
-            Screen = screen.Id,
+            Screen = followsMain && screen.Primary ? "" : screen.Id,
             FromRight = right < left,
             FromBottom = bottom < top,
             X = Math.Max(0, Math.Min(left, right)) / screen.Scale,
@@ -70,15 +86,35 @@ public static class WidgetPlacer
     public static ScreenArea ScreenOf(PixelBox box, IReadOnlyList<ScreenArea> screens) =>
         screens.OrderByDescending(s => Shared(box, s.Work)).ThenBy(s => Distance(box, s.Work)).First();
 
+    /// <summary>The work area without the column of the desktop's icons, which are on the main screen.</summary>
+    public static PixelBox BesideIcons(ScreenArea screen, bool iconsAtRight = false)
+    {
+        if (!screen.Primary) return screen.Work;
+        var icons = (int)Math.Round(Icons * screen.Scale);
+        return screen.Work with { X = screen.Work.X + (iconsAtRight ? 0 : icons), Width = screen.Work.Width - icons };
+    }
+
     /// <summary>
-    /// The first free place: columns from the screen's far side (the desktop's icons start at the other), top to bottom, each
-    /// widget under the one before it. On a screen with no such place, one right against its edge or a neighbour will do.
+    /// The first free place (<see cref="InColumns"/>), then any gap between those that were put by hand. Null when the screen is
+    /// full: widgets are never put over each other.
     /// </summary>
-    public static PixelBox NextFree(WidgetSize size, ScreenArea screen, IReadOnlyList<PixelBox> taken, bool iconsAtRight = false)
+    public static PixelBox? NextFree(WidgetSize size, ScreenArea screen, IReadOnlyList<PixelBox> taken, bool iconsAtRight = false)
+    {
+        if (InColumns(size, screen, taken, iconsAtRight) is { } place) return place;
+        var (width, height) = PixelsOf(size, screen.Scale);
+        return Gaps(width, height, screen, taken).OrderBy(b => Tight(b, screen, taken)).ThenBy(b => iconsAtRight ? b.X : -b.X).ThenBy(b => b.Y).Select(b => (PixelBox?)b).FirstOrDefault();
+    }
+
+    /// <summary>
+    /// Columns from the screen's far side (the desktop's icons start at the other), top to bottom, each widget under the one before
+    /// it. On a screen with no such place, one right against its edge or a neighbour will do.
+    /// </summary>
+    internal static PixelBox? InColumns(WidgetSize size, ScreenArea screen, IReadOnlyList<PixelBox> taken, bool iconsAtRight)
     {
         var (width, height) = PixelsOf(size, screen.Scale);
         int Px(int effective) => (int)Math.Round(effective * screen.Scale);
         var (gap, margin, work) = (Px(Gap), Px(Margin), screen.Work);
+        if (width > work.Width || height > work.Height) return null;
         var step = Px(Unit + Gap);
         foreach (var (slack, apart) in new[] { (0, gap - 1), (margin, 0) })
         {
@@ -93,29 +129,61 @@ public static class WidgetPlacer
                 }
             }
         }
-        // A full screen: on top of the others, a little apart, to be dragged where it should go
-        var shift = Px(Gap) * (taken.Count + 1);
-        return Inside(new PixelBox(work.X + shift, work.Y + shift, width, height), work);
+        return null;
+    }
+
+    /// <summary>The free place nearest to where a widget is: it, when it is over no other. Null when the screen is full.</summary>
+    public static PixelBox? Clear(PixelBox box, ScreenArea screen, IReadOnlyList<PixelBox> taken) => !taken.Any(t => t.Overlaps(box)) ? box
+        : Gaps(box.Width, box.Height, screen, taken, box).OrderBy(b => Tight(b, screen, taken)).ThenBy(b => Distance(b, box)).Select(b => (PixelBox?)b).FirstOrDefault();
+
+    /// <summary>Right against a neighbour, without the usual gap: only where there is nothing better.</summary>
+    private static bool Tight(PixelBox box, ScreenArea screen, IReadOnlyList<PixelBox> taken) => taken.Any(t => t.Overlaps(box, (int)Math.Round(Gap * screen.Scale) - 1));
+
+    /// <summary>The free places beside the others and along the screen's margins.</summary>
+    private static IEnumerable<PixelBox> Gaps(int width, int height, ScreenArea screen, IReadOnlyList<PixelBox> taken, PixelBox? near = null)
+    {
+        var (gap, margin, work) = ((int)Math.Round(Gap * screen.Scale), (int)Math.Round(Margin * screen.Scale), screen.Work);
+        SortedSet<int> xs = [work.X + margin, work.Right - margin - width, work.X, work.Right - width], ys = [work.Y + margin, work.Bottom - margin - height, work.Y, work.Bottom - height];
+        if (near is { } at)
+        {
+            xs.Add(at.X);
+            ys.Add(at.Y);
+        }
+        foreach (var other in taken)
+        {
+            foreach (var x in new[] { other.Right + gap, other.X - gap - width, other.X, other.Right, other.X - width }) xs.Add(x);
+            foreach (var y in new[] { other.Bottom + gap, other.Y - gap - height, other.Y, other.Bottom, other.Y - height }) ys.Add(y);
+        }
+        return from x in xs
+            where x >= work.X && x + width <= work.Right
+            from y in ys
+            where y >= work.Y && y + height <= work.Bottom
+            let box = new PixelBox(x, y, width, height)
+            where !taken.Any(t => t.Overlaps(box))
+            select box;
     }
 
     /// <summary>
-    /// Where all the widgets stand. Those with a box already keep it. Saved spots come next: on a smaller or more scaled screen two
-    /// of them can meet, and the second then takes the next free place. New ones fill the free places of the main screen.
+    /// Where all the widgets stand. Those with a box already keep it. Saved spots come next, first those whose own screen is there,
+    /// so one that is a guest on the main screen never takes the place of another; on a smaller or more scaled screen two of them
+    /// can meet, and the second then takes the next free place. New ones fill the free places of the chosen screen. Where a screen
+    /// is full the others are tried. Null for one there is no room for anywhere: it waits until there is.
     /// </summary>
-    public static IReadOnlyList<PixelBox> Lay(IReadOnlyList<(WidgetSize Size, WidgetSpot? Spot, PixelBox? Now)> widgets, IReadOnlyList<ScreenArea> screens, bool iconsAtRight = false)
+    /// <param name="chosen">The screen for new ones; the main one when null</param>
+    public static IReadOnlyList<PixelBox?> Lay(IReadOnlyList<(WidgetSize Size, WidgetSpot? Spot, PixelBox? Now)> widgets, IReadOnlyList<ScreenArea> screens, bool iconsAtRight = false, ScreenArea? chosen = null)
     {
         var boxes = widgets.Select(w => w.Now).ToArray();
-        for (var i = 0; i < boxes.Length; i++)
-        {
-            if (boxes[i] is not null || widgets[i].Spot is not { } spot) continue;
-            var box = Place(spot, widgets[i].Size, screens);
-            var taken = Taken();
-            boxes[i] = taken.Any(t => t.Overlaps(box)) ? NextFree(widgets[i].Size, ScreenOf(box, screens), taken, iconsAtRight) : box;
-        }
-        for (var i = 0; i < boxes.Length; i++) boxes[i] ??= NextFree(widgets[i].Size, Main(screens), Taken(), iconsAtRight);
-        return boxes.Select(b => b!.Value).ToList();
+        var first = chosen ?? Main(screens);
+        var spots = Enumerable.Range(0, boxes.Length).Where(i => boxes[i] is null && widgets[i].Spot is not null).OrderBy(i => WidgetScreens.Away(widgets[i].Spot!.Screen, screens)).ToList();
+        foreach (var i in spots)
+            if (Place(widgets[i].Spot!, widgets[i].Size, screens) is var box && !Taken().Any(t => t.Overlaps(box))) boxes[i] = box;
+        foreach (var i in spots.Where(i => boxes[i] is null)) boxes[i] = Free(i, WidgetScreens.Chosen(widgets[i].Spot!.Screen, screens));
+        for (var i = 0; i < boxes.Length; i++) boxes[i] ??= widgets[i].Spot is null ? Free(i, first) : null;
+        return boxes;
 
         List<PixelBox> Taken() => boxes.OfType<PixelBox>().ToList();
+        PixelBox? Free(int i, ScreenArea own) =>
+            screens.OrderByDescending(s => s == own).ThenByDescending(s => s == first).Select(s => NextFree(widgets[i].Size, s, Taken(), iconsAtRight)).FirstOrDefault(b => b is not null);
     }
 
     /// <summary>

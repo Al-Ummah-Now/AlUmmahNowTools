@@ -22,8 +22,9 @@ internal sealed class WidgetService : IWidgetCommands
     private DesktopWidgets? _desktop;
     private Window? _window;
     private readonly WidgetPictures _pictures = new();
-    /// <summary>The preset that was changed by hand, and the My layout which that replaced</summary>
-    private (WidgetPreset Preset, List<WidgetEntry> Kept)? _undo;
+    /// <summary>The preset that was changed by hand, the My layout which that replaced, and the screen chosen for it then</summary>
+    private (WidgetPreset Preset, List<WidgetEntry> Kept, string? Screen)? _undo;
+    private IReadOnlyList<ScreenArea> _screens;
     /// <summary>This computer has never had a board: the first preset comes once somebody is signed in</summary>
     private bool _first;
     private readonly Timer _watch;
@@ -34,8 +35,9 @@ internal sealed class WidgetService : IWidgetCommands
     private bool _told;
     private bool _ended;
 
-    private WidgetService(ShellState shell, WidgetBoard board, string? path)
+    private WidgetService(ShellState shell, WidgetBoard board, IReadOnlyList<ScreenArea> screens, string? path)
     {
+        _screens = screens;
         _shell = shell;
         _board = board;
         _path = path;
@@ -55,7 +57,7 @@ internal sealed class WidgetService : IWidgetCommands
             Tell();
         };
         // The import queue says every percent of every file; the widget shows only how many there are
-        _watch = new Timer(_ => LookAtImports(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
+        _watch = new Timer(_ => Look(), null, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
         NetworkChange.NetworkAddressChanged += (_, _) => { if (Feed.Current.Problem == WidgetProblem.Offline) Wake(); };
     }
 
@@ -80,19 +82,23 @@ internal sealed class WidgetService : IWidgetCommands
         var path = demo ? Environment.GetEnvironmentVariable("TOOLS_DEMO_WIDGET_BOARD") : WidgetBoard.DefaultPath;
         var board = string.IsNullOrEmpty(path) ? new WidgetBoard() : WidgetBoard.Load(path);
         var first = !string.IsNullOrEmpty(path) && !File.Exists(path);
+        var screens = Monitors.Now() is { Count: > 0 } found ? found : [WidgetScreenPicture.Usual];
         if (demo && !first && Environment.GetEnvironmentVariable("TOOLS_DEMO_WIDGETS_ON") is { Length: > 0 } on && board.Widgets.Count == 0)
         {
             // A preset, or some or all of them at one size: "all", "critical", "large", "medium:users,visits,costs"
             var (what, named) = (on.Split(':')[0], on.Contains(':') ? on.Split(':')[1].Split(',') : Enum.GetNames<WidgetKind>());
-            if (Enum.TryParse<WidgetPreset>(what, ignoreCase: true, out var preset)) board.Choose(preset, MainScreen(), IconsAtRight);
+            if (Enum.TryParse<WidgetPreset>(what, ignoreCase: true, out var preset)) board.Choose(preset, WidgetScreens.Chosen(board.Screen, screens), IconsAtRight);
             else
                 foreach (var name in named)
                     if (Enum.TryParse<WidgetKind>(name, ignoreCase: true, out var kind))
                         board.Widgets.Add(new WidgetEntry { Kind = kind, Size = Enum.TryParse<WidgetSize>(what, ignoreCase: true, out var asked) ? asked : WidgetSize.Medium });
         }
         // The screen may be another one than when the app was last open
-        board.Fit(MainScreen(), IconsAtRight);
-        var service = Current = new WidgetService(shell, board, string.IsNullOrEmpty(path) ? null : path) { _window = window, _first = Supported && first };
+        board.Adopt(screens);
+        board.Fit(WidgetScreens.Chosen(board.Screen, screens), IconsAtRight);
+        // A screen chosen already, for the pictures of it
+        if (demo && Environment.GetEnvironmentVariable("TOOLS_DEMO_WIDGETS_SCREEN") is { Length: > 0 } chosen) board.ChooseScreen(chosen, screens, IconsAtRight);
+        var service = Current = new WidgetService(shell, board, screens, string.IsNullOrEmpty(path) ? null : path) { _window = window, _first = Supported && first };
         if (!service.StartFirst()) service.Tell();
         return service;
     }
@@ -113,13 +119,16 @@ internal sealed class WidgetService : IWidgetCommands
         {
             _first = false;
             change(_board);
-            if (_path is not null)
-            {
-                try { _board.Save(_path); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warning(ex, "[Widgets] Could not save the widgets' places"); }
-            }
+            Save();
         }
         Tell();
+    }
+
+    private void Save()
+    {
+        if (_path is null) return;
+        try { _board.Save(_path); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warning(ex, "[Widgets] Could not save the widgets' places"); }
     }
 
     /// <summary>
@@ -156,18 +165,39 @@ internal sealed class WidgetService : IWidgetCommands
         b.Widgets.Remove(w);
     });
 
-    public void Resize(WidgetKind kind, WidgetSize size) => Change(b =>
+    public void Resize(WidgetKind kind, WidgetSize size)
     {
-        if (b.Find(kind) is not { } w || w.Size == size) return;
-        ByHand(b);
-        w.Size = size;
-    });
+        var fits = true;
+        Change(b =>
+        {
+            if (b.Find(kind) is not { } w || w.Size == size || !(fits = Fits(b, w, size))) return;
+            ByHand(b);
+            w.Size = size;
+        });
+        if (!fits) Say("Widgets_Full_Title", Loc.Format("Widgets_Full_Size", Loc.Get("Widget_Label_" + kind)));
+    }
+
+    /// <summary>Whether its screen has room for it at another size, with the others where they are. One that waits for room may always try.</summary>
+    private bool Fits(WidgetBoard board, WidgetEntry widget, WidgetSize size)
+    {
+        var boxes = board.Boxes(board.Widgets, _screens, IconsAtRight);
+        if (boxes[board.Widgets.IndexOf(widget)] is not { } now) return true;
+        var own = WidgetPlacer.ScreenOf(now, _screens);
+        var spot = widget.Spot is { } saved && WidgetScreens.Chosen(saved.Screen, _screens) == own ? saved : WidgetPlacer.SpotOf(now, [own]);
+        return WidgetPlacer.Lay(board.Widgets.Zip(boxes, (w, box) => w == widget ? (size, spot, null) : (w.Size, w.Spot, box)).ToList(), [own], IconsAtRight, own)[board.Widgets.IndexOf(widget)] is not null;
+    }
+
+    /// <summary>From the tray icon, when there is one.</summary>
+    private void Say(string title, string text)
+    {
+        if (OperatingSystem.IsWindows()) _desktop?.Say(Loc.Get(title), text);
+    }
 
     /// <summary>A person changes the arrangement: a preset becomes My layout. If that replaces an earlier one, <see cref="Undo"/> brings it back.</summary>
     private void ByHand(WidgetBoard board)
     {
         if (board.Preset == WidgetPreset.Mine) return;
-        _undo = board.Kept is { } kept ? (board.Preset, kept) : null;
+        _undo = board.Kept is { } kept ? (board.Preset, kept, board.Screen) : null;
         board.MakeMine();
     }
 
@@ -193,16 +223,15 @@ internal sealed class WidgetService : IWidgetCommands
     /// <summary>A preset, or My layout again, in place of what is on the desktop.</summary>
     public void Choose(WidgetPreset preset)
     {
-        var screen = MainScreen();
         Change(b =>
         {
-            b.Choose(preset, screen, IconsAtRight);
+            b.Choose(preset, Target, IconsAtRight);
             b.Hidden = false;
             _undo = null;
         });
     }
 
-    /// <summary>What a preset puts on this computer's main screen, or what My layout has: for the page's pictures.</summary>
+    /// <summary>What a preset puts on this screen, or what My layout has: for the page's pictures.</summary>
     public IReadOnlyList<WidgetEntry> Layout(WidgetPreset preset, ScreenArea screen)
     {
         if (preset != WidgetPreset.Mine) return WidgetPresets.On(preset, screen, IconsAtRight);
@@ -215,25 +244,89 @@ internal sealed class WidgetService : IWidgetCommands
     /// <summary>The preset as it was before that change, and the earlier My layout kept beside it again.</summary>
     public void Undo()
     {
-        var screen = MainScreen();
         Change(b =>
         {
             if (_undo is not { } before) return;
             _undo = null;
             b.Widgets = before.Kept;
-            b.Choose(before.Preset, screen, IconsAtRight);
+            b.Adopt(_screens);
+            // Another screen was chosen since: that layout goes there too
+            if (before.Screen != b.Screen) b.ChooseScreen(b.Screen, _screens, IconsAtRight);
+            b.Choose(before.Preset, Target, IconsAtRight);
         });
     }
 
-    /// <summary>The resolution, the scaling or the monitors changed: the preset stays and is laid out for what is there now.</summary>
-    public void ScreensChanged()
+    // ---- The screen ----
+
+    /// <summary>The monitors there are now, numbered.</summary>
+    public IReadOnlyList<ScreenArea> Screens { get { lock (_gate) return _screens; } }
+
+    /// <summary>Where the widgets go now: the chosen screen, or the main one while that is not connected.</summary>
+    public ScreenArea Target { get { lock (_gate) return WidgetScreens.Chosen(_board.Screen, _screens); } }
+
+    /// <summary>
+    /// The resolution, the scaling or the monitors may have changed. The preset stays and is laid out for what is there now; what
+    /// was chosen and saved stays too, so all go back when the screen does.
+    /// </summary>
+    /// <returns>Whether anything changed</returns>
+    public bool LookAtScreens()
     {
-        var screen = MainScreen();
+        var now = Monitors.Now();
         lock (_gate)
         {
-            if (!_board.Fit(screen, IconsAtRight)) return;
+            if (now.Count == 0 || now.SequenceEqual(_screens)) return false;
+            _screens = now;
+            if (_board.Adopt(now)) Save();
+            _board.Fit(Target, IconsAtRight);
         }
         Tell();
+        return true;
+    }
+
+    public void ChooseScreen(string? id)
+    {
+        Change(b => b.ChooseScreen(id, _screens, IconsAtRight));
+        // The page says it itself
+        if (!_pageOpen && ScreenNote() is { } note) Say("Widgets_Full_Title", note);
+    }
+
+    public void SendTo(WidgetKind kind, string id)
+    {
+        ScreenArea? to = null;
+        var fits = true;
+        Change(b =>
+        {
+            to = WidgetScreens.Find(id, _screens);
+            if (to is null || b.Find(kind) is not { } w) return;
+            // It is at home there already: nothing changes, so a preset stays a preset
+            if (w.Spot is { } spot && !WidgetScreens.Away(spot.Screen, _screens) && WidgetScreens.Chosen(spot.Screen, _screens) == to
+                && b.Boxes(b.Widgets, _screens, IconsAtRight)[b.Widgets.IndexOf(w)] is { } box && WidgetPlacer.ScreenOf(box, _screens) == to) return;
+            if (fits = b.SendTo(kind, to, _screens, IconsAtRight)) ByHand(b);
+        });
+        if (!fits) Say("Widgets_Full_Title", Loc.Format("Widgets_Full_Move", Monitors.Numbered(to!), Loc.Get("Widget_Label_" + kind)));
+    }
+
+    /// <summary>Not all are on the chosen screen: what a person should know about it. Null when there is nothing to say.</summary>
+    public string? ScreenNote()
+    {
+        lock (_gate)
+        {
+            if (_screens.Count > 1 && WidgetScreens.Away(_board.Screen, _screens))
+                return _board.ScreenName is { Length: > 0 } name ? Loc.Format("Widgets_Screen_AwayNamed", name) : Loc.Get("Widgets_Screen_Away");
+            if (_board.Preset != WidgetPreset.Mine)
+                return WidgetPresets.Of(_board.Preset).Count is var all && _board.Widgets.Count < all ? Loc.Format("Widgets_Presets_Room", _board.Widgets.Count, all) : null;
+            var boxes = _board.Boxes(_board.Widgets, _screens, IconsAtRight);
+            var waiting = boxes.Count(box => box is null);
+            var elsewhere = _board.Widgets.Zip(boxes).Count(p => p.Second is { } box && !(p.First.Spot is { } spot && WidgetScreens.Away(spot.Screen, _screens))
+                && WidgetPlacer.ScreenOf(box, _screens) != (p.First.Spot is { } own ? WidgetScreens.Chosen(own.Screen, _screens) : Target));
+            return waiting > 0 ? Loc.Format("Widgets_Screen_Waiting", waiting) : elsewhere > 0 ? Loc.Format("Widgets_Screen_Elsewhere", elsewhere) : null;
+        }
+    }
+
+    /// <summary>A large number on each screen for a moment.</summary>
+    public void ShowNumbers()
+    {
+        if (OperatingSystem.IsWindows()) ScreenNumbers.Show(Screens);
     }
 
     /// <summary>A Windows that is itself in a right to left language keeps its icons on the right, whatever language this app is in.</summary>
@@ -241,12 +334,6 @@ internal sealed class WidgetService : IWidgetCommands
 
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern ushort GetUserDefaultUILanguage();
-
-    internal static ScreenArea MainScreen()
-    {
-        if (OperatingSystem.IsWindows() && DesktopWidgets.Screens() is { Count: > 0 } screens) return WidgetPlacer.Main(screens);
-        return WidgetScreenPicture.Usual;
-    }
 
     public void SetOpacity(int percent) => Change(b => b.Opacity = Math.Clamp(percent, WidgetBoard.LeastOpacity, 100));
 
@@ -276,15 +363,18 @@ internal sealed class WidgetService : IWidgetCommands
                     Feed.Current, _shell.Session.Environment.Kind, _shell.Preferences.EffectiveTheme(DeviceIsDark()) == ToolsTheme.Dark, _board.Opacity / 100f,
                     _board.Hidden, _board.Locked, _board.ClickThrough, _board.OnTop)
                 {
-                    Pace = _board.Pace, Preset = _board.Preset, HasMine = _board.HasMine, Imports = _imports, Pictures = PictureOf, PicturesCome = _picturesCome,
+                    Pace = _board.Pace, Preset = _board.Preset, HasMine = _board.HasMine, Screens = _screens, Screen = _board.Screen, Imports = _imports, Pictures = PictureOf, PicturesCome = _picturesCome,
+                    Waiting = _board.Widgets.Zip(_board.Boxes(_board.Widgets, _screens, IconsAtRight)).Where(p => p.Second is null).Select(p => p.First.Kind).ToList(),
                 };
         }
     }
 
     private SKImage? PictureOf(string id) => _shell.Demo is not null ? WidgetDemo.Picture(id) : _pictures.Get(_shell.Session.Environment.VideosSite, id);
 
-    private void LookAtImports()
+    private void Look()
     {
+        // The page shows the monitors also before there is a widget whose window would hear of a change
+        if (_pageOpen && !_ended) LookAtScreens();
         if (_ended || (!_pageOpen && Read(b => b.Hidden || b.Find(WidgetKind.Jobs) is null))) return;
         LocalImports seen;
         try

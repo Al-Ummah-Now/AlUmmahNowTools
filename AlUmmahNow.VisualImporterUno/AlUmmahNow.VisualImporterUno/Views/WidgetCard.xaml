@@ -38,7 +38,7 @@
                 <Button x:Name="AddButton" Style="{StaticResource ToolsPrimaryButton}" Click="Add_Click" />
                 <Button x:Name="RemoveButton" Style="{StaticResource ToolsSecondaryButton}" Click="Remove_Click" />
                 <StackPanel x:Name="OnNote" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource FanousSuccessTextBrush}" />
+                    <FontIcon x:Name="OnMark" Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource FanousSuccessTextBrush}" />
                     <TextBlock x:Name="OnText" Style="{StaticResource ToolsBody}" />
                 </StackPanel>
             </StackPanel>

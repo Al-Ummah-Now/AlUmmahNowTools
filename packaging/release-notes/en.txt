@@ -1,1 +1,1 @@
-New on Windows: twelve desktop widgets on your wallpaper, behind your windows. Users, visits, costs, what needs attention, live streams, playback, top videos and more, each in three sizes. Pick a preset such as All, Critical or Costs, or arrange your own layout, and choose in Settings how often they update.
+Desktop widgets on more than one monitor: choose the screen for all of them on the Widgets page or from the tray icon, or send one alone from its right-click menu. When that screen is unplugged they wait on the main one and return to their own places with it.

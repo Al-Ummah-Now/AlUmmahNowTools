@@ -204,6 +204,27 @@ function Open-Presets {
   [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B); [void](Wait-For { (Menus).Count -eq 1 } 5); Start-Sleep -Milliseconds 400
   [System.Windows.Forms.SendKeys]::SendWait('{DOWN 2}{ENTER}'); [void](Wait-For { (Menus).Count -eq 2 } 5); Start-Sleep -Milliseconds 500
 }
+# The tray's list of screens, under the presets: "Main screen" is chosen when it opens, and the screens follow
+function Open-Screens {
+  [Desk]::Move($screen[0] - 260, $screen[1] - 60); Start-Sleep -Milliseconds 300
+  [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B); [void](Wait-For { (Menus).Count -eq 1 } 5); Start-Sleep -Milliseconds 400
+  [System.Windows.Forms.SendKeys]::SendWait('{DOWN 3}{ENTER}'); [void](Wait-For { (Menus).Count -eq 2 } 5); Start-Sleep -Milliseconds 500
+}
+# This desktop as two monitors side by side for the app (TOOLS_DEMO_SCREENS): a runner has only one. The second is at 125%
+function Screens([bool]$second = $true) {
+  $half = [int]($screen[0] / 2)
+  $lines = @("desk|Desk 27|0|0|$half|$($screen[1])|1|1")
+  if ($second) { $lines += "side|Side 24|$half|0|$half|$($screen[1])|1.25|0" }
+  Set-Content $script:screensFile $lines
+  # What Windows tells every window when a monitor comes or goes
+  if (Hub) { [void][Desk]::PostMessageW((Hub), 0x7E, [IntPtr]32, [IntPtr]::Zero) }
+}
+# How many widgets are whole on one half: 0 is the left one
+function On-Half([int]$at) {
+  $half = [int]($screen[0] / 2); $shadow = 15
+  @(Widgets | Where-Object { $r = Box $_; $r.Left + $shadow -ge $at * $half -and $r.Right - $shadow -le ($at + 1) * $half }).Count
+}
+function Click([int]$x, [int]$y) { [Desk]::Move($x, $y); Start-Sleep -Milliseconds 400; [Desk]::Down($x, $y); Start-Sleep -Milliseconds 80; [Desk]::Up($x, $y) }
 # One of them, counted from the first, which is chosen when it opens: 0 to 5, and 6 is My layout
 function Choose-Preset([int]$at) {
   Open-Presets
@@ -254,6 +275,7 @@ $painter = Start-Process $Exe -PassThru -RedirectStandardOutput (Join-Path $Out 
 [void]$painter.WaitForExit(120000)
 Remove-Item Env:TOOLS_WIDGET_FRAMES
 if (-not (Test-Path (Join-Path $frames 'wallpaper-light.png'))) { throw 'The app did not write the wallpapers' }
+Get-Content (Join-Path $frames 'monitors.txt') | ForEach-Object { Note "Monitor as the app reads it: $_" }
 if ($Part -eq 'all') { Copy-Item $frames (Join-Path $Out 'renders') -Recurse }
 # A few plain icons in place of the runner's own shortcuts
 $desktop = [Environment]::GetFolderPath('Desktop')
@@ -353,6 +375,78 @@ try {
   Check 'a preset leaves how often they update alone' ((Saved).Pace -eq 'Manual') "$((Saved).Pace)"
   Stop-App
   }
+
+  # ---- Which monitor they are on, on a desktop that stands for two ----
+  Part 'two screens' {
+  Wallpaper 'dark'
+  $script:screensFile = Join-Path $env:RUNNER_TEMP 'screens.txt'
+  # The wallpaper once for each half, and a line where one monitor ends
+  $wall = [System.Drawing.Image]::FromFile((Join-Path $frames 'wallpaper-dark.png'))
+  $both = [System.Drawing.Bitmap]::new($screen[0], $screen[1]); $canvas = [System.Drawing.Graphics]::FromImage($both); $half = [int]($screen[0] / 2)
+  foreach ($at in 0, 1) { $canvas.DrawImage($wall, [System.Drawing.Rectangle]::new($at * $half, 0, $half, $screen[1]), [int]($wall.Width / 4), 0, [int]($wall.Width / 2), $wall.Height, [System.Drawing.GraphicsUnit]::Pixel) }
+  $canvas.FillRectangle([System.Drawing.Brushes]::Black, $half - 6, 0, 12, $screen[1])
+  $canvas.Dispose(); $wall.Dispose()
+  $path = Join-Path $env:RUNNER_TEMP 'two-screens.png'; $both.Save($path, [System.Drawing.Imaging.ImageFormat]::Png); $both.Dispose()
+  [void][Desk]::SystemParametersInfoW(20, 0, $path, 3); Start-Sleep -Milliseconds 1500
+  $board = Join-Path $env:RUNNER_TEMP 'screens.json'
+  function Saved { Get-Content $board -Raw | ConvertFrom-Json }
+  foreach ($lang in 'en', 'ar') {
+    # In Arabic with their places locked: that is for dragging, not for a choice of a screen
+    Set-Content $board $(if ($lang -eq 'ar') { '{"Widgets":[],"Locked":true}' } else { '{"Widgets":[]}' })
+    Screens
+    Start-App @{ TOOLS_DEMO_PAGE = 'widgets'; TOOLS_DEMO_LANG = $lang; TOOLS_DEMO_WIDGETS_ON = 'critical'; TOOLS_DEMO_WIDGET_BOARD = $board; TOOLS_DEMO_SCREENS = $script:screensFile } @()
+    [void](Wait-For { (Main-Windows).Count -gt 0 -and (Widgets).Count -eq 5 } 60); Start-Sleep -Seconds 4
+    $main = (Main-Windows)[0]
+    [void][Desk]::SetWindowPos($main, [IntPtr]::Zero, 20, 20, 1230, 1340, 0); [void][Desk]::SetForegroundWindow($main); Start-Sleep -Seconds 2
+    Check "$lang, two screens: they begin on the main one" ((On-Half 0) -eq 5) (Places)
+    $first = Places
+    Shoot "screens-page-$lang-dark"
+    $r = Box $main
+    if ($lang -eq 'en') {
+      # The second monitor in the page's picture
+      Click ($r.Left + 8 + 535) ($r.Top + 31 + 337)
+    } else {
+      Open-Screens
+      Check 'the tray menu has the screens in a submenu' ((Menus).Count -eq 2) "$((Menus).Count) menus"
+      Shoot "screens-tray-$lang-dark"
+      [System.Windows.Forms.SendKeys]::SendWait('{DOWN 2}{ENTER}')
+    }
+    $there = Wait-For { (On-Half 1) -eq 5 } 10
+    Start-Sleep -Seconds 1; Park; Start-Sleep -Seconds 1
+    Check "$lang, the second one chosen: all are there, and the preset is the same" ($there -and (Saved).Preset -eq 'Critical' -and (Saved).Screen -eq 'side') "$((Saved).Preset), $((Saved).Screen); $(Places)"
+    Check "$lang, as large as its scaling asks, and apart" ((Apart @(Widgets | ForEach-Object { Box $_ }) 125) -and @(Widgets | Where-Object { $r2 = Box $_; [math]::Abs($r2.Right - $r2.Left - 610) -le 3 }).Count -eq 5) (Places)
+    Shoot "screens-on-the-second-$lang-dark"
+    $second = Places
+    if ($lang -eq 'en') {
+      # The button under the choices
+      Click ($r.Left + 8 + 765) ($r.Top + 31 + 404)
+      $numbers = { @([Desk]::All() | Where-Object { [Desk]::Class($_) -eq 'Static' -and [Desk]::IsWindowVisible($_) -and [Desk]::Owner($_) -eq $script:app.Id }) }
+      Check 'a number is on each screen' (Wait-For { (& $numbers).Count -eq 2 } 3) ((& $numbers | ForEach-Object { [Desk]::Title($_) }) -join ', ')
+      Start-Sleep -Milliseconds 700; Shoot "screens-numbers-$lang-dark"
+      Check 'and gone after a moment' (Wait-For { (& $numbers).Count -eq 0 } 5)
+    }
+    [void][Desk]::SetWindowPos($main, [IntPtr]::Zero, 20, 900, 1230, 500, 0)
+    [void][Desk]::PostMessageW($main, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 2
+    Screens $false
+    $guests = Wait-For { (On-Half 0) -eq 5 } 10; Start-Sleep -Seconds 1
+    Check "$lang, unplugged: they are on the main screen, and the choice is kept" ($guests -and (Places) -eq $first -and (Saved).Screen -eq 'side') "$((Saved).Screen); $(Places)"
+    Shoot "screens-unplugged-$lang-dark"
+    Screens
+    [void](Wait-For { (On-Half 1) -eq 5 } 10); Start-Sleep -Seconds 1
+    Check "$lang, back again: each is where it was on the second" ((Places) -eq $second) (Places)
+    # One alone, from its own menu
+    $r = Box (Named $(if ($lang -eq 'ar') { 'المهام' } else { 'Jobs' }))
+    [Desk]::Move($r.Left + 300, $r.Top + 140); Start-Sleep -Milliseconds 500; [Desk]::Right($r.Left + 300, $r.Top + 140); [void](Wait-For { (Menus).Count -eq 1 } 5); Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.SendKeys]::SendWait('{UP 7}{ENTER}'); [void](Wait-For { (Menus).Count -eq 2 } 5); Start-Sleep -Milliseconds 500
+    Shoot "screens-menu-$lang-dark"
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}')
+    $alone = Wait-For { (On-Half 0) -eq 1 } 10; Start-Sleep -Seconds 1; Park
+    Check "$lang, one widget sent to the first screen: that one only, and it is My layout now" ($alone -and (On-Half 1) -eq 4 -and (Saved).Preset -eq 'Mine') "$((Saved).Preset); $(Places)"
+    Start-Sleep -Seconds 1; Shoot "screens-one-moved-$lang-dark"
+    Stop-App
+  }
+  }
+  $env:TOOLS_DEMO_PAGE = $null; $env:TOOLS_DEMO_SCREENS = $null
 
   # ---- Behind the other windows, and Show desktop ----
   Part 'other windows and Show desktop' {

@@ -29,6 +29,7 @@ public enum WidgetPace
 /// </summary>
 public sealed class WidgetSpot
 {
+    /// <summary>The monitor's id; empty is the main one, whichever it is</summary>
     public string Screen { get; set; } = "";
     public bool FromRight { get; set; }
     public bool FromBottom { get; set; }
@@ -75,6 +76,13 @@ public sealed class WidgetBoard
     /// <summary>The periods that were chosen, by widget: also for those that are not on the desktop now</summary>
     public Dictionary<WidgetKind, int> Periods { get; set; } = [];
     public WidgetPace Pace { get; set; } = DefaultPace;
+    /// <summary>
+    /// The monitor that was chosen for the widgets; null is the main one, whichever it is. It stays while that monitor is not
+    /// connected: they are on the main one until it is back (<see cref="WidgetScreens.Chosen"/>).
+    /// </summary>
+    public string? Screen { get; set; }
+    /// <summary>What it is called, to speak of it while it is not connected</summary>
+    public string? ScreenName { get; set; }
     /// <summary>Put away for now, from the tray: they stay chosen</summary>
     public bool Hidden { get; set; }
     /// <summary>They cannot be dragged</summary>
@@ -115,7 +123,7 @@ public sealed class WidgetBoard
     public bool Fit(ScreenArea screen, bool iconsAtRight = false)
     {
         if (Preset == WidgetPreset.Mine) return false;
-        var entries = WidgetPresets.On(Preset, screen, iconsAtRight);
+        var entries = WidgetPresets.On(Preset, screen, iconsAtRight, followsMain: Screen is null);
         foreach (var entry in entries) entry.Days = DaysOf(entry.Kind);
         if (entries.Count == Widgets.Count && entries.Zip(Widgets).All(p => p.First.Same(p.Second))) return false;
         Widgets = entries;
@@ -126,6 +134,77 @@ public sealed class WidgetBoard
     /// The person moves, resizes, adds or removes one: from now on this is My layout. What was kept as My layout until then gives way.
     /// </summary>
     public void MakeMine() => (Preset, Kept) = (WidgetPreset.Mine, null);
+
+    // ---- The screen ----
+
+    /// <summary>
+    /// The screen for the widgets, by a person: all of them go there at once. A preset stays that preset and is laid out for it;
+    /// My layout, on the desktop or kept, keeps its arrangement as far as it fits.
+    /// </summary>
+    /// <param name="id">Null for the main one, whichever it is</param>
+    public void ChooseScreen(string? id, IReadOnlyList<ScreenArea> screens, bool iconsAtRight = false)
+    {
+        var chosen = WidgetScreens.Find(id, screens);
+        if (id is not null && chosen is null) return;
+        // As they stand before the choice, which is where new ones would have gone
+        var (mine, kept) = (Preset == WidgetPreset.Mine ? Boxes(Widgets, screens, iconsAtRight) : null, Kept is null ? null : Boxes(Kept, screens, iconsAtRight));
+        (Screen, ScreenName) = (chosen?.Id, chosen?.Name);
+        var to = chosen ?? WidgetPlacer.Main(screens);
+        if (mine is not null) Send(Widgets, mine, screens, to, iconsAtRight);
+        else Fit(to, iconsAtRight);
+        if (kept is not null) Send(Kept!, kept, screens, to, iconsAtRight);
+    }
+
+    /// <summary>One widget to a screen, beside those that are there. My layout only: see <see cref="MakeMine"/>.</summary>
+    /// <returns>Whether there was room; without it nothing changes</returns>
+    public bool SendTo(WidgetKind kind, ScreenArea to, IReadOnlyList<ScreenArea> screens, bool iconsAtRight = false)
+    {
+        var at = Widgets.FindIndex(w => w.Kind == kind);
+        if (at < 0) return false;
+        var boxes = Boxes(Widgets, screens, iconsAtRight);
+        var others = boxes.Where((_, i) => i != at).OfType<PixelBox>().ToList();
+        var follows = Screen is null;
+        if (boxes[at] is { } box)
+        {
+            var (spot, fits) = WidgetScreens.Move([(Widgets[at].Size, box)], screens, to, others, iconsAtRight, follows)[0];
+            if (fits) Widgets[at].Spot = spot;
+            return fits;
+        }
+        if (WidgetPlacer.NextFree(Widgets[at].Size, to, others, iconsAtRight) is not { } free) return false;
+        Widgets[at].Spot = WidgetPlacer.SpotOf(free, [to], follows);
+        return true;
+    }
+
+    /// <summary>Where these stand on the screens there are now; null for one without room.</summary>
+    public IReadOnlyList<PixelBox?> Boxes(IReadOnlyList<WidgetEntry> widgets, IReadOnlyList<ScreenArea> screens, bool iconsAtRight = false) =>
+        WidgetPlacer.Lay(widgets.Select(w => (w.Size, w.Spot, (PixelBox?)null)).ToList(), screens, iconsAtRight, WidgetScreens.Chosen(Screen, screens));
+
+    private void Send(List<WidgetEntry> widgets, IReadOnlyList<PixelBox?> boxes, IReadOnlyList<ScreenArea> screens, ScreenArea to, bool iconsAtRight)
+    {
+        // One that waits for room, or has had no place yet, takes a free one there
+        foreach (var (widget, box) in widgets.Zip(boxes)) if (box is null) widget.Spot = null;
+        var placed = widgets.Zip(boxes).Where(p => p.Second is not null).ToList();
+        var spots = WidgetScreens.Move(placed.Select(p => (p.First.Size, p.Second!.Value)).ToList(), screens, to, [], iconsAtRight, followsMain: Screen is null);
+        foreach (var ((widget, _), (spot, _)) in placed.Zip(spots)) widget.Spot = spot;
+    }
+
+    /// <summary>
+    /// Boards from before have the display's name in their places. Once its monitor is there they get its lasting id; those on the
+    /// main one, when no other was chosen, belong to the main screen, whichever it is.
+    /// </summary>
+    /// <returns>Whether anything changed</returns>
+    public bool Adopt(IReadOnlyList<ScreenArea> screens)
+    {
+        var changed = false;
+        foreach (var widget in Widgets.Concat(Kept ?? []))
+        {
+            if (widget.Spot is not { Screen.Length: > 0 } spot || screens.Any(s => string.Equals(s.Id, spot.Screen, StringComparison.OrdinalIgnoreCase))) continue;
+            if (WidgetScreens.Find(spot.Screen, screens) is not { } screen) continue;
+            widget.Spot = new WidgetSpot { Screen = Screen is null && screen.Primary ? "" : screen.Id, FromRight = spot.FromRight, FromBottom = spot.FromBottom, X = spot.X, Y = spot.Y };
+            changed = true;
+        }
+        return changed;
+    }
 
     /// <summary>The period chosen for a widget, null for its usual one. Not a part of a layout: every one shows the same.</summary>
     public int? DaysOf(WidgetKind kind) => Periods.TryGetValue(kind, out var days) ? days : (Find(kind) ?? Kept?.Find(w => w.Kind == kind))?.Days;
@@ -144,6 +223,8 @@ public sealed class WidgetBoard
         public List<JsonElement>? Kept { get; set; }
         public Dictionary<string, int>? Periods { get; set; }
         public JsonElement Pace { get; set; }
+        public JsonElement Screen { get; set; }
+        public JsonElement ScreenName { get; set; }
         public bool Hidden { get; set; }
         public bool Locked { get; set; }
         public bool ClickThrough { get; set; }
@@ -169,6 +250,7 @@ public sealed class WidgetBoard
                 Periods = (stored.Periods ?? []).Where(p => Enum.TryParse<WidgetKind>(p.Key, out var kind) && Enum.IsDefined(kind) && WidgetAsk.HasPeriod(kind) && WidgetAsk.Periods.Contains(p.Value))
                     .ToDictionary(p => Enum.Parse<WidgetKind>(p.Key), p => p.Value),
                 Pace = Named(stored.Pace, DefaultPace),
+                Screen = Text(stored.Screen), ScreenName = Text(stored.ScreenName),
                 Hidden = stored.Hidden, Locked = stored.Locked, ClickThrough = stored.ClickThrough, OnTop = stored.OnTop,
                 Opacity = Math.Clamp(stored.Opacity, LeastOpacity, 100),
             };
@@ -181,6 +263,8 @@ public sealed class WidgetBoard
 
     private static T Named<T>(JsonElement saved, T otherwise) where T : struct, Enum =>
         saved.ValueKind == JsonValueKind.String && Enum.TryParse<T>(saved.GetString(), out var value) && Enum.IsDefined(value) ? value : otherwise;
+
+    private static string? Text(JsonElement saved) => saved.ValueKind == JsonValueKind.String && saved.GetString() is { Length: > 0 } text ? text : null;
 
     private static List<WidgetEntry> Entries(List<JsonElement> saved) => saved.Select(Entry).OfType<WidgetEntry>().DistinctBy(w => w.Kind).ToList();
 

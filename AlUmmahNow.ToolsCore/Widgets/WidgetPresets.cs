@@ -21,7 +21,7 @@ public enum WidgetPreset
 
 /// <summary>
 /// What each preset puts where, as large as the screen has room for: made for 2560 × 1440 at 100%. They fill columns from the far
-/// side, top to bottom, in this order, and leave the column of the desktop's icons free.
+/// side, top to bottom, in this order, and leave the column of the desktop's icons on the main screen free.
 /// </summary>
 public static class WidgetPresets
 {
@@ -29,9 +29,6 @@ public static class WidgetPresets
 
     /// <summary>What a computer starts with: it tells what needs somebody, and says little when nothing does</summary>
     public const WidgetPreset First = WidgetPreset.Critical;
-
-    /// <summary>The column the desktop's icons stand in, in effective pixels</summary>
-    public const int Icons = 112;
 
     public static IReadOnlyList<WidgetPreset> Ready { get; } = Enum.GetValues<WidgetPreset>().Where(p => p != WidgetPreset.Mine).ToList();
 
@@ -65,15 +62,15 @@ public static class WidgetPresets
     /// The preset on this screen, each widget with its place. Where the full sizes do not fit, one widget after the other gets
     /// smaller; where even small ones do not, the least important are left out, and are back on a screen with room for them.
     /// </summary>
-    public static List<WidgetEntry> On(WidgetPreset preset, ScreenArea screen, bool iconsAtRight = false)
+    /// <param name="followsMain">Their places are the main screen's, whichever that is later (<see cref="WidgetPlacer.SpotOf"/>)</param>
+    public static List<WidgetEntry> On(WidgetPreset preset, ScreenArea screen, bool iconsAtRight = false, bool followsMain = false)
     {
-        var icons = (int)Math.Round(Icons * screen.Scale);
-        var free = screen with { Work = screen.Work with { X = screen.Work.X + (iconsAtRight ? 0 : icons), Width = screen.Work.Width - icons } };
+        var free = screen with { Work = WidgetPlacer.BesideIcons(screen, iconsAtRight) };
         var wanted = Of(preset).ToList();
         while (true)
         {
             if (Fitted(wanted, free, iconsAtRight) is { } boxes)
-                return wanted.Zip(boxes, (w, box) => new WidgetEntry { Kind = w.Kind, Size = w.Size, Spot = WidgetPlacer.SpotOf(box, [screen]) }).ToList();
+                return wanted.Zip(boxes, (w, box) => new WidgetEntry { Kind = w.Kind, Size = w.Size, Spot = WidgetPlacer.SpotOf(box, [screen], followsMain) }).ToList();
             var light = wanted.OrderByDescending(w => w.Size).ThenByDescending(w => Array.IndexOf(Weight, w.Kind)).First();
             var at = wanted.IndexOf(light);
             if (light.Size > S) wanted[at] = (light.Kind, light.Size - 1);
@@ -88,10 +85,12 @@ public static class WidgetPresets
         // As written, which puts together what belongs together; else the larger ones first, which leaves fewer holes
         foreach (var order in new[] { widgets.ToList(), widgets.OrderByDescending(w => w.Size).ToList() })
         {
-            var boxes = WidgetPlacer.Lay(order.Select(w => (w.Size, (WidgetSpot?)null, (PixelBox?)null)).ToList(), [area], iconsAtRight);
             var gap = (int)Math.Round(WidgetPlacer.Gap * area.Scale) - 1;
-            var fits = boxes.Select((box, i) => box == WidgetPlacer.Inside(box, area.Work) && boxes.Skip(i + 1).All(other => !other.Overlaps(box, gap))).All(ok => ok);
-            if (!fits) continue;
+            var boxes = new List<PixelBox>();
+            foreach (var (_, size) in order)
+                if (WidgetPlacer.InColumns(size, area, boxes, iconsAtRight) is { } box && !boxes.Any(other => other.Overlaps(box, gap))) boxes.Add(box);
+                else break;
+            if (boxes.Count < order.Count) continue;
             widgets.Clear();
             widgets.AddRange(order);
             return boxes;

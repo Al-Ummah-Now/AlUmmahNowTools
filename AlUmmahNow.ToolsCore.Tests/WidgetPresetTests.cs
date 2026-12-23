@@ -14,7 +14,7 @@ public class WidgetPresetTests
     private static ScreenArea Screen(int width, int height, double scale) => new("main", new PixelBox(0, 0, width, height - (int)(48 * scale)), scale, true);
 
     private static IReadOnlyList<PixelBox> Boxes(IReadOnlyList<WidgetEntry> entries, ScreenArea screen) =>
-        WidgetPlacer.Lay(entries.Select(e => (e.Size, e.Spot, (PixelBox?)null)).ToList(), [screen]);
+        WidgetPlacer.Lay(entries.Select(e => (e.Size, e.Spot, (PixelBox?)null)).ToList(), [screen]).Select(b => b!.Value).ToList();
 
     private static List<WidgetKind> Kinds(WidgetPreset preset) => WidgetPresets.Of(preset).Select(w => w.Kind).ToList();
 
@@ -78,7 +78,7 @@ public class WidgetPresetTests
                 Assert.All(boxes, b => Assert.Equal(b, WidgetPlacer.Inside(b, screen.Work)));
                 Assert.All(entries.Zip(boxes), p => Assert.Equal(WidgetPlacer.PixelsOf(p.First.Size, scale), (p.Second.Width, p.Second.Height)));
                 for (var i = 0; i < boxes.Count; i++) Assert.DoesNotContain(boxes.Skip(i + 1), b => b.Overlaps(boxes[i], (int)(WidgetPlacer.Gap * scale) - 2));
-                var icons = (int)(WidgetPresets.Icons * scale);
+                var icons = (int)(WidgetPlacer.Icons * scale);
                 Assert.All(boxes, b => Assert.True(iconsAtRight ? b.Right <= screen.Work.Right - icons + 1 : b.X >= icons - 1));
             }
     }
