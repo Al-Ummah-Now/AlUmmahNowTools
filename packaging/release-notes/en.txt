@@ -1,1 +1,1 @@
-Tools now follows your computer's language: Arabic if that is its main language, English otherwise. You can still pick a language yourself, and a language you already picked stays.
+New on Windows: desktop widgets. Users, site visits and costs sit on your wallpaper, behind your windows. Turn them on in Desktop widgets; the icon beside the clock hides, locks or refreshes them, and quits Tools.

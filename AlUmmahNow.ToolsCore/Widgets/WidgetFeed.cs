@@ -60,6 +60,8 @@ public sealed class WidgetFeed : IDisposable
     private readonly CancellationTokenSource _closed = new();
     private ToolsSession? _session;
     private string? _account;
+    /// <summary>One more with every sign-in, sign-out and environment: an answer asked for under another one is dropped</summary>
+    private int _signIn;
     private WidgetSnapshot _current = WidgetSnapshot.Loading;
     private DateTimeOffset _due;
     private int _failures;
@@ -96,6 +98,7 @@ public sealed class WidgetFeed : IDisposable
             _session = session;
             session.Changed += SessionChanged;
             _account = null;
+            _signIn++;
             _current = WidgetSnapshot.Loading;
             _failures = 0;
             _due = _clock.GetUtcNow();
@@ -147,12 +150,14 @@ public sealed class WidgetFeed : IDisposable
     internal async Task TickAsync()
     {
         ToolsSession session;
+        int signIn;
         lock (_gate)
         {
             if (_busy || _session is null || _closed.IsCancellationRequested || _clock.GetUtcNow() < _due) return;
             session = _session;
             if (session.State is not (SessionState.Staff or SessionState.Unreachable)) return;
             _busy = true;
+            signIn = _signIn;
         }
         try
         {
@@ -161,10 +166,14 @@ public sealed class WidgetFeed : IDisposable
             {
                 // Started before the network was up: the sign-in has to be looked at again before there is anything to ask with
                 await session.CheckAsync(_closed.Token).ConfigureAwait(false);
-                if (session.State == SessionState.Unreachable) Answered(session, new WidgetAnswer(WidgetOutcome.Offline));
-                if (session.State != SessionState.Staff) return;
+                if (session.State == SessionState.Unreachable) Answered(signIn, new WidgetAnswer(WidgetOutcome.Offline));
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(session, _session) || session.State != SessionState.Staff) return;
+                    signIn = _signIn;
+                }
             }
-            Answered(session, await FetchAsync(session, _closed.Token).ConfigureAwait(false));
+            Answered(signIn, await FetchAsync(session, _closed.Token).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (_closed.IsCancellationRequested)
         {
@@ -172,12 +181,19 @@ public sealed class WidgetFeed : IDisposable
         catch (Exception ex)
         {
             _log?.Invoke("The figures could not be read: " + ex.GetType().Name);
-            Answered(session, new WidgetAnswer(ex is Core.AunException.Network ? WidgetOutcome.Offline : WidgetOutcome.Failed));
+            Answered(signIn, new WidgetAnswer(ex is Core.AunException.Network ? WidgetOutcome.Offline : WidgetOutcome.Failed));
         }
         finally
         {
-            lock (_gate) _busy = false;
+            bool dropped;
+            lock (_gate)
+            {
+                _busy = false;
+                dropped = signIn != _signIn;
+            }
             Set(session, c => c with { Refreshing = c is { Summary: null, Problem: WidgetProblem.None } });
+            // The account signed in meanwhile could not ask while this one was
+            if (dropped) await TickAsync().ConfigureAwait(false);
         }
     }
 
@@ -191,12 +207,12 @@ public sealed class WidgetFeed : IDisposable
         return await session.Api.WidgetSummaryAsync(fresh, ct).ConfigureAwait(false);
     }
 
-    private void Answered(ToolsSession session, WidgetAnswer answer)
+    private void Answered(int signIn, WidgetAnswer answer)
     {
         var now = _clock.GetUtcNow();
         lock (_gate)
         {
-            if (!ReferenceEquals(session, _session)) return;
+            if (signIn != _signIn) return;
             var problem = answer.Outcome switch
             {
                 WidgetOutcome.Ok => WidgetProblem.None,
@@ -253,10 +269,12 @@ public sealed class WidgetFeed : IDisposable
                 case SessionState.SignedOut:
                 case SessionState.SigningIn:
                     _account = null;
+                    _signIn++;
                     _current = new WidgetSnapshot(null, null, WidgetProblem.SignedOut, false);
                     break;
                 case SessionState.NotStaff:
                     _account = null;
+                    _signIn++;
                     _current = new WidgetSnapshot(null, null, WidgetProblem.NotStaff, false);
                     break;
                 case SessionState.Unreachable:
@@ -267,6 +285,7 @@ public sealed class WidgetFeed : IDisposable
                     if (session.Account?.UserId != _account)
                     {
                         _account = session.Account?.UserId;
+                        _signIn++;
                         _current = WidgetSnapshot.Loading;
                         _failures = 0;
                         _due = _clock.GetUtcNow();
