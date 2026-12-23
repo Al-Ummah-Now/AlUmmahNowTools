@@ -13,7 +13,8 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// Linux. Uno does nothing when the last window goes (the app kept running with no window on macOS), and nothing stopped
 /// the FileScan service or the host, so every way of leaving comes here:
 /// <list type="bullet">
-/// <item>the window's close button (<c>AppWindow.Closing</c>: cancelled, asked about, then the quit closes it);</item>
+/// <item>the window's close button (<c>AppWindow.Closing</c>: cancelled, asked about, then the quit closes it); on Windows, while
+/// there are desktop widgets, it only hides the window, and the tray icon quits;</item>
 /// <item>a close the platform could not cancel (<c>Window.Closed</c>: nothing left to ask, so it quits);</item>
 /// <item>Cmd+Q, the Quit menu item and Dock > Quit on macOS (the native "can exit" answer, taken over below).</item>
 /// </list>
@@ -55,6 +56,13 @@ internal sealed class AppQuit
             // The close button: keep the window until the question is answered; the quit closes it
             if (quit._coordinator.IsQuitting) return;
             e.Cancel = true;
+            // With widgets on the desktop the app stays, behind its tray icon, where it can also be quit
+            if (Widgets.WidgetService.Current is { KeepsRunning: true } widgets && WindowFront.Hide(window))
+            {
+                Log.Information("[Quit] The window closed; the desktop widgets stay");
+                widgets.MainWindowClosed();
+                return;
+            }
             _ = quit.RequestAsync("window close");
         };
         window.Closed += (_, _) =>
@@ -160,6 +168,8 @@ internal sealed class AppQuit
     {
         Log.Information("[Quit] Stopping the work ({Ms} ms after the request)", _since.ElapsedMilliseconds);
         var ended = false;
+        // First, so nothing stays on the desktop or in the tray of an app that is leaving
+        Widgets.WidgetService.Current?.End();
         try
         {
             ended = await ImportWorkspace.StopForQuitAsync().ConfigureAwait(false);

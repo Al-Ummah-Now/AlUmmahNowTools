@@ -336,6 +336,16 @@ public sealed class ShellDemo
             if (_state == "checking") await Task.Delay(Timeout.Infinite, cancellationToken);
             if (_state == "unreachable") throw new HttpRequestException("demo: admin API down");
             if (_state == "not-staff") return new HttpResponseMessage(HttpStatusCode.Forbidden);
+            if (request.RequestUri?.AbsolutePath == "/api/widgets/summary")
+            {
+                switch (Widgets.WidgetDemo.State)
+                {
+                    case "loading": await Task.Delay(Timeout.Infinite, cancellationToken); break;
+                    case "offline": throw new HttpRequestException("demo: no connection");
+                    case "missing": return new HttpResponseMessage(HttpStatusCode.NotFound);
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Widgets.WidgetDemo.Summary(Widgets.WidgetDemo.State, DateTimeOffset.Now), Encoding.UTF8, "application/json") };
+            }
             // TOOLS_DEMO_ROLE=super_admin: the account also manages social sources (TA-13)
             var superAdmin = Environment.GetEnvironmentVariable("TOOLS_DEMO_ROLE") == "super_admin";
             var me = "{\"success\":true,\"result\":{\"userId\":\"usr_demo\",\"email\":\"mariam.haddad@mail.alummahnow.net\",\"roles\":[\"" + (superAdmin ? "super_admin" : "admin") +

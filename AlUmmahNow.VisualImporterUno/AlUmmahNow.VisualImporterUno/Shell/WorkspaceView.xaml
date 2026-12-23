@@ -36,6 +36,12 @@
                         <FontIcon Glyph="&#xE9D9;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <!-- Windows only: the desktop widgets are its own windows (Widgets/WidgetService.cs) -->
+                <NavigationViewItem x:Name="WidgetsItem" x:Uid="Nav_Widgets" Content="Desktop widgets" Tag="Widgets">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE71D;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Uid="Nav_ServiceStatus" Content="Folder scanner" Tag="ServiceStatus" Icon="Sync"/>
                 <NavigationViewItem x:Uid="Nav_Settings" Content="Settings" Tag="Settings" Icon="Setting"/>
                 <NavigationViewItem x:Uid="Nav_FFmpegSettings" Content="Video tools" Tag="FFmpegSettings">

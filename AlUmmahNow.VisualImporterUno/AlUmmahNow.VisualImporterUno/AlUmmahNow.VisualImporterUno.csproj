@@ -79,5 +79,10 @@
     <PackageReference Include="Velopack" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(TargetFramework)' != 'net9.0-desktop'">
+    <PackageReference Include="HarfBuzzSharp" />
+    <PackageReference Include="SkiaSharp" />
+  </ItemGroup>
+
   <Import Project="UnoSkiaTextFix.targets" Condition="'$(TargetFramework)' == 'net9.0-desktop'" />
 </Project>

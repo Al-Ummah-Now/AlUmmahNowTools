@@ -11,7 +11,11 @@ public class Program
     {
         // Velopack's install, update and uninstall hooks run first and may exit (wiki AUN-APP-UPDATES §5.2)
         // and never install a package by themselves: UpdateService checks its signature and hash again first
-        Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
+        Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false)
+            .OnBeforeUninstallFastCallback(_ => { if (OperatingSystem.IsWindows()) Widgets.StartWithWindows.Forget(); })
+            .Run();
+        // Started with Windows for the widgets, and there are none any more: nothing to show, so nothing opens by itself
+        if (args.Contains(Widgets.StartWithWindows.Argument) && Environment.GetEnvironmentVariable("TOOLS_DEMO") != "1" && AlUmmahNow.ToolsCore.Widgets.WidgetBoard.Load(AlUmmahNow.ToolsCore.Widgets.WidgetBoard.DefaultPath).Widgets.Count == 0) return;
         // Review frames in another time zone than the runner's UTC: TOOLS_DEMO_TZ=America.Halifax (a zone id, "." for "/")
         if (Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1" && Environment.GetEnvironmentVariable("TOOLS_DEMO_TZ") is { Length: > 0 } zone)
         {
