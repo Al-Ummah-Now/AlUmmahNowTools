@@ -45,6 +45,12 @@ internal static class WidgetFrames
                 // The other wallpaper behind it: a light picture behind the dark panels, a dark one behind the light ones
                 Save(Over(dark ? day : night, Enum.GetValues<WidgetKind>().Select(k => (Face(k, WidgetSize.Medium, ok), looks)).ToList(), 3), Path.Combine(folder, $"all-medium-{name}-on-the-other-wallpaper.png"));
 
+                // The stars and bands behind the figures: near, and with as much of a wallpaper through them as can be asked for
+                foreach (var size in Enum.GetValues<WidgetSize>()) Save(Near(wall, Face(WidgetKind.Users, size, ok), looks), Path.Combine(folder, $"pattern-near-{size.ToString().ToLowerInvariant()}-{name}.png"));
+                foreach (var (behind, on) in new[] { (night, "dark"), (day, "light") })
+                    foreach (var scale in new[] { 1f, 1.5f })
+                        Save(Over(behind, new[] { WidgetKind.Users, WidgetKind.Attention, WidgetKind.Visits, WidgetKind.Costs }.Select(k => (Face(k, WidgetSize.Medium, ok), looks with { Opacity = WidgetBoard.LeastOpacity / 100f })).ToList(), 2, scale), Path.Combine(folder, $"pattern-seen-through-{scale * 100:0}-{name}-on-{on}.png"));
+
                 WidgetSnapshot Without(WidgetProblem problem) => new(null, null, problem, false);
                 (WidgetKind Kind, WidgetSnapshot Snapshot, string State, WidgetLook Look)[] states =
                 [
@@ -108,6 +114,18 @@ internal static class WidgetFrames
             using var picture = WidgetPainter.Render(widgets[i].Face, widgets[i].Look, scale);
             surface.Canvas.DrawImage(picture, (margin - WidgetPainter.Halo + i % columns * (width + gap)) * scale, (margin - WidgetPainter.Halo + i / columns * (height + gap)) * scale);
         }
+        return surface.Snapshot();
+    }
+
+    /// <summary>A widget's far top corner, five times its size.</summary>
+    private static SKImage Near(SKImage wall, WidgetFace face, WidgetLook look)
+    {
+        const float near = 5;
+        const int part = 190, side = (int)(part * near);
+        using var whole = WidgetPainter.Render(face, look, near);
+        using var surface = SKSurface.Create(new SKImageInfo(side, side, SKColorType.Bgra8888, SKAlphaType.Premul));
+        surface.Canvas.DrawImage(wall, SKRect.Create(1200, 200, part, part), SKRect.Create(side, side), new SKSamplingOptions(SKFilterMode.Linear));
+        surface.Canvas.DrawImage(whole, face.RightToLeft ? 0 : side - whole.Width, 0);
         return surface.Snapshot();
     }
 
