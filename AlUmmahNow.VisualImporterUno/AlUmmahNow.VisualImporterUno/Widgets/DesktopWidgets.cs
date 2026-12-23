@@ -161,6 +161,7 @@ internal sealed class DesktopWidgets : IDisposable
                     _screens = screens;
                     Arrange([.. _windows.Values]);
                     foreach (var piece in _windows.Values) Draw(piece);
+                    _commands.ScreensChanged();
                 });
                 // Windows changed between light and dark, and the app follows it
                 Guarded("the theme", () => { if (_commands.Scene.Dark != _scene.Dark) Match(); });
@@ -333,7 +334,7 @@ internal sealed class DesktopWidgets : IDisposable
     private void Arrange(IReadOnlyCollection<Piece> moved)
     {
         if (_screens.Count == 0 || moved.Count == 0) return;
-        // In the order of the board: a ready layout fills its places in that order
+        // In the order of the board: new ones fill the free places in that order
         var order = _scene.Pieces.Select((p, i) => (p.Kind, i)).ToDictionary(p => p.Kind, p => p.i);
         var pieces = _windows.Values.OrderBy(p => order.GetValueOrDefault(p.Kind, int.MaxValue)).ToList();
         var boxes = WidgetPlacer.Lay(pieces.Select(p => (p.Size, p.Spot, moved.Contains(p) ? (PixelBox?)null : p.Box)).ToList(), _screens, WidgetService.IconsAtRight);
@@ -342,7 +343,7 @@ internal sealed class DesktopWidgets : IDisposable
             (piece.Box, piece.Scale) = (box, WidgetPlacer.ScreenOf(box, _screens).Scale);
             if (!moved.Contains(piece) || (piece.Spot is { } spot && (!piece.Resized || box == WidgetPlacer.Place(spot, piece.Size, _screens)))) continue;
             piece.Spot = WidgetPlacer.SpotOf(box, _screens);
-            _commands.Move(piece.Kind, piece.Spot);
+            _commands.Move(piece.Kind, piece.Spot, byHand: false);
         }
     }
 
@@ -554,7 +555,7 @@ internal sealed class DesktopWidgets : IDisposable
         if (dragged)
         {
             piece.Spot = WidgetPlacer.SpotOf(piece.Box, _screens);
-            _commands.Move(piece.Kind, piece.Spot);
+            _commands.Move(piece.Kind, piece.Spot, byHand: true);
             return;
         }
         if (down.Action == WidgetAction.None || Target(piece) != down) return;
@@ -600,6 +601,13 @@ internal sealed class DesktopWidgets : IDisposable
         menu.Item(T("Remove"), () => _commands.Remove(kind));
     }
 
+    private void PresetItems(Menu menu)
+    {
+        foreach (var preset in WidgetPresets.Ready) menu.Item(Shell.Loc.Get("WidgetPreset_" + preset), () => _commands.Choose(preset), preset == _scene.Preset);
+        menu.Line();
+        menu.Item(Shell.Loc.Get("WidgetPreset_Mine"), () => _commands.Choose(WidgetPreset.Mine), _scene is { Preset: WidgetPreset.Mine, HasMine: true }, _scene.HasMine);
+    }
+
     private void PaceItems(Menu menu)
     {
         foreach (var pace in Enum.GetValues<WidgetPace>()) menu.Item(Shell.Loc.Get("Widgets_Pace_" + pace), () => _commands.SetPace(pace), pace == _scene.Pace);
@@ -616,6 +624,8 @@ internal sealed class DesktopWidgets : IDisposable
     {
         var menu = new Menu();
         menu.Item(T("OpenTools"), () => _commands.OpenTools(widgetsPage: false), main: true);
+        menu.Line();
+        PresetItems(menu.Sub(T("Presets")));
         menu.Line();
         foreach (var piece in _scene.Pieces) PieceItems(menu.Sub(Shell.Loc.Get("Widget_Label_" + piece.Kind)), piece.Kind);
         menu.Line();

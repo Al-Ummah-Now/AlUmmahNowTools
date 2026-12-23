@@ -11,6 +11,9 @@ internal sealed record WidgetScene(
     bool Hidden, bool Locked, bool ClickThrough, bool OnTop)
 {
     public WidgetPace Pace { get; init; } = WidgetBoard.DefaultPace;
+    public WidgetPreset Preset { get; init; } = WidgetPreset.Mine;
+    /// <summary>There is a My layout, on the desktop or kept</summary>
+    public bool HasMine { get; init; }
     /// <summary>This computer's own import queue</summary>
     public LocalImports Imports { get; init; } = LocalImports.None;
     /// <summary>A video's picture by its ID, null until it has come</summary>
@@ -44,7 +47,10 @@ internal interface IWidgetCommands
     WidgetScene Scene { get; }
     /// <param name="page">The admin page, for <see cref="WidgetAction.OpenPage"/></param>
     void Do(WidgetKind kind, WidgetAction action, string? page = null);
-    void Move(WidgetKind kind, WidgetSpot spot);
+    /// <param name="byHand">A person dragged it there; otherwise it was given that place</param>
+    void Move(WidgetKind kind, WidgetSpot spot, bool byHand);
+    void Choose(WidgetPreset preset);
+    void ScreensChanged();
     void Resize(WidgetKind kind, WidgetSize size);
     void SetDays(WidgetKind kind, int days);
     void SetPace(WidgetPace pace);

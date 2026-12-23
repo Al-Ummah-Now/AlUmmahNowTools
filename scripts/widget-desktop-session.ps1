@@ -74,7 +74,7 @@ $task = @{
 }
 Register-ScheduledTask -TaskName widget-desktop @task | Out-Null
 Start-ScheduledTask widget-desktop
-$until = (Get-Date).AddMinutes(18)
+$until = (Get-Date).AddMinutes(28)
 while (-not (Test-Path $done) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 3 }
 Get-Content $log -ErrorAction SilentlyContinue
 Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue

@@ -187,6 +187,28 @@ function Rest-On($window, [int]$x, [int]$y, [bool]$rightToLeft = $false) {
   $at = $(if ($rightToLeft) { $r.Right - 12 - $x } else { $r.Left + 12 + $x })
   [Desk]::Move($at - 4, $r.Top + 12 + $y); Start-Sleep -Milliseconds 300; [Desk]::Move($at, $r.Top + 12 + $y); Start-Sleep -Milliseconds 900
 }
+# None of these stands on another: the panels, without the shadow of 12 around each
+function Apart($boxes, [int]$percent = 100) {
+  $shadow = [int](12 * $percent / 100)
+  $boxes = @($boxes)
+  for ($a = 0; $a -lt $boxes.Count; $a++) { for ($b = $a + 1; $b -lt $boxes.Count; $b++) {
+    if ($boxes[$a].Left + $shadow -lt $boxes[$b].Right - $shadow -and $boxes[$b].Left + $shadow -lt $boxes[$a].Right - $shadow -and $boxes[$a].Top + $shadow -lt $boxes[$b].Bottom - $shadow -and $boxes[$b].Top + $shadow -lt $boxes[$a].Bottom - $shadow) { return $false }
+  } }
+  return $true
+}
+function Places { (Widgets | ForEach-Object { $r = Box $_; "$([Desk]::Title($_).Split(',')[0].Split('،')[0]) $($r.Left),$($r.Top),$($r.Right - $r.Left)" } | Sort-Object) -join '; ' }
+function Menus { @([Desk]::All() | Where-Object { [Desk]::Class($_) -eq '#32768' -and [Desk]::IsWindowVisible($_) }) }
+# The tray icon's menu, with its presets open: the second of its items. Enter opens a submenu in both directions
+function Open-Presets {
+  [Desk]::Move($screen[0] - 260, $screen[1] - 60); Start-Sleep -Milliseconds 300
+  [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B); [void](Wait-For { (Menus).Count -eq 1 } 5); Start-Sleep -Milliseconds 400
+  [System.Windows.Forms.SendKeys]::SendWait('{DOWN 2}{ENTER}'); [void](Wait-For { (Menus).Count -eq 2 } 5); Start-Sleep -Milliseconds 500
+}
+# One of them, counted from the first, which is chosen when it opens: 0 to 5, and 6 is My layout
+function Choose-Preset([int]$at) {
+  Open-Presets
+  [System.Windows.Forms.SendKeys]::SendWait($(if ($at) { "{DOWN $at}{ENTER}" } else { '{ENTER}' })); Start-Sleep -Milliseconds 900
+}
 function Named([string]$start) { Widgets | Where-Object { [Desk]::Title($_).StartsWith($start) } | Select-Object -First 1 }
 # The pointer over nothing
 function Park { $size = [Desk]::Screen(); [Desk]::Move([int]($size[0] * 0.1), [int]($size[1] * 0.85)) }
@@ -245,10 +267,13 @@ Park
 
 try {
  if ($Part -eq 'all') {
-  # ---- The ready layouts on whole desktops, and each theme over the other wallpaper ----
-  foreach ($one in @(
-      @('everything', 12, 'en', 'dark', 'dark'), @('everything', 12, 'ar', 'dark', 'dark'), @('everything', 12, 'en', 'dark', 'light'), @('everything', 12, 'ar', 'dark', 'light'),
-      @('everything', 12, 'en', 'light', 'light'), @('everything', 12, 'ar', 'light', 'light'), @('calm', 4, 'en', 'dark', 'dark'), @('calm', 4, 'ar', 'dark', 'dark'), @('calm', 4, 'en', 'light', 'light'), @('calm', 4, 'ar', 'light', 'light'))) {
+  # ---- Every preset on whole desktops, and each theme over the other wallpaper ----
+  $desktops = foreach ($preset in @('all', 12), @('critical', 5), @('users', 3), @('costs', 2), @('analytics', 4), @('minimal', 2)) {
+    foreach ($look in @('en', 'dark'), @('ar', 'dark'), @('en', 'light')) { , @($preset[0], $preset[1], $look[0], $look[1], $look[1]) }
+  }
+  $desktops += , @('all', 12, 'ar', 'light', 'light')
+  foreach ($look in @('en', 'dark', 'light'), @('ar', 'dark', 'light'), @('en', 'light', 'dark')) { $desktops += , (@('all', 12) + $look) }
+  foreach ($one in $desktops) {
     $layout, $count, $lang, $theme, $wall = $one
     Part "$layout, $lang, $theme, on a $wall wallpaper" {
     Wallpaper $wall
@@ -264,14 +289,12 @@ try {
       $styles = Widgets | ForEach-Object { [Desk]::GetWindowLongW($_, -20) }
       Check 'they are not on the taskbar or in Alt+Tab, and never take the focus' (@($styles | Where-Object { ($_ -band 0x80) -and ($_ -band 0x8000000) -and -not ($_ -band 0x40000) }).Count -eq $count)
       $boxes = @(); foreach ($w in Widgets) { $r = Box $w; $boxes += $r; Note "      $([Desk]::Title($w).Split(',')[0]): $($r.Left),$($r.Top) to $($r.Right),$($r.Bottom)" }
-      # The panels, without the shadow of 12 around each
-      $apart = $true
-      for ($a = 0; $a -lt $boxes.Count; $a++) { for ($b = $a + 1; $b -lt $boxes.Count; $b++) { if ($boxes[$a].Left + 12 -lt $boxes[$b].Right - 12 -and $boxes[$b].Left + 12 -lt $boxes[$a].Right - 12 -and $boxes[$a].Top + 12 -lt $boxes[$b].Bottom - 12 -and $boxes[$b].Top + 12 -lt $boxes[$a].Bottom - 12) { $apart = $false } } }
+      $apart = Apart $boxes
       $left = ($boxes | ForEach-Object { $_.Left } | Measure-Object -Minimum).Minimum; $foot = ($boxes | ForEach-Object { $_.Bottom } | Measure-Object -Maximum).Maximum
       Check 'none stands on another, on the desktop''s icons or under the taskbar' ($apart -and $left -gt 200 -and $foot -le $screen[1] - 40) "apart: $apart, from $left on, down to $foot"
-      Check 'they have words for a screen reader' ([Desk]::Title((Named 'Users')) -like 'Users, All accounts: *K, *') ([Desk]::Title((Named 'Users')))
+      if ($layout -eq 'all') { Check 'they have words for a screen reader' ([Desk]::Title((Named 'Users')) -like 'Users, All accounts: *K, *') ([Desk]::Title((Named 'Users'))) }
     }
-    if ($layout -eq 'everything' -and $theme -eq $wall) {
+    if ($layout -eq 'all' -and $theme -eq $wall) {
       # The exact figures under the pointer
       $rtl = $lang -eq 'ar'
       $names = $(if ($rtl) { @{ costs = 'التكاليف'; visits = 'زيارات الموقع'; cloud = 'استخدام Cloudflare'; videos = 'الأكثر مشاهدة' } } else { @{ costs = 'Costs'; visits = 'Site visits'; cloud = 'Cloudflare usage'; videos = 'Top videos' } })
@@ -283,6 +306,52 @@ try {
     }
     Stop-App
     }
+  }
+
+  # ---- Presets: the first start, the tray's submenu, and the person's own layout beside them ----
+  Part 'presets' {
+  Wallpaper 'dark'
+  $board = Join-Path $env:RUNNER_TEMP 'first.json'
+  Remove-Item $board -ErrorAction SilentlyContinue
+  function Saved { Get-Content $board -Raw | ConvertFrom-Json }
+  Start-App @{ TOOLS_DEMO_WIDGET_BOARD = $board; TOOLS_DEMO_WIDGETS_ON = '' } @()
+  Check 'the first start puts Critical on the desktop' ((Wait-For { (Widgets).Count -eq 5 } 60) -and (Saved).Preset -eq 'Critical') "$((Widgets).Count) widgets, $((Saved).Preset)"
+  Start-Sleep -Seconds 2
+  Shoot 'first-start-en-dark'
+  foreach ($window in Main-Windows) { [void][Desk]::PostMessageW($window, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) }
+  Start-Sleep -Seconds 2
+  Open-Presets
+  Check 'the tray menu has the presets in a submenu' ((Menus).Count -eq 2) "$((Menus).Count) menus"
+  Shoot 'tray-presets-en-dark'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}'); Start-Sleep -Milliseconds 600
+  # Moved by a person: the preset becomes My layout
+  $r = Box (Named 'Jobs'); $x = $r.Left + 205; $y = $r.Top + 122
+  [Desk]::Move($x, $y); [Desk]::Down($x, $y)
+  for ($i = 1; $i -le 20; $i++) { [Desk]::Move($x - 30 * $i, $y + 15 * $i); Start-Sleep -Milliseconds 25 }
+  [Desk]::Up($x - 600, $y + 300); Start-Sleep -Milliseconds 900
+  Park
+  $mine = Places
+  Check 'moving a widget makes it My layout' ((Saved).Preset -eq 'Mine' -and (Box (Named 'Jobs')).Left -lt $r.Left - 500) "$((Saved).Preset); $mine"
+  Choose-Preset 5
+  Check 'Minimal, chosen in the tray, has two widgets' ((Wait-For { (Widgets).Count -eq 2 } 10) -and (Saved).Preset -eq 'Minimal') "$((Widgets).Count) widgets, $((Saved).Preset)"
+  Choose-Preset 6
+  Check 'My layout, chosen again, is as it was left' ((Wait-For { (Widgets).Count -eq 5 } 10) -and (Places) -eq $mine) (Places)
+  Open-Presets
+  Shoot 'tray-presets-my-layout-en-dark'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}'); Start-Sleep -Milliseconds 600
+  Choose-Preset 2
+  [void](Wait-For { (Widgets).Count -eq 3 } 10)
+  $users = Places
+  Stop-App
+  # How often they update, set while it is closed, is not a preset's to change
+  $saved = Saved; $saved.Pace = 'Manual'; Set-Content $board ($saved | ConvertTo-Json -Depth 9)
+  Start-App @{ TOOLS_DEMO_WIDGET_BOARD = $board }
+  Check 'after a restart the preset is the same' ((Wait-For { (Widgets).Count -eq 3 } 60) -and (Places) -eq $users -and (Saved).Preset -eq 'Users') "$((Saved).Preset); $(Places)"
+  Start-Sleep -Seconds 2
+  Choose-Preset 6
+  Check 'and My layout is still beside it' ((Wait-For { (Widgets).Count -eq 5 } 10) -and (Places) -eq $mine) (Places)
+  Check 'a preset leaves how often they update alone' ((Saved).Pace -eq 'Manual') "$((Saved).Pace)"
+  Stop-App
   }
 
   # ---- Behind the other windows, and Show desktop ----
@@ -373,15 +442,20 @@ try {
 
   # ---- With the main window: closing it leaves them, the tray brings it back ----
   Part 'the main window' {
-  Start-App @{ TOOLS_DEMO_PAGE = 'widgets' } @()
-  $open = Wait-For { (Main-Windows).Count -gt 0 -and (Widgets).Count -eq 3 } 60
+  Start-App @{ TOOLS_DEMO_PAGE = 'widgets'; TOOLS_DEMO_WIDGETS_ON = 'critical' } @()
+  $open = Wait-For { (Main-Windows).Count -gt 0 -and (Widgets).Count -eq 5 } 60
   Check 'started by a person, the window opens with the widgets' $open
   Start-Sleep -Seconds 4
   $main = (Main-Windows)[0]
-  [void][Desk]::SetWindowPos($main, [IntPtr]::Zero, 420, 130, 1400, 1080, 0); Start-Sleep -Seconds 2
+  [void][Desk]::SetWindowPos($main, [IntPtr]::Zero, 420, 130, 1416, 1119, 0); Start-Sleep -Seconds 2
   Shoot 'tools-widgets-page-en-dark'
+  # Its Use button under Minimal
+  $r = Box $main; $x = $r.Left + 8 + 780; $y = $r.Top + 31 + 672
+  [void][Desk]::SetForegroundWindow($main); [Desk]::Move($x, $y); Start-Sleep -Milliseconds 400; [Desk]::Down($x, $y); Start-Sleep -Milliseconds 80; [Desk]::Up($x, $y)
+  Check 'a preset chosen on the page is on the desktop' (Wait-For { (Widgets).Count -eq 2 } 10) "$((Widgets).Count) widgets"
+  Start-Sleep -Seconds 1; Shoot 'tools-widgets-page-minimal-en-dark'
   [void][Desk]::PostMessageW($main, 0x10, [IntPtr]::Zero, [IntPtr]::Zero); Start-Sleep -Seconds 3
-  Check 'closing the main window leaves the widgets and the app' (-not $script:app.HasExited -and (Widgets).Count -eq 3 -and -not [Desk]::IsWindowVisible($main)) "ended: $($script:app.HasExited), widgets: $((Widgets).Count), window: $([Desk]::IsWindowVisible($main))"
+  Check 'closing the main window leaves the widgets and the app' (-not $script:app.HasExited -and (Widgets).Count -eq 2 -and -not [Desk]::IsWindowVisible($main)) "ended: $($script:app.HasExited), widgets: $((Widgets).Count), window: $([Desk]::IsWindowVisible($main))"
   Shoot 'main-window-closed-en-dark'
   if (-not $script:app.HasExited) {
     [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x400)
@@ -410,14 +484,18 @@ try {
 
   # ---- Arabic: the page beside its widgets, and the menu ----
   Part 'Arabic' {
-  Start-App @{ TOOLS_DEMO_PAGE = 'widgets'; TOOLS_DEMO_LANG = 'ar' } @()
-  [void](Wait-For { (Main-Windows).Count -gt 0 -and (Widgets).Count -eq 3 } 60); Start-Sleep -Seconds 4
-  [void][Desk]::SetWindowPos((Main-Windows)[0], [IntPtr]::Zero, 420, 130, 1400, 1080, 0); Start-Sleep -Seconds 2
+  Start-App @{ TOOLS_DEMO_PAGE = 'widgets'; TOOLS_DEMO_LANG = 'ar'; TOOLS_DEMO_WIDGETS_ON = 'critical' } @()
+  [void](Wait-For { (Main-Windows).Count -gt 0 -and (Widgets).Count -eq 5 } 60); Start-Sleep -Seconds 4
+  [void][Desk]::SetWindowPos((Main-Windows)[0], [IntPtr]::Zero, 420, 130, 1416, 1119, 0); Start-Sleep -Seconds 2
   Shoot 'tools-widgets-page-ar-dark'
-  $r = Box (Named 'المستخدمون')
+  $r = Box (Named 'المهام')
   [Desk]::Move($r.Left + 240, $r.Top + 122); Start-Sleep -Milliseconds 500
   [Desk]::Right($r.Left + 240, $r.Top + 122); Start-Sleep -Seconds 1
   Shoot 'menu-ar-dark'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Milliseconds 600
+  Open-Presets
+  Shoot 'tray-presets-ar-dark'
+  [System.Windows.Forms.SendKeys]::SendWait('{ESC}{ESC}'); Start-Sleep -Milliseconds 600
   Stop-App
   $env:TOOLS_DEMO_PAGE = $null
   }
@@ -455,9 +533,7 @@ try {
     # The panel and its shadow: 464 + 24 effective pixels wide
     $right = @($boxes | Where-Object { [math]::Abs(($_.Right - $_.Left) - 488 * $percent / 100) -le 2 }).Count
     Check "at $percent% they grow with it and stay on the screen" ($right -eq 3 -and @($boxes | Where-Object { $_.Right -gt $screen[0] -or $_.Left -lt 0 -or $_.Bottom -gt $screen[1] }).Count -eq 0) (($boxes | ForEach-Object { "$($_.Left),$($_.Top) $($_.Right - $_.Left)x$($_.Bottom - $_.Top)" }) -join '; ')
-    $apart = $true
-    foreach ($a in $boxes) { foreach ($b in $boxes) { if ("$($a.Left),$($a.Top)" -ne "$($b.Left),$($b.Top)" -and $a.Left + 30 -lt $b.Right - 30 -and $b.Left + 30 -lt $a.Right - 30 -and $a.Top + 30 -lt $b.Bottom - 30 -and $b.Top + 30 -lt $a.Bottom - 30) { $apart = $false } } }
-    Check "at $percent% none stands on another" ($apart -and @($boxes | ForEach-Object { "$($_.Left),$($_.Top)" } | Select-Object -Unique).Count -eq 3)
+    Check "at $percent% none stands on another" (Apart $boxes $percent)
     Shoot "scaling-$percent-en-dark"
   }
   if ([Desk]::Scale(100) -eq 0) {
@@ -466,6 +542,31 @@ try {
     Check 'back at 100% each is where it was' ($after -eq $first) "$first, then $after"
   }
   Stop-App
+  }
+
+  # ---- A preset while the scaling changes: it stays, laid out again for the room there is ----
+  foreach ($one in @('all', 12), @('critical', 5)) {
+    $preset, $whole = $one
+    Part "scaling, $preset" {
+    if ([Desk]::Scale(125) -ne 0) { Note 'SKIP  scaling is not possible here'; return }
+    [void][Desk]::Scale(100); Start-Sleep -Seconds 2
+    Start-App @{ TOOLS_DEMO_WIDGETS_ON = $preset }
+    [void](Wait-For { (Widgets).Count -eq $whole } 60); Start-Sleep -Seconds 2
+    $first = Places
+    Shoot "scaling-$preset-100-en-dark"
+    foreach ($percent in 125, 150, 175) {
+      if ([Desk]::Scale($percent) -ne 0) { Note "SKIP  scaling to $percent% is not possible on this runner"; continue }
+      Start-Sleep -Seconds 4
+      $boxes = @(Widgets | ForEach-Object { Box $_ })
+      $inside = @($boxes | Where-Object { $_.Left -ge 0 -and $_.Top -ge 0 -and $_.Right -le $screen[0] -and $_.Bottom -le $screen[1] - 40 * $percent / 100 }).Count
+      # Critical always has room for all of its own here; All leaves out the least important ones when it must
+      Check "$preset at $percent%: $($boxes.Count) of $whole, inside the screen and apart" ($inside -eq $boxes.Count -and (Apart $boxes $percent) -and $boxes.Count -ge $(if ($preset -eq 'all' -and $percent -gt 125) { 6 } else { $whole })) (Places)
+      Shoot "scaling-$preset-$percent-en-dark"
+    }
+    [void][Desk]::Scale(100); Start-Sleep -Seconds 4
+    Check "$preset back at 100% is whole again, each where it was" ((Places) -eq $first) (Places)
+    Stop-App
+    }
   }
 } finally {
   Stop-App

@@ -7,7 +7,7 @@ namespace AlUmmahNow.VisualImporterUno.Widgets;
 
 /// <summary>
 /// Review pictures of the widgets without a desktop (<c>TOOLS_DEMO=1 TOOLS_WIDGET_FRAMES=folder</c>): every widget, size and
-/// state in both languages and themes, exact figures under the pointer, the ready layouts on a whole screen, and the two
+/// state in both languages and themes, exact figures under the pointer, the presets on a whole screen and on smaller ones, and the two
 /// wallpapers themselves. The wallpapers and the videos' pictures are drawn here, so they are ours to publish.
 /// </summary>
 internal static class WidgetFrames
@@ -75,7 +75,16 @@ internal static class WidgetFrames
                 ];
                 Sheet("hover-large", hovers.Select(h => (Face(h.Kind, WidgetSize.Large, ok), looks with { Hover = h.Hover, Tools = true })), 4);
                 Sheet("hover-medium", hovers.Select(h => (Face(h.Kind, WidgetSize.Medium, ok), looks with { Hover = h.Hover, Tools = true })), 4);
-                foreach (var layout in Enum.GetValues<WidgetLayout>()) Save(WidgetScreenPicture.Draw(wall, layout, k => Face(k.Kind, k.Size, ok), looks), Path.Combine(folder, $"drawn-{layout.ToString().ToLowerInvariant()}-{name}.png"));
+                void Screen(WidgetPreset preset, ScreenArea screen, string on, bool iconsAtRight = false) =>
+                    Save(WidgetScreenPicture.Draw(wall, WidgetPresets.On(preset, screen, iconsAtRight), screen, k => Face(k.Kind, k.Size, ok), looks, screen.Work.Width), Path.Combine(folder, $"preset-{preset.ToString().ToLowerInvariant()}{on}-{name}.png"));
+                foreach (var preset in WidgetPresets.Ready) Screen(preset, WidgetScreenPicture.Usual, "");
+                // A Windows in Arabic has its icons on the right, and the widgets begin at the left
+                if (language == "ar" && dark) foreach (var preset in WidgetPresets.Ready) Screen(preset, WidgetScreenPicture.Usual, "-on-a-windows-in-arabic", iconsAtRight: true);
+                if (language != "en" || !dark) continue;
+                // Smaller screens and higher scaling, less a taskbar of 48
+                foreach (var preset in new[] { WidgetPreset.All, WidgetPreset.Critical })
+                    foreach (var (width, height, percent) in new[] { (2560, 1440, 150), (2560, 1440, 200), (1920, 1080, 100), (1920, 1080, 125), (1920, 1080, 150) })
+                        Screen(preset, new ScreenArea("", new PixelBox(0, 0, width, height - 48 * percent / 100), percent / 100d, true), $"-on-{width}x{height}-at-{percent}");
             }
         }
     }

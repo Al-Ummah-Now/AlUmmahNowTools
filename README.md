@@ -78,7 +78,20 @@ The **Desktop widgets** page puts live widgets on the Windows desktop. There are
 - **Who comes and what they watch**: users, site visits, playback, most viewed videos, content, newsletter.
 - **What it costs**: costs (the Costs page's Estimate, Measured and Final labels) and Cloudflare usage against what the plan includes.
 
-Two ready layouts, Calm and Everything, fill the screen in one press, and Undo brings back what was there. Users, visits, playback, top videos, content and newsletter show 7, 30 or 90 days. Resting the pointer on a bar, a point or a line shows its exact figures. They stand on the wallpaper behind the other windows, stay on after **Show desktop** (Win+D), and are not on the taskbar or in Alt+Tab. Drag one to move it: it snaps to the screen's edges and to the others (hold Ctrl to place it freely). Size, place, period and monitor are kept in `widgets.json` beside the preferences. The page and the tray icon have the background's opacity, lock, click-through while locked, keep on top, and **Start with Windows** (off by default). While a widget is on, closing the main window leaves the widgets running; the tray icon (Windows may keep it under the small arrow by the clock) opens, hides, refreshes and quits.
+**Presets** decide what is on the desktop, with an arrangement for the screen that is there. They are on the page, each with a picture, and in the tray icon's menu:
+
+| Preset | Widgets |
+| --- | --- |
+| All | all twelve |
+| Critical | needs attention, site health, costs, jobs, live now |
+| Users | users, newsletter, site visits |
+| Costs | costs, Cloudflare usage |
+| Analytics | site visits, playback, content, top videos |
+| Minimal | needs attention and site health, both small |
+
+Moving, resizing, adding or removing a widget makes the arrangement **My layout**. It is kept while a preset is on, and is one press away. Where the screen is too small for a preset, its widgets get smaller first, and then the least important are left out until there is room; the page says how many fit. A change of monitor or scaling keeps the preset and lays it out again. The first start with an admin signed in puts Critical on the desktop, once: it says what needs somebody. A preset never changes how often the widgets update, and only those on the desktop are asked for.
+
+Users, visits, playback, top videos, content and newsletter show 7, 30 or 90 days. Resting the pointer on a bar, a point or a line shows its exact figures. They stand on the wallpaper behind the other windows, stay on after **Show desktop** (Win+D), and are not on the taskbar or in Alt+Tab. Drag one to move it: it snaps to the screen's edges and to the others (hold Ctrl to place it freely). Size, place, period and monitor are kept in `widgets.json` beside the preferences. The page and the tray icon have the background's opacity, lock, click-through while locked, keep on top, and **Start with Windows** (off by default). While a widget is on, closing the main window leaves the widgets running; the tray icon (Windows may keep it under the small arrow by the clock) opens, hides, refreshes and quits.
 
 All of them share one request, admin-api `GET /api/widgets/summary` (AlUmmahNow #2724, and #2726 for the nine newer widgets), which names only the widgets that are on. **Settings → Update widgets** says how often: near real time (about once a minute), every 5, 15 (the default), 30 or 60 minutes, or only on Refresh. A part the server itself reads less often is not asked for sooner, and each widget shows when its figures are from. Nothing is asked for while the computer is locked or asleep, the screen is off, or other windows cover them all. Each part follows the account's own permissions. Figures are kept in memory only, are dropped at sign-out, and are never logged.
 
@@ -86,7 +99,7 @@ All of them share one request, admin-api `GET /api/widgets/summary` (AlUmmahNow 
 - `Widgets/WidgetFaces*.cs` word the figures, `Widgets/FaceLayout.cs` says where each part stands (for the drawing and the pointer), `Widgets/WidgetPainter.cs` draws them (the desktop, the page's previews and the review pictures are the same drawing), `Widgets/DesktopWidgets.cs` holds the Windows windows and the tray icon.
 - The page is hidden on macOS and Linux, except in the demo mode.
 
-Screenshots: `TOOLS_DEMO=1 TOOLS_DEMO_PAGE=widgets TOOLS_DEMO_WIDGETS_ON=calm|everything|small|medium|large|medium:users,costs`, with `TOOLS_DEMO_WIDGETS=ok|over|quiet|empty|forbidden|failed|missing|offline|loading`; the choice in Settings: `TOOLS_DEMO_PAGE=settings TOOLS_DEMO_SETTINGS=widgets|widgets-open`. `TOOLS_DEMO=1 TOOLS_WIDGET_FRAMES=<folder>` writes every widget, size and state as pictures and ends. On a real Windows desktop at 2560 × 1440, with checks of how they behave there: `gh workflow run review-frames.yml --ref <branch> -f windows_widgets=true`.
+Screenshots: `TOOLS_DEMO=1 TOOLS_DEMO_PAGE=widgets TOOLS_DEMO_WIDGETS_ON=all|critical|users|costs|analytics|minimal|small|medium|large|medium:users,costs`, with `TOOLS_DEMO_WIDGETS=ok|over|quiet|empty|forbidden|failed|missing|offline|loading`; the choice in Settings: `TOOLS_DEMO_PAGE=settings TOOLS_DEMO_SETTINGS=widgets|widgets-open`. `TOOLS_DEMO=1 TOOLS_WIDGET_FRAMES=<folder>` writes every widget, size and state as pictures and ends. On a real Windows desktop at 2560 × 1440, with checks of how they behave there: `gh workflow run review-frames.yml --ref <branch> -f windows_widgets=true`.
 
 ## ??? Architecture
 

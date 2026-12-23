@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AlUmmahNow.VisualImporterUno.Views.PresetCard"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel Spacing="10">
+        <!-- The ring is there for all and seen on the one in use, so nothing moves when another is chosen -->
+        <Border x:Name="Ring" BorderThickness="2" CornerRadius="12" Padding="2">
+            <Border CornerRadius="9" Background="{ThemeResource FanousBackgroundBrush}">
+                <!-- Not mirrored: the desktop itself is not -->
+                <Image x:Name="Picture" Stretch="Uniform" MaxHeight="300" FlowDirection="LeftToRight" />
+            </Border>
+        </Border>
+        <Grid ColumnSpacing="12" MinHeight="40">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Title" Style="{StaticResource ToolsCardTitle}" FontSize="18" VerticalAlignment="Center" />
+            <Button x:Name="UseButton" Grid.Column="1" Style="{StaticResource ToolsSecondaryButton}" Click="Use_Click" />
+        </Grid>
+        <TextBlock x:Name="Contents" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" />
+        <TextBlock x:Name="Room" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="Collapsed" />
+    </StackPanel>
+</UserControl>

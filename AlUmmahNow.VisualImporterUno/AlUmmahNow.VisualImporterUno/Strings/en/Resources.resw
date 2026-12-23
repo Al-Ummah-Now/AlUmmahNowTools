@@ -5372,36 +5372,6 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Widgets_Group_Money" xml:space="preserve">
     <value>Content and costs</value>
   </data>
-  <data name="Widgets_StartTitle" xml:space="preserve">
-    <value>Start with a layout</value>
-  </data>
-  <data name="Widgets_StartHint" xml:space="preserve">
-    <value>It fits your screen and takes the place of what is there now. You can change everything after.</value>
-  </data>
-  <data name="Widgets_Layout_Calm" xml:space="preserve">
-    <value>Calm</value>
-  </data>
-  <data name="Widgets_Layout_CalmAbout" xml:space="preserve">
-    <value>Needs attention, users, visits and costs in one column.</value>
-  </data>
-  <data name="Widgets_Layout_Everything" xml:space="preserve">
-    <value>Everything</value>
-  </data>
-  <data name="Widgets_Layout_EverythingAbout" xml:space="preserve">
-    <value>All twelve, with the details, in four columns.</value>
-  </data>
-  <data name="Widgets_Layout_Use" xml:space="preserve">
-    <value>Use this</value>
-  </data>
-  <data name="Widgets_Layout_UseName" xml:space="preserve">
-    <value>Use the layout {0}</value>
-  </data>
-  <data name="Widgets_Layout_Done" xml:space="preserve">
-    <value>The layout is on your desktop.</value>
-  </data>
-  <data name="Widgets_Layout_Undo" xml:space="preserve">
-    <value>Undo</value>
-  </data>
   <data name="Widgets_PeriodLabel" xml:space="preserve">
     <value>Period</value>
   </data>
@@ -5467,5 +5437,68 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Widget_Forecast" xml:space="preserve">
     <value>{0} by month end</value>
+  </data>
+  <data name="WidgetPreset_All" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="WidgetPreset_Critical" xml:space="preserve">
+    <value>Critical</value>
+  </data>
+  <data name="WidgetPreset_Users" xml:space="preserve">
+    <value>Users</value>
+  </data>
+  <data name="WidgetPreset_Costs" xml:space="preserve">
+    <value>Costs</value>
+  </data>
+  <data name="WidgetPreset_Analytics" xml:space="preserve">
+    <value>Analytics</value>
+  </data>
+  <data name="WidgetPreset_Minimal" xml:space="preserve">
+    <value>Minimal</value>
+  </data>
+  <data name="WidgetPreset_Mine" xml:space="preserve">
+    <value>My layout</value>
+  </data>
+  <data name="WidgetMenu_Presets" xml:space="preserve">
+    <value>Presets</value>
+  </data>
+  <data name="Widgets_Presets_Title" xml:space="preserve">
+    <value>Presets</value>
+  </data>
+  <data name="Widgets_Presets_Hint" xml:space="preserve">
+    <value>What is on your desktop, arranged for your screen. Move, resize, add or remove a widget and the result is kept as My layout.</value>
+  </data>
+  <data name="Widgets_Presets_Use" xml:space="preserve">
+    <value>Use</value>
+  </data>
+  <data name="Widgets_Presets_UseName" xml:space="preserve">
+    <value>Use the preset {0}</value>
+  </data>
+  <data name="Widgets_Presets_InUse" xml:space="preserve">
+    <value>In use</value>
+  </data>
+  <data name="Widgets_Presets_InUseName" xml:space="preserve">
+    <value>{0}, in use</value>
+  </data>
+  <data name="Widgets_Presets_AllHas" xml:space="preserve">
+    <value>Every widget there is.</value>
+  </data>
+  <data name="Widgets_Presets_NoneYet" xml:space="preserve">
+    <value>Change any preset by hand and it is kept here.</value>
+  </data>
+  <data name="Widgets_Presets_Room" xml:space="preserve">
+    <value>This screen has room for {0} of {1}.</value>
+  </data>
+  <data name="Widgets_Presets_Replaced" xml:space="preserve">
+    <value>This is now My layout, in place of your earlier one.</value>
+  </data>
+  <data name="Widgets_Presets_Undo" xml:space="preserve">
+    <value>Undo</value>
+  </data>
+  <data name="WidgetTray_First_Title" xml:space="preserve">
+    <value>Widgets are on your desktop</value>
+  </data>
+  <data name="WidgetTray_First_Body" xml:space="preserve">
+    <value>Right-click this icon to choose another preset or hide them.</value>
   </data>
 </root>

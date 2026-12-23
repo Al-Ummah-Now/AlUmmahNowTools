@@ -15,8 +15,7 @@ public sealed partial class WidgetsPage : Page
     private readonly List<WidgetCard> _cards = [];
     private readonly List<(ToggleSwitch Switch, Func<WidgetBoard, bool> Value, Func<WidgetBoard, bool> Enabled)> _switches = [];
     private readonly Button _placeAgain;
-    private readonly Dictionary<WidgetLayout, Image> _screens = [];
-    private object? _drawn;
+    private readonly List<PresetCard> _presets = [];
     private static readonly (string Title, WidgetKind[] Kinds)[] Sorted =
     [
         ("Watch", [WidgetKind.Attention, WidgetKind.Health, WidgetKind.Live, WidgetKind.Jobs]),
@@ -30,12 +29,17 @@ public sealed partial class WidgetsPage : Page
     {
         _widgets = WidgetService.Current ?? throw new InvalidOperationException("The widgets have not started");
         InitializeComponent();
-        StartTitle.Text = Loc.Get("Widgets_StartTitle");
-        StartHint.Text = Loc.KeepLastWords(Loc.Get("Widgets_StartHint"));
-        AppliedText.Text = Loc.Get("Widgets_Layout_Done");
-        UndoButton.Content = Loc.Get("Widgets_Layout_Undo");
-        foreach (var layout in Enum.GetValues<WidgetLayout>()) Layouts.Children.Add(LayoutChoice(layout));
-        InColumns(Layouts);
+        StartTitle.Text = Loc.Get("Widgets_Presets_Title");
+        StartHint.Text = Loc.KeepLastWords(Loc.Get("Widgets_Presets_Hint"));
+        AppliedText.Text = Loc.Get("Widgets_Presets_Replaced");
+        UndoButton.Content = Loc.Get("Widgets_Presets_Undo");
+        foreach (var preset in WidgetPresets.Ready.Append(WidgetPreset.Mine))
+        {
+            var card = new PresetCard(_widgets, preset);
+            _presets.Add(card);
+            Presets.Children.Add(card);
+        }
+        InColumns(Presets, 520, 800, 1040);
         foreach (var (title, kinds) in Sorted)
         {
             Groups.Children.Add(new TextBlock { Text = Loc.Get("Widgets_Group_" + title), Style = (Style)Application.Current.Resources["ToolsCardTitle"], Margin = new Thickness(0, 8, 0, 0) });
@@ -46,7 +50,7 @@ public sealed partial class WidgetsPage : Page
                 _cards.Add(card);
                 group.Children.Add(card);
             }
-            InColumns(group);
+            InColumns(group, 800);
             Groups.Children.Add(group);
         }
         PaceLabel.Text = Loc.Get("Widgets_PaceTitle");
@@ -93,7 +97,7 @@ public sealed partial class WidgetsPage : Page
             var scene = _widgets.Scene;
             var dark = ActualTheme == ElementTheme.Dark;
             foreach (var card in _cards) card.Show(scene, dark);
-            Screens(scene, dark);
+            ShowPresets(scene, dark);
             Applied.Visibility = _widgets.CanUndo ? Visibility.Visible : Visibility.Collapsed;
             PaceNow.Text = Loc.Get("Widgets_Pace_" + scene.Pace);
             _widgets.Read(board =>
@@ -101,7 +105,8 @@ public sealed partial class WidgetsPage : Page
                 PanelOpacity.Value = board.Opacity;
                 OpacityValue.Text = Loc.Percent(board.Opacity);
                 foreach (var (toggle, value, enabled) in _switches) (toggle.IsOn, toggle.IsEnabled) = (value(board), enabled(board));
-                _placeAgain.IsEnabled = board.Widgets.Count > 0;
+                // A preset already has everything at its place
+                _placeAgain.IsEnabled = board is { Preset: WidgetPreset.Mine, Widgets.Count: > 0 };
                 return 0;
             });
         }
@@ -111,46 +116,14 @@ public sealed partial class WidgetsPage : Page
         }
     }
 
-    // ---- Ready layouts ----
-
-    private StackPanel LayoutChoice(WidgetLayout layout)
+    private void ShowPresets(WidgetScene scene, bool dark)
     {
-        var resources = Application.Current.Resources;
-        var picture = _screens[layout] = new Image { Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, FlowDirection = FlowDirection.LeftToRight };
-        var name = Loc.Get("Widgets_Layout_" + layout);
-        AutomationProperties.SetName(picture, name);
-        var use = new Button { Content = Loc.Get("Widgets_Layout_Use"), Style = (Style)resources["ToolsPrimaryButton"] };
-        AutomationProperties.SetName(use, Loc.Format("Widgets_Layout_UseName", name));
-        use.Click += (_, _) => _widgets.Apply(layout);
-        return new StackPanel
-        {
-            Spacing = 10,
-            Children =
-            {
-                new Border { CornerRadius = new CornerRadius(10), Child = picture },
-                new StackPanel { Spacing = 2, Children = { new TextBlock { Text = name, Style = (Style)resources["ToolsCardTitle"], FontSize = 18 }, new TextBlock { Text = Loc.KeepLastWords(Loc.Get($"Widgets_Layout_{layout}About")), Style = (Style)resources["ToolsBody"] } } },
-                use,
-            },
-        };
+        var screen = WidgetService.MainScreen();
+        foreach (var card in _presets) card.Show(scene, screen, dark);
     }
 
-    private void Screens(WidgetScene scene, bool dark)
-    {
-        var drawn = (scene.Snapshot with { Refreshing = false }, scene.PicturesCome, scene.Opacity, scene.Environment, dark);
-        if (drawn.Equals(_drawn)) return;
-        _drawn = drawn;
-        var now = DateTimeOffset.Now;
-        // Half the width of the page at 200%
-        const float scale = 0.4f;
-        foreach (var (layout, image) in _screens)
-        {
-            using var picture = WidgetScreenPicture.Draw(WidgetCard.Wall(dark), layout, e => scene.Face(e.Kind, e.Size, now), new WidgetLook(dark, scene.Opacity, Pictures: scene.Pictures), scale);
-            image.Source = WidgetCard.Bitmap(picture);
-        }
-    }
-
-    /// <summary>Two beside each other where there is room, of the same height; otherwise one under the other.</summary>
-    private static void InColumns(Grid grid)
+    /// <summary>One under the other, and one more beside each other from each of these widths on, of the same height.</summary>
+    private static void InColumns(Grid grid, params double[] from)
     {
         void Lay(int columns)
         {
@@ -166,7 +139,7 @@ public sealed partial class WidgetsPage : Page
             }
         }
         Lay(1);
-        grid.SizeChanged += (_, e) => Lay(e.NewSize.Width >= 800 ? 2 : 1);
+        grid.SizeChanged += (_, e) => Lay(1 + from.Count(width => e.NewSize.Width >= width));
     }
 
     private void Undo_Click(object sender, RoutedEventArgs e) => _widgets.Undo();
