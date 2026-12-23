@@ -4473,7 +4473,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Right-click one for its size, a refresh or its admin page. Double-click opens that page.</value>
   </data>
   <data name="Widgets_Tip3" xml:space="preserve">
-    <value>Closing Tools leaves them on. Quit from the icon beside the clock.</value>
+    <value>Closing Tools leaves them on. To quit, right-click its icon beside the clock; Windows may keep it under the small arrow there.</value>
   </data>
   <data name="WidgetMenu_Refresh" xml:space="preserve">
     <value>Refresh</value>

@@ -55,6 +55,26 @@ public static class Desk
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr w, string l, uint flags, uint wait, out IntPtr result);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfoW(uint action, uint param, string value, uint flags);
 
+    [StructLayout(LayoutKind.Sequential)] struct IconId { public int Size; public IntPtr Window; public uint Id; public Guid Guid; }
+    [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref IconId id, out Rect rect);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr window);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr window, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+
+    /// 0 is found and 1 is found under the arrow; anything else is an error
+    public static bool TrayIcon(IntPtr window, uint number)
+    {
+        var id = new IconId { Size = Marshal.SizeOf(typeof(IconId)), Window = window, Id = number };
+        Rect rect; var answer = Shell_NotifyIconGetRect(ref id, out rect);
+        return answer == 0 || answer == 1;
+    }
+    public static int Brightness(int x, int y)
+    {
+        ThisThreadPhysical();
+        var dc = GetDC(IntPtr.Zero); var c = GetPixel(dc, x, y); ReleaseDC(IntPtr.Zero, dc);
+        return (int)((c & 255) + (c >> 8 & 255) + (c >> 16 & 255)) / 3;
+    }
+
     // The scaling of a display, as Settings changes it: two undocumented kinds of a documented call
     [StructLayout(LayoutKind.Sequential)] struct Scaling { public int Type, Size; public uint Low; public int High; public uint Id; public int A, B, C; }
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
@@ -302,9 +322,12 @@ try {
 
   # ---- The tray, and quitting from it ----
   Part 'the tray' {
+  Check 'its icon is in the tray' ([Desk]::TrayIcon((Hub), 1))
   [Desk]::Move($screen[0] - 260, $screen[1] - 60); Start-Sleep -Milliseconds 300
   [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B); Start-Sleep -Seconds 1
   Shoot 'tray-menu-en-dark'
+  $r = Box ([Desk]::All() | Where-Object { [Desk]::Class($_) -eq '#32768' -and [Desk]::IsWindowVisible($_) } | Select-Object -First 1)
+  Check 'the menu is dark on a dark Windows' ([Desk]::Brightness($r.Right - 12, $r.Top + 12) -lt 90) "$([Desk]::Brightness($r.Right - 12, $r.Top + 12)) of 255"
   [System.Windows.Forms.SendKeys]::SendWait('{UP}{ENTER}')
   $ended = Wait-For { $script:app.HasExited } 20
   Check 'Quit in the tray menu ends the app and takes the widgets away' ($ended -and (Widgets).Count -eq 0)
@@ -327,6 +350,20 @@ try {
     [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x400)
     Check 'the tray icon brings the window back' (Wait-For { [Desk]::IsWindowVisible($main) } 10)
   }
+  Stop-App
+  $env:TOOLS_DEMO_PAGE = $null
+  }
+
+  # ---- Arabic: the page beside its widgets, and the menu ----
+  Part 'Arabic' {
+  Start-App @{ TOOLS_DEMO_PAGE = 'widgets'; TOOLS_DEMO_LANG = 'ar' } @()
+  [void](Wait-For { (Main-Windows).Count -gt 0 -and (Widgets).Count -eq 3 } 60); Start-Sleep -Seconds 4
+  [void][Desk]::SetWindowPos((Main-Windows)[0], [IntPtr]::Zero, 420, 130, 1400, 1080, 0); Start-Sleep -Seconds 2
+  Shoot 'tools-widgets-page-ar-dark'
+  $r = Box (Named 'المستخدمون')
+  [Desk]::Move($r.Left + 240, $r.Top + 122); Start-Sleep -Milliseconds 500
+  [Desk]::Right($r.Left + 240, $r.Top + 122); Start-Sleep -Seconds 1
+  Shoot 'menu-ar-dark'
   Stop-App
   $env:TOOLS_DEMO_PAGE = $null
   }

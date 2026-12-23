@@ -147,6 +147,9 @@ internal static class Win32
     [DllImport("user32.dll")] public static extern bool EnumDisplayMonitors(nint dc, nint clip, MonitorProc proc, nint data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
     [DllImport("shcore.dll")] public static extern int GetDpiForMonitor(nint monitor, int type, out uint x, out uint y);
+    // Known by their numbers only: a menu follows Windows' light or dark once its program says it may (1: allowed)
+    [DllImport("uxtheme.dll", EntryPoint = "#135")] public static extern int SetPreferredAppMode(int mode);
+    [DllImport("uxtheme.dll", EntryPoint = "#136")] public static extern void FlushMenuThemes();
     [DllImport("user32.dll")] public static extern nint SetThreadDpiAwarenessContext(nint context);
     [DllImport("user32.dll")] public static extern nint CreatePopupMenu();
     [DllImport("user32.dll")] public static extern bool DestroyMenu(nint menu);
