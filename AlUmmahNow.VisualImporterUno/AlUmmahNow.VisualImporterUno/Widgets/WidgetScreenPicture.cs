@@ -3,23 +3,30 @@ using SkiaSharp;
 
 namespace AlUmmahNow.VisualImporterUno.Widgets;
 
-/// <summary>A ready layout as it stands on a 2560 × 1440 screen with a taskbar, at any scale: on the Widgets page and in review frames.</summary>
+/// <summary>An arrangement as it stands on a screen, without its taskbar: on the Widgets page and in review frames.</summary>
 internal static class WidgetScreenPicture
 {
-    private const int Width = 2560, Height = 1440, Taskbar = 48;
+    /// <summary>The owner's: 2560 × 1440 at 100%, less the taskbar</summary>
+    public static ScreenArea Usual { get; } = new("", new PixelBox(0, 0, 2560, 1392), 1, true);
 
-    public static SKImage Draw(SKImage wall, WidgetLayout layout, Func<WidgetEntry, WidgetFace> face, WidgetLook look, float scale = 1)
+    /// <param name="width">Of the picture, in pixels</param>
+    public static SKImage Draw(SKImage wall, IReadOnlyList<WidgetEntry> entries, ScreenArea screen, Func<WidgetEntry, WidgetFace> face, WidgetLook look, int width)
     {
-        var screen = new ScreenArea("", new PixelBox(0, 0, Width, Height - Taskbar), 1, true);
-        var entries = WidgetLayouts.Of(layout, screen);
-        var boxes = WidgetPlacer.Lay(entries.Select(e => (e.Size, (WidgetSpot?)null, (PixelBox?)null)).ToList(), [screen]);
-        var info = new SKImageInfo((int)Math.Round(Width * scale), (int)Math.Round(Height * scale), SKColorType.Bgra8888, SKAlphaType.Premul);
+        // Those on another monitor are not in this picture
+        var here = entries.Where(e => e.Spot is not { Screen.Length: > 0 } spot || spot.Screen == screen.Id).ToList();
+        var boxes = WidgetPlacer.Lay(here.Select(e => (e.Size, e.Spot, (PixelBox?)null)).ToList(), [screen], WidgetService.IconsAtRight);
+        var scale = (float)width / screen.Work.Width;
+        var info = new SKImageInfo(width, Math.Max(1, (int)Math.Round(screen.Work.Height * scale)), SKColorType.Bgra8888, SKAlphaType.Premul);
         using var surface = SKSurface.Create(info);
-        surface.Canvas.DrawImage(wall, info.Rect, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
-        foreach (var (entry, box) in entries.Zip(boxes))
+        // The wallpaper fills it and keeps its shape, as Windows does
+        var fill = Math.Max((float)info.Width / wall.Width, (float)info.Height / wall.Height);
+        var (w, h) = (wall.Width * fill, wall.Height * fill);
+        surface.Canvas.DrawImage(wall, SKRect.Create((info.Width - w) / 2, (info.Height - h) / 2, w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        var each = (float)(scale * screen.Scale);
+        foreach (var (entry, box) in here.Zip(boxes))
         {
-            using var picture = WidgetPainter.Render(face(entry), look, scale);
-            surface.Canvas.DrawImage(picture, (box.X - WidgetPainter.Halo) * scale, (box.Y - WidgetPainter.Halo) * scale);
+            using var picture = WidgetPainter.Render(face(entry), look, each);
+            surface.Canvas.DrawImage(picture, (box.X - screen.Work.X) * scale - WidgetPainter.Halo * each, (box.Y - screen.Work.Y) * scale - WidgetPainter.Halo * each);
         }
         return surface.Snapshot();
     }

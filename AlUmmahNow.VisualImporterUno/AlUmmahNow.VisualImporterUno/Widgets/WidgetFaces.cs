@@ -249,5 +249,5 @@ internal static partial class WidgetFaces
         _ => null,
     };
 
-    private static string Comma => Loc.IsArabic ? "، " : ", ";
+    internal static string Comma => Loc.IsArabic ? "، " : ", ";
 }

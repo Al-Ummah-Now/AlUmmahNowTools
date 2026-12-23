@@ -326,50 +326,6 @@ public class WidgetBoardTests
     }
 }
 
-public class WidgetLayoutTests
-{
-    private static ScreenArea Screen(int width, int height, double scale) => new("main", new PixelBox(0, 0, width, height), scale, true);
-
-    private static IReadOnlyList<PixelBox> Boxes(IReadOnlyList<WidgetEntry> entries, ScreenArea screen) =>
-        WidgetPlacer.Lay(entries.Select(e => (e.Size, e.Spot, (PixelBox?)null)).ToList(), [screen]);
-
-    /// <summary>The owner's screen: four full columns of five rows, and the left side free for the desktop's icons.</summary>
-    [Fact]
-    public void Everything_fills_the_owners_screen()
-    {
-        var screen = Screen(2560, 1392, 1);
-        var all = WidgetLayouts.Of(WidgetLayout.Everything, screen);
-        var boxes = Boxes(all, screen);
-
-        Assert.Equal(Enum.GetValues<WidgetKind>(), all.Select(w => w.Kind).Order());
-        Assert.Equal(8, all.Count(w => w.Size == WidgetSize.Large));
-        Assert.Equal((2560 - 24 - 4 * 464 - 3 * 16, 24, 24 + 5 * 224 + 4 * 16), (boxes.Min(b => b.X), boxes.Min(b => b.Y), boxes.Max(b => b.Bottom)));
-    }
-
-    [Theory]
-    [InlineData(2560, 1392, 1.0)]
-    [InlineData(2560, 1380, 1.25)]
-    [InlineData(2560, 1368, 1.5)]
-    [InlineData(1920, 1032, 1.0)]
-    [InlineData(3840, 2088, 1.5)]
-    [InlineData(3840, 2064, 2.0)]
-    [InlineData(1440, 3392, 1.0)]
-    public void They_fit_the_screen_and_never_touch(int width, int height, double scale)
-    {
-        var screen = Screen(width, height, scale);
-        foreach (var layout in Enum.GetValues<WidgetLayout>())
-        {
-            var boxes = Boxes(WidgetLayouts.Of(layout, screen), screen);
-            Assert.All(boxes, b => Assert.Equal(b, WidgetPlacer.Inside(b, screen.Work)));
-            for (var i = 0; i < boxes.Count; i++) Assert.DoesNotContain(boxes.Skip(i + 1), b => b.Overlaps(boxes[i]));
-        }
-    }
-
-    [Fact]
-    public void The_calm_one_is_one_column() =>
-        Assert.Single(Boxes(WidgetLayouts.Of(WidgetLayout.Calm, Screen(2560, 1392, 1)), Screen(2560, 1392, 1)).Select(b => b.X).Distinct());
-}
-
 public class WidgetPlacerTests
 {
     // The owner's: 2560 x 1440 at 100%, the taskbar 48 at the bottom

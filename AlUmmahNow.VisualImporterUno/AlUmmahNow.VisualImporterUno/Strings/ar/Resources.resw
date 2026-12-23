@@ -5930,36 +5930,6 @@
   <data name="Widgets_Group_Money" xml:space="preserve">
     <value>المحتوى والتكاليف</value>
   </data>
-  <data name="Widgets_StartTitle" xml:space="preserve">
-    <value>ابدأ بترتيب جاهز</value>
-  </data>
-  <data name="Widgets_StartHint" xml:space="preserve">
-    <value>يناسب شاشتك ويحل محل ما عليها الآن. ويمكنك تغيير كل شيء بعده.</value>
-  </data>
-  <data name="Widgets_Layout_Calm" xml:space="preserve">
-    <value>هادئ</value>
-  </data>
-  <data name="Widgets_Layout_CalmAbout" xml:space="preserve">
-    <value>ما يحتاج إلى نظر والمستخدمون والزيارات والتكاليف في عمود واحد.</value>
-  </data>
-  <data name="Widgets_Layout_Everything" xml:space="preserve">
-    <value>كل شيء</value>
-  </data>
-  <data name="Widgets_Layout_EverythingAbout" xml:space="preserve">
-    <value>الأدوات الاثنتا عشرة بتفاصيلها في أربعة أعمدة.</value>
-  </data>
-  <data name="Widgets_Layout_Use" xml:space="preserve">
-    <value>استخدمه</value>
-  </data>
-  <data name="Widgets_Layout_UseName" xml:space="preserve">
-    <value>استخدم الترتيب {0}</value>
-  </data>
-  <data name="Widgets_Layout_Done" xml:space="preserve">
-    <value>الترتيب على سطح المكتب الآن.</value>
-  </data>
-  <data name="Widgets_Layout_Undo" xml:space="preserve">
-    <value>تراجع</value>
-  </data>
   <data name="Widgets_PeriodLabel" xml:space="preserve">
     <value>المدة</value>
   </data>
@@ -6025,5 +5995,68 @@
   </data>
   <data name="Widget_Forecast" xml:space="preserve">
     <value>{0} بنهاية الشهر</value>
+  </data>
+  <data name="WidgetPreset_All" xml:space="preserve">
+    <value>الكل</value>
+  </data>
+  <data name="WidgetPreset_Critical" xml:space="preserve">
+    <value>العاجل</value>
+  </data>
+  <data name="WidgetPreset_Users" xml:space="preserve">
+    <value>المستخدمون</value>
+  </data>
+  <data name="WidgetPreset_Costs" xml:space="preserve">
+    <value>التكاليف</value>
+  </data>
+  <data name="WidgetPreset_Analytics" xml:space="preserve">
+    <value>الإحصاءات</value>
+  </data>
+  <data name="WidgetPreset_Minimal" xml:space="preserve">
+    <value>المختصر</value>
+  </data>
+  <data name="WidgetPreset_Mine" xml:space="preserve">
+    <value>ترتيبي</value>
+  </data>
+  <data name="WidgetMenu_Presets" xml:space="preserve">
+    <value>الترتيبات الجاهزة</value>
+  </data>
+  <data name="Widgets_Presets_Title" xml:space="preserve">
+    <value>الترتيبات الجاهزة</value>
+  </data>
+  <data name="Widgets_Presets_Hint" xml:space="preserve">
+    <value>ما يظهر على سطح مكتبك مرتّبًا لشاشتك. إذا نقلت أداة أو غيّرت حجمها أو أضفت أو أزلت، حُفظت النتيجة باسم «ترتيبي».</value>
+  </data>
+  <data name="Widgets_Presets_Use" xml:space="preserve">
+    <value>استخدمه</value>
+  </data>
+  <data name="Widgets_Presets_UseName" xml:space="preserve">
+    <value>استخدم الترتيب {0}</value>
+  </data>
+  <data name="Widgets_Presets_InUse" xml:space="preserve">
+    <value>مستخدم الآن</value>
+  </data>
+  <data name="Widgets_Presets_InUseName" xml:space="preserve">
+    <value>{0}، مستخدم الآن</value>
+  </data>
+  <data name="Widgets_Presets_AllHas" xml:space="preserve">
+    <value>كل الأدوات المصغّرة.</value>
+  </data>
+  <data name="Widgets_Presets_NoneYet" xml:space="preserve">
+    <value>غيّر أي ترتيب بيدك فيُحفظ هنا.</value>
+  </data>
+  <data name="Widgets_Presets_Room" xml:space="preserve">
+    <value>تتسع هذه الشاشة لعرض {0} من {1}.</value>
+  </data>
+  <data name="Widgets_Presets_Replaced" xml:space="preserve">
+    <value>صار هذا «ترتيبي» بدلًا من ترتيبك السابق.</value>
+  </data>
+  <data name="Widgets_Presets_Undo" xml:space="preserve">
+    <value>تراجع</value>
+  </data>
+  <data name="WidgetTray_First_Title" xml:space="preserve">
+    <value>الأدوات المصغّرة على سطح مكتبك</value>
+  </data>
+  <data name="WidgetTray_First_Body" xml:space="preserve">
+    <value>انقر على هذه الأيقونة بالزر الأيمن لاختيار ترتيب آخر أو لإخفائها.</value>
   </data>
 </root>

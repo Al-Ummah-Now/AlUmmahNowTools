@@ -22,10 +22,10 @@ internal sealed class WidgetService : IWidgetCommands
     private DesktopWidgets? _desktop;
     private Window? _window;
     private readonly WidgetPictures _pictures = new();
-    /// <summary>The periods chosen on the Widgets page for widgets that are not on the desktop yet</summary>
-    private readonly Dictionary<WidgetKind, int> _previewDays = [];
-    /// <summary>What was on the desktop before the last ready layout</summary>
-    private List<WidgetEntry>? _undo;
+    /// <summary>The preset that was changed by hand, and the My layout which that replaced</summary>
+    private (WidgetPreset Preset, List<WidgetEntry> Kept)? _undo;
+    /// <summary>This computer has never had a board: the first preset comes once somebody is signed in</summary>
+    private bool _first;
     private readonly Timer _watch;
     private LocalImports _imports = LocalImports.None;
     private int _picturesCome;
@@ -45,7 +45,7 @@ internal sealed class WidgetService : IWidgetCommands
         shell.Changed += (_, _) =>
         {
             Feed.Use(shell.Session);
-            Tell();
+            if (!StartFirst()) Tell();
         };
         shell.ThemeChanged += (_, _) => Tell();
         shell.LanguageChanged += (_, _) => Tell();
@@ -79,18 +79,21 @@ internal sealed class WidgetService : IWidgetCommands
         // A demo run never touches this computer's own widgets: it has a file of its own, or none
         var path = demo ? Environment.GetEnvironmentVariable("TOOLS_DEMO_WIDGET_BOARD") : WidgetBoard.DefaultPath;
         var board = string.IsNullOrEmpty(path) ? new WidgetBoard() : WidgetBoard.Load(path);
-        if (demo && Environment.GetEnvironmentVariable("TOOLS_DEMO_WIDGETS_ON") is { Length: > 0 } on && board.Widgets.Count == 0)
+        var first = !string.IsNullOrEmpty(path) && !File.Exists(path);
+        if (demo && !first && Environment.GetEnvironmentVariable("TOOLS_DEMO_WIDGETS_ON") is { Length: > 0 } on && board.Widgets.Count == 0)
         {
-            // A ready layout, or some or all of them at one size: "calm", "everything", "large", "medium:users,visits,costs"
-            var (first, named) = (on.Split(':')[0], on.Contains(':') ? on.Split(':')[1].Split(',') : Enum.GetNames<WidgetKind>());
-            if (Enum.TryParse<WidgetLayout>(first, ignoreCase: true, out var layout)) board.Widgets.AddRange(WidgetLayouts.Of(layout, MainScreen(), IconsAtRight));
+            // A preset, or some or all of them at one size: "all", "critical", "large", "medium:users,visits,costs"
+            var (what, named) = (on.Split(':')[0], on.Contains(':') ? on.Split(':')[1].Split(',') : Enum.GetNames<WidgetKind>());
+            if (Enum.TryParse<WidgetPreset>(what, ignoreCase: true, out var preset)) board.Choose(preset, MainScreen(), IconsAtRight);
             else
                 foreach (var name in named)
                     if (Enum.TryParse<WidgetKind>(name, ignoreCase: true, out var kind))
-                        board.Widgets.Add(new WidgetEntry { Kind = kind, Size = Enum.TryParse<WidgetSize>(first, ignoreCase: true, out var asked) ? asked : WidgetSize.Medium });
+                        board.Widgets.Add(new WidgetEntry { Kind = kind, Size = Enum.TryParse<WidgetSize>(what, ignoreCase: true, out var asked) ? asked : WidgetSize.Medium });
         }
-        var service = Current = new WidgetService(shell, board, string.IsNullOrEmpty(path) ? null : path) { _window = window };
-        service.Tell();
+        // The screen may be another one than when the app was last open
+        board.Fit(MainScreen(), IconsAtRight);
+        var service = Current = new WidgetService(shell, board, string.IsNullOrEmpty(path) ? null : path) { _window = window, _first = Supported && first };
+        if (!service.StartFirst()) service.Tell();
         return service;
     }
 
@@ -108,6 +111,7 @@ internal sealed class WidgetService : IWidgetCommands
     {
         lock (_gate)
         {
+            _first = false;
             change(_board);
             if (_path is not null)
             {
@@ -118,68 +122,130 @@ internal sealed class WidgetService : IWidgetCommands
         Tell();
     }
 
+    /// <summary>
+    /// The first start: this computer gets <see cref="WidgetPresets.First"/> when an admin is signed in, not before, as every widget
+    /// would only ask to sign in. Said once by the tray icon. Somebody who takes them away is never given them again.
+    /// </summary>
+    private bool StartFirst()
+    {
+        lock (_gate)
+        {
+            if (!_first || _shell.Session.State != SessionState.Staff) return false;
+            _first = false;
+        }
+        Choose(WidgetPresets.First);
+        if (OperatingSystem.IsWindows()) _desktop?.Say(Loc.Get("WidgetTray_First_Title"), Loc.Get("WidgetTray_First_Body"));
+        return true;
+    }
+
     public void Add(WidgetKind kind, WidgetSize size = WidgetSize.Medium) => Change(b =>
     {
-        if (b.Find(kind) is null) b.Widgets.Add(new WidgetEntry { Kind = kind, Size = size, Days = _previewDays.TryGetValue(kind, out var days) ? days : null });
+        if (b.Find(kind) is null)
+        {
+            ByHand(b);
+            b.Widgets.Add(new WidgetEntry { Kind = kind, Size = size, Days = b.DaysOf(kind) });
+        }
         // Adding one is asking to see it
         b.Hidden = false;
-        _undo = null;
     });
 
     public void Remove(WidgetKind kind) => Change(b =>
     {
-        b.Widgets.RemoveAll(w => w.Kind == kind);
-        _undo = null;
+        if (b.Find(kind) is not { } w) return;
+        ByHand(b);
+        b.Widgets.Remove(w);
     });
 
-    public void Resize(WidgetKind kind, WidgetSize size) => Change(b => { if (b.Find(kind) is { } w) w.Size = size; });
+    public void Resize(WidgetKind kind, WidgetSize size) => Change(b =>
+    {
+        if (b.Find(kind) is not { } w || w.Size == size) return;
+        ByHand(b);
+        w.Size = size;
+    });
+
+    /// <summary>A person changes the arrangement: a preset becomes My layout. If that replaces an earlier one, <see cref="Undo"/> brings it back.</summary>
+    private void ByHand(WidgetBoard board)
+    {
+        if (board.Preset == WidgetPreset.Mine) return;
+        _undo = board.Kept is { } kept ? (board.Preset, kept) : null;
+        board.MakeMine();
+    }
 
     /// <summary>The period of its figures, also for one that is only looked at on the page.</summary>
-    public void SetDays(WidgetKind kind, int days) => Change(b =>
-    {
-        _previewDays[kind] = days;
-        if (b.Find(kind) is { } w) w.Days = days;
-    });
+    public void SetDays(WidgetKind kind, int days) => Change(b => b.SetDays(kind, days));
 
     public int DaysOf(WidgetKind kind)
     {
-        lock (_gate) return _board.Find(kind)?.Ask.Days ?? (_previewDays.TryGetValue(kind, out var days) ? days : WidgetAsk.UsualDays(kind));
+        lock (_gate) return _board.DaysOf(kind) ?? WidgetAsk.UsualDays(kind);
     }
 
-    public void Move(WidgetKind kind, WidgetSpot spot) => Change(b => { if (b.Find(kind) is { } w) w.Spot = spot; });
+    public void Move(WidgetKind kind, WidgetSpot spot, bool byHand) => Change(b =>
+    {
+        if (b.Find(kind) is not { } w || WidgetSpot.Same(w.Spot, spot)) return;
+        // Only a person makes a preset their own: where the system has to put one elsewhere for now, the preset stays
+        if (byHand) ByHand(b);
+        w.Spot = spot;
+    });
 
     /// <summary>How often all of them are brought up to date. It applies at once.</summary>
     public void SetPace(WidgetPace pace) => Change(b => b.Pace = pace);
 
-    /// <summary>A ready layout in place of what is on the desktop; <see cref="Undo"/> brings that back.</summary>
-    public void Apply(WidgetLayout layout)
+    /// <summary>A preset, or My layout again, in place of what is on the desktop.</summary>
+    public void Choose(WidgetPreset preset)
     {
-        var entries = WidgetLayouts.Of(layout, MainScreen(), IconsAtRight);
+        var screen = MainScreen();
         Change(b =>
         {
-            // Two layouts one after the other: Undo leads back to what the person had made
-            _undo ??= b.Widgets.ConvertAll(w => w.Copy());
-            foreach (var entry in entries) entry.Days = b.Find(entry.Kind)?.Days;
-            b.Widgets = [.. entries];
+            b.Choose(preset, screen, IconsAtRight);
             b.Hidden = false;
+            _undo = null;
         });
     }
 
+    /// <summary>What a preset puts on this computer's main screen, or what My layout has: for the page's pictures.</summary>
+    public IReadOnlyList<WidgetEntry> Layout(WidgetPreset preset, ScreenArea screen)
+    {
+        if (preset != WidgetPreset.Mine) return WidgetPresets.On(preset, screen, IconsAtRight);
+        lock (_gate) return ((_board.Preset == WidgetPreset.Mine ? _board.Widgets : _board.Kept) ?? []).ConvertAll(w => w.Copy());
+    }
+
+    /// <summary>A change by hand took the place of an earlier My layout.</summary>
     public bool CanUndo { get { lock (_gate) return _undo is not null; } }
 
-    public void Undo() => Change(b =>
+    /// <summary>The preset as it was before that change, and the earlier My layout kept beside it again.</summary>
+    public void Undo()
     {
-        if (_undo is null) return;
-        (b.Widgets, _undo) = (_undo, null);
-    });
+        var screen = MainScreen();
+        Change(b =>
+        {
+            if (_undo is not { } before) return;
+            _undo = null;
+            b.Widgets = before.Kept;
+            b.Choose(before.Preset, screen, IconsAtRight);
+        });
+    }
 
-    /// <summary>A right to left Windows keeps its icons on the right.</summary>
-    internal static bool IconsAtRight => System.Globalization.CultureInfo.InstalledUICulture.TextInfo.IsRightToLeft;
+    /// <summary>The resolution, the scaling or the monitors changed: the preset stays and is laid out for what is there now.</summary>
+    public void ScreensChanged()
+    {
+        var screen = MainScreen();
+        lock (_gate)
+        {
+            if (!_board.Fit(screen, IconsAtRight)) return;
+        }
+        Tell();
+    }
 
-    private static ScreenArea MainScreen()
+    /// <summary>A Windows that is itself in a right to left language keeps its icons on the right, whatever language this app is in.</summary>
+    internal static bool IconsAtRight { get; } = OperatingSystem.IsWindows() && System.Globalization.CultureInfo.GetCultureInfo(GetUserDefaultUILanguage()).TextInfo.IsRightToLeft;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern ushort GetUserDefaultUILanguage();
+
+    internal static ScreenArea MainScreen()
     {
         if (OperatingSystem.IsWindows() && DesktopWidgets.Screens() is { Count: > 0 } screens) return WidgetPlacer.Main(screens);
-        return new ScreenArea("", new PixelBox(0, 0, 2560, 1392), 1, true);
+        return WidgetScreenPicture.Usual;
     }
 
     public void SetOpacity(int percent) => Change(b => b.Opacity = Math.Clamp(percent, WidgetBoard.LeastOpacity, 100));
@@ -210,7 +276,7 @@ internal sealed class WidgetService : IWidgetCommands
                     Feed.Current, _shell.Session.Environment.Kind, _shell.Preferences.EffectiveTheme(DeviceIsDark()) == ToolsTheme.Dark, _board.Opacity / 100f,
                     _board.Hidden, _board.Locked, _board.ClickThrough, _board.OnTop)
                 {
-                    Pace = _board.Pace, Imports = _imports, Pictures = PictureOf, PicturesCome = _picturesCome,
+                    Pace = _board.Pace, Preset = _board.Preset, HasMine = _board.HasMine, Imports = _imports, Pictures = PictureOf, PicturesCome = _picturesCome,
                 };
         }
     }
