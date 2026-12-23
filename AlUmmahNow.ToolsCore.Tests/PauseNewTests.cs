@@ -140,6 +140,8 @@ public class PauseNewTests
         AssertHeld(encoding);
         AssertHeld(hashed);
         await Temp.WaitUntil(() => rig.Encode.Running == 0);
+        // The step stops running a moment before the queue records it
+        await Temp.WaitUntil(() => encoding.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status != StepStatus.Running);
         Assert.Equal(StepStatus.Pending, encoding.Steps.Single(s => s.Kind == ImportStepKind.Encode).Status);
         Assert.Equal(0, encoding.Steps.Single(s => s.Kind == ImportStepKind.Encode).Attempts);
         Assert.Equal(3, rig.Queue.Count);
