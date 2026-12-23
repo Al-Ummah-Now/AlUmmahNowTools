@@ -98,9 +98,24 @@ internal static class WidgetPainter
         /// <summary>One physical pixel</summary>
         private float Hair => 1 / scale;
 
+        /// <summary>Where the pattern has to be quiet: words, signs, buttons and what is seen through, in the picture's own coordinates</summary>
+        private readonly List<SKRect> _words = [];
+
         public void All()
         {
+            // What the widget says is drawn first and kept, so the panel's pattern is quiet behind every word
+            var panel = canvas;
+            using var recorder = new SKPictureRecorder();
+            canvas = recorder.BeginRecording(new SKRect(-Halo, -Halo, _w + Halo, _h + Halo));
+            Contents();
+            using var contents = recorder.EndRecording();
+            canvas = panel;
             Panel();
+            canvas.DrawPicture(contents);
+        }
+
+        private void Contents()
+        {
             Header();
             if (face.Loading) Skeleton();
             else if (face.Message is { } message) Message(message);
@@ -126,7 +141,7 @@ internal static class WidgetPainter
             canvas.Save();
             canvas.ClipRoundRect(shape, SKClipOperation.Intersect, antialias: true);
             using (var fill = new SKPaint { Color = _p.Surface.WithAlpha((byte)Math.Round(255 * look.Opacity)) }) canvas.DrawRect(rect, fill);
-            Lattice();
+            WidgetPattern.Paint(canvas, _w, _h, _rtl, _p.Motif, _words);
             // The lantern's light, from the corner the label starts in
             var lamp = new SKPoint(X(0), 0);
             using (var light = new SKPaint { IsAntialias = true, Shader = SKShader.CreateRadialGradient(lamp, _w * 0.72f, [_p.Accent.WithAlpha(look.Dark ? (byte)20 : (byte)16), _p.Accent.WithAlpha(0)], SKShaderTileMode.Clamp) })
@@ -145,32 +160,6 @@ internal static class WidgetPainter
             canvas.DrawRoundRect(line, edge);
         }
 
-        /// <summary>The eight-fold star lattice of the Fanous lantern, cut into the far corner and gone before it reaches a word.</summary>
-        private void Lattice()
-        {
-            const float cell = 46;
-            using var stars = new SKPath();
-            for (var row = 0; row < 5; row++)
-                for (var column = 0; column < 7; column++)
-                {
-                    var centre = new SKPoint(X(_w - 6 - column * cell), 6 + row * cell);
-                    for (var turn = 0; turn < 2; turn++)
-                        for (var corner = 0; corner <= 4; corner++)
-                        {
-                            var angle = Math.PI / 4 * turn + Math.PI / 2 * corner;
-                            var point = new SKPoint(centre.X + (float)Math.Cos(angle) * cell / 2, centre.Y + (float)Math.Sin(angle) * cell / 2);
-                            if (corner == 0) stars.MoveTo(point);
-                            else stars.LineTo(point);
-                        }
-                }
-            using var ink = new SKPaint
-            {
-                IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1,
-                Shader = SKShader.CreateRadialGradient(new SKPoint(X(_w), 0), Large ? 230 : 170, [_p.Motif.WithAlpha(look.Dark ? (byte)46 : (byte)84), _p.Motif.WithAlpha(0)], SKShaderTileMode.Clamp),
-            };
-            canvas.DrawPath(stars, ink);
-        }
-
         // ---- The top line ----
 
         private void Header()
@@ -184,6 +173,7 @@ internal static class WidgetPainter
             if (look.Tools)
             {
                 for (var i = 0; i < Tools.Length; i++) Tool(Tools[i], ToolArea(face, i));
+                _words.Add(SKRect.Union(ToolArea(face, 0), ToolArea(face, Tools.Length - 1)));
             }
             else
             {
@@ -678,6 +668,8 @@ internal static class WidgetPainter
                 }
                 var height = Math.Max(4, area.Height * (float)(values[i] / most));
                 var bar = Mirrored(SKRect.Create(left, area.Bottom - height, width, height));
+                // These are seen through, so the pattern is quiet behind them too
+                if (today || !lit) _words.Add(bar);
                 if (today)
                 {
                     var ink = look.Dark ? _p.Glow : _p.Accent;
@@ -732,6 +724,7 @@ internal static class WidgetPainter
         {
             var step = area.Width / Math.Max(1, strip.Days.Count);
             var width = BarWidth(step);
+            _words.Add(Mirrored(area));
             for (var i = 0; i < strip.Days.Count; i++)
             {
                 var (part, ink) = strip.Days[i] switch
@@ -760,7 +753,9 @@ internal static class WidgetPainter
                 using var paint = new SKPaint { IsAntialias = true, Color = ink.WithAlpha(i == bars.Count - 1 ? (byte)110 : (byte)190) };
                 // Centred under the day's point; the first and the last keep inside the drawing
                 var middle = Math.Clamp(bars[i].Middle, area.Left + width / 2, area.Right - width / 2);
-                Column(Mirrored(new SKRect(middle - width / 2, area.Bottom - height, middle + width / 2, area.Bottom)), true, paint);
+                var bar = Mirrored(new SKRect(middle - width / 2, area.Bottom - height, middle + width / 2, area.Bottom));
+                _words.Add(bar);
+                Column(bar, true, paint);
             }
         }
 
@@ -943,6 +938,7 @@ internal static class WidgetPainter
         private void Sign(WidgetSign sign, SKPoint at, float size, SKColor colour)
         {
             if (sign == WidgetSign.None) return;
+            _words.Add(SKRect.Create(at.X - size / 2, at.Y - size / 2, size, size));
             canvas.Save();
             canvas.Translate(at.X, at.Y);
             canvas.Scale(size / 20);
@@ -1059,8 +1055,15 @@ internal static class WidgetPainter
         {
             var line = WidgetText.Shape(text, size, weight, _rtl);
             using var ink = new SKPaint { IsAntialias = true, Color = colour };
-            line.Draw(canvas, _rtl ? _w - fromStart - line.Width : fromStart, baseline, ink);
+            Write(line, fromStart, baseline, size, ink);
             return line.Width;
+        }
+
+        private void Write(WidgetText.Line line, float fromStart, float baseline, float size, SKPaint ink)
+        {
+            var left = _rtl ? _w - fromStart - line.Width : fromStart;
+            line.Draw(canvas, left, baseline, ink);
+            _words.Add(new SKRect(left, baseline - size * 0.8f, left + line.Width, baseline + size * 0.25f));
         }
 
         private void TextToEnd(string text, float end, float baseline, float size, TextWeight weight, SKColor colour) =>
@@ -1071,7 +1074,7 @@ internal static class WidgetPainter
         {
             var line = WidgetText.Shape(Fit(text, size, weight, room), size, weight, BidiRuns.StartsRightToLeft(text) ?? _rtl);
             using var ink = new SKPaint { IsAntialias = true, Color = colour };
-            line.Draw(canvas, _rtl ? _w - fromStart - line.Width : fromStart, baseline, ink);
+            Write(line, fromStart, baseline, size, ink);
         }
 
         private static string Fit(string text, float size, TextWeight weight, float room) => WidgetText.Fit(text, size, weight, room);

@@ -52,7 +52,7 @@ public sealed class WidgetPaletteTests
         }
     }
 
-    private static double Contrast(SKColor a, SKColor b)
+    internal static double Contrast(SKColor a, SKColor b)
     {
         var (x, y) = (Light(a), Light(b));
         return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05);
