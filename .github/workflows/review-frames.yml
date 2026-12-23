@@ -122,7 +122,14 @@ jobs:
         run: dotnet build "$APP" -f net9.0-desktop -c Release
       - name: Put the widgets on the desktop
         shell: pwsh
-        run: ./scripts/widget-desktop.ps1 -Exe AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/bin/Release/net9.0-desktop/AlUmmahNow.VisualImporterUno.exe -Out widget-desktop
+        env:
+          EXE: AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/bin/Release/net9.0-desktop/AlUmmahNow.VisualImporterUno.exe
+        run: |
+          # The runner's own screen has no 2560 x 1440, so the pictures are taken in a session that has; scaling is changed on the screen
+          ./scripts/widget-desktop-session.ps1 -Exe $env:EXE -Out widget-desktop
+          $session = $LASTEXITCODE
+          ./scripts/widget-desktop.ps1 -Exe $env:EXE -Out widget-desktop/scaling -Width 1920 -Height 1080 -Part scaling
+          if ($session -or $LASTEXITCODE) { exit 1 }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
