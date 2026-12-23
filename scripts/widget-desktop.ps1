@@ -2,8 +2,9 @@
 # the other windows and survive Show desktop, dragging, the menus, closing the main window, quitting from the tray, scaling).
 # Run by review-frames.yml (windows_widgets) on a runner that is thrown away: it changes the resolution, the wallpaper and the
 # desktop's icons, so never run it on a computer someone uses.
+# -Part scaling is only the last part, for a screen whose scaling can be changed (a remote session's cannot).
 # The app runs in its demo mode with made-up figures and never asks a server. Everything lands in -Out: PNGs, results.txt, logs.
-param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Out, [int]$Width = 2560, [int]$Height = 1440)
+param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Out, [int]$Width = 2560, [int]$Height = 1440, [ValidateSet('all', 'scaling')][string]$Part = 'all')
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This changes the desktop it runs on: only for a CI runner' }
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -51,6 +52,7 @@ public static class Desk
     [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr window);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int index, ref Mode mode);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref Mode mode, int flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeoutW(IntPtr window, uint message, IntPtr w, string l, uint flags, uint wait, out IntPtr result);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfoW(uint action, uint param, string value, uint flags);
 
     // The scaling of a display, as Settings changes it: two undocumented kinds of a documented call
@@ -62,11 +64,13 @@ public static class Desk
 
     public static void Physical() { if (!SetProcessDpiAwarenessContext(new IntPtr(-4))) SetThreadDpiAwarenessContext(new IntPtr(-4)); }
     public static void ThisThreadPhysical() { SetThreadDpiAwarenessContext(new IntPtr(-4)); }
+    /// Tells every window that Windows' own colours changed
+    public static void Colours() { IntPtr result; SendMessageTimeoutW(new IntPtr(0xFFFF), 0x1A, IntPtr.Zero, "ImmersiveColorSet", 2, 3000, out result); }
     public static int[] Screen() { ThisThreadPhysical(); return new[] { GetSystemMetrics(0), GetSystemMetrics(1) }; }
 
     public static string Class(IntPtr window) { var name = new StringBuilder(256); GetClassNameW(window, name, 256); return name.ToString(); }
     public static string Title(IntPtr window) { var text = new StringBuilder(1024); GetWindowTextW(window, text, 1024); return text.ToString(); }
-    public static uint Process(IntPtr window) { uint id; GetWindowThreadProcessId(window, out id); return id; }
+    public static int Owner(IntPtr window) { uint id; GetWindowThreadProcessId(window, out id); return (int)id; }
 
     /// All top-level windows, the front one first
     public static List<IntPtr> All()
@@ -153,10 +157,22 @@ function Shoot([string]$name) {
 function Widgets { @([Desk]::All() | Where-Object { [Desk]::Class($_) -eq 'AlUmmahNowToolsWidget' -and [Desk]::IsWindowVisible($_) }) }
 function Hub { [Desk]::All() | Where-Object { [Desk]::Class($_) -eq 'AlUmmahNowToolsWidgets' } | Select-Object -First 1 }
 # The app's other windows: its main one
-function Main-Windows { @([Desk]::All() | Where-Object { [Desk]::IsWindowVisible($_) -and [Desk]::Process($_) -eq $script:app.Id -and [Desk]::Class($_) -notlike 'AlUmmahNowTools*' -and [Desk]::Title($_) }) }
+function Main-Windows { @([Desk]::All() | Where-Object { [Desk]::IsWindowVisible($_) -and [Desk]::Owner($_) -eq $script:app.Id -and [Desk]::Class($_) -notlike 'AlUmmahNowTools*' -and [Desk]::Title($_) }) }
 function Box($window) { $r = [Desk+Rect]::new(); [void][Desk]::GetWindowRect($window, [ref]$r); $r }
 function Named([string]$start) { Widgets | Where-Object { [Desk]::Title($_).StartsWith($start) } | Select-Object -First 1 }
+# The pointer over nothing
+function Park { $size = [Desk]::Screen(); [Desk]::Move([int]($size[0] * 0.35), [int]($size[1] * 0.75)) }
+# One part of the run: what goes wrong in it is a failed check, and the next part still runs
+function Part([string]$name, [scriptblock]$do) {
+  Note "-- $name"
+  try { & $do } catch { Check $name $false "$_ at line $($_.InvocationInfo.ScriptLineNumber)" }
+}
+# The wallpaper, and Windows' own light or dark with it
 function Wallpaper([string]$which) {
+  $colours = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+  if (-not (Test-Path $colours)) { [void](New-Item $colours -Force) }
+  foreach ($name in 'SystemUsesLightTheme', 'AppsUseLightTheme') { Set-ItemProperty $colours $name ([int]($which -eq 'light')) -Type DWord }
+  [Desk]::Colours()
   # 1 | 2: saved, and told to every window
   [void][Desk]::SystemParametersInfoW(20, 0, (Join-Path $frames "wallpaper-$which.png"), 3)
   Start-Sleep -Milliseconds 1500
@@ -171,15 +187,15 @@ function Start-App([hashtable]$with = @{}, [string[]]$arguments = @('--widgets')
 }
 function Stop-App {
   if ($script:app -and -not $script:app.HasExited) { Stop-Process -Id $script:app.Id -Force; [void]$script:app.WaitForExit(5000) }
-  [Desk]::Move(700, 1200)
+  Park
   Start-Sleep -Milliseconds 500
 }
 
 # ---- The desktop ----
 Note "Windows $([Environment]::OSVersion.Version), $((Get-CimInstance Win32_OperatingSystem).Caption)"
 Note "Display modes: $([Desk]::Modes() -join ', ')"
-$answer = [Desk]::Resolution($Width, $Height)
-Start-Sleep -Seconds 3
+$answer = 0
+if (([Desk]::Screen() -join 'x') -ne "${Width}x$Height") { $answer = [Desk]::Resolution($Width, $Height); Start-Sleep -Seconds 3 }
 $screen = [Desk]::Screen()
 Note "Asked for ${Width}x${Height}: answer $answer, the screen is now $($screen[0])x$($screen[1]) at $([Desk]::GetDpiForSystem()) dpi"
 Note "The desktop is run by explorer: $([bool](Get-Process explorer -ErrorAction SilentlyContinue))"
@@ -188,7 +204,7 @@ $painter = Start-Process $Exe -PassThru -RedirectStandardOutput (Join-Path $Out 
 [void]$painter.WaitForExit(120000)
 Remove-Item Env:TOOLS_WIDGET_FRAMES
 if (-not (Test-Path (Join-Path $frames 'wallpaper-light.png'))) { throw 'The app did not write the wallpapers' }
-Copy-Item $frames (Join-Path $Out 'renders') -Recurse
+if ($Part -eq 'all') { Copy-Item $frames (Join-Path $Out 'renders') -Recurse }
 # A few plain icons in place of the runner's own shortcuts
 $desktop = [Environment]::GetFolderPath('Desktop')
 Remove-Item (Join-Path $env:PUBLIC 'Desktop\*'), (Join-Path $desktop '*') -Recurse -Force -ErrorAction SilentlyContinue
@@ -197,12 +213,14 @@ Set-Content (Join-Path $desktop 'Notes.txt') 'Notes'
 Set-Content (Join-Path $desktop 'Plan.txt') 'Plan'
 # The runner's own consoles
 foreach ($window in [Desk]::All()) { if ([Desk]::IsWindowVisible($window) -and [Desk]::Title($window) -and [Desk]::Class($window) -notin 'Progman', 'WorkerW', 'Shell_TrayWnd') { [void][Desk]::ShowWindow($window, 0) } }
-[Desk]::Move(700, 1200)
+Park
 
 try {
+ if ($Part -eq 'all') {
   # ---- The four desktops, and each theme over the other wallpaper ----
   foreach ($one in @(@('en', 'dark', 'dark'), @('ar', 'dark', 'dark'), @('en', 'light', 'light'), @('ar', 'light', 'light'), @('en', 'dark', 'light'), @('ar', 'dark', 'light'))) {
     $lang, $theme, $wall = $one
+    Part "$lang, $theme, on a $wall wallpaper" {
     Wallpaper $wall
     Start-App @{ TOOLS_DEMO_LANG = $lang; TOOLS_DEMO_THEME = $theme }
     $up = Wait-For { (Widgets).Count -eq 3 } 60
@@ -219,14 +237,15 @@ try {
       Check 'they have words for a screen reader' ([Desk]::Title((Named 'Users')) -like 'Users, All accounts, *K, *') ([Desk]::Title((Named 'Users')))
     }
     Stop-App
+    }
   }
 
   # ---- Behind the other windows, and Show desktop ----
+  Part 'other windows and Show desktop' {
   Wallpaper 'dark'
   Start-App @{}
   [void](Wait-For { (Widgets).Count -eq 3 } 60)
   Start-Sleep -Seconds 3
-  $before = [Desk]::All()
   Start-Process explorer.exe $env:USERPROFILE
   [void](Wait-For { [Desk]::All() | Where-Object { [Desk]::Class($_) -eq 'CabinetWClass' -and [Desk]::IsWindowVisible($_) } } 20)
   Start-Sleep -Seconds 2
@@ -244,7 +263,7 @@ try {
     [Desk]::Down($visits.Right - 60, $visits.Bottom - 60); [Desk]::Up($visits.Right - 60, $visits.Bottom - 60)
     Start-Sleep -Seconds 1
     Check 'a click on one leaves the other window in front, with the focus' ([Desk]::At($x, $y) -eq $explorer -and [Desk]::GetForegroundWindow() -eq $explorer) ([Desk]::Class([Desk]::GetForegroundWindow()))
-    [Desk]::Move(700, 1200)
+    Park
     $shell = New-Object -ComObject Shell.Application
     $shell.ToggleDesktop()
     Start-Sleep -Seconds 2
@@ -259,8 +278,10 @@ try {
     [void][Desk]::PostMessageW($explorer, 0x10, [IntPtr]::Zero, [IntPtr]::Zero)
     Start-Sleep -Seconds 1
   } else { Check 'a window of another program opened' $false }
+  }
 
   # ---- The pointer: the buttons, the menu, dragging ----
+  Part 'the pointer' {
   $users = Named 'Users'; $r = Box $users
   [Desk]::Move($r.Left + 200, $r.Top + 120); Start-Sleep -Milliseconds 300; [Desk]::Move($r.Left + 205, $r.Top + 122); Start-Sleep -Seconds 1
   Shoot 'pointer-over-en-dark'
@@ -275,10 +296,12 @@ try {
   [Desk]::Up($fromX - 600, $fromY + 6); Start-Sleep -Milliseconds 800
   $moved = Box $users
   Check 'dragging moves it, and it snaps to the margin' ([math]::Abs($moved.Left - ($r.Left - 600)) -le 16 -and $moved.Top -eq $r.Top) "$($r.Left),$($r.Top) to $($moved.Left),$($moved.Top)"
-  [Desk]::Move(700, 1200); Start-Sleep -Seconds 1
+  Park; Start-Sleep -Seconds 1
   Shoot 'dragged-en-dark'
+  }
 
   # ---- The tray, and quitting from it ----
+  Part 'the tray' {
   [Desk]::Move($screen[0] - 260, $screen[1] - 60); Start-Sleep -Milliseconds 300
   [void][Desk]::PostMessageW((Hub), 0x8002, [IntPtr]::Zero, [IntPtr]0x7B); Start-Sleep -Seconds 1
   Shoot 'tray-menu-en-dark'
@@ -286,8 +309,10 @@ try {
   $ended = Wait-For { $script:app.HasExited } 20
   Check 'Quit in the tray menu ends the app and takes the widgets away' ($ended -and (Widgets).Count -eq 0)
   Stop-App
+  }
 
   # ---- With the main window: closing it leaves them, the tray brings it back ----
+  Part 'the main window' {
   Start-App @{ TOOLS_DEMO_PAGE = 'widgets' } @()
   $open = Wait-For { (Main-Windows).Count -gt 0 -and (Widgets).Count -eq 3 } 60
   Check 'started by a person, the window opens with the widgets' $open
@@ -304,8 +329,10 @@ try {
   }
   Stop-App
   $env:TOOLS_DEMO_PAGE = $null
+  }
 
   # ---- Locked, with clicks going through ----
+  Part 'locked, and on top' {
   $board = Join-Path $env:RUNNER_TEMP 'widgets.json'
   Set-Content $board '{"Widgets":[{"Kind":"Users","Size":"Small"},{"Kind":"Visits","Size":"Large"},{"Kind":"Costs","Size":"Large"}],"Locked":true,"ClickThrough":true}'
   Start-App @{ TOOLS_DEMO_WIDGET_BOARD = $board }
@@ -321,8 +348,11 @@ try {
   [void](Wait-For { (Widgets).Count -eq 3 } 60); Start-Sleep -Seconds 2
   Check 'Keep on top puts them over the other windows' (@(Widgets | Where-Object { [Desk]::GetWindowLongW($_, -20) -band 8 }).Count -eq 3)
   Stop-App
+  }
+ }
 
   # ---- Scaling, changed while they are on the desktop ----
+  Part 'scaling' {
   Start-App @{}
   [void](Wait-For { (Widgets).Count -eq 3 } 60); Start-Sleep -Seconds 2
   foreach ($percent in 125, 150, 175, 200) {
@@ -337,6 +367,7 @@ try {
   }
   [void][Desk]::Scale(100)
   Stop-App
+  }
 } finally {
   Stop-App
   Get-ChildItem "$env:LOCALAPPDATA\AlUmmahNow\VisualImporterUno\Logs" -Filter '*.txt' -ErrorAction SilentlyContinue | ForEach-Object { Select-String -Path $_.FullName -Pattern '\[Widgets\]' | ForEach-Object { $_.Line } } | Set-Content (Join-Path $Out 'widgets.log')
