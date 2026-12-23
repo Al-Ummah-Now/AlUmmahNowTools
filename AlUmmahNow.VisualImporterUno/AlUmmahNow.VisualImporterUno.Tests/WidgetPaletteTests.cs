@@ -45,7 +45,7 @@ public sealed class WidgetPaletteTests
         {
             var palette = WidgetPalette.Of(dark, opacity / 100f);
             var panel = WidgetPalette.Mix(dark ? SKColors.White : SKColors.Black, palette.Surface, opacity / 100f);
-            foreach (var ink in new[] { palette.Text, palette.TextSecondary, palette.TextMuted, palette.Success, palette.Error })
+            foreach (var ink in new[] { palette.Text, palette.TextSecondary, palette.TextMuted, palette.Success, palette.Error, palette.Warning })
                 Contrast(ink, panel).Should().BeGreaterThanOrEqualTo(4.5, "{0} on a panel of {1}%", ink, opacity);
             // Lines and bars
             Contrast(dark ? palette.Glow : palette.Accent, panel).Should().BeGreaterThanOrEqualTo(3, "the chart on a panel of {0}%", opacity);

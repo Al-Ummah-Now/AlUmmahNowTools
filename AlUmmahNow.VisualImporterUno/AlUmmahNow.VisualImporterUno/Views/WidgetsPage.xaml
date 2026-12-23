@@ -8,12 +8,40 @@
     <ScrollViewer x:Name="PageScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="16" Padding="24,8,24,24" MaxWidth="1200" HorizontalAlignment="Stretch">
 
-            <!-- One card per widget: a live preview and its choices (WidgetCard) -->
-            <StackPanel x:Name="Cards" Spacing="16" />
+            <!-- The ready layouts, each with a picture of the whole screen -->
+            <Border Style="{StaticResource ToolsCard}">
+                <StackPanel Spacing="14">
+                    <StackPanel Spacing="4">
+                        <TextBlock x:Name="StartTitle" Style="{StaticResource ToolsCardTitle}" />
+                        <TextBlock x:Name="StartHint" Style="{StaticResource ToolsBody}" />
+                    </StackPanel>
+                    <Grid x:Name="Layouts" ColumnSpacing="16" RowSpacing="16" />
+                    <StackPanel x:Name="Applied" Orientation="Horizontal" Spacing="14" Visibility="Collapsed">
+                        <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource FanousSuccessTextBrush}" />
+                        <TextBlock x:Name="AppliedText" Style="{StaticResource ToolsBody}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Name="UndoButton" Style="{StaticResource ToolsSecondaryButton}" Click="Undo_Click" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- By what they are about; one card per widget with a live preview and its choices (WidgetCard) -->
+            <StackPanel x:Name="Groups" Spacing="16" />
 
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel x:Name="Choices" Spacing="16">
                     <TextBlock x:Name="LookTitle" Style="{StaticResource ToolsCardTitle}" />
+                    <!-- One choice for all of them, made in Settings -->
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="PaceLabel" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                            <TextBlock x:Name="PaceNow" Style="{StaticResource ToolsMuted}" />
+                        </StackPanel>
+                        <HyperlinkButton x:Name="PaceLink" Grid.Column="1" VerticalAlignment="Center" Click="Pace_Click" />
+                    </Grid>
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>

@@ -344,7 +344,7 @@ public sealed class ShellDemo
                     case "offline": throw new HttpRequestException("demo: no connection");
                     case "missing": return new HttpResponseMessage(HttpStatusCode.NotFound);
                 }
-                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Widgets.WidgetDemo.Summary(Widgets.WidgetDemo.State, DateTimeOffset.Now), Encoding.UTF8, "application/json") };
+                return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Widgets.WidgetDemo.Summary(Widgets.WidgetDemo.State, DateTimeOffset.Now, request.RequestUri.Query), Encoding.UTF8, "application/json") };
             }
             // TOOLS_DEMO_ROLE=super_admin: the account also manages social sources (TA-13)
             var superAdmin = Environment.GetEnvironmentVariable("TOOLS_DEMO_ROLE") == "super_admin";

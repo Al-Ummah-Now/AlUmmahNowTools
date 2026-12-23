@@ -12,6 +12,14 @@ internal static class BidiRuns
 {
     private enum Kind { L, R, EN, AN, ES, ET, CS, Neutral }
 
+    /// <summary>The direction of the first letter that has one, which is how a title of any language is to be read; null without one.</summary>
+    public static bool? StartsRightToLeft(string text)
+    {
+        foreach (var letter in text)
+            if (!IsMark(letter) && Classify(letter) is Kind.L or Kind.R) return Classify(letter) == Kind.R;
+        return null;
+    }
+
     public static List<TextRun> Order(string text, bool rightToLeft)
     {
         var n = text.Length;

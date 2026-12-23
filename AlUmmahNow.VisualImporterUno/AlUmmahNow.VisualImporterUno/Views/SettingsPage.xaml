@@ -161,6 +161,17 @@
                 </StackPanel>
             </Border>
 
+            <!-- Desktop widgets: one pace for all of them, applied at once; the rest is on the Widgets page. Only where there are any -->
+            <Border x:Name="WidgetsCard" Style="{StaticResource ToolsCard}" Visibility="Collapsed">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Name="WidgetsTitle" Style="{StaticResource ToolsCardTitle}" />
+                    <TextBlock x:Name="WidgetsHint" Style="{StaticResource ToolsBody}" />
+                    <ComboBox x:Name="WidgetsPace" MinWidth="280" SelectionChanged="WidgetsPace_SelectionChanged" />
+                    <TextBlock x:Name="WidgetsPaceAbout" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                    <HyperlinkButton x:Name="WidgetsLink" Padding="0" Click="WidgetsLink_Click" />
+                </StackPanel>
+            </Border>
+
             <!-- Save -->
             <StackPanel Spacing="10">
                 <StackPanel Orientation="Horizontal" Spacing="12">

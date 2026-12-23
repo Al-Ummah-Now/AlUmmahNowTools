@@ -4688,9 +4688,6 @@
   <data name="Widget_Context_Users" xml:space="preserve">
     <value>كل الحسابات</value>
   </data>
-  <data name="Widget_Context_Visits" xml:space="preserve">
-    <value>آخر ٣٠ يومًا</value>
-  </data>
   <data name="Widget_Today" xml:space="preserve">
     <value>اليوم: {0}</value>
   </data>
@@ -4702,12 +4699,6 @@
   </data>
   <data name="Widget_New7Short" xml:space="preserve">
     <value>{0} جديد</value>
-  </data>
-  <data name="Widget_Visits7" xml:space="preserve">
-    <value>{0} في ٧ أيام</value>
-  </data>
-  <data name="Widget_Forecast" xml:space="preserve">
-    <value>{0} بنهاية الشهر</value>
   </data>
   <data name="Widget_ForecastCaption" xml:space="preserve">
     <value>المتوقّع لهذا الشهر</value>
@@ -4767,7 +4758,7 @@
     <value>Resend</value>
   </data>
   <data name="Widget_Vendor_fixed" xml:space="preserve">
-    <value>الثابتة وغيرها</value>
+    <value>ثابتة وغيرها</value>
   </data>
   <data name="Widget_Updated" xml:space="preserve">
     <value>آخر تحديث {0}</value>
@@ -4845,19 +4836,19 @@
     <value>لا زيارات بعد</value>
   </data>
   <data name="Widget_NoVisits_Body" xml:space="preserve">
-    <value>لم يزر الموقع أحد في آخر ٣٠ يومًا.</value>
+    <value>لم يزر الموقع أحد في هذه الأيام.</value>
   </data>
   <data name="Widget_OpenAdmin" xml:space="preserve">
     <value>فتح في الإدارة</value>
   </data>
   <data name="Widget_Spoken_Up" xml:space="preserve">
-    <value>بزيادة {0} عن الأيام السبعة السابقة</value>
+    <value>بزيادة {0}</value>
   </data>
   <data name="Widget_Spoken_Down" xml:space="preserve">
-    <value>بانخفاض {0} عن الأيام السبعة السابقة</value>
+    <value>بانخفاض {0}</value>
   </data>
   <data name="Widget_Spoken_Same" xml:space="preserve">
-    <value>مثل الأيام السبعة السابقة</value>
+    <value>بلا تغيّر</value>
   </data>
   <data name="Nav_Widgets.Content" xml:space="preserve">
     <value>الأدوات المصغّرة</value>
@@ -4866,13 +4857,13 @@
     <value>الأدوات المصغّرة</value>
   </data>
   <data name="Page_Widgets_Subtitle" xml:space="preserve">
-    <value>المستخدمون والزيارات والتكاليف على سطح مكتبك، أمام عينك دائمًا.</value>
+    <value>موقعك على سطح مكتبك، أمام عينك دائمًا.</value>
   </data>
   <data name="Widgets_About_Users" xml:space="preserve">
     <value>عدد الحسابات، وكم انضم منها كل يوم.</value>
   </data>
   <data name="Widgets_About_Visits" xml:space="preserve">
-    <value>زيارات الموقع في آخر ٣٠ يومًا. ويضيف الحجم الكبير من أين جاءت.</value>
+    <value>زيارات الموقع. ويضيف الحجم الكبير من أين جاءت وأول صفحة فُتحت.</value>
   </data>
   <data name="Widgets_About_Costs" xml:space="preserve">
     <value>ما أُنفق هذا الشهر والمتوقّع بنهايته والميزانية. ويضيف الحجم الكبير كل يوم ولمن دُفع.</value>
@@ -4947,7 +4938,7 @@
     <value>اسحب الأداة لنقلها. تلتصق بحواف الشاشة وبالأدوات الأخرى، ومع مفتاح التحكم توضع بحرّية.</value>
   </data>
   <data name="Widgets_Tip2" xml:space="preserve">
-    <value>انقر عليها بالزر الأيمن لتغيير حجمها أو تحديثها أو فتح صفحتها في الإدارة. والنقر المزدوج يفتح الصفحة.</value>
+    <value>انقر عليها بالزر الأيمن لتغيير حجمها أو مدتها أو تحديثها أو فتح صفحتها في الإدارة. والنقر المزدوج يفتح الصفحة.</value>
   </data>
   <data name="Widgets_Tip3" xml:space="preserve">
     <value>تبقى بعد إغلاق نافذة الأدوات. ولإنهاء التطبيق انقر بالزر الأيمن على أيقونته بجانب الساعة، وقد تجدها تحت السهم الصغير هناك.</value>
@@ -4999,5 +4990,1040 @@
   </data>
   <data name="WidgetTray_StillOn_Body" xml:space="preserve">
     <value>افتح الأدوات أو أنهِها من هذه الأيقونة.</value>
+  </data>
+  <data name="Widget_Label_Attention" xml:space="preserve">
+    <value>بحاجة إلى نظر</value>
+  </data>
+  <data name="Widget_Label_Health" xml:space="preserve">
+    <value>حالة الموقع</value>
+  </data>
+  <data name="Widget_Label_Live" xml:space="preserve">
+    <value>البث المباشر</value>
+  </data>
+  <data name="Widget_Label_Playback" xml:space="preserve">
+    <value>المشاهدة</value>
+  </data>
+  <data name="Widget_Label_Videos" xml:space="preserve">
+    <value>الأكثر مشاهدة</value>
+  </data>
+  <data name="Widget_Label_Content" xml:space="preserve">
+    <value>المحتوى</value>
+  </data>
+  <data name="Widget_Label_Jobs" xml:space="preserve">
+    <value>المهام</value>
+  </data>
+  <data name="Widget_Label_Cloud" xml:space="preserve">
+    <value>استخدام Cloudflare</value>
+  </data>
+  <data name="Widget_Label_Newsletter" xml:space="preserve">
+    <value>النشرة البريدية</value>
+  </data>
+  <data name="Widget_Context_Newsletter" xml:space="preserve">
+    <value>المشتركون المؤكَّدون</value>
+  </data>
+  <data name="Widget_Context_Attention" xml:space="preserve">
+    <value>تنتظر من ينظر فيها</value>
+  </data>
+  <data name="Widget_Context_Cloud" xml:space="preserve">
+    <value>المستخدم هذا الشهر</value>
+  </data>
+  <data name="Widget_Exact" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Widget_Exactly" xml:space="preserve">
+    <value>العدد الدقيق</value>
+  </data>
+  <data name="Widget_OfAll" xml:space="preserve">
+    <value>من الكل</value>
+  </data>
+  <data name="Widget_TodayWord" xml:space="preserve">
+    <value>اليوم</value>
+  </data>
+  <data name="Widget_YesterdayWord" xml:space="preserve">
+    <value>أمس</value>
+  </data>
+  <data name="Widget_NowWord" xml:space="preserve">
+    <value>الآن</value>
+  </data>
+  <data name="Widget_NewWord" xml:space="preserve">
+    <value>جديد</value>
+  </data>
+  <data name="Widget_Never" xml:space="preserve">
+    <value>لم تُرسل</value>
+  </data>
+  <data name="Widget_Last_7" xml:space="preserve">
+    <value>آخر ٧ أيام</value>
+  </data>
+  <data name="Widget_Last_30" xml:space="preserve">
+    <value>آخر ٣٠ يومًا</value>
+  </data>
+  <data name="Widget_Last_90" xml:space="preserve">
+    <value>آخر ٩٠ يومًا</value>
+  </data>
+  <data name="Widget_Before_7" xml:space="preserve">
+    <value>عن الأيام السبعة السابقة</value>
+  </data>
+  <data name="Widget_Before_30" xml:space="preserve">
+    <value>عن الثلاثين يومًا السابقة</value>
+  </data>
+  <data name="Widget_Before_90" xml:space="preserve">
+    <value>عن التسعين يومًا السابقة</value>
+  </data>
+  <data name="Widget_Earlier_7" xml:space="preserve">
+    <value>السبعة السابقة</value>
+  </data>
+  <data name="Widget_Earlier_30" xml:space="preserve">
+    <value>الثلاثون السابقة</value>
+  </data>
+  <data name="Widget_Earlier_90" xml:space="preserve">
+    <value>التسعون السابقة</value>
+  </data>
+  <data name="Widget_Age" xml:space="preserve">
+    <value>منذ {0}</value>
+  </data>
+  <data name="Widget_Days_One" xml:space="preserve">
+    <value>يوم</value>
+  </data>
+  <data name="Widget_Days_Two" xml:space="preserve">
+    <value>يومين</value>
+  </data>
+  <data name="Widget_Days_Few" xml:space="preserve">
+    <value>{0} أيام</value>
+  </data>
+  <data name="Widget_Days_Many" xml:space="preserve">
+    <value>{0} يومًا</value>
+  </data>
+  <data name="Widget_Days_Other" xml:space="preserve">
+    <value>{0} يوم</value>
+  </data>
+  <data name="Widget_Hours_One" xml:space="preserve">
+    <value>ساعة</value>
+  </data>
+  <data name="Widget_Hours_Two" xml:space="preserve">
+    <value>ساعتين</value>
+  </data>
+  <data name="Widget_Hours_Few" xml:space="preserve">
+    <value>{0} ساعات</value>
+  </data>
+  <data name="Widget_Hours_Many" xml:space="preserve">
+    <value>{0} ساعة</value>
+  </data>
+  <data name="Widget_Hours_Other" xml:space="preserve">
+    <value>{0} ساعة</value>
+  </data>
+  <data name="Widget_Minutes_One" xml:space="preserve">
+    <value>دقيقة</value>
+  </data>
+  <data name="Widget_Minutes_Two" xml:space="preserve">
+    <value>دقيقتين</value>
+  </data>
+  <data name="Widget_Minutes_Few" xml:space="preserve">
+    <value>{0} دقائق</value>
+  </data>
+  <data name="Widget_Minutes_Many" xml:space="preserve">
+    <value>{0} دقيقة</value>
+  </data>
+  <data name="Widget_Minutes_Other" xml:space="preserve">
+    <value>{0} دقيقة</value>
+  </data>
+  <data name="Widget_NewAccounts" xml:space="preserve">
+    <value>حسابات جديدة</value>
+  </data>
+  <data name="Widget_NewSubscribers" xml:space="preserve">
+    <value>مشتركون جدد</value>
+  </data>
+  <data name="Widget_NewIn_7" xml:space="preserve">
+    <value>{0} جديد في ٧ أيام</value>
+  </data>
+  <data name="Widget_NewIn_30" xml:space="preserve">
+    <value>{0} جديد في ٣٠ يومًا</value>
+  </data>
+  <data name="Widget_NewIn_90" xml:space="preserve">
+    <value>{0} جديد في ٩٠ يومًا</value>
+  </data>
+  <data name="Widget_Busiest" xml:space="preserve">
+    <value>الذروة، {0}</value>
+  </data>
+  <data name="Widget_Creators" xml:space="preserve">
+    <value>صنّاع المحتوى</value>
+  </data>
+  <data name="Widget_NeedsTier" xml:space="preserve">
+    <value>صنّاع بلا فئة</value>
+  </data>
+  <data name="Widget_Language_ar" xml:space="preserve">
+    <value>بالعربية</value>
+  </data>
+  <data name="Widget_Language_en" xml:space="preserve">
+    <value>بالإنجليزية</value>
+  </data>
+  <data name="Widget_Videos" xml:space="preserve">
+    <value>المرئيات</value>
+  </data>
+  <data name="Widget_Shorts" xml:space="preserve">
+    <value>المقاطع القصيرة</value>
+  </data>
+  <data name="Widget_NothingAdded" xml:space="preserve">
+    <value>لم يُضف شيء</value>
+  </data>
+  <data name="Widget_Added" xml:space="preserve">
+    <value>أُضيف {0}</value>
+  </data>
+  <data name="Widget_AddedIn_7" xml:space="preserve">
+    <value>أُضيف {0} في ٧ أيام</value>
+  </data>
+  <data name="Widget_AddedIn_30" xml:space="preserve">
+    <value>أُضيف {0} في ٣٠ يومًا</value>
+  </data>
+  <data name="Widget_AddedIn_90" xml:space="preserve">
+    <value>أُضيف {0} في ٩٠ يومًا</value>
+  </data>
+  <data name="Widget_Files" xml:space="preserve">
+    <value>الملفات المخزّنة</value>
+  </data>
+  <data name="Widget_StorageWeek" xml:space="preserve">
+    <value>التخزين، ٧ أيام</value>
+  </data>
+  <data name="Widget_Stat_Today" xml:space="preserve">
+    <value>اليوم</value>
+  </data>
+  <data name="Widget_Stat_7" xml:space="preserve">
+    <value>٧ أيام</value>
+  </data>
+  <data name="Widget_Stat_30" xml:space="preserve">
+    <value>٣٠ يومًا</value>
+  </data>
+  <data name="Widget_Stat_90" xml:space="preserve">
+    <value>٩٠ يومًا</value>
+  </data>
+  <data name="Widget_Stat_Average" xml:space="preserve">
+    <value>المتوسط يوميًا</value>
+  </data>
+  <data name="Widget_Stat_Phones" xml:space="preserve">
+    <value>من الهواتف</value>
+  </data>
+  <data name="Widget_Stat_Left" xml:space="preserve">
+    <value>ألغوا الاشتراك</value>
+  </data>
+  <data name="Widget_Stat_LastSent" xml:space="preserve">
+    <value>آخر إرسال</value>
+  </data>
+  <data name="Widget_Stat_Shorts" xml:space="preserve">
+    <value>المقاطع القصيرة</value>
+  </data>
+  <data name="Widget_Stat_Channels" xml:space="preserve">
+    <value>القنوات</value>
+  </data>
+  <data name="Widget_Stat_Storage" xml:space="preserve">
+    <value>التخزين</value>
+  </data>
+  <data name="Widget_Stat_Change" xml:space="preserve">
+    <value>التغيّر</value>
+  </data>
+  <data name="Widget_Stat_Queued" xml:space="preserve">
+    <value>في الانتظار</value>
+  </data>
+  <data name="Widget_Stat_Retrying" xml:space="preserve">
+    <value>تُعاد</value>
+  </data>
+  <data name="Widget_Stat_Done24" xml:space="preserve">
+    <value>تمّت في ٢٤ ساعة</value>
+  </data>
+  <data name="Widget_Stat_Failed24" xml:space="preserve">
+    <value>فشلت في ٢٤ ساعة</value>
+  </data>
+  <data name="Widget_Stat_Left_Budget" xml:space="preserve">
+    <value>المتبقي من الميزانية</value>
+  </data>
+  <data name="Widget_Stat_Over_Budget" xml:space="preserve">
+    <value>فوق الميزانية</value>
+  </data>
+  <data name="Widget_List_EachDay" xml:space="preserve">
+    <value>يومًا بيوم</value>
+  </data>
+  <data name="Widget_List_Glance" xml:space="preserve">
+    <value>لمحة</value>
+  </data>
+  <data name="Widget_List_Sources" xml:space="preserve">
+    <value>من أين جاءت</value>
+  </data>
+  <data name="Widget_List_Landing" xml:space="preserve">
+    <value>أول صفحة فُتحت</value>
+  </data>
+  <data name="Widget_List_OnAir" xml:space="preserve">
+    <value>على الهواء</value>
+  </data>
+  <data name="Widget_List_Next" xml:space="preserve">
+    <value>القادم</value>
+  </data>
+  <data name="Widget_List_Finished" xml:space="preserve">
+    <value>انتهى</value>
+  </data>
+  <data name="Widget_List_Before_7" xml:space="preserve">
+    <value>مقارنة بالأيام السبعة السابقة</value>
+  </data>
+  <data name="Widget_List_Before_30" xml:space="preserve">
+    <value>مقارنة بالثلاثين يومًا السابقة</value>
+  </data>
+  <data name="Widget_List_Before_90" xml:space="preserve">
+    <value>مقارنة بالتسعين يومًا السابقة</value>
+  </data>
+  <data name="Widget_List_AtWork" xml:space="preserve">
+    <value>قيد العمل</value>
+  </data>
+  <data name="Widget_List_Queues" xml:space="preserve">
+    <value>حسب النوع</value>
+  </data>
+  <data name="Widget_List_Vendors" xml:space="preserve">
+    <value>لمن دُفع، بالدولار</value>
+  </data>
+  <data name="Widget_List_Products" xml:space="preserve">
+    <value>لدى Cloudflare، بالدولار</value>
+  </data>
+  <data name="Widget_Landing_home" xml:space="preserve">
+    <value>الرئيسية</value>
+  </data>
+  <data name="Widget_Landing_watch" xml:space="preserve">
+    <value>صفحة المرئي</value>
+  </data>
+  <data name="Widget_Landing_shorts" xml:space="preserve">
+    <value>المقاطع القصيرة</value>
+  </data>
+  <data name="Widget_Landing_channel" xml:space="preserve">
+    <value>صفحة القناة</value>
+  </data>
+  <data name="Widget_Landing_playlist" xml:space="preserve">
+    <value>قائمة التشغيل</value>
+  </data>
+  <data name="Widget_Landing_search" xml:space="preserve">
+    <value>نتائج البحث</value>
+  </data>
+  <data name="Widget_Landing_explore" xml:space="preserve">
+    <value>استكشاف</value>
+  </data>
+  <data name="Widget_Landing_videos" xml:space="preserve">
+    <value>قائمة المرئيات</value>
+  </data>
+  <data name="Widget_Landing_channels" xml:space="preserve">
+    <value>قائمة القنوات</value>
+  </data>
+  <data name="Widget_Landing_live" xml:space="preserve">
+    <value>البث المباشر</value>
+  </data>
+  <data name="Widget_Landing_library" xml:space="preserve">
+    <value>صفحات الحساب</value>
+  </data>
+  <data name="Widget_Landing_other" xml:space="preserve">
+    <value>صفحات أخرى</value>
+  </data>
+  <data name="Widget_Live_Private" xml:space="preserve">
+    <value>غير عام</value>
+  </data>
+  <data name="Widget_Live_For" xml:space="preserve">
+    <value>على الهواء منذ {0}، الذروة {1}</value>
+  </data>
+  <data name="Widget_Live_Watching" xml:space="preserve">
+    <value>يشاهدون</value>
+  </data>
+  <data name="Widget_Live_Peak" xml:space="preserve">
+    <value>الأكثر معًا</value>
+  </data>
+  <data name="Widget_Live_Since" xml:space="preserve">
+    <value>منذ</value>
+  </data>
+  <data name="Widget_Live_Ended" xml:space="preserve">
+    <value>{0}، استمر {1}</value>
+  </data>
+  <data name="Widget_Live_Lasted" xml:space="preserve">
+    <value>استمر</value>
+  </data>
+  <data name="Widget_Live_OnAir" xml:space="preserve">
+    <value>بث على الهواء</value>
+  </data>
+  <data name="Widget_Live_WatchingNow" xml:space="preserve">
+    <value>يشاهدون الآن</value>
+  </data>
+  <data name="Widget_Live_Streams_One" xml:space="preserve">
+    <value>بث واحد</value>
+  </data>
+  <data name="Widget_Live_Streams_Two" xml:space="preserve">
+    <value>بثّان</value>
+  </data>
+  <data name="Widget_Live_Streams_Few" xml:space="preserve">
+    <value>{0} بثوث</value>
+  </data>
+  <data name="Widget_Live_Streams_Many" xml:space="preserve">
+    <value>{0} بثًا</value>
+  </data>
+  <data name="Widget_Live_Streams_Other" xml:space="preserve">
+    <value>{0} بث</value>
+  </data>
+  <data name="Widget_Live_StreamsCaption_One" xml:space="preserve">
+    <value>بث على الهواء</value>
+  </data>
+  <data name="Widget_Live_StreamsCaption_Two" xml:space="preserve">
+    <value>بثّان على الهواء</value>
+  </data>
+  <data name="Widget_Live_StreamsCaption_Few" xml:space="preserve">
+    <value>بثوث على الهواء</value>
+  </data>
+  <data name="Widget_Live_StreamsCaption_Many" xml:space="preserve">
+    <value>بثًا على الهواء</value>
+  </data>
+  <data name="Widget_Live_StreamsCaption_Other" xml:space="preserve">
+    <value>بث على الهواء</value>
+  </data>
+  <data name="Widget_Live_None" xml:space="preserve">
+    <value>لا بث الآن</value>
+  </data>
+  <data name="Widget_Live_Nothing_Title" xml:space="preserve">
+    <value>لا بث الآن</value>
+  </data>
+  <data name="Widget_Live_Nothing_Body" xml:space="preserve">
+    <value>لا بث مجدول بعد.</value>
+  </data>
+  <data name="Widget_Seconds" xml:space="preserve">
+    <value>{0} ث</value>
+  </data>
+  <data name="Widget_HoursShort" xml:space="preserve">
+    <value>{0} س</value>
+  </data>
+  <data name="Widget_Plays" xml:space="preserve">
+    <value>مرات التشغيل</value>
+  </data>
+  <data name="Widget_WatchTime" xml:space="preserve">
+    <value>وقت المشاهدة</value>
+  </data>
+  <data name="Widget_Start" xml:space="preserve">
+    <value>زمن البدء</value>
+  </data>
+  <data name="Widget_PlayErrors" xml:space="preserve">
+    <value>أخطاء التشغيل</value>
+  </data>
+  <data name="Widget_PlayFailures" xml:space="preserve">
+    <value>لم يبدأ</value>
+  </data>
+  <data name="Widget_Buffering" xml:space="preserve">
+    <value>انتظار أثناء التشغيل</value>
+  </data>
+  <data name="Widget_Was" xml:space="preserve">
+    <value>كان {0}</value>
+  </data>
+  <data name="Widget_ErrorsEachDay" xml:space="preserve">
+    <value>الأخطاء كل يوم</value>
+  </data>
+  <data name="Widget_NoPlays_Title" xml:space="preserve">
+    <value>لا تشغيل بعد</value>
+  </data>
+  <data name="Widget_NoPlays_Body" xml:space="preserve">
+    <value>تظهر هنا خلال دقيقة أو دقيقتين.</value>
+  </data>
+  <data name="Widget_NoViews_Title" xml:space="preserve">
+    <value>لا مشاهدات بعد</value>
+  </data>
+  <data name="Widget_NoViews_Body" xml:space="preserve">
+    <value>تظهر هنا أكثر المرئيات مشاهدة.</value>
+  </data>
+  <data name="Widget_Views" xml:space="preserve">
+    <value>المشاهدات</value>
+  </data>
+  <data name="Widget_ViewsCount" xml:space="preserve">
+    <value>{0} مشاهدة</value>
+  </data>
+  <data name="Widget_ViewsIn_7" xml:space="preserve">
+    <value>{0} مشاهدة في ٧ أيام</value>
+  </data>
+  <data name="Widget_ViewsIn_30" xml:space="preserve">
+    <value>{0} مشاهدة في ٣٠ يومًا</value>
+  </data>
+  <data name="Widget_ViewsIn_90" xml:space="preserve">
+    <value>{0} مشاهدة في ٩٠ يومًا</value>
+  </data>
+  <data name="Widget_Attention_errors" xml:space="preserve">
+    <value>أخطاء مفتوحة</value>
+  </data>
+  <data name="Widget_Attention_jobs" xml:space="preserve">
+    <value>مهام فشلت</value>
+  </data>
+  <data name="Widget_Attention_reports" xml:space="preserve">
+    <value>البلاغات</value>
+  </data>
+  <data name="Widget_Attention_reviews" xml:space="preserve">
+    <value>مرئيات للمراجعة</value>
+  </data>
+  <data name="Widget_Attention_signals" xml:space="preserve">
+    <value>إشارات الإشراف</value>
+  </data>
+  <data name="Widget_Attention_contact" xml:space="preserve">
+    <value>رسائل غير مقروءة</value>
+  </data>
+  <data name="Widget_Attention_tiers" xml:space="preserve">
+    <value>طلبات الفئة</value>
+  </data>
+  <data name="Widget_Attention_approvals" xml:space="preserve">
+    <value>موافقات تنتظرك</value>
+  </data>
+  <data name="Widget_Attention_Under_errors" xml:space="preserve">
+    <value>أسباب لم يغلقها أحد</value>
+  </data>
+  <data name="Widget_Attention_Under_jobs" xml:space="preserve">
+    <value>تحتاج إلى إعادة أو قرار</value>
+  </data>
+  <data name="Widget_Attention_Under_reports" xml:space="preserve">
+    <value>أرسلها المشاهدون</value>
+  </data>
+  <data name="Widget_Attention_Under_reviews" xml:space="preserve">
+    <value>موقوفة حتى يُبتّ فيها</value>
+  </data>
+  <data name="Widget_Attention_Under_signals" xml:space="preserve">
+    <value>وُضعت لها علامة تلقائيًا</value>
+  </data>
+  <data name="Widget_Attention_Under_contact" xml:space="preserve">
+    <value>من صفحة التواصل</value>
+  </data>
+  <data name="Widget_Attention_Under_tiers" xml:space="preserve">
+    <value>صنّاع يطلبون النشر</value>
+  </data>
+  <data name="Widget_Attention_Under_approvals" xml:space="preserve">
+    <value>لا يجيب عنها سواك</value>
+  </data>
+  <data name="Widget_Overdue_One" xml:space="preserve">
+    <value>واحد متأخر</value>
+  </data>
+  <data name="Widget_Overdue_Two" xml:space="preserve">
+    <value>اثنان متأخران</value>
+  </data>
+  <data name="Widget_Overdue_Few" xml:space="preserve">
+    <value>{0} متأخرة</value>
+  </data>
+  <data name="Widget_Overdue_Many" xml:space="preserve">
+    <value>{0} متأخرًا</value>
+  </data>
+  <data name="Widget_Overdue_Other" xml:space="preserve">
+    <value>{0} متأخر</value>
+  </data>
+  <data name="Widget_OverdueCaption" xml:space="preserve">
+    <value>متأخرة</value>
+  </data>
+  <data name="Widget_OldestIs" xml:space="preserve">
+    <value>الأقدم {0}</value>
+  </data>
+  <data name="Widget_OldestCaption" xml:space="preserve">
+    <value>الأقدم</value>
+  </data>
+  <data name="Widget_Waiting_One" xml:space="preserve">
+    <value>واحد ينتظر</value>
+  </data>
+  <data name="Widget_Waiting_Two" xml:space="preserve">
+    <value>اثنان ينتظران</value>
+  </data>
+  <data name="Widget_Waiting_Few" xml:space="preserve">
+    <value>{0} تنتظر</value>
+  </data>
+  <data name="Widget_Waiting_Many" xml:space="preserve">
+    <value>{0} تنتظر</value>
+  </data>
+  <data name="Widget_Waiting_Other" xml:space="preserve">
+    <value>{0} تنتظر</value>
+  </data>
+  <data name="Widget_AllClear_Title" xml:space="preserve">
+    <value>لا شيء ينتظر</value>
+  </data>
+  <data name="Widget_AllClear_Body" xml:space="preserve">
+    <value>لا يوجد ما ينتظرك الآن.</value>
+  </data>
+  <data name="Widget_Health_All" xml:space="preserve">
+    <value>كل شيء يعمل</value>
+  </data>
+  <data name="Widget_Health_Maintenance" xml:space="preserve">
+    <value>صيانة</value>
+  </data>
+  <data name="Widget_Health_Degraded" xml:space="preserve">
+    <value>أداء منخفض</value>
+  </data>
+  <data name="Widget_Health_Partial" xml:space="preserve">
+    <value>انقطاع جزئي</value>
+  </data>
+  <data name="Widget_Health_Major" xml:space="preserve">
+    <value>انقطاع كبير</value>
+  </data>
+  <data name="Widget_Health_Working" xml:space="preserve">
+    <value>يعمل {0} من {1}</value>
+  </data>
+  <data name="Widget_Health_Now" xml:space="preserve">
+    <value>الآن</value>
+  </data>
+  <data name="Widget_Health_Answers" xml:space="preserve">
+    <value>زمن الرد</value>
+  </data>
+  <data name="Widget_Health_State_Operational" xml:space="preserve">
+    <value>يعمل</value>
+  </data>
+  <data name="Widget_Health_State_Maintenance" xml:space="preserve">
+    <value>صيانة</value>
+  </data>
+  <data name="Widget_Health_State_Degraded" xml:space="preserve">
+    <value>أداء منخفض</value>
+  </data>
+  <data name="Widget_Health_State_Partial" xml:space="preserve">
+    <value>انقطاع جزئي</value>
+  </data>
+  <data name="Widget_Health_State_Major" xml:space="preserve">
+    <value>انقطاع كبير</value>
+  </data>
+  <data name="Widget_Uptime" xml:space="preserve">
+    <value>وقت العمل</value>
+  </data>
+  <data name="Widget_Uptime90" xml:space="preserve">
+    <value>وقت العمل، ٩٠ يومًا</value>
+  </data>
+  <data name="Widget_NotMeasured" xml:space="preserve">
+    <value>لم يُقَس</value>
+  </data>
+  <data name="Widget_Milliseconds" xml:space="preserve">
+    <value>{0} م.ث</value>
+  </data>
+  <data name="Widget_Jobs_Done" xml:space="preserve">
+    <value>تمّت</value>
+  </data>
+  <data name="Widget_Jobs_Failed" xml:space="preserve">
+    <value>فشلت</value>
+  </data>
+  <data name="Widget_Jobs_Local_One" xml:space="preserve">
+    <value>استيراد واحد على هذا الجهاز</value>
+  </data>
+  <data name="Widget_Jobs_Local_Two" xml:space="preserve">
+    <value>استيرادان على هذا الجهاز</value>
+  </data>
+  <data name="Widget_Jobs_Local_Few" xml:space="preserve">
+    <value>{0} عمليات استيراد على هذا الجهاز</value>
+  </data>
+  <data name="Widget_Jobs_Local_Many" xml:space="preserve">
+    <value>{0} عملية استيراد على هذا الجهاز</value>
+  </data>
+  <data name="Widget_Jobs_Local_Other" xml:space="preserve">
+    <value>{0} عملية استيراد على هذا الجهاز</value>
+  </data>
+  <data name="Widget_Jobs_Queue_One" xml:space="preserve">
+    <value>واحدة أخرى في الانتظار</value>
+  </data>
+  <data name="Widget_Jobs_Queue_Two" xml:space="preserve">
+    <value>اثنتان في الانتظار</value>
+  </data>
+  <data name="Widget_Jobs_Queue_Few" xml:space="preserve">
+    <value>{0} في الانتظار</value>
+  </data>
+  <data name="Widget_Jobs_Queue_Many" xml:space="preserve">
+    <value>{0} في الانتظار</value>
+  </data>
+  <data name="Widget_Jobs_Queue_Other" xml:space="preserve">
+    <value>{0} في الانتظار</value>
+  </data>
+  <data name="Widget_Jobs_AtWorkNow" xml:space="preserve">
+    <value>تعمل الآن</value>
+  </data>
+  <data name="Widget_Jobs_Idle" xml:space="preserve">
+    <value>لا مهام الآن</value>
+  </data>
+  <data name="Widget_Jobs_FailedCaption" xml:space="preserve">
+    <value>تحتاج إلى إعادة</value>
+  </data>
+  <data name="Widget_Jobs_Done24" xml:space="preserve">
+    <value>تمّت في ٢٤ ساعة</value>
+  </data>
+  <data name="Widget_Jobs_Running" xml:space="preserve">
+    <value>قيد التشغيل</value>
+  </data>
+  <data name="Widget_Jobs_ThisComputer" xml:space="preserve">
+    <value>هذا الجهاز</value>
+  </data>
+  <data name="Widget_Jobs_Importing" xml:space="preserve">
+    <value>قيد الاستيراد</value>
+  </data>
+  <data name="Widget_Jobs_AtWork" xml:space="preserve">
+    <value>تعمل</value>
+  </data>
+  <data name="Widget_Pipeline_media" xml:space="preserve">
+    <value>ترميز المرئيات</value>
+  </data>
+  <data name="Widget_Pipeline_captions" xml:space="preserve">
+    <value>التفريغ والترجمة</value>
+  </data>
+  <data name="Widget_Pipeline_shorts" xml:space="preserve">
+    <value>المقاطع القصيرة</value>
+  </data>
+  <data name="Widget_Pipeline_dub" xml:space="preserve">
+    <value>المسارات الصوتية</value>
+  </data>
+  <data name="Widget_Pipeline_imports" xml:space="preserve">
+    <value>الاستيراد</value>
+  </data>
+  <data name="Widget_Pipeline_publish" xml:space="preserve">
+    <value>النشر</value>
+  </data>
+  <data name="Widget_Pipeline_review" xml:space="preserve">
+    <value>المراجعة</value>
+  </data>
+  <data name="Widget_Pipeline_mail" xml:space="preserve">
+    <value>البريد الإلكتروني</value>
+  </data>
+  <data name="Widget_Pipeline_duplicates" xml:space="preserve">
+    <value>المرئيات المكررة</value>
+  </data>
+  <data name="Widget_Pipeline_social" xml:space="preserve">
+    <value>النشر الاجتماعي</value>
+  </data>
+  <data name="Widget_Pipeline_notes" xml:space="preserve">
+    <value>ملاحظات الإصدار</value>
+  </data>
+  <data name="Widget_Pipeline_apps" xml:space="preserve">
+    <value>إصدارات التطبيقات</value>
+  </data>
+  <data name="Widget_Pipeline_cost" xml:space="preserve">
+    <value>جمع بيانات التكلفة</value>
+  </data>
+  <data name="Widget_Pipeline_checks" xml:space="preserve">
+    <value>فحوص الحالة</value>
+  </data>
+  <data name="Widget_Pipeline_admin" xml:space="preserve">
+    <value>مهام الإدارة</value>
+  </data>
+  <data name="Widget_Pipeline_events" xml:space="preserve">
+    <value>الأحداث والفهرسة</value>
+  </data>
+  <data name="Widget_ThatDay" xml:space="preserve">
+    <value>ذلك اليوم</value>
+  </data>
+  <data name="Widget_SoFar" xml:space="preserve">
+    <value>الشهر حتى حينه</value>
+  </data>
+  <data name="Widget_HowSure" xml:space="preserve">
+    <value>درجة اليقين</value>
+  </data>
+  <data name="Widget_Product_workers" xml:space="preserve">
+    <value>Workers</value>
+  </data>
+  <data name="Widget_Product_d1" xml:space="preserve">
+    <value>D1</value>
+  </data>
+  <data name="Widget_Product_kv" xml:space="preserve">
+    <value>KV</value>
+  </data>
+  <data name="Widget_Product_r2" xml:space="preserve">
+    <value>R2</value>
+  </data>
+  <data name="Widget_Product_queues" xml:space="preserve">
+    <value>Queues</value>
+  </data>
+  <data name="Widget_Product_durable_objects" xml:space="preserve">
+    <value>Durable Objects</value>
+  </data>
+  <data name="Widget_Product_containers" xml:space="preserve">
+    <value>Containers</value>
+  </data>
+  <data name="Widget_Product_workers_ai" xml:space="preserve">
+    <value>Workers AI</value>
+  </data>
+  <data name="Widget_Product_plan" xml:space="preserve">
+    <value>الخطة المدفوعة</value>
+  </data>
+  <data name="Widget_Meter_workers_requests" xml:space="preserve">
+    <value>طلبات Workers</value>
+  </data>
+  <data name="Widget_Meter_workers_cpu_ms" xml:space="preserve">
+    <value>وقت معالج Workers</value>
+  </data>
+  <data name="Widget_Meter_logs_events" xml:space="preserve">
+    <value>أحداث السجلات</value>
+  </data>
+  <data name="Widget_Meter_logpush_requests" xml:space="preserve">
+    <value>طلبات Logpush</value>
+  </data>
+  <data name="Widget_Meter_d1_rows_read" xml:space="preserve">
+    <value>صفوف D1 المقروءة</value>
+  </data>
+  <data name="Widget_Meter_d1_rows_written" xml:space="preserve">
+    <value>صفوف D1 المكتوبة</value>
+  </data>
+  <data name="Widget_Meter_d1_storage_gb" xml:space="preserve">
+    <value>تخزين D1</value>
+  </data>
+  <data name="Widget_Meter_r2_class_a" xml:space="preserve">
+    <value>عمليات R2 من الفئة A</value>
+  </data>
+  <data name="Widget_Meter_r2_class_b" xml:space="preserve">
+    <value>عمليات R2 من الفئة B</value>
+  </data>
+  <data name="Widget_Meter_r2_storage_gb" xml:space="preserve">
+    <value>تخزين R2</value>
+  </data>
+  <data name="Widget_Meter_kv_reads" xml:space="preserve">
+    <value>قراءات KV</value>
+  </data>
+  <data name="Widget_Meter_kv_writes" xml:space="preserve">
+    <value>كتابات KV</value>
+  </data>
+  <data name="Widget_Meter_kv_deletes" xml:space="preserve">
+    <value>حذف KV</value>
+  </data>
+  <data name="Widget_Meter_kv_lists" xml:space="preserve">
+    <value>سرد KV</value>
+  </data>
+  <data name="Widget_Meter_kv_storage_gb" xml:space="preserve">
+    <value>تخزين KV</value>
+  </data>
+  <data name="Widget_Meter_queues_operations" xml:space="preserve">
+    <value>عمليات الطوابير</value>
+  </data>
+  <data name="Widget_Meter_do_requests" xml:space="preserve">
+    <value>طلبات Durable Objects</value>
+  </data>
+  <data name="Widget_Meter_do_gb_seconds" xml:space="preserve">
+    <value>مدة Durable Objects</value>
+  </data>
+  <data name="Widget_Meter_do_storage_reads" xml:space="preserve">
+    <value>قراءات Durable Objects</value>
+  </data>
+  <data name="Widget_Meter_do_storage_writes" xml:space="preserve">
+    <value>كتابات Durable Objects</value>
+  </data>
+  <data name="Widget_Meter_do_storage_deletes" xml:space="preserve">
+    <value>حذف Durable Objects</value>
+  </data>
+  <data name="Widget_Meter_do_rows_read" xml:space="preserve">
+    <value>صفوف Durable Objects المقروءة</value>
+  </data>
+  <data name="Widget_Meter_do_rows_written" xml:space="preserve">
+    <value>صفوف Durable Objects المكتوبة</value>
+  </data>
+  <data name="Widget_Meter_do_storage_gb" xml:space="preserve">
+    <value>تخزين Durable Objects</value>
+  </data>
+  <data name="Widget_Meter_do_sql_storage_gb" xml:space="preserve">
+    <value>تخزين SQL في Durable Objects</value>
+  </data>
+  <data name="Widget_Meter_browser_hours" xml:space="preserve">
+    <value>Browser Run</value>
+  </data>
+  <data name="Widget_Meter_analytics_engine_writes" xml:space="preserve">
+    <value>كتابات Analytics Engine</value>
+  </data>
+  <data name="Widget_Meter_images_transformations" xml:space="preserve">
+    <value>تحويلات الصور</value>
+  </data>
+  <data name="Widget_Meter_containers_vcpu_s" xml:space="preserve">
+    <value>معالج الحاويات</value>
+  </data>
+  <data name="Widget_Meter_containers_memory_gib_s" xml:space="preserve">
+    <value>ذاكرة الحاويات</value>
+  </data>
+  <data name="Widget_Meter_containers_disk_gb_s" xml:space="preserve">
+    <value>قرص الحاويات</value>
+  </data>
+  <data name="Widget_Meter_containers_egress_na_eu_gb" xml:space="preserve">
+    <value>صادر الحاويات، الغرب</value>
+  </data>
+  <data name="Widget_Meter_containers_egress_oc_kr_tw_gb" xml:space="preserve">
+    <value>صادر الحاويات، أوقيانوسيا</value>
+  </data>
+  <data name="Widget_Meter_containers_egress_other_gb" xml:space="preserve">
+    <value>صادر الحاويات، غيرها</value>
+  </data>
+  <data name="Widget_Meter_workers_ai_neurons" xml:space="preserve">
+    <value>وحدات Workers AI</value>
+  </data>
+  <data name="Widget_Meter_artifacts_operations" xml:space="preserve">
+    <value>عمليات Artifacts</value>
+  </data>
+  <data name="Widget_Unit_ms" xml:space="preserve">
+    <value>م.ث</value>
+  </data>
+  <data name="Widget_Unit_gb" xml:space="preserve">
+    <value>غيغابايت</value>
+  </data>
+  <data name="Widget_Unit_gb_s" xml:space="preserve">
+    <value>غيغابايت-ثانية</value>
+  </data>
+  <data name="Widget_Unit_gib_s" xml:space="preserve">
+    <value>جيبيبايت-ثانية</value>
+  </data>
+  <data name="Widget_Unit_vcpu_s" xml:space="preserve">
+    <value>ثانية معالج</value>
+  </data>
+  <data name="Widget_Under" xml:space="preserve">
+    <value>أقل من {0}</value>
+  </data>
+  <data name="Widget_UsedOf" xml:space="preserve">
+    <value>{0} من {1}</value>
+  </data>
+  <data name="Widget_Used" xml:space="preserve">
+    <value>المستخدم</value>
+  </data>
+  <data name="Widget_Included_day" xml:space="preserve">
+    <value>المشمول كل يوم</value>
+  </data>
+  <data name="Widget_Included_month" xml:space="preserve">
+    <value>المشمول كل شهر</value>
+  </data>
+  <data name="Widget_Included_total" xml:space="preserve">
+    <value>المشمول</value>
+  </data>
+  <data name="Widget_Forbidden_Attention" xml:space="preserve">
+    <value>لا يتولى حسابك أي قائمة انتظار.</value>
+  </data>
+  <data name="Widget_Forbidden_Health" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية حالة الموقع.</value>
+  </data>
+  <data name="Widget_Forbidden_Live" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية البث المباشر.</value>
+  </data>
+  <data name="Widget_Forbidden_Playback" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية أرقام المشاهدة.</value>
+  </data>
+  <data name="Widget_Forbidden_Videos" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية المشاهدات.</value>
+  </data>
+  <data name="Widget_Forbidden_Content" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية المحتوى.</value>
+  </data>
+  <data name="Widget_Forbidden_Jobs" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية المهام.</value>
+  </data>
+  <data name="Widget_Forbidden_Cloud" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية الاستخدام.</value>
+  </data>
+  <data name="Widget_Forbidden_Newsletter" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية النشرة البريدية.</value>
+  </data>
+  <data name="Widgets_About_Attention" xml:space="preserve">
+    <value>ما ينتظر من ينظر فيه: أخطاء ومهام فشلت وبلاغات ومراجعات ورسائل. اضغط سطرًا لفتح صفحته.</value>
+  </data>
+  <data name="Widgets_About_Health" xml:space="preserve">
+    <value>هل تعمل كل أجزاء الموقع، وآخر ٩٠ يومًا. ويسرد الحجم الكبير كل جزء.</value>
+  </data>
+  <data name="Widgets_About_Live" xml:space="preserve">
+    <value>البث الجاري وعدد من يشاهدون. وإن لم يوجد فالقادم والأخير.</value>
+  </data>
+  <data name="Widgets_About_Playback" xml:space="preserve">
+    <value>مرات التشغيل كل يوم. ويضيف الحجم الكبير وقت المشاهدة وزمن البدء والأخطاء.</value>
+  </data>
+  <data name="Widgets_About_Videos" xml:space="preserve">
+    <value>أكثر المرئيات العامة مشاهدةً وكيف تغيّرت.</value>
+  </data>
+  <data name="Widgets_About_Content" xml:space="preserve">
+    <value>المرئيات والمقاطع القصيرة والقنوات، وما أُضيف كل يوم.</value>
+  </data>
+  <data name="Widgets_About_Jobs" xml:space="preserve">
+    <value>المهام الجارية والمنتظرة والفاشلة على الخادم، مع الاستيراد على هذا الجهاز.</value>
+  </data>
+  <data name="Widgets_About_Cloud" xml:space="preserve">
+    <value>ما استُخدم من خطة Cloudflare هذا الشهر، الأقرب إلى الامتلاء أولًا.</value>
+  </data>
+  <data name="Widgets_About_Newsletter" xml:space="preserve">
+    <value>المشتركون المؤكَّدون والجدد كل يوم.</value>
+  </data>
+  <data name="Widgets_Group_Watch" xml:space="preserve">
+    <value>متابعة الموقع</value>
+  </data>
+  <data name="Widgets_Group_Audience" xml:space="preserve">
+    <value>الزوار والمشاهدة</value>
+  </data>
+  <data name="Widgets_Group_Money" xml:space="preserve">
+    <value>المحتوى والتكاليف</value>
+  </data>
+  <data name="Widgets_StartTitle" xml:space="preserve">
+    <value>ابدأ بترتيب جاهز</value>
+  </data>
+  <data name="Widgets_StartHint" xml:space="preserve">
+    <value>يناسب شاشتك ويحل محل ما عليها الآن. ويمكنك تغيير كل شيء بعده.</value>
+  </data>
+  <data name="Widgets_Layout_Calm" xml:space="preserve">
+    <value>هادئ</value>
+  </data>
+  <data name="Widgets_Layout_CalmAbout" xml:space="preserve">
+    <value>ما يحتاج إلى نظر والمستخدمون والزيارات والتكاليف في عمود واحد.</value>
+  </data>
+  <data name="Widgets_Layout_Everything" xml:space="preserve">
+    <value>كل شيء</value>
+  </data>
+  <data name="Widgets_Layout_EverythingAbout" xml:space="preserve">
+    <value>الأدوات الاثنتا عشرة بتفاصيلها في أربعة أعمدة.</value>
+  </data>
+  <data name="Widgets_Layout_Use" xml:space="preserve">
+    <value>استخدمه</value>
+  </data>
+  <data name="Widgets_Layout_UseName" xml:space="preserve">
+    <value>استخدم الترتيب {0}</value>
+  </data>
+  <data name="Widgets_Layout_Done" xml:space="preserve">
+    <value>الترتيب على سطح المكتب الآن.</value>
+  </data>
+  <data name="Widgets_Layout_Undo" xml:space="preserve">
+    <value>تراجع</value>
+  </data>
+  <data name="Widgets_PeriodLabel" xml:space="preserve">
+    <value>المدة</value>
+  </data>
+  <data name="Widgets_PaceTitle" xml:space="preserve">
+    <value>تحديث الأدوات المصغّرة</value>
+  </data>
+  <data name="Widgets_PaceHint" xml:space="preserve">
+    <value>كم مرة تُقرأ أرقامها من جديد. وتعرض كل أداة وقت أرقامها.</value>
+  </data>
+  <data name="Widgets_Pace_NearRealTime" xml:space="preserve">
+    <value>شبه فوري</value>
+  </data>
+  <data name="Widgets_Pace_FiveMinutes" xml:space="preserve">
+    <value>كل ٥ دقائق</value>
+  </data>
+  <data name="Widgets_Pace_FifteenMinutes" xml:space="preserve">
+    <value>كل ١٥ دقيقة</value>
+  </data>
+  <data name="Widgets_Pace_ThirtyMinutes" xml:space="preserve">
+    <value>كل ٣٠ دقيقة</value>
+  </data>
+  <data name="Widgets_Pace_Hour" xml:space="preserve">
+    <value>كل ساعة</value>
+  </data>
+  <data name="Widgets_Pace_Manual" xml:space="preserve">
+    <value>عندما أحدّثها فقط</value>
+  </data>
+  <data name="Widgets_PaceAbout_NearRealTime" xml:space="preserve">
+    <value>نحو مرة في الدقيقة لما يتغيّر بسرعة. يستهلك بيانات وبطارية أكثر، ويتوقف ما دامت الشاشة مطفأة أو مقفلة.</value>
+  </data>
+  <data name="Widgets_PaceAbout_FiveMinutes" xml:space="preserve">
+    <value>تبقى التكاليف وما يُجمع على فترات أطول على وقتها.</value>
+  </data>
+  <data name="Widgets_PaceAbout_FifteenMinutes" xml:space="preserve">
+    <value>تبقى التكاليف وما يُجمع على فترات أطول على وقتها.</value>
+  </data>
+  <data name="Widgets_PaceAbout_ThirtyMinutes" xml:space="preserve">
+    <value>تبقى التكاليف وما يُجمع على فترات أطول على وقتها.</value>
+  </data>
+  <data name="Widgets_PaceAbout_Hour" xml:space="preserve">
+    <value>حدّثها من الأداة أو من أيقونة شريط المهام متى أردت أحدث منها.</value>
+  </data>
+  <data name="Widgets_PaceAbout_Manual" xml:space="preserve">
+    <value>حدّثها من الأداة أو من أيقونة شريط المهام. وتُحمَّل مرة عند بدء الأدوات.</value>
+  </data>
+  <data name="Widgets_PaceLink" xml:space="preserve">
+    <value>غيّره في الإعدادات</value>
+  </data>
+  <data name="Widgets_PageLink" xml:space="preserve">
+    <value>افتح الأدوات المصغّرة</value>
+  </data>
+  <data name="WidgetMenu_Period" xml:space="preserve">
+    <value>المدة</value>
+  </data>
+  <data name="WidgetMenu_Size" xml:space="preserve">
+    <value>الحجم</value>
+  </data>
+  <data name="WidgetMenu_Pace" xml:space="preserve">
+    <value>معدّل التحديث</value>
+  </data>
+  <data name="Widgets_Tip4" xml:space="preserve">
+    <value>ضع المؤشر على عمود أو نقطة أو سطر لترى الأرقام الدقيقة.</value>
+  </data>
+  <data name="Widget_Forecast" xml:space="preserve">
+    <value>{0} بنهاية الشهر</value>
   </data>
 </root>

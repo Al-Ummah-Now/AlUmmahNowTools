@@ -23,7 +23,9 @@ internal sealed class DesktopWidgets : IDisposable
 {
     private const uint SyncMessage = WM_APP + 1, TrayMessage = WM_APP + 2, QuitMessage = WM_APP + 3, BalloonMessage = WM_APP + 4;
     private const uint TrayId = 1;
-    private const nuint DesktopTimer = 1;
+    private const nuint DesktopTimer = 1, SightTimer = 2, MinuteTimer = 3;
+    private const nint PerMonitorV2 = -4;
+    private static readonly Guid DisplayState = new("6FE69556-704A-47A0-8F24-C28D936FDA47");
 
     private readonly IWidgetCommands _commands;
     private readonly Thread _thread;
@@ -37,6 +39,7 @@ internal sealed class DesktopWidgets : IDisposable
     private nint _hub;
     private nint _hook;
     private nint _icon;
+    private nint _display;
     private uint _taskbarCreated;
     private bool _trayShown;
     private string _tip = "";
@@ -86,8 +89,7 @@ internal sealed class DesktopWidgets : IDisposable
     {
         try
         {
-            const nint perMonitorV2 = -4;
-            SetThreadDpiAwarenessContext(perMonitorV2);
+            SetThreadDpiAwarenessContext(PerMonitorV2);
             var instance = GetModuleHandleW(null);
             Register("AlUmmahNowToolsWidget", _pieceProc, instance, doubleClicks: true);
             Register("AlUmmahNowToolsWidgets", _hubProc, instance, doubleClicks: false);
@@ -97,6 +99,13 @@ internal sealed class DesktopWidgets : IDisposable
             _taskbarCreated = RegisterWindowMessageW("TaskbarCreated");
             _screens = Screens();
             const uint outOfContext = 0;
+            // Locked, asleep, the screen off or all of them covered: nobody sees the figures, so none are asked for
+            const uint thisSession = 0, toWindow = 0;
+            if (!WTSRegisterSessionNotification(_hub, thisSession)) Log.Debug("[Widgets] Locking the computer will not be noticed");
+            var display = DisplayState;
+            _display = RegisterPowerSettingNotification(_hub, ref display, toWindow);
+            SetTimer(_hub, SightTimer, 5_000, 0);
+            SetTimer(_hub, MinuteTimer, 60_000, 0);
             _hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, 0, _foregroundProc, 0, 0, outOfContext);
         }
         catch (Exception ex)
@@ -156,9 +165,18 @@ internal sealed class DesktopWidgets : IDisposable
                 // Windows changed between light and dark, and the app follows it
                 Guarded("the theme", () => { if (_commands.Scene.Dark != _scene.Dark) Match(); });
                 break;
-            case WM_POWERBROADCAST when w is 0x12 or 0x7:
-                Guarded("waking", _commands.Wake);
+            case WM_POWERBROADCAST:
+                Guarded("power", () => Power(w, l));
                 break;
+            case WM_WTSSESSION_CHANGE when w is 7 or 8:
+                Guarded("a lock", () => _commands.Away(WidgetAway.Locked, w == 7));
+                break;
+            case WM_TIMER when (nuint)w == SightTimer:
+                Guarded("the view", () => _commands.Away(WidgetAway.Covered, AllCovered()));
+                return 0;
+            case WM_TIMER when (nuint)w == MinuteTimer:
+                Guarded("the minute", Ages);
+                return 0;
             case WM_TIMER when (nuint)w == DesktopTimer:
                 Guarded("the desktop", LookAgain);
                 return 0;
@@ -177,8 +195,54 @@ internal sealed class DesktopWidgets : IDisposable
         return DefWindowProcW(window, message, w, l);
     }
 
+    private void Power(nint what, nint setting)
+    {
+        const nint suspend = 0x4, resume = 0x7, resumeByItself = 0x12, settingChange = 0x8013;
+        switch (what)
+        {
+            case suspend:
+                _commands.Away(WidgetAway.Asleep, true);
+                break;
+            case resume or resumeByItself:
+                _commands.Away(WidgetAway.Asleep, false);
+                _commands.Wake();
+                break;
+            case settingChange when setting != 0 && Marshal.PtrToStructure<PowerSetting>(setting) is var changed && changed.Id == DisplayState:
+                // 0 is off, 1 on, 2 dimmed
+                _commands.Away(WidgetAway.ScreenOff, changed.Value == 0);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Whether an ordinary window lies over every part of every widget that is looked at. One that lets something through (a
+    /// layered one) does not count: what is under it may be seen.
+    /// </summary>
+    private bool AllCovered()
+    {
+        if (_windows.Count == 0 || _scene.OnTop || _raised) return false;
+        const uint root = 2;
+        foreach (var piece in _windows.Values)
+            for (var row = 0; row < 3; row++)
+                for (var column = 0; column < 3; column++)
+                {
+                    var over = GetAncestor(WindowFromPoint(new Point { X = piece.Box.X + piece.Box.Width * (1 + 2 * column) / 6, Y = piece.Box.Y + piece.Box.Height * (1 + 2 * row) / 6 }), root);
+                    if (over == 0 || _windows.ContainsKey(over) || IsDesktop(over) || (GetWindowLongW(over, GWL_EXSTYLE) & WS_EX_LAYERED) != 0) return false;
+                }
+        return true;
+    }
+
+    /// <summary>"On air for 12 minutes" goes on while no new figures come.</summary>
+    private void Ages()
+    {
+        foreach (var piece in _windows.Values)
+            if (_scene.Face(piece.Kind, piece.Size, DateTimeOffset.Now).Spoken != piece.Face?.Spoken) Draw(piece);
+    }
+
     private void Leave()
     {
+        WTSUnRegisterSessionNotification(_hub);
+        if (_display != 0) UnregisterPowerSettingNotification(_display);
         if (_hook != 0) UnhookWinEvent(_hook);
         foreach (var piece in _windows.Values.ToList()) Close(piece);
         TrayIcon(false);
@@ -201,7 +265,10 @@ internal sealed class DesktopWidgets : IDisposable
         public WidgetFace? Face;
         public bool Resized;
         public bool Hover, Tracking, Pressed, Dragging;
-        public WidgetAction Hot, Down;
+        public WidgetAction Hot;
+        public WidgetTarget Down;
+        /// <summary>The point or the line whose figures show</summary>
+        public WidgetHover Over;
         /// <summary>Where the pointer took hold: on the screen, and of the panel</summary>
         public Point Grip;
         public (double X, double Y) Hold;
@@ -228,7 +295,7 @@ internal sealed class DesktopWidgets : IDisposable
             var style = GetWindowLongW(piece.Window, GWL_EXSTYLE);
             var passing = _scene.PassesClicks ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT;
             if (passing != style) SetWindowLongW(piece.Window, GWL_EXSTYLE, passing);
-            if (_scene.PassesClicks) (piece.Hover, piece.Hot) = (false, WidgetAction.None);
+            if (_scene.PassesClicks) (piece.Hover, piece.Hot, piece.Over) = (false, WidgetAction.None, WidgetHover.None);
             Draw(piece);
             if (!IsWindowVisible(piece.Window)) ShowWindow(piece.Window, SW_SHOWNA);
             Stand(piece);
@@ -259,10 +326,10 @@ internal sealed class DesktopWidgets : IDisposable
     private void Arrange(IReadOnlyCollection<Piece> moved)
     {
         if (_screens.Count == 0 || moved.Count == 0) return;
-        var pieces = _windows.Values.OrderBy(p => p.Kind).ToList();
-        // A right to left Windows keeps its icons on the right
-        var iconsAtRight = System.Globalization.CultureInfo.InstalledUICulture.TextInfo.IsRightToLeft;
-        var boxes = WidgetPlacer.Lay(pieces.Select(p => (p.Size, p.Spot, moved.Contains(p) ? (PixelBox?)null : p.Box)).ToList(), _screens, iconsAtRight);
+        // In the order of the board: a ready layout fills its places in that order
+        var order = _scene.Pieces.Select((p, i) => (p.Kind, i)).ToDictionary(p => p.Kind, p => p.i);
+        var pieces = _windows.Values.OrderBy(p => order.GetValueOrDefault(p.Kind, int.MaxValue)).ToList();
+        var boxes = WidgetPlacer.Lay(pieces.Select(p => (p.Size, p.Spot, moved.Contains(p) ? (PixelBox?)null : p.Box)).ToList(), _screens, WidgetService.IconsAtRight);
         foreach (var (piece, box) in pieces.Zip(boxes))
         {
             (piece.Box, piece.Scale) = (box, WidgetPlacer.ScreenOf(box, _screens).Scale);
@@ -281,7 +348,15 @@ internal sealed class DesktopWidgets : IDisposable
         if (after == HWND_NOTOPMOST) SetWindowPos(piece.Window, HWND_BOTTOM, 0, 0, 0, 0, still);
     }
 
-    private static List<ScreenArea> Screens()
+    /// <summary>In real pixels, whatever the calling thread's own scaling is.</summary>
+    internal static List<ScreenArea> Screens()
+    {
+        var before = SetThreadDpiAwarenessContext(PerMonitorV2);
+        try { return ScreensNow(); }
+        finally { if (before != 0) SetThreadDpiAwarenessContext(before); }
+    }
+
+    private static List<ScreenArea> ScreensNow()
     {
         var screens = new List<ScreenArea>();
         EnumDisplayMonitors(0, 0, (nint monitor, nint _, ref Rect _, nint _) =>
@@ -299,7 +374,7 @@ internal sealed class DesktopWidgets : IDisposable
 
     private void Draw(Piece piece)
     {
-        var face = WidgetFaces.Of(piece.Kind, piece.Size, _scene.Snapshot, _scene.Environment, DateTimeOffset.Now);
+        var face = _scene.Face(piece.Kind, piece.Size, DateTimeOffset.Now);
         // The window's name is all of the widget in words: what a screen reader says of it
         if (face.Spoken != piece.Face?.Spoken) SetWindowTextW(piece.Window, face.Spoken);
         piece.Face = face;
@@ -329,7 +404,7 @@ internal sealed class DesktopWidgets : IDisposable
             using (var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), bits, width * 4))
             {
                 surface.Canvas.Clear(SKColors.Transparent);
-                WidgetPainter.Paint(surface.Canvas, face, new WidgetLook(_scene.Dark, _scene.Opacity, piece.Hover && !piece.Dragging, piece.Hot, _scene.Snapshot.Refreshing), scale);
+                WidgetPainter.Paint(surface.Canvas, face, new WidgetLook(_scene.Dark, _scene.Opacity, piece.Hover && !piece.Dragging, piece.Hot, _scene.Snapshot.Refreshing, piece.Dragging ? WidgetHover.None : piece.Over, _scene.Pictures), scale);
                 surface.Canvas.Flush();
             }
             var to = new Point { X = piece.Box.X - halo, Y = piece.Box.Y - halo };
@@ -380,7 +455,7 @@ internal sealed class DesktopWidgets : IDisposable
             case WM_MOUSELEAVE:
                 Guarded("the pointer", () =>
                 {
-                    (piece.Tracking, piece.Hover, piece.Hot) = (false, false, WidgetAction.None);
+                    (piece.Tracking, piece.Hover, piece.Hot, piece.Over) = (false, false, WidgetAction.None, WidgetHover.None);
                     Paint(piece);
                 });
                 return 0;
@@ -402,7 +477,7 @@ internal sealed class DesktopWidgets : IDisposable
             case WM_LBUTTONDBLCLK:
                 Guarded("a double click", () =>
                 {
-                    if (Target(piece) == WidgetAction.None && piece.Face is { Headline: not null }) _commands.Do(piece.Kind, WidgetAction.OpenInAdmin);
+                    if (Target(piece).Action == WidgetAction.None && piece.Face is { HasFigures: true }) _commands.Do(piece.Kind, WidgetAction.OpenInAdmin);
                 });
                 return 0;
             case WM_RBUTTONUP or WM_CONTEXTMENU:
@@ -412,12 +487,10 @@ internal sealed class DesktopWidgets : IDisposable
         return DefWindowProcW(window, message, w, l);
     }
 
-    private static WidgetAction Target(Piece piece)
-    {
-        if (piece.Face is not { } face || !GetCursorPos(out var at)) return WidgetAction.None;
-        var (x, y) = ((float)((at.X - piece.Box.X) / piece.Scale), (float)((at.Y - piece.Box.Y) / piece.Scale));
-        return WidgetPainter.Targets(face, piece.Hover).FirstOrDefault(t => t.Area.Contains(x, y)).Action;
-    }
+    /// <summary>The pointer's place on the panel, in effective pixels.</summary>
+    private static (float X, float Y)? On(Piece piece) => GetCursorPos(out var at) ? ((float)((at.X - piece.Box.X) / piece.Scale), (float)((at.Y - piece.Box.Y) / piece.Scale)) : null;
+
+    private static WidgetTarget Target(Piece piece) => piece.Face is { } face && On(piece) is var (x, y) ? WidgetPainter.Targets(face, piece.Hover).LastOrDefault(t => t.Area.Contains(x, y)) : default;
 
     private void Pointer(Piece piece)
     {
@@ -429,17 +502,19 @@ internal sealed class DesktopWidgets : IDisposable
         }
         if (piece.Pressed && !_scene.Locked && GetCursorPos(out var at))
         {
-            if (!piece.Dragging && piece.Down == WidgetAction.None && Math.Abs(at.X - piece.Grip.X) + Math.Abs(at.Y - piece.Grip.Y) > 5 * piece.Scale) piece.Dragging = true;
+            if (!piece.Dragging && piece.Down.Action is WidgetAction.None or WidgetAction.OpenPage && Math.Abs(at.X - piece.Grip.X) + Math.Abs(at.Y - piece.Grip.Y) > 5 * piece.Scale) piece.Dragging = true;
             if (piece.Dragging)
             {
                 Drag(piece, at);
                 return;
             }
         }
-        var hot = Target(piece);
-        if (piece.Hover && hot == piece.Hot) return;
+        var first = !piece.Hover;
         piece.Hover = true;
-        piece.Hot = Target(piece);
+        var hot = Target(piece).Action;
+        var over = piece.Face is { } face && On(piece) is var (x, y) ? new FaceLayout(face).At(face, x, y) : WidgetHover.None;
+        if (!first && hot == piece.Hot && over == piece.Over) return;
+        (piece.Hot, piece.Over) = (hot, over);
         Paint(piece);
     }
 
@@ -454,7 +529,7 @@ internal sealed class DesktopWidgets : IDisposable
         box = WidgetPlacer.Inside(box, screen.Work);
         if (box == piece.Box) return;
         var redraw = screen.Scale != piece.Scale || piece.Hover;
-        (piece.Box, piece.Scale, piece.Hover, piece.Hot) = (box, screen.Scale, false, WidgetAction.None);
+        (piece.Box, piece.Scale, piece.Hover, piece.Hot, piece.Over) = (box, screen.Scale, false, WidgetAction.None, WidgetHover.None);
         if (redraw)
         {
             Paint(piece);
@@ -467,7 +542,7 @@ internal sealed class DesktopWidgets : IDisposable
     private void Release(Piece piece)
     {
         var (dragged, down) = (piece.Dragging, piece.Down);
-        (piece.Pressed, piece.Dragging, piece.Down) = (false, false, WidgetAction.None);
+        (piece.Pressed, piece.Dragging, piece.Down) = (false, false, default);
         ReleaseCapture();
         if (dragged)
         {
@@ -475,9 +550,9 @@ internal sealed class DesktopWidgets : IDisposable
             _commands.Move(piece.Kind, piece.Spot);
             return;
         }
-        if (down == WidgetAction.None || Target(piece) != down) return;
-        if (down == WidgetAction.Menu) PieceMenu(piece);
-        else _commands.Do(piece.Kind, down);
+        if (down.Action == WidgetAction.None || Target(piece) != down) return;
+        if (down.Action == WidgetAction.Menu) PieceMenu(piece);
+        else _commands.Do(piece.Kind, down.Action, down.Page);
     }
 
     // ---- Menus ----
@@ -486,22 +561,41 @@ internal sealed class DesktopWidgets : IDisposable
     private void PieceMenu(Piece piece)
     {
         var menu = new Menu();
-        PieceItems(menu, piece.Kind, piece.Size);
+        PieceItems(menu, piece.Kind);
         menu.Line();
+        PaceItems(menu.Sub(T("Pace")));
         Switches(menu);
         menu.Line();
         menu.Item(T("Settings"), () => _commands.OpenTools(widgetsPage: true));
         Show(menu, piece.Window);
     }
 
-    private void PieceItems(Menu menu, WidgetKind kind, WidgetSize size)
+    private void PieceItems(Menu menu, WidgetKind kind)
     {
+        if (_scene.Pieces.FirstOrDefault(p => p.Kind == kind) is not { } piece) return;
         menu.Item(Shell.Loc.Get("Widget_OpenAdmin"), () => _commands.Do(kind, WidgetAction.OpenInAdmin));
         menu.Item(T("Refresh"), _commands.Refresh);
         menu.Line();
-        foreach (var one in WidgetBoard.SizesOf(kind)) menu.Item(T("Size_" + one), () => _commands.Resize(kind, one), one == size);
+        // The lines of a widget that open pages of their own, for those who use the keyboard
+        if (_windows.Values.FirstOrDefault(p => p.Kind == kind)?.Face is { } face && face.Rows.Where(r => r.Page is not null).ToList() is { Count: > 0 } rows)
+        {
+            foreach (var row in rows.DistinctBy(r => r.Page)) menu.Item(row.Name + (row.Value.Length > 0 ? " (" + row.Value + ")" : ""), () => _commands.Do(kind, WidgetAction.OpenPage, row.Page));
+            menu.Line();
+        }
+        var sizes = menu.Sub(T("Size"));
+        foreach (var one in Enum.GetValues<WidgetSize>()) sizes.Item(T("Size_" + one), () => _commands.Resize(kind, one), one == piece.Size);
+        if (WidgetAsk.HasPeriod(kind))
+        {
+            var periods = menu.Sub(T("Period"));
+            foreach (var days in WidgetAsk.Periods) periods.Item(Shell.Loc.Get("Widget_Last_" + days), () => _commands.SetDays(kind, days), days == piece.Days);
+        }
         menu.Line();
         menu.Item(T("Remove"), () => _commands.Remove(kind));
+    }
+
+    private void PaceItems(Menu menu)
+    {
+        foreach (var pace in Enum.GetValues<WidgetPace>()) menu.Item(Shell.Loc.Get("Widgets_Pace_" + pace), () => _commands.SetPace(pace), pace == _scene.Pace);
     }
 
     private void Switches(Menu menu)
@@ -516,8 +610,10 @@ internal sealed class DesktopWidgets : IDisposable
         var menu = new Menu();
         menu.Item(T("OpenTools"), () => _commands.OpenTools(widgetsPage: false), main: true);
         menu.Line();
-        foreach (var piece in _scene.Pieces) PieceItems(menu.Sub(Shell.Loc.Get("Widget_Label_" + piece.Kind)), piece.Kind, piece.Size);
+        foreach (var piece in _scene.Pieces) PieceItems(menu.Sub(Shell.Loc.Get("Widget_Label_" + piece.Kind)), piece.Kind);
+        menu.Line();
         menu.Item(T("RefreshAll"), _commands.Refresh);
+        PaceItems(menu.Sub(T("Pace")));
         menu.Item(T(_scene.Hidden ? "ShowAll" : "HideAll"), () => _commands.Set(WidgetSwitch.Hidden, !_scene.Hidden));
         menu.Line();
         Switches(menu);

@@ -29,6 +29,19 @@ public sealed class WidgetFaceTests : IDisposable
     private static WidgetFace Face(WidgetKind kind, WidgetSnapshot? snapshot = null, WidgetSize size = WidgetSize.Medium, ToolsEnvironmentKind environment = ToolsEnvironmentKind.Production) =>
         WidgetFaces.Of(kind, size, snapshot ?? Answer(), environment, Now);
 
+    private static readonly WidgetKind[] Kinds = Enum.GetValues<WidgetKind>();
+    private static readonly WidgetSize[] Sizes = Enum.GetValues<WidgetSize>();
+    /// <summary>Every answer the demo can give</summary>
+    private static readonly string[] States = ["ok", "over", "quiet", "empty", "forbidden", "failed"];
+
+    /// <summary>The same answer with one part's figures changed</summary>
+    private static WidgetSnapshot With<T>(WidgetKind kind, Func<T, T> change) where T : WidgetFigures
+    {
+        var answer = Answer();
+        var section = answer.Summary![kind]!;
+        return answer with { Summary = answer.Summary.With(kind, section with { Figures = change((T)section.Figures!) }) };
+    }
+
     private static string Number(WidgetFace face) => face.Headline!.Before + face.Headline.Number + face.Headline.Cents + face.Headline.After;
 
     [Fact]
@@ -46,7 +59,7 @@ public sealed class WidgetFaceTests : IDisposable
     [Fact]
     public void Costs_follow_the_costs_page()
     {
-        var costs = Answer().Summary!.Costs.Figures!;
+        var costs = Answer().Summary!.Figures<CostsFigures>(WidgetKind.Costs)!;
         var face = Face(WidgetKind.Costs, size: WidgetSize.Large);
 
         Number(face).Should().Be(costs.MonthToDate.ToString("$0.00", CultureInfo.InvariantCulture));
@@ -69,8 +82,7 @@ public sealed class WidgetFaceTests : IDisposable
     [Fact]
     public void Without_a_budget_nothing_is_said_about_one()
     {
-        var summary = Answer().Summary!;
-        var free = Answer() with { Summary = summary with { Costs = summary.Costs with { Figures = summary.Costs.Figures! with { Budget = null } } } };
+        var free = With<CostsFigures>(WidgetKind.Costs, c => c with { Budget = null });
 
         Face(WidgetKind.Costs, free).Chart.Should().BeOfType<MonthChart>().Which.Should().Match<MonthChart>(c => c.Budget == null && c.BudgetLabel == null);
         Face(WidgetKind.Costs, free, WidgetSize.Small).Meter.Should().BeNull();
@@ -78,7 +90,7 @@ public sealed class WidgetFaceTests : IDisposable
     }
 
     [Fact]
-    public void A_part_the_account_may_not_see_is_the_only_one_locked()
+    public void A_part_the_account_may_not_see_is_locked_and_the_others_are_not()
     {
         var answer = Answer("forbidden");
 
@@ -103,16 +115,20 @@ public sealed class WidgetFaceTests : IDisposable
         face.Loading.Should().BeFalse();
     }
 
+    /// <summary>Always when the figures are from; a sign only when they are old, held, or the connection is gone.</summary>
     [Fact]
-    public void Old_figures_carry_their_time()
+    public void Figures_carry_their_own_time()
     {
-        Face(WidgetKind.Users).Stamp.Should().BeNull();
+        Face(WidgetKind.Users).Stamp!.Value.Sign.Should().Be(WidgetSign.None);
+        var costs = Answer().Summary!.Figures<CostsFigures>(WidgetKind.Costs)!.AsOf;
+        Face(WidgetKind.Costs).Stamp!.Value.Text.Should().Be(Loc.Time(costs.LocalDateTime)).And.NotBe(Face(WidgetKind.Users).Stamp!.Value.Text);
         Face(WidgetKind.Users, Answer() with { Problem = WidgetProblem.Offline }).Stamp!.Value.Sign.Should().Be(WidgetSign.Offline);
-        WidgetFaces.Of(WidgetKind.Users, WidgetSize.Medium, Answer(), ToolsEnvironmentKind.Production, Now.AddDays(2)).Stamp!.Value.Text.Should().Be("23 Dec");
+        var later = WidgetFaces.Of(WidgetKind.Users, WidgetSize.Medium, Answer(), ToolsEnvironmentKind.Production, Now.AddDays(2)).Stamp!.Value;
+        later.Should().Be((WidgetSign.Clock, "23 Dec"));
         var summary = Answer().Summary!;
-        var held = Answer() with { Summary = summary with { Users = summary.Users with { Held = true } } };
-        Face(WidgetKind.Users, held).Stamp.Should().NotBeNull();
-        Face(WidgetKind.Visits, held).Stamp.Should().BeNull();
+        var held = Answer() with { Summary = summary.With(WidgetKind.Users, summary[WidgetKind.Users]! with { Held = true }) };
+        Face(WidgetKind.Users, held).Stamp!.Value.Sign.Should().Be(WidgetSign.Clock);
+        Face(WidgetKind.Visits, held).Stamp!.Value.Sign.Should().Be(WidgetSign.None);
     }
 
     [Theory]
@@ -128,49 +144,180 @@ public sealed class WidgetFaceTests : IDisposable
     {
         CultureInfo.CurrentUICulture = new CultureInfo("ar");
         Number(Face(WidgetKind.Users)).Should().Be("١٢٫٤\u00A0ألف");
-        foreach (var kind in Enum.GetValues<WidgetKind>())
-            foreach (var size in WidgetBoard.SizesOf(kind))
-                foreach (var state in new[] { "ok", "over", "empty", "forbidden", "failed" })
+        foreach (var kind in Kinds)
+            foreach (var size in Sizes)
+                foreach (var state in States)
                 {
-                    var spoken = Regex.Replace(Face(kind, Answer(state), size).Spoken, "Cloudflare|Bunny|DeepL|Resend", "");
-                    spoken.Should().NotMatchRegex(@"[A-Za-z0-9,%$]|\d\.").And.NotContain("\u066C");
+                    var face = Face(kind, Answer(state), size);
+                    var said = face.Spoken + string.Concat(Tips(face).Select(t => " " + t.Title + " " + string.Join(" ", t.Lines.Select(l => l.Name + " " + l.Value))));
+                    Regex.Replace(said, Products, "").Should().NotMatchRegex(@"[A-Za-z0-9,%$]|\d\.\d").And.NotContain("\u066C");
                 }
     }
+
+    /// <summary>Names of companies and products, which stay as they are in every language</summary>
+    private const string Products = "Cloudflare|Bunny|DeepL|Resend|Workers|Durable Objects|Containers|Queues|Browser Run|AI|KV|D1|R2|الفئة [AB]";
+
+    private static IEnumerable<WidgetTip> Tips(WidgetFace face) =>
+        face.Rows.Select(r => r.Tip).Append(face.HeadlineTip).OfType<WidgetTip>().Concat(face.Chart?.Tips ?? []);
 
     [Fact]
     public void A_screen_reader_hears_all_of_it()
     {
         var spoken = Face(WidgetKind.Users).Spoken;
 
-        spoken.Should().StartWith("Users, All accounts").And.Contain("12.4K").And.Contain("Today: ");
+        spoken.Should().StartWith("Users, All accounts: 12,486").And.Contain("12.4K").And.Contain("up 9%").And.Contain("Today: ");
         Face(WidgetKind.Costs, Answer("over")).Spoken.Should().Contain("Estimate").And.Contain("Budget");
+        Face(WidgetKind.Attention, size: WidgetSize.Large).Spoken.Should().Contain("Videos to review 2 overdue");
+    }
+
+    /// <summary>A missing word shows its key, and a forgotten value its place.</summary>
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("ar")]
+    public void No_key_or_placeholder_is_ever_seen(string culture)
+    {
+        CultureInfo.CurrentUICulture = new CultureInfo(culture);
+        foreach (var kind in Kinds)
+            foreach (var size in Sizes)
+                foreach (var face in States.Select(s => Face(kind, Answer(s), size)).Concat(Enum.GetValues<WidgetProblem>().Select(p => Face(kind, new WidgetSnapshot(null, null, p, false), size))))
+                    string.Join(" ", Tips(face).SelectMany(t => t.Lines.Select(l => l.Name + l.Value).Append(t.Title)).Append(face.Spoken).Append(face.Chart?.Label).Append(face.Under?.Label)).Should().NotContain("Widget_").And.NotMatchRegex(@"\{\d\}");
+    }
+
+    [Fact]
+    public void A_large_one_has_a_second_layer()
+    {
+        foreach (var kind in Kinds)
+        {
+            var (medium, large) = (Face(kind), Face(kind, size: WidgetSize.Large));
+            (large.Rows.Count() + large.Stats.Count).Should().BeGreaterThan(medium.Rows.Count() + medium.Stats.Count, "{0}", kind);
+            large.Rows.Should().NotBeEmpty("{0}", kind);
+        }
+    }
+
+    /// <summary>A rounded headline has the exact figure beside it and under the pointer.</summary>
+    [Theory]
+    [InlineData(WidgetKind.Users)]
+    [InlineData(WidgetKind.Visits)]
+    [InlineData(WidgetKind.Playback)]
+    [InlineData(WidgetKind.Videos)]
+    [InlineData(WidgetKind.Content)]
+    [InlineData(WidgetKind.Newsletter)]
+    public void The_exact_figure_is_never_far(WidgetKind kind)
+    {
+        var face = Face(kind, size: WidgetSize.Large);
+        face.HeadlineTip!.Lines[0].Value.Should().MatchRegex(@"^\d+,\d{3}$");
+        face.Context.Should().EndWith(face.HeadlineTip.Lines[0].Value);
+    }
+
+    [Fact]
+    public void Each_day_has_its_date_and_figure_under_the_pointer()
+    {
+        foreach (var kind in Kinds)
+            foreach (var size in Sizes)
+                if (Face(kind, size: size).Chart is { } chart)
+                    chart.Tips.Should().HaveCount(chart switch
+                    {
+                        LineChart line => line.Values.Count, BarChart bars => bars.Values.Count, StackChart stack => stack.Lower.Count, StripChart strip => strip.Days.Count, MonthChart month => month.Running.Count,
+                        _ => throw new InvalidOperationException(),
+                    }, "{0} {1}", kind, size);
+        Face(WidgetKind.Users).Chart!.Tips[^2].Title.Should().Be("Tue 22 Dec");
+        Face(WidgetKind.Costs).Chart!.Tips[10].Lines.Select(l => l.Name).Should().Contain(["That day", "Cloudflare", "Bunny", "Month so far"]);
+    }
+
+    /// <summary>The comparison follows the figures: against a period with nothing in it there is no percentage to give.</summary>
+    [Fact]
+    public void Nothing_is_compared_with_nothing()
+    {
+        var first = With<VisitsFigures>(WidgetKind.Visits, v => v with { Compared = new Compared(300, 0) });
+        Face(WidgetKind.Visits, first).Aside.Should().Match<Aside>(a => a.Sign == WidgetSign.None && a.Caption == "Today" && a.Figure.Length > 0);
+        var less = With<PlaybackFigures>(WidgetKind.Playback, p => p with { Full = p.Full with { Errors = 5 }, Previous = p.Previous with { Errors = 10 } });
+        // Fewer errors is good news although the arrow points down
+        Face(WidgetKind.Playback, less, WidgetSize.Large).Rows.Single(r => r.Name == "Playback errors").Should().Match<WidgetRow>(r => r.Sign == WidgetSign.Down && r.Tone == Tone.Good && r.Note == "was 10");
+    }
+
+    [Fact]
+    public void What_is_overdue_comes_first_and_opens_its_page()
+    {
+        var rows = Face(WidgetKind.Attention, size: WidgetSize.Large).Rows.ToList();
+        rows[0].Should().Match<WidgetRow>(r => r.Sign == WidgetSign.Warning && r.Page == "/moderation/review");
+        rows.Should().OnlyContain(r => r.Page != null && r.Page.StartsWith('/'));
+        Face(WidgetKind.Attention, Answer("quiet")).Message!.Title.Should().Be("All clear");
+        // A queue a newer server knows and this app does not is left to the admin's own page
+        var newer = With<AttentionFigures>(WidgetKind.Attention, a => a with { Rows = [new AttentionRow("something-new", 9, false, null, 0)] });
+        Face(WidgetKind.Attention, newer).Message!.Title.Should().Be("All clear");
+    }
+
+    [Fact]
+    public void A_private_stream_has_no_name() =>
+        Face(WidgetKind.Live, size: WidgetSize.Large).Rows.Select(r => r.Name).Should().Contain("Not public");
+
+    [Fact]
+    public void What_is_down_comes_first()
+    {
+        var face = Face(WidgetKind.Health, Answer("over"), WidgetSize.Large);
+        face.Headline!.Words.Should().BeTrue();
+        face.Rows.First().Should().Match<WidgetRow>(r => r.Sign == WidgetSign.Cross && r.Tone == Tone.Bad);
+    }
+
+    [Fact]
+    public void Past_what_is_included_it_warns()
+    {
+        var rows = Face(WidgetKind.Cloud, Answer("over"), WidgetSize.Large).Rows.ToList();
+        rows[0].Should().Match<WidgetRow>(r => r.Tone == Tone.Bad && r.Sign == WidgetSign.Warning && r.Share == 1);
+        rows.Select(r => r.Share).Should().BeInDescendingOrder();
+    }
+
+    [Fact]
+    public void This_computers_own_imports_are_with_the_jobs()
+    {
+        var face = WidgetFaces.Of(WidgetKind.Jobs, WidgetSize.Large, Answer(), ToolsEnvironmentKind.Production, Now, new LocalImports(3, 1));
+        face.Context.Should().Be("3 imports on this computer");
+        face.Rows.First().Should().Match<WidgetRow>(r => r.Name == "This computer" && r.Value == "3" && r.Sign == WidgetSign.Warning);
+        Face(WidgetKind.Jobs, size: WidgetSize.Large).Rows.Select(r => r.Name).Should().NotContain("This computer");
+    }
+
+    [Theory]
+    [InlineData(7)]
+    [InlineData(30)]
+    [InlineData(90)]
+    public void The_words_follow_the_period(int days)
+    {
+        var answer = new WidgetSnapshot(WidgetSummary.Parse(WidgetDemo.Summary("ok", Now, $"visits={days}&newsletter={days}&videos={days}")), Now, WidgetProblem.None, false);
+        var visits = Face(WidgetKind.Visits, answer);
+        visits.Chart.Should().BeOfType<LineChart>().Which.Values.Should().HaveCount(days);
+        visits.Context.Should().StartWith($"Last {days} days");
+        visits.Aside!.Caption.Should().Be($"on the {days} days before");
+        Face(WidgetKind.Newsletter, answer, WidgetSize.Large).Stats[1].Label.Should().Be($"{days} days");
     }
 
     /// <summary>Nothing may reach past the panel: around it there is shadow only.</summary>
     [Theory]
-    [InlineData("en-US")]
-    [InlineData("ar")]
-    public void Every_state_draws_at_every_size_and_scale(string culture)
+    [InlineData("en-US", 1f)]
+    [InlineData("en-US", 1.5f)]
+    [InlineData("en-US", 2f)]
+    [InlineData("ar", 1f)]
+    [InlineData("ar", 1.5f)]
+    [InlineData("ar", 2f)]
+    public void Every_state_draws_at_every_size_and_scale(string culture, float scale)
     {
         CultureInfo.CurrentUICulture = new CultureInfo(culture);
-        var snapshots = new[] { "ok", "over", "empty", "forbidden", "failed" }.Select(Answer)
+        var snapshots = States.Select(Answer)
             .Concat(Enum.GetValues<WidgetProblem>().Select(p => new WidgetSnapshot(null, null, p, false))).Append(WidgetSnapshot.Loading).ToList();
-        foreach (var kind in Enum.GetValues<WidgetKind>())
-            foreach (var size in WidgetBoard.SizesOf(kind))
+        foreach (var kind in Kinds)
+            foreach (var size in Sizes)
                 foreach (var snapshot in snapshots)
-                    foreach (var scale in new[] { 1f, 1.5f, 2f })
-                    {
-                        var face = Face(kind, snapshot, size, ToolsEnvironmentKind.Qa);
-                        using var picture = WidgetPainter.Render(face, new WidgetLook(true, 1), scale);
-                        var (width, height) = WidgetPainter.PictureOf(size);
-                        (picture.Width, picture.Height).Should().Be(((int)Math.Round(width * scale), (int)Math.Round(height * scale)));
-                        using var bitmap = SKBitmap.FromImage(picture);
-                        // The panel fills its middle, and outside it there is only shadow: nothing coloured
-                        bitmap.GetPixel(bitmap.Width / 2, bitmap.Height / 2).Alpha.Should().Be(255);
-                        for (var y = 0; y < bitmap.Height; y += 2)
-                            foreach (var x in new[] { 1, (int)(WidgetPainter.Halo * scale) - 2, bitmap.Width - (int)(WidgetPainter.Halo * scale) + 1, bitmap.Width - 2 })
-                                (bitmap.GetPixel(x, y) is { Red: 0, Green: 0, Blue: 0 }).Should().BeTrue("{0} {1} {2} at {3} has only shadow at {4},{5}", kind, size, snapshot.Problem, scale, x, y);
-                    }
+                {
+                    var face = Face(kind, snapshot, size, ToolsEnvironmentKind.Qa);
+                    using var picture = WidgetPainter.Render(face, new WidgetLook(true, 1), scale);
+                    var (width, height) = WidgetPainter.PictureOf(size);
+                    if ((picture.Width, picture.Height) != ((int)Math.Round(width * scale), (int)Math.Round(height * scale))) Assert.Fail($"{kind} {size} at {scale} is {picture.Width} x {picture.Height}");
+                    using var bitmap = SKBitmap.FromImage(picture);
+                    // The panel fills its middle, and outside it there is only shadow: nothing coloured
+                    if (bitmap.GetPixel(bitmap.Width / 2, bitmap.Height / 2).Alpha != 255) Assert.Fail($"{kind} {size} at {scale} has a hole");
+                    for (var y = 0; y < bitmap.Height; y += 2)
+                        foreach (var x in new[] { 1, (int)(WidgetPainter.Halo * scale) - 2, bitmap.Width - (int)(WidgetPainter.Halo * scale) + 1, bitmap.Width - 2 })
+                            if (bitmap.GetPixel(x, y) is not { Red: 0, Green: 0, Blue: 0 }) Assert.Fail($"{kind} {size} {snapshot.Problem} at {scale} draws outside its panel at {x},{y}");
+                }
     }
 
     /// <summary>The words for every state exist in both languages; a missing one would show its key.</summary>
@@ -178,13 +325,26 @@ public sealed class WidgetFaceTests : IDisposable
     public void Every_word_is_there_in_both_languages()
     {
         var used = Directory.GetFiles(Path.Combine(AppFolder(), "Widgets"), "*.cs").Concat(Directory.GetFiles(Path.Combine(AppFolder(), "Views"), "Widget*.cs"))
-            .SelectMany(f => Regex.Matches(File.ReadAllText(f), "\"((?:Widget|Widgets|WidgetMenu|WidgetTray)_[A-Za-z0-9_]*[A-Za-z0-9])\"").Select(m => m.Groups[1].Value)).Distinct().ToList();
+            .SelectMany(f => Regex.Matches(File.ReadAllText(f), "\"((?:Widget|Widgets|WidgetMenu|WidgetTray)_[A-Za-z0-9_]*)\"").Select(m => m.Groups[1].Value)).Distinct().ToList();
         used.Should().NotBeEmpty();
         var (en, ar) = (Strings("en"), Strings("ar"));
-        used.Should().BeSubsetOf(en.Keys);
-        en.Keys.Where(k => k.StartsWith("Widget", StringComparison.Ordinal)).Should().BeEquivalentTo(ar.Keys.Where(k => k.StartsWith("Widget", StringComparison.Ordinal)));
-        foreach (var (key, text) in en.Where(e => e.Key.StartsWith("Widget", StringComparison.Ordinal)))
-            Regex.Matches(ar[key], @"\{\d\}").Select(m => m.Value).Order().Should().Equal(Regex.Matches(text, @"\{\d\}").Select(m => m.Value).Order(), key);
+        // A name that ends in "_" is the first part of several
+        used.Where(k => k.EndsWith('_') ? !en.Keys.Any(e => e.StartsWith(k, StringComparison.Ordinal)) : !en.ContainsKey(k) && !en.ContainsKey(k + "_Other")).Should().BeEmpty();
+        var (english, arabic) = (Ours(en), Ours(ar));
+        english.Keys.Should().BeEquivalentTo(arabic.Keys);
+        foreach (var (key, forms) in english)
+        {
+            var places = Places(forms["Other"]);
+            foreach (var (form, text) in forms.Concat(arabic[key]))
+                // «يومان» and "a day" are words with the number in them
+                if (form is "Zero" or "One" or "Two") Places(text).Should().BeSubsetOf(places, "{0} {1}", key, form);
+                else Places(text).Should().Equal(places, "{0} {1}", key, form);
+        }
+        foreach (var (key, forms) in arabic.Where(f => f.Value.Count > 1)) forms.Keys.Should().Contain(["One", "Two", "Few", "Many", "Other"], key);
+
+        static List<string> Places(string text) => Regex.Matches(text, @"\{\d\}").Select(m => m.Value).Order().ToList();
+        static Dictionary<string, Dictionary<string, string>> Ours(Dictionary<string, string> all) => all.Where(e => e.Key.StartsWith("Widget", StringComparison.Ordinal))
+            .GroupBy(e => Regex.Replace(e.Key, "_(Zero|One|Two|Few|Many|Other)$", "")).ToDictionary(g => g.Key, g => g.ToDictionary(e => e.Key == g.Key ? "Other" : e.Key[(g.Key.Length + 1)..], e => e.Value));
     }
 
     private static Dictionary<string, string> Strings(string language) =>

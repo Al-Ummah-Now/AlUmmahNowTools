@@ -17,9 +17,10 @@ internal sealed partial class WidgetCard : UserControl
     private readonly WidgetService _widgets;
     private readonly WidgetKind _kind;
     private readonly Dictionary<WidgetSize, RadioButton> _sizes = [];
+    private readonly Dictionary<int, RadioButton> _periods = [];
     private WidgetSize _size = WidgetSize.Medium;
     private bool _showing;
-    private (WidgetScene Scene, WidgetSize Size, bool Dark, double Scale)? _drawn;
+    private object? _drawn;
 
     public WidgetCard(WidgetService widgets, WidgetKind kind)
     {
@@ -33,7 +34,7 @@ internal sealed partial class WidgetCard : UserControl
         RemoveButton.Content = Loc.Get("Widgets_Remove");
         AutomationProperties.SetName(AddButton, Loc.Format("Widgets_AddName", Title.Text));
         AutomationProperties.SetName(RemoveButton, Loc.Format("Widgets_RemoveName", Title.Text));
-        foreach (var size in WidgetBoard.SizesOf(kind))
+        foreach (var size in Enum.GetValues<WidgetSize>())
         {
             var choice = new RadioButton { Content = Loc.Get("WidgetMenu_Size_" + size), GroupName = "size-" + kind, MinWidth = 0, Margin = new Thickness(0, 0, 14, 0) };
             choice.Checked += (_, _) =>
@@ -47,14 +48,18 @@ internal sealed partial class WidgetCard : UserControl
             _sizes[size] = choice;
             Sizes.Children.Add(choice);
         }
-        SizeChanged += (_, e) =>
-        {
-            // The picture, and enough beside it for the three sizes on one line
-            var beside = e.NewSize.Width >= 780;
-            Grid.SetRow(Words, beside ? 0 : 1);
-            Grid.SetColumn(Words, beside ? 1 : 0);
-            Grid.SetColumnSpan(Words, beside ? 1 : 2);
-        };
+        PeriodLabel.Visibility = Periods.Visibility = WidgetAsk.HasPeriod(kind) ? Visibility.Visible : Visibility.Collapsed;
+        PeriodLabel.Text = Loc.Get("Widgets_PeriodLabel");
+        if (WidgetAsk.HasPeriod(kind))
+            foreach (var days in WidgetAsk.Periods)
+            {
+                var choice = new RadioButton { Content = Loc.Get("Widget_Stat_" + days), GroupName = "period-" + kind, MinWidth = 0, Margin = new Thickness(0, 0, 14, 0) };
+                AutomationProperties.SetName(choice, Loc.Get("Widget_Last_" + days));
+                choice.Checked += (_, _) => { if (!_showing) _widgets.SetDays(_kind, days); };
+                _periods[days] = choice;
+                Periods.Children.Add(choice);
+            }
+        PreviewFrame.SizeChanged += (_, _) => Draw(_widgets.Scene, ActualTheme == ElementTheme.Dark);
     }
 
     internal void Show(WidgetScene scene, bool dark)
@@ -63,6 +68,7 @@ internal sealed partial class WidgetCard : UserControl
         if (piece is not null) _size = piece.Size;
         _showing = true;
         _sizes[_size].IsChecked = true;
+        if (_periods.TryGetValue(_widgets.DaysOf(_kind), out var period)) period.IsChecked = true;
         _showing = false;
         AddButton.Visibility = piece is null ? Visibility.Visible : Visibility.Collapsed;
         RemoveButton.Visibility = OnNote.Visibility = piece is null ? Visibility.Collapsed : Visibility.Visible;
@@ -71,32 +77,42 @@ internal sealed partial class WidgetCard : UserControl
 
     private void Draw(WidgetScene scene, bool dark)
     {
+        if (PreviewFrame.ActualWidth < 1) return;
         var scale = XamlRoot?.RasterizationScale ?? 1;
+        var (width, height) = ((int)Math.Round(PreviewFrame.ActualWidth * scale), (int)Math.Round(PreviewFrame.ActualHeight * scale));
         // Many things change the board; only some of them change this picture
-        if (_drawn is { } last && last.Scene.Snapshot == scene.Snapshot && last.Scene.Opacity == scene.Opacity && last.Scene.Environment == scene.Environment && last.Size == _size && last.Dark == dark && last.Scale == scale) return;
-        _drawn = (scene, _size, dark, scale);
-        var (width, height) = ((int)Math.Round(416 * scale), (int)Math.Round(212 * scale));
+        var drawn = (scene.Snapshot with { Refreshing = false }, scene.Imports, scene.PicturesCome, scene.Opacity, scene.Environment, _size, dark, width, height);
+        if (drawn.Equals(_drawn)) return;
+        _drawn = drawn;
         var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
         using var surface = SKSurface.Create(info);
-        var wall = dark ? _night ??= WidgetWallpaper.Draw(1280, 720, dark: true) : _day ??= WidgetWallpaper.Draw(1280, 720, dark: false);
+        var wall = Wall(dark);
         var smooth = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
         // The dunes and the sky over them: the part of the picture a preview is cut from
-        surface.Canvas.DrawImage(wall, SKRect.Create(300, 250, 920, 920f * height / width), info.Rect, smooth);
-        var face = WidgetFaces.Of(_kind, _size, scene.Snapshot, scene.Environment, DateTimeOffset.Now);
+        surface.Canvas.DrawImage(wall, SKRect.Create(300, 200, 920, 920f * height / width), info.Rect, smooth);
+        var face = scene.Face(_kind, _size, DateTimeOffset.Now);
         var (w, h) = WidgetPainter.PictureOf(_size);
         // Small and medium at the same scale, so they can be compared; a large one has to be drawn smaller to fit
-        var fit = (float)(scale * (_size == WidgetSize.Large ? 212.0 / h : 0.84));
-        using var widget = WidgetPainter.Render(face, new WidgetLook(dark, scene.Opacity), fit);
+        var fit = (float)Math.Min(_size == WidgetSize.Large ? (double)height / h : scale * 0.88, (double)width / WidgetPainter.PictureOf(WidgetSize.Medium).Width);
+        using var widget = WidgetPainter.Render(face, new WidgetLook(dark, scene.Opacity, Pictures: scene.Pictures), fit);
         surface.Canvas.DrawImage(widget, (width - w * fit) / 2, (height - h * fit) / 2);
         using var picture = surface.Snapshot();
-        var pixels = new byte[info.BytesSize];
-        System.Runtime.InteropServices.Marshal.Copy(picture.PeekPixels()?.GetPixels() ?? throw new InvalidOperationException("The preview has no pixels"), pixels, 0, pixels.Length);
-        var bitmap = new WriteableBitmap(width, height);
-        pixels.CopyTo(bitmap.PixelBuffer);
-        bitmap.Invalidate();
-        Preview.Source = bitmap;
+        Preview.Source = Bitmap(picture);
         AutomationProperties.SetName(Preview, face.Spoken);
     }
+
+    internal static WriteableBitmap Bitmap(SKImage picture)
+    {
+        var pixels = new byte[picture.Info.BytesSize];
+        System.Runtime.InteropServices.Marshal.Copy(picture.PeekPixels()?.GetPixels() ?? throw new InvalidOperationException("The picture has no pixels"), pixels, 0, pixels.Length);
+        var bitmap = new WriteableBitmap(picture.Width, picture.Height);
+        pixels.CopyTo(bitmap.PixelBuffer);
+        bitmap.Invalidate();
+        return bitmap;
+    }
+
+    /// <summary>The desktop picture the previews stand on.</summary>
+    internal static SKImage Wall(bool dark) => dark ? _night ??= WidgetWallpaper.Draw(1280, 720, dark: true) : _day ??= WidgetWallpaper.Draw(1280, 720, dark: false);
 
     private void Add_Click(object sender, RoutedEventArgs e)
     {

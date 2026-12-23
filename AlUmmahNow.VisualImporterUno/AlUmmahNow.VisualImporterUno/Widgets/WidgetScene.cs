@@ -1,28 +1,56 @@
 using AlUmmahNow.ToolsCore;
 using AlUmmahNow.ToolsCore.Widgets;
+using SkiaSharp;
 
 namespace AlUmmahNow.VisualImporterUno.Widgets;
 
 /// <summary>All that is on the desktop at one moment. The windows are made to match it; it never changes, so any thread may read it.</summary>
+/// <param name="Pieces">In the order they were added, which is the order they take free places in</param>
 internal sealed record WidgetScene(
     IReadOnlyList<ScenePiece> Pieces, WidgetSnapshot Snapshot, ToolsEnvironmentKind Environment, bool Dark, float Opacity,
     bool Hidden, bool Locked, bool ClickThrough, bool OnTop)
 {
+    public WidgetPace Pace { get; init; } = WidgetBoard.DefaultPace;
+    /// <summary>This computer's own import queue</summary>
+    public LocalImports Imports { get; init; } = LocalImports.None;
+    /// <summary>A video's picture by its ID, null until it has come</summary>
+    public Func<string, SKImage?>? Pictures { get; init; }
+    /// <summary>How many pictures have come: a scene with another number is worth drawing again</summary>
+    public int PicturesCome { get; init; }
+
     public bool PassesClicks => Locked && ClickThrough;
+
+    public WidgetFace Face(WidgetKind kind, WidgetSize size, DateTimeOffset now) => WidgetFaces.Of(kind, size, Snapshot, Environment, now, Imports);
 }
 
-internal sealed record ScenePiece(WidgetKind Kind, WidgetSize Size, WidgetSpot? Spot);
+internal sealed record ScenePiece(WidgetKind Kind, WidgetSize Size, int Days, WidgetSpot? Spot);
+
+/// <summary>Why nobody can see the widgets now: nothing is asked of the server meanwhile.</summary>
+[Flags]
+internal enum WidgetAway
+{
+    None = 0,
+    Locked = 1,
+    Asleep = 2,
+    ScreenOff = 4,
+    /// <summary>Other windows cover all of them</summary>
+    Covered = 8,
+}
 
 /// <summary>What a person does on a widget or in a menu. The desktop reports it; <see cref="WidgetService"/> does it.</summary>
 internal interface IWidgetCommands
 {
     /// <summary>What the desktop should show now</summary>
     WidgetScene Scene { get; }
-    void Do(WidgetKind kind, WidgetAction action);
+    /// <param name="page">The admin page, for <see cref="WidgetAction.OpenPage"/></param>
+    void Do(WidgetKind kind, WidgetAction action, string? page = null);
     void Move(WidgetKind kind, WidgetSpot spot);
     void Resize(WidgetKind kind, WidgetSize size);
+    void SetDays(WidgetKind kind, int days);
+    void SetPace(WidgetPace pace);
     void Remove(WidgetKind kind);
     void Set(WidgetSwitch which, bool on);
+    void Away(WidgetAway why, bool away);
     void OpenTools(bool widgetsPage);
     void Refresh();
     void Wake();

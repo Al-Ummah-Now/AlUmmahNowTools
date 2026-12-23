@@ -1,1 +1,1 @@
-New on Windows: desktop widgets. Users, site visits and costs sit on your wallpaper, behind your windows. Turn them on in Desktop widgets; the icon beside the clock hides, locks or refreshes them, and quits Tools.
+New on Windows: twelve desktop widgets on your wallpaper, behind your windows. Users, visits, costs, what needs attention, live streams, playback, top videos and more, each in three sizes. Start with a ready layout in Desktop widgets, and choose in Settings how often they update.

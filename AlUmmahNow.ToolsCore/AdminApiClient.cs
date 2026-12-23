@@ -79,17 +79,17 @@ public sealed class AdminApiClient
         }
     }
 
-    /// <summary>The figures of the desktop widgets, for all of them at once. Nothing of the answer is ever logged.</summary>
-    public async Task<WidgetAnswer> WidgetSummaryAsync(string accessToken, CancellationToken ct = default)
+    /// <summary>The figures of the desktop widgets, all the asked ones at once. Nothing of the answer is ever logged.</summary>
+    public async Task<WidgetAnswer> WidgetSummaryAsync(string accessToken, IReadOnlyList<WidgetAsk> asks, CancellationToken ct = default)
     {
         if (!ShellBrowserLauncher.IsAllowedUri(_base)) throw new ArgumentException("Refused insecure admin API URI.", nameof(accessToken));
-        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_base, "/api/widgets/summary"));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_base, "/api/widgets/summary?" + WidgetAsk.Query(asks)));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
         try
         {
             using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            if (response.IsSuccessStatusCode) return new WidgetAnswer(WidgetOutcome.Ok, WidgetSummary.Parse(body));
+            if (response.IsSuccessStatusCode) return new WidgetAnswer(WidgetOutcome.Ok, WidgetSummary.Parse(body, asks.Select(a => a.Kind)));
             return new WidgetAnswer(response.StatusCode switch
             {
                 HttpStatusCode.Unauthorized => WidgetOutcome.SignedOut,

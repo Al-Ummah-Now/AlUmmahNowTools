@@ -15,6 +15,14 @@ public sealed partial class WidgetsPage : Page
     private readonly List<WidgetCard> _cards = [];
     private readonly List<(ToggleSwitch Switch, Func<WidgetBoard, bool> Value, Func<WidgetBoard, bool> Enabled)> _switches = [];
     private readonly Button _placeAgain;
+    private readonly Dictionary<WidgetLayout, Image> _screens = [];
+    private object? _drawn;
+    private static readonly (string Title, WidgetKind[] Kinds)[] Sorted =
+    [
+        ("Watch", [WidgetKind.Attention, WidgetKind.Health, WidgetKind.Live, WidgetKind.Jobs]),
+        ("Audience", [WidgetKind.Users, WidgetKind.Visits, WidgetKind.Playback, WidgetKind.Videos]),
+        ("Money", [WidgetKind.Content, WidgetKind.Newsletter, WidgetKind.Costs, WidgetKind.Cloud]),
+    ];
     // On until the first Show: building the slider moves it, and that is not the user's choice
     private bool _showing = true;
 
@@ -22,12 +30,28 @@ public sealed partial class WidgetsPage : Page
     {
         _widgets = WidgetService.Current ?? throw new InvalidOperationException("The widgets have not started");
         InitializeComponent();
-        foreach (var kind in Enum.GetValues<WidgetKind>())
+        StartTitle.Text = Loc.Get("Widgets_StartTitle");
+        StartHint.Text = Loc.KeepLastWords(Loc.Get("Widgets_StartHint"));
+        AppliedText.Text = Loc.Get("Widgets_Layout_Done");
+        UndoButton.Content = Loc.Get("Widgets_Layout_Undo");
+        foreach (var layout in Enum.GetValues<WidgetLayout>()) Layouts.Children.Add(LayoutChoice(layout));
+        InColumns(Layouts);
+        foreach (var (title, kinds) in Sorted)
         {
-            var card = new WidgetCard(_widgets, kind);
-            _cards.Add(card);
-            Cards.Children.Add(card);
+            Groups.Children.Add(new TextBlock { Text = Loc.Get("Widgets_Group_" + title), Style = (Style)Application.Current.Resources["ToolsCardTitle"], Margin = new Thickness(0, 8, 0, 0) });
+            var group = new Grid { ColumnSpacing = 16, RowSpacing = 16 };
+            foreach (var kind in kinds)
+            {
+                var card = new WidgetCard(_widgets, kind);
+                _cards.Add(card);
+                group.Children.Add(card);
+            }
+            InColumns(group);
+            Groups.Children.Add(group);
         }
+        PaceLabel.Text = Loc.Get("Widgets_PaceTitle");
+        PaceLink.Content = Loc.Get("Widgets_PaceLink");
+        AutomationProperties.SetName(PaceLink, PaceLabel.Text + ". " + Loc.Get("Widgets_PaceLink"));
         LookTitle.Text = Loc.Get("Widgets_LookTitle");
         OpacityLabel.Text = Loc.Get("Widgets_Opacity");
         OpacityHint.Text = Loc.Get("Widgets_OpacityHint");
@@ -42,7 +66,7 @@ public sealed partial class WidgetsPage : Page
         _placeAgain.Click += (_, _) => _widgets.PlaceAgain();
         Choices.Children.Add(_placeAgain);
         TipsTitle.Text = Loc.Get("Widgets_TipsTitle");
-        foreach (var tip in new[] { "Widgets_Tip1", "Widgets_Tip2", "Widgets_Tip3" })
+        foreach (var tip in new[] { "Widgets_Tip1", "Widgets_Tip4", "Widgets_Tip2", "Widgets_Tip3" })
             Tips.Children.Add(new TextBlock { Text = Loc.KeepLastWords(Loc.Get(tip)), Style = (Style)Application.Current.Resources["ToolsMuted"] });
 
         Loaded += (_, _) =>
@@ -67,7 +91,11 @@ public sealed partial class WidgetsPage : Page
         try
         {
             var scene = _widgets.Scene;
-            foreach (var card in _cards) card.Show(scene, ActualTheme == ElementTheme.Dark);
+            var dark = ActualTheme == ElementTheme.Dark;
+            foreach (var card in _cards) card.Show(scene, dark);
+            Screens(scene, dark);
+            Applied.Visibility = _widgets.CanUndo ? Visibility.Visible : Visibility.Collapsed;
+            PaceNow.Text = Loc.Get("Widgets_Pace_" + scene.Pace);
             _widgets.Read(board =>
             {
                 PanelOpacity.Value = board.Opacity;
@@ -82,6 +110,68 @@ public sealed partial class WidgetsPage : Page
             _showing = false;
         }
     }
+
+    // ---- Ready layouts ----
+
+    private StackPanel LayoutChoice(WidgetLayout layout)
+    {
+        var resources = Application.Current.Resources;
+        var picture = _screens[layout] = new Image { Stretch = Microsoft.UI.Xaml.Media.Stretch.Uniform, FlowDirection = FlowDirection.LeftToRight };
+        var name = Loc.Get("Widgets_Layout_" + layout);
+        AutomationProperties.SetName(picture, name);
+        var use = new Button { Content = Loc.Get("Widgets_Layout_Use"), Style = (Style)resources["ToolsPrimaryButton"] };
+        AutomationProperties.SetName(use, Loc.Format("Widgets_Layout_UseName", name));
+        use.Click += (_, _) => _widgets.Apply(layout);
+        return new StackPanel
+        {
+            Spacing = 10,
+            Children =
+            {
+                new Border { CornerRadius = new CornerRadius(10), Child = picture },
+                new StackPanel { Spacing = 2, Children = { new TextBlock { Text = name, Style = (Style)resources["ToolsCardTitle"], FontSize = 18 }, new TextBlock { Text = Loc.KeepLastWords(Loc.Get($"Widgets_Layout_{layout}About")), Style = (Style)resources["ToolsBody"] } } },
+                use,
+            },
+        };
+    }
+
+    private void Screens(WidgetScene scene, bool dark)
+    {
+        var drawn = (scene.Snapshot with { Refreshing = false }, scene.PicturesCome, scene.Opacity, scene.Environment, dark);
+        if (drawn.Equals(_drawn)) return;
+        _drawn = drawn;
+        var now = DateTimeOffset.Now;
+        // Half the width of the page at 200%
+        const float scale = 0.4f;
+        foreach (var (layout, image) in _screens)
+        {
+            using var picture = WidgetScreenPicture.Draw(WidgetCard.Wall(dark), layout, e => scene.Face(e.Kind, e.Size, now), new WidgetLook(dark, scene.Opacity, Pictures: scene.Pictures), scale);
+            image.Source = WidgetCard.Bitmap(picture);
+        }
+    }
+
+    /// <summary>Two beside each other where there is room, of the same height; otherwise one under the other.</summary>
+    private static void InColumns(Grid grid)
+    {
+        void Lay(int columns)
+        {
+            if (grid.ColumnDefinitions.Count == columns) return;
+            grid.ColumnDefinitions.Clear();
+            grid.RowDefinitions.Clear();
+            for (var i = 0; i < columns; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            for (var i = 0; i < (grid.Children.Count + columns - 1) / columns; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            for (var i = 0; i < grid.Children.Count; i++)
+            {
+                Grid.SetColumn((FrameworkElement)grid.Children[i], i % columns);
+                Grid.SetRow((FrameworkElement)grid.Children[i], i / columns);
+            }
+        }
+        Lay(1);
+        grid.SizeChanged += (_, e) => Lay(e.NewSize.Width >= 800 ? 2 : 1);
+    }
+
+    private void Undo_Click(object sender, RoutedEventArgs e) => _widgets.Undo();
+
+    private void Pace_Click(object sender, RoutedEventArgs e) => _widgets.OpenPage(widgets: false);
 
     private void Opacity_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
