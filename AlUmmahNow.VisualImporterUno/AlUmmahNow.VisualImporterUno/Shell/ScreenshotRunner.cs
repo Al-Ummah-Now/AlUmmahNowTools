@@ -11,6 +11,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// window (<c>TOOLS_SCREENSHOT_SIZE=1280x800</c>), waits for the screen to settle, renders the window's
 /// content to a PNG and exits. No screen-recording permission needed. A frame of a page ends at an edge
 /// (<see cref="EndAtEdge"/>): never through a line of text or a control (<c>TOOLS_SCREENSHOT_CROP=0</c> keeps the window).
+/// <c>TOOLS_SCREENSHOT_BUTTONS=PointerOver|Pressed|Focused|Disabled</c> shows the filled buttons as they look then.
 /// </summary>
 public static class ScreenshotRunner
 {
@@ -26,6 +27,11 @@ public static class ScreenshotRunner
         // Dialogs and flyouts live in popups beside the content, under the window's root visual: render from the top
         UIElement root = (UIElement)window.Content!;
         while (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(root) is UIElement parent) root = parent;
+        if (Environment.GetEnvironmentVariable("TOOLS_SCREENSHOT_BUTTONS") is { Length: > 0 } state)
+        {
+            ShowFilledButtons(root, state);
+            await Task.Delay(500);
+        }
         using var full = await RenderAsync(root);
         // An open popup (suggestions, a dialog) stays whole: the frame ends at an edge below it
         var popupBottom = 0.0;
@@ -101,6 +107,23 @@ public static class ScreenshotRunner
             return cut;
         }
         return null;
+    }
+
+    /// <summary>No pointer is needed for a frame of a button under one.</summary>
+    private static void ShowFilledButtons(DependencyObject parent, string state)
+    {
+        var gold = (Microsoft.UI.Xaml.Media.SolidColorBrush)Application.Current.Resources["FanousPrimaryBrush"];
+        for (var i = 0; i < Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(parent); i++)
+        {
+            var child = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(parent, i);
+            if (child is Microsoft.UI.Xaml.Controls.Button { Background: Microsoft.UI.Xaml.Media.SolidColorBrush fill } button && fill.Color == gold.Color)
+            {
+                if (state == "Disabled") button.IsEnabled = false;
+                else if (state == "Focused") button.Focus(FocusState.Keyboard);
+                else VisualStateManager.GoToState(button, state, false);
+            }
+            ShowFilledButtons(child, state);
+        }
     }
 
     private static FrameworkElement? Named(DependencyObject parent, string name)

@@ -71,6 +71,8 @@
         <Setter Property="Foreground" Value="{ThemeResource FanousTextPrimaryBrush}" />
     </Style>
 
+    <!-- The filled gold button, in every state: the platform's own states put the page's light text on the gold. Every other
+         filled button is based on this one (FilledButtonTests) -->
     <Style x:Key="ToolsPrimaryButton" TargetType="Button">
         <Setter Property="Background" Value="{ThemeResource FanousPrimaryBrush}" />
         <Setter Property="Foreground" Value="{ThemeResource FanousOnPrimaryBrush}" />
@@ -81,6 +83,50 @@
         <Setter Property="Padding" Value="18,0" />
         <Setter Property="FontSize" Value="14" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <ContentPresenter x:Name="Face"
+                                      Background="{TemplateBinding Background}"
+                                      Foreground="{TemplateBinding Foreground}"
+                                      BorderBrush="{TemplateBinding BorderBrush}"
+                                      BorderThickness="{TemplateBinding BorderThickness}"
+                                      CornerRadius="{TemplateBinding CornerRadius}"
+                                      Padding="{TemplateBinding Padding}"
+                                      Content="{TemplateBinding Content}"
+                                      ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      ContentTransitions="{TemplateBinding ContentTransitions}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}"
+                                      AutomationProperties.AccessibilityView="Raw">
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FanousPrimaryHoverBrush}" />
+                                        <Setter Target="Face.Foreground" Value="{ThemeResource FanousOnPrimaryHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FanousPrimaryPressedBrush}" />
+                                        <Setter Target="Face.Foreground" Value="{ThemeResource FanousOnPrimaryPressedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Face.Background" Value="{ThemeResource FanousPrimaryDisabledBrush}" />
+                                        <Setter Target="Face.Foreground" Value="{ThemeResource FanousOnPrimaryDisabledBrush}" />
+                                        <Setter Target="Face.BorderBrush" Value="{ThemeResource FanousPrimaryDisabledBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </ContentPresenter>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <Style x:Key="ToolsSecondaryButton" TargetType="Button">

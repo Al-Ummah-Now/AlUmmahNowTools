@@ -29,16 +29,10 @@
             <Setter Property="FontSize" Value="14" />
         </Style>
 
-        <Style x:Key="PrimaryAction" TargetType="Button">
-            <Setter Property="Background" Value="{ThemeResource FanousPrimaryBrush}" />
-            <Setter Property="Foreground" Value="{ThemeResource FanousOnPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{ThemeResource FanousPrimaryEdgeBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="10" />
+        <Style x:Key="PrimaryAction" TargetType="Button" BasedOn="{StaticResource ToolsPrimaryButton}">
             <Setter Property="MinHeight" Value="46" />
             <Setter Property="Padding" Value="20,0" />
             <Setter Property="FontSize" Value="15" />
-            <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
         </Style>
 
@@ -54,8 +48,6 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
         </Style>
 
-        <SolidColorBrush x:Key="SegmentSelectedBrush" Color="#FFF4AE3A" />
-
         <Style x:Key="SegmentButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="Foreground" Value="{ThemeResource FanousTextSecondaryBrush}" />
@@ -64,6 +56,15 @@
             <Setter Property="MinHeight" Value="36" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="FontSize" Value="14" />
+        </Style>
+
+        <!-- The chosen one of the segments -->
+        <Style x:Key="SegmentSelectedButton" TargetType="Button" BasedOn="{StaticResource ToolsPrimaryButton}">
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinHeight" Value="36" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="FontWeight" Value="Normal" />
         </Style>
 
         <!-- A gold edge along the card's top that fades into its outline -->
