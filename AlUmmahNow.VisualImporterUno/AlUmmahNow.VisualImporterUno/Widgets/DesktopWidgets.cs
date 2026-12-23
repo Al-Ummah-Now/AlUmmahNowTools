@@ -529,6 +529,7 @@ internal sealed class DesktopWidgets : IDisposable
     private void Show(Menu menu, nint owner)
     {
         GetCursorPos(out var at);
+        MenuTheme();
         var before = GetForegroundWindow();
         // Without the foreground the menu would stay open when the person clicks elsewhere
         SetForegroundWindow(_hub);
@@ -540,6 +541,23 @@ internal sealed class DesktopWidgets : IDisposable
         // The window that was being typed in gets the keyboard back
         if (before != 0 && GetForegroundWindow() == _hub) SetForegroundWindow(before);
         act?.Invoke();
+    }
+
+    /// <summary>Light or dark as Windows is now. An older Windows without it keeps its light menus.</summary>
+    private static void MenuTheme()
+    {
+        // The first Windows that has it by this number
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 18362)) return;
+        try
+        {
+            const int follow = 1;
+            _ = SetPreferredAppMode(follow);
+            FlushMenuThemes();
+        }
+        catch (EntryPointNotFoundException)
+        {
+            // Not documented, so a later Windows may do without: the menus are then light
+        }
     }
 
     private sealed class Menu(List<Action>? acts = null)

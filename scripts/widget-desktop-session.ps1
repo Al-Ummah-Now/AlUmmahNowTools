@@ -80,6 +80,7 @@ Get-Content $log -ErrorAction SilentlyContinue
 Stop-Process -Id $client.Id -Force -ErrorAction SilentlyContinue
 if (-not (Test-Path $done)) { Write-Output '::error::The run in the session did not end'; logoff $session.SessionId; exit 1 }
 logoff $session.SessionId
-$answer = (Get-Content $done -Raw).Trim()
+# Empty when the run ended without a code: it went well
+$answer = "$(Get-Content $done -Raw)".Trim()
 if ($answer -and $answer -ne '0') { exit 1 }
 exit 0
