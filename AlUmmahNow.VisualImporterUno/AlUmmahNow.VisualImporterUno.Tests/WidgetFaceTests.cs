@@ -235,6 +235,18 @@ public sealed class WidgetFaceTests : IDisposable
         Face(WidgetKind.Playback, less, WidgetSize.Large).Rows.Single(r => r.Name == "Playback errors").Should().Match<WidgetRow>(r => r.Sign == WidgetSign.Down && r.Tone == Tone.Good && r.Note == "was 10");
     }
 
+    /// <summary>The line under the errors' bars is theirs: today's plays there would read as today's errors.</summary>
+    [Fact]
+    public void Todays_plays_stand_over_their_own_chart()
+    {
+        var medium = Face(WidgetKind.Playback).Chart!;
+        medium.To.Should().StartWith("Today: ");
+        var large = Face(WidgetKind.Playback, size: WidgetSize.Large);
+        large.Under!.Label.Should().Be("Errors each day");
+        large.Chart!.To.Should().Be("Today");
+        large.Chart.Latest.Should().Be(medium.To);
+    }
+
     [Fact]
     public void What_is_overdue_comes_first_and_opens_its_page()
     {

@@ -38,14 +38,14 @@ namespace AlUmmahNow.VisualImporterUno.Views
         }
 
         /// <summary>
-        /// Review frames (<c>TOOLS_DEMO_SETTINGS=encoding|encoding-on|widgets</c>): the Encoding card at the top, its switch as saved or on
-        /// (the demo saves nothing), or the card of the desktop widgets.
+        /// Review frames (<c>TOOLS_DEMO_SETTINGS=encoding|encoding-on|widgets|widgets-open</c>): the Encoding card at the top, its switch as saved or on
+        /// (the demo saves nothing), or the card of the desktop widgets, its list closed or open.
         /// </summary>
         private void OpenDemo()
         {
             if (ShellState.Current.Demo is null) return;
             var open = Environment.GetEnvironmentVariable("TOOLS_DEMO_SETTINGS");
-            if (open is not ("encoding" or "encoding-on" or "widgets")) return;
+            if (open is not ("encoding" or "encoding-on" or "widgets" or "widgets-open")) return;
             if (open == "encoding-on") HardwareEncoding.IsOn = true;
             PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);
             // Again when the window is given its size for the picture
@@ -54,8 +54,9 @@ namespace AlUmmahNow.VisualImporterUno.Views
 
             void ToCard() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
-                var top = (open == "widgets" ? WidgetsCard : EncodingCard).TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
+                var top = (open is "widgets" or "widgets-open" ? WidgetsCard : EncodingCard).TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
                 PageScroll.ChangeView(null, Math.Max(0, top - 8), null, true);
+                if (open == "widgets-open") DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => WidgetsPace.IsDropDownOpen = true);
             });
         }
 
@@ -72,7 +73,9 @@ namespace AlUmmahNow.VisualImporterUno.Views
             WidgetsLink.Content = Loc.Get("Widgets_PageLink");
             Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(WidgetsPace, WidgetsTitle.Text);
             _showingPace = true;
-            WidgetsPace.ItemsSource = Enum.GetValues<WidgetPace>().Select(p => Loc.Get("Widgets_Pace_" + p)).ToList();
+            // A list opens outside the page and doesn't take its direction from it (see SuggestionsUnderBox)
+            var flow = Loc.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            WidgetsPace.ItemsSource = Enum.GetValues<WidgetPace>().Select(p => new ComboBoxItem { Content = Loc.Get("Widgets_Pace_" + p), FlowDirection = flow }).ToList();
             _showingPace = false;
             widgets.Changed += WidgetsChanged;
             ShowPace();

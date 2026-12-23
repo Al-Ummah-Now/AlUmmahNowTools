@@ -80,6 +80,8 @@ internal abstract record WidgetChart(string From, string To, string? Top)
     public IReadOnlyList<WidgetTip> Tips { get; init; } = [];
     /// <summary>A few words under its middle, when it does not say itself what it is</summary>
     public string? Label { get; init; }
+    /// <summary>The last day's figure at the end of the scale's line: under a second chart it would read as that one's</summary>
+    public string? Latest { get; init; }
 }
 
 /// <summary>A line over the days with the light under it. Today is last and not over: the way to it is dotted.</summary>

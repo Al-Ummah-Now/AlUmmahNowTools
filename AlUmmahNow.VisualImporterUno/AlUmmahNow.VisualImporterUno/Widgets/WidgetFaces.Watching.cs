@@ -80,6 +80,7 @@ internal static partial class WidgetFaces
         }
         return face with
         {
+            Chart = face.Chart! with { To = DayName(daily[^1].Day, daily[^1].Day), Latest = face.Chart.To },
             Under = new BarChart(playback.Daily.Select(d => (double)(d.Errors + d.Failures)).ToList(), "", "", null) { Quiet = true, Tone = Tone.Bad, Label = Loc.Get("Widget_ErrorsEachDay") },
             Lists = [new WidgetList(Loc.Get("Widget_List_Before_" + Period(daily.Count)),
             [

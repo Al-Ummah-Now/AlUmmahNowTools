@@ -538,7 +538,7 @@ internal static class WidgetPainter
         private void Chart(SKRect area, WidgetChart chart)
         {
             Ground(area);
-            if (Large && chart.Top is { } top) Scale(area, top);
+            if (Large && chart.Top is { } top) Scale(area, top, chart.Latest);
             switch (chart)
             {
                 case LineChart line: Curve(area, line.Values); break;
@@ -589,12 +589,13 @@ internal static class WidgetPainter
         }
 
         /// <summary>The busiest day's figure on a faint line at its height.</summary>
-        private void Scale(SKRect area, string top)
+        private void Scale(SKRect area, string top, string? latest)
         {
             using var dash = Stroke(_p.Outline.WithAlpha(90), 1);
             dash.PathEffect = SKPathEffect.CreateDash([2, 4], 0);
             canvas.DrawLine(area.Left, area.Top, area.Right, area.Top, dash);
             Text(top, area.Left, area.Top - 5, 12.5f, TextWeight.Regular, _p.TextMuted);
+            if (latest is not null) TextToEnd(latest, area.Right, area.Top - 5, 13, TextWeight.Medium, _p.TextSecondary);
         }
 
         private float LineY(SKRect area, IReadOnlyList<double> values, int index) => area.Bottom - 2 - (area.Height - 4) * (float)(values[index] / Math.Max(1, values.Max()));
