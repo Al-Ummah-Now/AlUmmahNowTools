@@ -209,8 +209,7 @@ public sealed partial class ToolsShell : UserControl
         foreach (var (button, k) in new[] { (EnvProduction, ToolsEnvironmentKind.Production), (EnvStage, ToolsEnvironmentKind.Stage), (EnvQa, ToolsEnvironmentKind.Qa) })
         {
             AutomationProperties.SetItemStatus(button, k == kind ? L("Shell_Selected") : string.Empty);
-            button.Background = k == kind ? (Brush)Resources["SegmentSelectedBrush"] : new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-            button.Foreground = k == kind ? (Brush)Application.Current.Resources["FanousOnPrimaryBrush"] : (Brush)Application.Current.Resources["FanousTextSecondaryBrush"];
+            button.Style = (Style)Resources[k == kind ? "SegmentSelectedButton" : "SegmentButton"];
         }
 
         EnvProductionItem.IsChecked = kind == ToolsEnvironmentKind.Production;
