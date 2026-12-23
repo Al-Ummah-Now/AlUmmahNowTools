@@ -292,6 +292,45 @@ public class WidgetPlacerTests
         Assert.Equal(224, box.Width);
     }
 
+    private static readonly ScreenArea FullHd = new("main", new PixelBox(0, 0, 1920, 1032), 1, true);
+
+    /// <summary>As on the Windows runner: the third one of a column kept to the bottom corner, and grew into the second.</summary>
+    [Theory]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    [InlineData(1.75)]
+    [InlineData(2.0)]
+    public void A_column_does_not_run_into_itself_when_the_scaling_changes(double scale)
+    {
+        (WidgetSize, WidgetSpot?, PixelBox?) Medium(WidgetSpot? spot) => (WidgetSize.Medium, spot, null);
+        var first = WidgetPlacer.Lay([Medium(null), Medium(null), Medium(null)], [FullHd]);
+        var spots = first.Select(b => Medium(WidgetPlacer.SpotOf(b, [FullHd]))).ToList();
+
+        var scaled = WidgetPlacer.Lay(spots, [FullHd with { Scale = scale }]);
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(scaled[i], WidgetPlacer.Inside(scaled[i], FullHd.Work));
+            Assert.DoesNotContain(scaled.Skip(i + 1), b => b.Overlaps(scaled[i]));
+        }
+        // Back at 100% each is where it was
+        Assert.Equal(first, WidgetPlacer.Lay(spots, [FullHd]));
+    }
+
+    [Fact]
+    public void Those_that_stand_already_stay_and_the_others_go_round_them()
+    {
+        var stands = new PixelBox(2072, 24, 464, 224);
+
+        var boxes = WidgetPlacer.Lay([(WidgetSize.Medium, null, null), (WidgetSize.Medium, null, stands), (WidgetSize.Medium, new WidgetSpot { Screen = "main", FromRight = true, X = 24, Y = 100 }, null)], [Main]);
+
+        Assert.Equal([new(2072, 504, 464, 224), stands, new(2072, 264, 464, 224)], boxes);
+    }
+
+    [Fact]
+    public void Without_spots_all_go_back_to_the_corner() =>
+        Assert.Equal([new(2072, 24, 464, 224), new(2312, 264, 224, 224)], WidgetPlacer.Lay([(WidgetSize.Medium, null, null), (WidgetSize.Small, null, null)], [Main]));
+
     [Theory]
     [InlineData(2080, 30, 2072, 24)] // the margin
     [InlineData(2090, 6, 2096, 0)] // the edge itself

@@ -392,6 +392,7 @@ try {
   Part 'scaling' {
   Start-App @{}
   [void](Wait-For { (Widgets).Count -eq 3 } 60); Start-Sleep -Seconds 2
+  $first = (Widgets | ForEach-Object { $r = Box $_; "$($r.Left),$($r.Top)" } | Sort-Object) -join '; '
   foreach ($percent in 125, 150, 175, 200) {
     $error1 = [Desk]::Scale($percent)
     if ($error1 -ne 0) { Note "SKIP  scaling to $percent% is not possible on this runner (answer $error1)"; continue }
@@ -400,9 +401,16 @@ try {
     # The panel and its shadow: 464 + 24 effective pixels wide
     $right = @($boxes | Where-Object { [math]::Abs(($_.Right - $_.Left) - 488 * $percent / 100) -le 2 }).Count
     Check "at $percent% they grow with it and stay on the screen" ($right -eq 3 -and @($boxes | Where-Object { $_.Right -gt $screen[0] -or $_.Left -lt 0 -or $_.Bottom -gt $screen[1] }).Count -eq 0) (($boxes | ForEach-Object { "$($_.Left),$($_.Top) $($_.Right - $_.Left)x$($_.Bottom - $_.Top)" }) -join '; ')
+    $apart = $true
+    foreach ($a in $boxes) { foreach ($b in $boxes) { if ("$($a.Left),$($a.Top)" -ne "$($b.Left),$($b.Top)" -and $a.Left + 30 -lt $b.Right - 30 -and $b.Left + 30 -lt $a.Right - 30 -and $a.Top + 30 -lt $b.Bottom - 30 -and $b.Top + 30 -lt $a.Bottom - 30) { $apart = $false } } }
+    Check "at $percent% none stands on another" ($apart -and @($boxes | ForEach-Object { "$($_.Left),$($_.Top)" } | Select-Object -Unique).Count -eq 3)
     Shoot "scaling-$percent-en-dark"
   }
-  [void][Desk]::Scale(100)
+  if ([Desk]::Scale(100) -eq 0) {
+    Start-Sleep -Seconds 4
+    $after = (Widgets | ForEach-Object { $r = Box $_; "$($r.Left),$($r.Top)" } | Sort-Object) -join '; '
+    Check 'back at 100% each is where it was' ($after -eq $first) "$first, then $after"
+  }
   Stop-App
   }
 } finally {

@@ -150,7 +150,8 @@ internal sealed class DesktopWidgets : IDisposable
                     var screens = Screens();
                     if (message == WM_SETTINGCHANGE && screens.SequenceEqual(_screens)) return;
                     _screens = screens;
-                    foreach (var piece in _windows.Values) Arrange(piece);
+                    Arrange([.. _windows.Values]);
+                    foreach (var piece in _windows.Values) Draw(piece);
                 });
                 // Windows changed between light and dark, and the app follows it
                 Guarded("the theme", () => { if (_commands.Scene.Dark != _scene.Dark) Match(); });
@@ -198,6 +199,7 @@ internal sealed class DesktopWidgets : IDisposable
         public PixelBox Box;
         public double Scale = 1;
         public WidgetFace? Face;
+        public bool Resized;
         public bool Hover, Tracking, Pressed, Dragging;
         public WidgetAction Hot, Down;
         /// <summary>Where the pointer took hold: on the screen, and of the panel</summary>
@@ -210,20 +212,19 @@ internal sealed class DesktopWidgets : IDisposable
         _scene = _commands.Scene;
         var wanted = _scene.Hidden ? [] : _scene.Pieces;
         foreach (var gone in _windows.Values.Where(p => wanted.All(w => w.Kind != p.Kind)).ToList()) Close(gone);
-        // Those with a place first, so one without does not take it
-        foreach (var want in wanted.OrderBy(w => w.Spot is null))
+        var moved = new List<Piece>();
+        foreach (var want in wanted)
         {
             var piece = _windows.Values.FirstOrDefault(p => p.Kind == want.Kind) ?? Open(want.Kind);
-            var resized = piece.Size != want.Size;
+            // A new spot is a new object, and none is a wish for the first free place
+            if (!piece.Dragging && (piece.Face is null || piece.Size != want.Size || !ReferenceEquals(piece.Spot, want.Spot))) moved.Add(piece);
+            piece.Resized = piece.Face is not null && piece.Size != want.Size;
             piece.Size = want.Size;
-            piece.Spot = want.Spot;
-            if (!piece.Dragging && (piece.Face is null || resized || want.Spot is not null)) Arrange(piece, draw: false);
-            // Grown over a neighbour: the next free place, as when it was added
-            if (resized && piece.Face is not null && !piece.Dragging && _windows.Values.Any(p => p != piece && p.Box.Overlaps(piece.Box)))
-            {
-                piece.Spot = null;
-                Arrange(piece, draw: false);
-            }
+            if (!piece.Dragging) piece.Spot = want.Spot;
+        }
+        Arrange(moved);
+        foreach (var piece in _windows.Values)
+        {
             var style = GetWindowLongW(piece.Window, GWL_EXSTYLE);
             var passing = _scene.PassesClicks ? style | WS_EX_TRANSPARENT : style & ~WS_EX_TRANSPARENT;
             if (passing != style) SetWindowLongW(piece.Window, GWL_EXSTYLE, passing);
@@ -251,22 +252,24 @@ internal sealed class DesktopWidgets : IDisposable
         DestroyWindow(piece.Window);
     }
 
-    /// <summary>Puts the panel at its saved place, or at the next free one, which is then saved.</summary>
-    private void Arrange(Piece piece, bool draw = true)
+    /// <summary>
+    /// Puts these at their saved places, or at free ones (<see cref="WidgetPlacer.Lay"/>). A new or resized one's place is saved;
+    /// one that only gave way on a changed screen is not, so it goes back when the screen does.
+    /// </summary>
+    private void Arrange(IReadOnlyCollection<Piece> moved)
     {
-        if (_screens.Count == 0) return;
-        if (piece.Spot is { } spot) piece.Box = WidgetPlacer.Place(spot, piece.Size, _screens);
-        else
+        if (_screens.Count == 0 || moved.Count == 0) return;
+        var pieces = _windows.Values.OrderBy(p => p.Kind).ToList();
+        // A right to left Windows keeps its icons on the right
+        var iconsAtRight = System.Globalization.CultureInfo.InstalledUICulture.TextInfo.IsRightToLeft;
+        var boxes = WidgetPlacer.Lay(pieces.Select(p => (p.Size, p.Spot, moved.Contains(p) ? (PixelBox?)null : p.Box)).ToList(), _screens, iconsAtRight);
+        foreach (var (piece, box) in pieces.Zip(boxes))
         {
-            var others = _windows.Values.Where(p => p != piece && p.Box.Width > 0).Select(p => p.Box).ToList();
-            // A right to left Windows keeps its icons on the right
-            var iconsAtRight = System.Globalization.CultureInfo.InstalledUICulture.TextInfo.IsRightToLeft;
-            piece.Box = WidgetPlacer.NextFree(piece.Size, WidgetPlacer.Main(_screens), others, iconsAtRight);
-            piece.Spot = WidgetPlacer.SpotOf(piece.Box, _screens);
+            (piece.Box, piece.Scale) = (box, WidgetPlacer.ScreenOf(box, _screens).Scale);
+            if (!moved.Contains(piece) || (piece.Spot is { } spot && (!piece.Resized || box == WidgetPlacer.Place(spot, piece.Size, _screens)))) continue;
+            piece.Spot = WidgetPlacer.SpotOf(box, _screens);
             _commands.Move(piece.Kind, piece.Spot);
         }
-        piece.Scale = WidgetPlacer.ScreenOf(piece.Box, _screens).Scale;
-        if (draw) Draw(piece);
     }
 
     /// <summary>Its place in the order of windows.</summary>
