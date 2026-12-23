@@ -169,10 +169,10 @@ internal sealed class DesktopWidgets : IDisposable
                 Guarded("power", () => Power(w, l));
                 break;
             case WM_WTSSESSION_CHANGE when w is 7 or 8:
-                Guarded("a lock", () => _commands.Away(WidgetAway.Locked, w == 7));
+                Guarded("a lock", () => Unseen(WidgetAway.Locked, w == 7));
                 break;
             case WM_TIMER when (nuint)w == SightTimer:
-                Guarded("the view", () => _commands.Away(WidgetAway.Covered, AllCovered()));
+                Guarded("the view", () => Unseen(WidgetAway.Covered, AllCovered()));
                 return 0;
             case WM_TIMER when (nuint)w == MinuteTimer:
                 Guarded("the minute", Ages);
@@ -201,17 +201,24 @@ internal sealed class DesktopWidgets : IDisposable
         switch (what)
         {
             case suspend:
-                _commands.Away(WidgetAway.Asleep, true);
+                Unseen(WidgetAway.Asleep, true);
                 break;
             case resume or resumeByItself:
-                _commands.Away(WidgetAway.Asleep, false);
+                Unseen(WidgetAway.Asleep, false);
                 _commands.Wake();
                 break;
             case settingChange when setting != 0 && Marshal.PtrToStructure<PowerSetting>(setting) is var changed && changed.Id == DisplayState:
                 // 0 is off, 1 on, 2 dimmed
-                _commands.Away(WidgetAway.ScreenOff, changed.Value == 0);
+                Unseen(WidgetAway.ScreenOff, changed.Value == 0);
                 break;
         }
+    }
+
+    private void Unseen(WidgetAway why, bool away)
+    {
+        var now = _commands.Away(why, away);
+        // Nobody sees this window's name; the checks on a real desktop read it (scripts/widget-desktop.ps1)
+        if (Shell.ShellState.Current?.Demo is not null) SetWindowTextW(_hub, now.ToString());
     }
 
     /// <summary>

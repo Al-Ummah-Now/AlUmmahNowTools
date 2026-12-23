@@ -48,7 +48,11 @@ namespace AlUmmahNow.VisualImporterUno.Views
             if (open is not ("encoding" or "encoding-on" or "widgets")) return;
             if (open == "encoding-on") HardwareEncoding.IsOn = true;
             PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);
-            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+            // Again when the window is given its size for the picture
+            PageScroll.SizeChanged += (_, _) => ToCard();
+            ToCard();
+
+            void ToCard() => DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
             {
                 var top = (open == "widgets" ? WidgetsCard : EncodingCard).TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y;
                 PageScroll.ChangeView(null, Math.Max(0, top - 8), null, true);

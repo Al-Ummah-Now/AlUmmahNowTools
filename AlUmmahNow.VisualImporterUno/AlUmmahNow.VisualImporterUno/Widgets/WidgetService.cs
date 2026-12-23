@@ -297,16 +297,17 @@ internal sealed class WidgetService : IWidgetCommands
     public void Wake() => _ = Feed.WakeAsync();
 
     /// <summary>Nobody can see them, or somebody can again: then what fell due meanwhile is asked for at once.</summary>
-    public void Away(WidgetAway why, bool away)
+    public WidgetAway Away(WidgetAway why, bool away)
     {
+        WidgetAway next;
         lock (_gate)
         {
-            var next = away ? _away | why : _away & ~why;
-            if (next == _away) return;
+            next = away ? _away | why : _away & ~why;
+            if (next == _away) return next;
             _away = next;
         }
-        Log.Information("[Widgets] Kept from sight by: {Why}", _away);
         Tell();
+        return next;
     }
 
     public void Do(WidgetKind kind, WidgetAction action, string? page = null)

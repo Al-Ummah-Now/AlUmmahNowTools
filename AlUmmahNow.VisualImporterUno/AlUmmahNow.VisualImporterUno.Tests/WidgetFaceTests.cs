@@ -255,7 +255,10 @@ public sealed class WidgetFaceTests : IDisposable
     public void What_is_down_comes_first()
     {
         var face = Face(WidgetKind.Health, Answer("over"), WidgetSize.Large);
-        face.Headline!.Words.Should().BeTrue();
+        // One of fifteen is down: the site is not
+        face.Headline!.Should().Match<Headline>(h => h.Words && h.Number == "Partly down");
+        var all = With<HealthFigures>(WidgetKind.Health, h => h with { Components = h.Components.Select(c => c with { State = HealthState.Major }).ToList() });
+        Face(WidgetKind.Health, all).Headline!.Number.Should().Be("Down");
         face.Rows.First().Should().Match<WidgetRow>(r => r.Sign == WidgetSign.Cross && r.Tone == Tone.Bad);
     }
 

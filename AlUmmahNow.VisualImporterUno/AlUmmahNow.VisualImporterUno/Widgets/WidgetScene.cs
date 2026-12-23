@@ -50,7 +50,8 @@ internal interface IWidgetCommands
     void SetPace(WidgetPace pace);
     void Remove(WidgetKind kind);
     void Set(WidgetSwitch which, bool on);
-    void Away(WidgetAway why, bool away);
+    /// <returns>All the reasons there are now</returns>
+    WidgetAway Away(WidgetAway why, bool away);
     void OpenTools(bool widgetsPage);
     void Refresh();
     void Wake();
