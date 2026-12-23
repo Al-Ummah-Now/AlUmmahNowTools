@@ -17,6 +17,9 @@ public enum ToolsEnvironmentKind
 /// </summary>
 public sealed record ToolsEnvironment(string BrandId, ToolsEnvironmentKind Kind, Uri Issuer, string ClientId, Uri AdminApi, Uri VideosApi)
 {
+    /// <summary>The admin website, for "Open in admin"; null when the brand has none.</summary>
+    public Uri? AdminSite { get; init; }
+
     // Al Ummah Now's. Production and stage share the client row (the same Auth migration), QA has its own.
     public static ToolsEnvironment Production => For(ToolsEnvironmentKind.Production);
     public static ToolsEnvironment Stage => For(ToolsEnvironmentKind.Stage);

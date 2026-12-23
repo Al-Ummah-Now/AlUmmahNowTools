@@ -181,18 +181,36 @@ internal static class WindowFront
             Log.Information("[Instance] Restore: {Why}", ex.Message);
         }
         window.Activate();
-        if (OperatingSystem.IsWindows()) Windows();
+        if (OperatingSystem.IsWindows()) Windows(HandleOf(window));
         else if (OperatingSystem.IsMacOS()) Mac();
     }
 
-    private static void Windows()
+    /// <summary>Takes the window off the screen and the taskbar while the app goes on (Windows, with widgets on the desktop).</summary>
+    public static bool Hide(Window window)
     {
-        using var me = Process.GetCurrentProcess();
-        var handle = me.MainWindowHandle;
+        if (!OperatingSystem.IsWindows() || HandleOf(window) is var handle && handle == IntPtr.Zero) return false;
+        const int hide = 0;
+        ShowWindow(handle, hide);
+        return true;
+    }
+
+    private static void Windows(IntPtr handle)
+    {
         if (handle == IntPtr.Zero) return;
-        const int restore = 9;
+        const int restore = 9, show = 5;
         if (IsIconic(handle)) ShowWindow(handle, restore);
+        else if (!IsWindowVisible(handle)) ShowWindow(handle, show);
         SetForegroundWindow(handle);
+    }
+
+    /// <summary>This window's own handle. The process's "main window" can be one of the desktop widgets.</summary>
+    private static IntPtr HandleOf(Window window)
+    {
+#if WINDOWS
+        return WinRT.Interop.WindowNative.GetWindowHandle(window);
+#else
+        return Uno.UI.Xaml.WindowHelper.GetNativeWindow(window) is Uno.UI.NativeElementHosting.Win32NativeWindow native ? native.Hwnd : IntPtr.Zero;
+#endif
     }
 
     private static void Mac()
@@ -222,4 +240,5 @@ internal static class WindowFront
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool ShowWindow(IntPtr window, int command);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static extern bool IsWindowVisible(IntPtr window);
 }

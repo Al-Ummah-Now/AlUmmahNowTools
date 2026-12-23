@@ -4199,4 +4199,328 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Brand_Open" xml:space="preserve">
     <value>Brand: {0}</value>
   </data>
+  <data name="Widget_Label_Users" xml:space="preserve">
+    <value>Users</value>
+  </data>
+  <data name="Widget_Label_Visits" xml:space="preserve">
+    <value>Site visits</value>
+  </data>
+  <data name="Widget_Label_Costs" xml:space="preserve">
+    <value>Costs</value>
+  </data>
+  <data name="Widget_Context_Users" xml:space="preserve">
+    <value>All accounts</value>
+  </data>
+  <data name="Widget_Context_Visits" xml:space="preserve">
+    <value>Last 30 days</value>
+  </data>
+  <data name="Widget_Today" xml:space="preserve">
+    <value>Today: {0}</value>
+  </data>
+  <data name="Widget_New7" xml:space="preserve">
+    <value>{0} new in 7 days</value>
+  </data>
+  <data name="Widget_New7_None" xml:space="preserve">
+    <value>No new ones in 7 days</value>
+  </data>
+  <data name="Widget_New7Short" xml:space="preserve">
+    <value>{0} new</value>
+  </data>
+  <data name="Widget_Visits7" xml:space="preserve">
+    <value>{0} in 7 days</value>
+  </data>
+  <data name="Widget_Forecast" xml:space="preserve">
+    <value>{0} by month end</value>
+  </data>
+  <data name="Widget_ForecastCaption" xml:space="preserve">
+    <value>forecast for the month</value>
+  </data>
+  <data name="Widget_OfBudget" xml:space="preserve">
+    <value>of {0} budget</value>
+  </data>
+  <data name="Widget_Budget" xml:space="preserve">
+    <value>Budget {0}</value>
+  </data>
+  <data name="Widget_OverBudget" xml:space="preserve">
+    <value>Over the {0} budget</value>
+  </data>
+  <data name="Widget_EachDay" xml:space="preserve">
+    <value>Each day</value>
+  </data>
+  <data name="Widget_Final" xml:space="preserve">
+    <value>Final</value>
+  </data>
+  <data name="Widget_Measured" xml:space="preserve">
+    <value>Measured</value>
+  </data>
+  <data name="Widget_Estimate" xml:space="preserve">
+    <value>Estimate</value>
+  </data>
+  <data name="Widget_NoAccess" xml:space="preserve">
+    <value>No access</value>
+  </data>
+  <data name="Widget_Source_search" xml:space="preserve">
+    <value>Search engines</value>
+  </data>
+  <data name="Widget_Source_social" xml:space="preserve">
+    <value>Social networks</value>
+  </data>
+  <data name="Widget_Source_platform" xml:space="preserve">
+    <value>Al Ummah Now sites</value>
+  </data>
+  <data name="Widget_Source_site" xml:space="preserve">
+    <value>Other websites</value>
+  </data>
+  <data name="Widget_Source_direct" xml:space="preserve">
+    <value>Direct</value>
+  </data>
+  <data name="Widget_Source_ai" xml:space="preserve">
+    <value>AI assistants</value>
+  </data>
+  <data name="Widget_Vendor_cloudflare" xml:space="preserve">
+    <value>Cloudflare</value>
+  </data>
+  <data name="Widget_Vendor_bunny" xml:space="preserve">
+    <value>Bunny</value>
+  </data>
+  <data name="Widget_Vendor_deepl" xml:space="preserve">
+    <value>DeepL</value>
+  </data>
+  <data name="Widget_Vendor_resend" xml:space="preserve">
+    <value>Resend</value>
+  </data>
+  <data name="Widget_Vendor_fixed" xml:space="preserve">
+    <value>Fixed and other</value>
+  </data>
+  <data name="Widget_Updated" xml:space="preserve">
+    <value>Updated {0}</value>
+  </data>
+  <data name="Widget_Loading" xml:space="preserve">
+    <value>Loading</value>
+  </data>
+  <data name="Widget_SignedOut_Title" xml:space="preserve">
+    <value>Signed out</value>
+  </data>
+  <data name="Widget_SignedOut_Body" xml:space="preserve">
+    <value>Sign in to Tools to see your figures.</value>
+  </data>
+  <data name="Widget_SignIn" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Widget_Offline_Title" xml:space="preserve">
+    <value>No connection</value>
+  </data>
+  <data name="Widget_Offline_Body" xml:space="preserve">
+    <value>It tries again by itself.</value>
+  </data>
+  <data name="Widget_Failed_Title" xml:space="preserve">
+    <value>Couldn't load this</value>
+  </data>
+  <data name="Widget_Failed_Body" xml:space="preserve">
+    <value>It tries again by itself.</value>
+  </data>
+  <data name="Widget_TryAgain" xml:space="preserve">
+    <value>Try again</value>
+  </data>
+  <data name="Widget_NotStaff_Title" xml:space="preserve">
+    <value>Staff only</value>
+  </data>
+  <data name="Widget_NotStaff_Body" xml:space="preserve">
+    <value>This account can't use Tools.</value>
+  </data>
+  <data name="Widget_Passkey_Title" xml:space="preserve">
+    <value>Passkey needed</value>
+  </data>
+  <data name="Widget_Passkey_Body" xml:space="preserve">
+    <value>Add one in the admin site first.</value>
+  </data>
+  <data name="Widget_NotThere_Title" xml:space="preserve">
+    <value>Not ready yet</value>
+  </data>
+  <data name="Widget_NotThere_Body" xml:space="preserve">
+    <value>This server doesn't have widget figures yet.</value>
+  </data>
+  <data name="Widget_Forbidden_Title" xml:space="preserve">
+    <value>No access</value>
+  </data>
+  <data name="Widget_Forbidden_Users" xml:space="preserve">
+    <value>Your account can't see users.</value>
+  </data>
+  <data name="Widget_Forbidden_Visits" xml:space="preserve">
+    <value>Your account can't see site visits.</value>
+  </data>
+  <data name="Widget_Forbidden_Costs" xml:space="preserve">
+    <value>Your account can't see costs.</value>
+  </data>
+  <data name="Widget_NotConfigured_Title" xml:space="preserve">
+    <value>Not set up</value>
+  </data>
+  <data name="Widget_NotConfigured_Body" xml:space="preserve">
+    <value>This server doesn't collect it.</value>
+  </data>
+  <data name="Widget_NotReady_Title" xml:space="preserve">
+    <value>Nothing yet</value>
+  </data>
+  <data name="Widget_NotReady_Body" xml:space="preserve">
+    <value>Figures appear after the first collection.</value>
+  </data>
+  <data name="Widget_NoVisits_Title" xml:space="preserve">
+    <value>No visits yet</value>
+  </data>
+  <data name="Widget_NoVisits_Body" xml:space="preserve">
+    <value>Nobody came in the last 30 days.</value>
+  </data>
+  <data name="Widget_OpenAdmin" xml:space="preserve">
+    <value>Open in admin</value>
+  </data>
+  <data name="Widget_Spoken_Up" xml:space="preserve">
+    <value>up {0} on the 7 days before</value>
+  </data>
+  <data name="Widget_Spoken_Down" xml:space="preserve">
+    <value>down {0} on the 7 days before</value>
+  </data>
+  <data name="Widget_Spoken_Same" xml:space="preserve">
+    <value>the same as the 7 days before</value>
+  </data>
+  <data name="Nav_Widgets.Content" xml:space="preserve">
+    <value>Desktop widgets</value>
+  </data>
+  <data name="Page_Widgets_Title" xml:space="preserve">
+    <value>Desktop widgets</value>
+  </data>
+  <data name="Page_Widgets_Subtitle" xml:space="preserve">
+    <value>Users, visits and costs on your Windows desktop, always in sight.</value>
+  </data>
+  <data name="Widgets_About_Users" xml:space="preserve">
+    <value>How many accounts there are, and how many joined each day.</value>
+  </data>
+  <data name="Widgets_About_Visits" xml:space="preserve">
+    <value>Visits to the site in the last 30 days. The large one adds where they came from.</value>
+  </data>
+  <data name="Widgets_About_Costs" xml:space="preserve">
+    <value>The month so far, its forecast and the budget. The large one adds each day and who it is paid to.</value>
+  </data>
+  <data name="Widgets_Add" xml:space="preserve">
+    <value>Add to desktop</value>
+  </data>
+  <data name="Widgets_Remove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Widgets_On" xml:space="preserve">
+    <value>On your desktop</value>
+  </data>
+  <data name="Widgets_SizeLabel" xml:space="preserve">
+    <value>Size</value>
+  </data>
+  <data name="Widgets_AddName" xml:space="preserve">
+    <value>Add {0} to the desktop</value>
+  </data>
+  <data name="Widgets_RemoveName" xml:space="preserve">
+    <value>Remove {0} from the desktop</value>
+  </data>
+  <data name="Widgets_LookTitle" xml:space="preserve">
+    <value>How they look and behave</value>
+  </data>
+  <data name="Widgets_Opacity" xml:space="preserve">
+    <value>Background</value>
+  </data>
+  <data name="Widgets_OpacityHint" xml:space="preserve">
+    <value>How much of the wallpaper shows through. Text and charts stay solid.</value>
+  </data>
+  <data name="Widgets_Lock" xml:space="preserve">
+    <value>Lock their places</value>
+  </data>
+  <data name="Widgets_LockHint" xml:space="preserve">
+    <value>They can't be dragged by accident.</value>
+  </data>
+  <data name="Widgets_ClickThrough" xml:space="preserve">
+    <value>Click through them</value>
+  </data>
+  <data name="Widgets_ClickThroughHint" xml:space="preserve">
+    <value>While locked, clicks reach the desktop behind. Turn it off here or from the tray icon.</value>
+  </data>
+  <data name="Widgets_OnTop" xml:space="preserve">
+    <value>Keep on top</value>
+  </data>
+  <data name="Widgets_OnTopHint" xml:space="preserve">
+    <value>In front of other windows instead of on the desktop.</value>
+  </data>
+  <data name="Widgets_Startup" xml:space="preserve">
+    <value>Start with Windows</value>
+  </data>
+  <data name="Widgets_StartupHint" xml:space="preserve">
+    <value>Shows the widgets when you sign in, without opening the Tools window.</value>
+  </data>
+  <data name="Widgets_StartupRefused" xml:space="preserve">
+    <value>This computer doesn't allow it.</value>
+  </data>
+  <data name="Widgets_Shown" xml:space="preserve">
+    <value>Show on the desktop</value>
+  </data>
+  <data name="Widgets_ShownHint" xml:space="preserve">
+    <value>Off puts them away without removing them.</value>
+  </data>
+  <data name="Widgets_PlaceAgain" xml:space="preserve">
+    <value>Put them back in the corner</value>
+  </data>
+  <data name="Widgets_TipsTitle" xml:space="preserve">
+    <value>Good to know</value>
+  </data>
+  <data name="Widgets_Tip1" xml:space="preserve">
+    <value>Drag a widget to move it. It snaps to the screen's edges and to the others; hold Ctrl to place it freely.</value>
+  </data>
+  <data name="Widgets_Tip2" xml:space="preserve">
+    <value>Right-click one for its size, a refresh or its admin page. Double-click opens that page.</value>
+  </data>
+  <data name="Widgets_Tip3" xml:space="preserve">
+    <value>Closing Tools leaves them on. Quit from the icon beside the clock.</value>
+  </data>
+  <data name="WidgetMenu_Refresh" xml:space="preserve">
+    <value>Refresh</value>
+  </data>
+  <data name="WidgetMenu_RefreshAll" xml:space="preserve">
+    <value>Refresh all</value>
+  </data>
+  <data name="WidgetMenu_Size_Small" xml:space="preserve">
+    <value>Small</value>
+  </data>
+  <data name="WidgetMenu_Size_Medium" xml:space="preserve">
+    <value>Medium</value>
+  </data>
+  <data name="WidgetMenu_Size_Large" xml:space="preserve">
+    <value>Large</value>
+  </data>
+  <data name="WidgetMenu_Remove" xml:space="preserve">
+    <value>Remove from desktop</value>
+  </data>
+  <data name="WidgetMenu_Lock" xml:space="preserve">
+    <value>Lock places</value>
+  </data>
+  <data name="WidgetMenu_ClickThrough" xml:space="preserve">
+    <value>Click through when locked</value>
+  </data>
+  <data name="WidgetMenu_OnTop" xml:space="preserve">
+    <value>Keep on top</value>
+  </data>
+  <data name="WidgetMenu_Settings" xml:space="preserve">
+    <value>Widget settings</value>
+  </data>
+  <data name="WidgetMenu_OpenTools" xml:space="preserve">
+    <value>Open Tools</value>
+  </data>
+  <data name="WidgetMenu_ShowAll" xml:space="preserve">
+    <value>Show widgets</value>
+  </data>
+  <data name="WidgetMenu_HideAll" xml:space="preserve">
+    <value>Hide widgets</value>
+  </data>
+  <data name="WidgetMenu_Quit" xml:space="preserve">
+    <value>Quit Tools</value>
+  </data>
+  <data name="WidgetTray_StillOn_Title" xml:space="preserve">
+    <value>Your widgets are still on</value>
+  </data>
+  <data name="WidgetTray_StillOn_Body" xml:space="preserve">
+    <value>Open or quit Tools from this icon.</value>
+  </data>
 </root>

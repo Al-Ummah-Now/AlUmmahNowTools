@@ -57,6 +57,7 @@ namespace AlUmmahNow.VisualImporterUno
 
         public void NavigateToImportView() => Workspace?.NavigateToImportView();
         public void NavigateToDashboardView() => Workspace?.NavigateToDashboardView();
+        public void NavigateToWidgets() => Workspace?.NavigateToWidgets();
         public void NavigateToSettingsView() => Workspace?.NavigateToSettingsView();
         public void NavigateToWatchManagementView() => Workspace?.NavigateToWatchManagementView();
         public void NavigateToApprovalWorkflowView() => Workspace?.NavigateToApprovalWorkflowView();

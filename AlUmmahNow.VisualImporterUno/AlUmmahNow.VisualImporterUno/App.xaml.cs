@@ -372,6 +372,13 @@ public partial class App : Application
                 },
                 () => Host?.Services?.GetService<FileScanSignalRClient>()?.EnableAsync() ?? Task.CompletedTask);
 
+            // Pictures of the widgets, without a window (Widgets/WidgetFrames.cs)
+            if (demo != null && Environment.GetEnvironmentVariable("TOOLS_WIDGET_FRAMES") is { Length: > 0 } frames)
+            {
+                Widgets.WidgetFrames.Write(frames);
+                Environment.Exit(0);
+            }
+
             InitializeServices();
 
             // Update checks (wiki AUN-APP-UPDATES §5): before the window, so every shell it builds shows the notice
@@ -391,7 +398,9 @@ public partial class App : Application
 #endif
 
             MainWindow = new MainWindow(shellState);
-            MainWindow.Activate();
+            // The widgets first: started with Windows for them, the window stays closed until the tray icon or a widget opens it
+            var widgets = Widgets.WidgetService.Start(shellState, MainWindow);
+            if (!(Environment.GetCommandLineArgs().Contains(Widgets.StartWithWindows.Argument) && widgets.KeepsRunning)) MainWindow.Activate();
             Shell.AppInstance.Attach(MainWindow);
             _ = demo != null ? demo.DriveAsync(shellState.Session) : shellState.Session.RestoreAsync();
             // The launch check closes the window by itself (docs/RELEASE.md): TOOLS_SMOKE_CLOSE=close|quit|terminate

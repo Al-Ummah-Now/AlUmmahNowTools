@@ -20,6 +20,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             WatchManagement,
             ApprovalWorkflow,
             Analytics,
+            Widgets,
             ServiceStatus,
             Settings,
             FFmpegSettings
@@ -33,6 +34,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             (ViewState.WatchManagement, typeof(WatchManagementPage), "WatchManagement"),
             (ViewState.ApprovalWorkflow, typeof(ApprovalWorkflowPage), "ApprovalWorkflow"),
             (ViewState.Analytics, typeof(AnalyticsDashboardPage), "Analytics"),
+            (ViewState.Widgets, typeof(WidgetsPage), "Widgets"),
             (ViewState.ServiceStatus, typeof(ServiceStatusPage), "ServiceStatus"),
             (ViewState.Settings, typeof(SettingsPage), "Settings"),
             (ViewState.FFmpegSettings, typeof(FFmpegSettingsPage), "FFmpegSettings"),
@@ -57,6 +59,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
                 AutomationProperties.SetName(item, item.Content?.ToString() ?? "");
             // Social sources are managed by super admins only (wiki TOOLS-ADMIN TA-13): nobody else sees the page in the menu
             SocialSourcesItem.Visibility = ShellState.Current?.Session.Profile?.Can(ViewModels.SocialSourcesViewModel.Permission) == true ? Visibility.Visible : Visibility.Collapsed;
+            WidgetsItem.Visibility = Widgets.WidgetService.PageShown ? Visibility.Visible : Visibility.Collapsed;
             var start = Pages.FirstOrDefault(p => string.Equals(p.Key, startPage, StringComparison.OrdinalIgnoreCase));
             Select(start.Page == null ? ViewState.Dashboard : start.View);
             DemoSuggest.Start(ContentFrame, DispatcherQueue);
@@ -70,6 +73,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         public void NavigateToWatchManagementView() => Select(ViewState.WatchManagement);
         public void NavigateToApprovalWorkflowView() => Select(ViewState.ApprovalWorkflow);
         public void NavigateToAnalyticsView() => Select(ViewState.Analytics);
+        public void NavigateToWidgets() => Select(ViewState.Widgets);
         public void NavigateToServiceStatusView() => Select(ViewState.ServiceStatus);
 
         private void Select(ViewState view)

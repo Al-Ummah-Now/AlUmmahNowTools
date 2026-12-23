@@ -4676,4 +4676,328 @@
   <data name="Brand_Open" xml:space="preserve">
     <value>العلامة: {0}</value>
   </data>
+  <data name="Widget_Label_Users" xml:space="preserve">
+    <value>المستخدمون</value>
+  </data>
+  <data name="Widget_Label_Visits" xml:space="preserve">
+    <value>زيارات الموقع</value>
+  </data>
+  <data name="Widget_Label_Costs" xml:space="preserve">
+    <value>التكاليف</value>
+  </data>
+  <data name="Widget_Context_Users" xml:space="preserve">
+    <value>كل الحسابات</value>
+  </data>
+  <data name="Widget_Context_Visits" xml:space="preserve">
+    <value>آخر ٣٠ يومًا</value>
+  </data>
+  <data name="Widget_Today" xml:space="preserve">
+    <value>اليوم: {0}</value>
+  </data>
+  <data name="Widget_New7" xml:space="preserve">
+    <value>{0} جديد في ٧ أيام</value>
+  </data>
+  <data name="Widget_New7_None" xml:space="preserve">
+    <value>لا جديد في ٧ أيام</value>
+  </data>
+  <data name="Widget_New7Short" xml:space="preserve">
+    <value>{0} جديد</value>
+  </data>
+  <data name="Widget_Visits7" xml:space="preserve">
+    <value>{0} في ٧ أيام</value>
+  </data>
+  <data name="Widget_Forecast" xml:space="preserve">
+    <value>{0} بنهاية الشهر</value>
+  </data>
+  <data name="Widget_ForecastCaption" xml:space="preserve">
+    <value>المتوقّع لهذا الشهر</value>
+  </data>
+  <data name="Widget_OfBudget" xml:space="preserve">
+    <value>من ميزانية {0}</value>
+  </data>
+  <data name="Widget_Budget" xml:space="preserve">
+    <value>الميزانية {0}</value>
+  </data>
+  <data name="Widget_OverBudget" xml:space="preserve">
+    <value>تجاوزت ميزانية {0}</value>
+  </data>
+  <data name="Widget_EachDay" xml:space="preserve">
+    <value>كل يوم</value>
+  </data>
+  <data name="Widget_Final" xml:space="preserve">
+    <value>نهائي</value>
+  </data>
+  <data name="Widget_Measured" xml:space="preserve">
+    <value>مَقيس</value>
+  </data>
+  <data name="Widget_Estimate" xml:space="preserve">
+    <value>تقدير</value>
+  </data>
+  <data name="Widget_NoAccess" xml:space="preserve">
+    <value>لا وصول</value>
+  </data>
+  <data name="Widget_Source_search" xml:space="preserve">
+    <value>محركات البحث</value>
+  </data>
+  <data name="Widget_Source_social" xml:space="preserve">
+    <value>الشبكات الاجتماعية</value>
+  </data>
+  <data name="Widget_Source_platform" xml:space="preserve">
+    <value>مواقع الأمة الآن</value>
+  </data>
+  <data name="Widget_Source_site" xml:space="preserve">
+    <value>مواقع أخرى</value>
+  </data>
+  <data name="Widget_Source_direct" xml:space="preserve">
+    <value>مباشرة</value>
+  </data>
+  <data name="Widget_Source_ai" xml:space="preserve">
+    <value>مساعدات الذكاء الاصطناعي</value>
+  </data>
+  <data name="Widget_Vendor_cloudflare" xml:space="preserve">
+    <value>Cloudflare</value>
+  </data>
+  <data name="Widget_Vendor_bunny" xml:space="preserve">
+    <value>Bunny</value>
+  </data>
+  <data name="Widget_Vendor_deepl" xml:space="preserve">
+    <value>DeepL</value>
+  </data>
+  <data name="Widget_Vendor_resend" xml:space="preserve">
+    <value>Resend</value>
+  </data>
+  <data name="Widget_Vendor_fixed" xml:space="preserve">
+    <value>الثابتة وغيرها</value>
+  </data>
+  <data name="Widget_Updated" xml:space="preserve">
+    <value>آخر تحديث {0}</value>
+  </data>
+  <data name="Widget_Loading" xml:space="preserve">
+    <value>جارٍ التحميل</value>
+  </data>
+  <data name="Widget_SignedOut_Title" xml:space="preserve">
+    <value>لم تسجّل الدخول</value>
+  </data>
+  <data name="Widget_SignedOut_Body" xml:space="preserve">
+    <value>سجّل الدخول إلى الأدوات لترى الأرقام.</value>
+  </data>
+  <data name="Widget_SignIn" xml:space="preserve">
+    <value>تسجيل الدخول</value>
+  </data>
+  <data name="Widget_Offline_Title" xml:space="preserve">
+    <value>لا اتصال</value>
+  </data>
+  <data name="Widget_Offline_Body" xml:space="preserve">
+    <value>ستُعاد المحاولة تلقائيًا.</value>
+  </data>
+  <data name="Widget_Failed_Title" xml:space="preserve">
+    <value>تعذّر التحميل</value>
+  </data>
+  <data name="Widget_Failed_Body" xml:space="preserve">
+    <value>ستُعاد المحاولة تلقائيًا.</value>
+  </data>
+  <data name="Widget_TryAgain" xml:space="preserve">
+    <value>أعد المحاولة</value>
+  </data>
+  <data name="Widget_NotStaff_Title" xml:space="preserve">
+    <value>للفريق فقط</value>
+  </data>
+  <data name="Widget_NotStaff_Body" xml:space="preserve">
+    <value>لا يستطيع هذا الحساب استخدام الأدوات.</value>
+  </data>
+  <data name="Widget_Passkey_Title" xml:space="preserve">
+    <value>يلزم مفتاح مرور</value>
+  </data>
+  <data name="Widget_Passkey_Body" xml:space="preserve">
+    <value>أضف مفتاحًا في موقع الإدارة أولًا.</value>
+  </data>
+  <data name="Widget_NotThere_Title" xml:space="preserve">
+    <value>ليس جاهزًا بعد</value>
+  </data>
+  <data name="Widget_NotThere_Body" xml:space="preserve">
+    <value>لا يوفّر هذا الخادم أرقام الأدوات المصغّرة بعد.</value>
+  </data>
+  <data name="Widget_Forbidden_Title" xml:space="preserve">
+    <value>لا وصول</value>
+  </data>
+  <data name="Widget_Forbidden_Users" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية المستخدمين.</value>
+  </data>
+  <data name="Widget_Forbidden_Visits" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية زيارات الموقع.</value>
+  </data>
+  <data name="Widget_Forbidden_Costs" xml:space="preserve">
+    <value>لا يستطيع حسابك رؤية التكاليف.</value>
+  </data>
+  <data name="Widget_NotConfigured_Title" xml:space="preserve">
+    <value>غير مُعدّ</value>
+  </data>
+  <data name="Widget_NotConfigured_Body" xml:space="preserve">
+    <value>لا يجمع هذا الخادم هذه الأرقام.</value>
+  </data>
+  <data name="Widget_NotReady_Title" xml:space="preserve">
+    <value>لا شيء بعد</value>
+  </data>
+  <data name="Widget_NotReady_Body" xml:space="preserve">
+    <value>تظهر الأرقام بعد أول جمع.</value>
+  </data>
+  <data name="Widget_NoVisits_Title" xml:space="preserve">
+    <value>لا زيارات بعد</value>
+  </data>
+  <data name="Widget_NoVisits_Body" xml:space="preserve">
+    <value>لم يزر الموقع أحد في آخر ٣٠ يومًا.</value>
+  </data>
+  <data name="Widget_OpenAdmin" xml:space="preserve">
+    <value>فتح في الإدارة</value>
+  </data>
+  <data name="Widget_Spoken_Up" xml:space="preserve">
+    <value>بزيادة {0} عن الأيام السبعة السابقة</value>
+  </data>
+  <data name="Widget_Spoken_Down" xml:space="preserve">
+    <value>بانخفاض {0} عن الأيام السبعة السابقة</value>
+  </data>
+  <data name="Widget_Spoken_Same" xml:space="preserve">
+    <value>مثل الأيام السبعة السابقة</value>
+  </data>
+  <data name="Nav_Widgets.Content" xml:space="preserve">
+    <value>الأدوات المصغّرة</value>
+  </data>
+  <data name="Page_Widgets_Title" xml:space="preserve">
+    <value>الأدوات المصغّرة</value>
+  </data>
+  <data name="Page_Widgets_Subtitle" xml:space="preserve">
+    <value>المستخدمون والزيارات والتكاليف على سطح مكتبك، أمام عينك دائمًا.</value>
+  </data>
+  <data name="Widgets_About_Users" xml:space="preserve">
+    <value>عدد الحسابات، وكم انضم منها كل يوم.</value>
+  </data>
+  <data name="Widgets_About_Visits" xml:space="preserve">
+    <value>زيارات الموقع في آخر ٣٠ يومًا. ويضيف الحجم الكبير من أين جاءت.</value>
+  </data>
+  <data name="Widgets_About_Costs" xml:space="preserve">
+    <value>ما أُنفق هذا الشهر والمتوقّع بنهايته والميزانية. ويضيف الحجم الكبير كل يوم ولمن دُفع.</value>
+  </data>
+  <data name="Widgets_Add" xml:space="preserve">
+    <value>أضف إلى سطح المكتب</value>
+  </data>
+  <data name="Widgets_Remove" xml:space="preserve">
+    <value>إزالة</value>
+  </data>
+  <data name="Widgets_On" xml:space="preserve">
+    <value>على سطح المكتب</value>
+  </data>
+  <data name="Widgets_SizeLabel" xml:space="preserve">
+    <value>الحجم</value>
+  </data>
+  <data name="Widgets_AddName" xml:space="preserve">
+    <value>أضف {0} إلى سطح المكتب</value>
+  </data>
+  <data name="Widgets_RemoveName" xml:space="preserve">
+    <value>أزل {0} من سطح المكتب</value>
+  </data>
+  <data name="Widgets_LookTitle" xml:space="preserve">
+    <value>المظهر والسلوك</value>
+  </data>
+  <data name="Widgets_Opacity" xml:space="preserve">
+    <value>الخلفية</value>
+  </data>
+  <data name="Widgets_OpacityHint" xml:space="preserve">
+    <value>مقدار ما يظهر من خلفية الشاشة. تبقى النصوص والرسوم واضحة تمامًا.</value>
+  </data>
+  <data name="Widgets_Lock" xml:space="preserve">
+    <value>ثبّت أماكنها</value>
+  </data>
+  <data name="Widgets_LockHint" xml:space="preserve">
+    <value>لا يمكن سحبها دون قصد.</value>
+  </data>
+  <data name="Widgets_ClickThrough" xml:space="preserve">
+    <value>مرّر النقرات عبرها</value>
+  </data>
+  <data name="Widgets_ClickThroughHint" xml:space="preserve">
+    <value>تصل النقرات إلى سطح المكتب خلفها ما دامت مثبّتة. أوقفه من هنا أو من أيقونة شريط المهام.</value>
+  </data>
+  <data name="Widgets_OnTop" xml:space="preserve">
+    <value>أبقِها في المقدمة</value>
+  </data>
+  <data name="Widgets_OnTopHint" xml:space="preserve">
+    <value>أمام النوافذ الأخرى بدلًا من سطح المكتب.</value>
+  </data>
+  <data name="Widgets_Startup" xml:space="preserve">
+    <value>ابدأ مع تشغيل الجهاز</value>
+  </data>
+  <data name="Widgets_StartupHint" xml:space="preserve">
+    <value>تظهر عند دخولك إلى الجهاز، دون فتح نافذة الأدوات.</value>
+  </data>
+  <data name="Widgets_StartupRefused" xml:space="preserve">
+    <value>لا يسمح هذا الجهاز بذلك.</value>
+  </data>
+  <data name="Widgets_Shown" xml:space="preserve">
+    <value>أظهرها على سطح المكتب</value>
+  </data>
+  <data name="Widgets_ShownHint" xml:space="preserve">
+    <value>إيقافه يخفيها دون إزالتها.</value>
+  </data>
+  <data name="Widgets_PlaceAgain" xml:space="preserve">
+    <value>أعدها إلى الزاوية</value>
+  </data>
+  <data name="Widgets_TipsTitle" xml:space="preserve">
+    <value>يفيدك أن تعرف</value>
+  </data>
+  <data name="Widgets_Tip1" xml:space="preserve">
+    <value>اسحب الأداة لنقلها. تلتصق بحواف الشاشة وبالأدوات الأخرى، ومع مفتاح التحكم توضع بحرّية.</value>
+  </data>
+  <data name="Widgets_Tip2" xml:space="preserve">
+    <value>انقر عليها بالزر الأيمن لتغيير حجمها أو تحديثها أو فتح صفحتها في الإدارة. والنقر المزدوج يفتح الصفحة.</value>
+  </data>
+  <data name="Widgets_Tip3" xml:space="preserve">
+    <value>تبقى بعد إغلاق نافذة الأدوات. أنهِ التطبيق من الأيقونة بجانب الساعة.</value>
+  </data>
+  <data name="WidgetMenu_Refresh" xml:space="preserve">
+    <value>تحديث</value>
+  </data>
+  <data name="WidgetMenu_RefreshAll" xml:space="preserve">
+    <value>تحديث الكل</value>
+  </data>
+  <data name="WidgetMenu_Size_Small" xml:space="preserve">
+    <value>صغير</value>
+  </data>
+  <data name="WidgetMenu_Size_Medium" xml:space="preserve">
+    <value>متوسط</value>
+  </data>
+  <data name="WidgetMenu_Size_Large" xml:space="preserve">
+    <value>كبير</value>
+  </data>
+  <data name="WidgetMenu_Remove" xml:space="preserve">
+    <value>إزالة من سطح المكتب</value>
+  </data>
+  <data name="WidgetMenu_Lock" xml:space="preserve">
+    <value>تثبيت الأماكن</value>
+  </data>
+  <data name="WidgetMenu_ClickThrough" xml:space="preserve">
+    <value>تمرير النقرات عند التثبيت</value>
+  </data>
+  <data name="WidgetMenu_OnTop" xml:space="preserve">
+    <value>إبقاء في المقدمة</value>
+  </data>
+  <data name="WidgetMenu_Settings" xml:space="preserve">
+    <value>إعدادات الأدوات المصغّرة</value>
+  </data>
+  <data name="WidgetMenu_OpenTools" xml:space="preserve">
+    <value>فتح الأدوات</value>
+  </data>
+  <data name="WidgetMenu_ShowAll" xml:space="preserve">
+    <value>إظهار الأدوات المصغّرة</value>
+  </data>
+  <data name="WidgetMenu_HideAll" xml:space="preserve">
+    <value>إخفاء الأدوات المصغّرة</value>
+  </data>
+  <data name="WidgetMenu_Quit" xml:space="preserve">
+    <value>إنهاء الأدوات</value>
+  </data>
+  <data name="WidgetTray_StillOn_Title" xml:space="preserve">
+    <value>ما زالت الأدوات المصغّرة تعمل</value>
+  </data>
+  <data name="WidgetTray_StillOn_Body" xml:space="preserve">
+    <value>افتح الأدوات أو أنهِها من هذه الأيقونة.</value>
+  </data>
 </root>

@@ -164,6 +164,28 @@ public static class Loc
     private static readonly ArabicScale ArabicMillions = new("م", "م", "م", "م", Abbreviated: true);
     private static readonly ArabicScale ArabicBillions = new("مليار", "ملياران", "مليارات", "مليارًا");
 
+    /// <summary>
+    /// US dollars: "$1,204.50" / «١٢٠٤٫٥٠ دولار». Whole ones, for forecasts and budgets, are rounded and take their plural in
+    /// Arabic («٥٠٠ دولار», «١٢ دولارًا»).
+    /// </summary>
+    public static string Dollars(double value, bool cents)
+    {
+        var (before, number, part, after) = DollarParts(value, cents);
+        return before + number + part + after;
+    }
+
+    /// <summary>The same in parts, for a figure whose unit and cents are drawn smaller: what is before the number, its whole part, its cents, and what is after it.</summary>
+    public static (string Before, string Number, string Cents, string After) DollarParts(double value, bool cents)
+    {
+        var rounded = Math.Round(Math.Abs(value), cents ? 2 : 0, MidpointRounding.AwayFromZero);
+        var whole = (long)Math.Floor(rounded);
+        var part = cents ? ((int)Math.Round((rounded - whole) * 100)).ToString("00", CultureInfo.InvariantCulture) : "";
+        var sign = value < 0 && rounded > 0 ? "-" : "";
+        if (!IsArabic) return (sign + "$", Number(whole), cents ? "." + part : "", "");
+        var unit = cents ? "دولار" : PluralCategory(whole, arabic: true) switch { "Few" => "دولارات", "Many" => "دولارًا", _ => "دولار" };
+        return (sign, Number(whole), cents ? "٫" + ToArabicDigits(part) : "", "\u00A0" + unit);
+    }
+
     /// <summary>A percentage of 0 to 100: "42%" / «٤٢٪».</summary>
     public static string Percent(double value) => IsArabic ? Decimal(value, 0) + "٪" : Decimal(value, 0) + "%";
 

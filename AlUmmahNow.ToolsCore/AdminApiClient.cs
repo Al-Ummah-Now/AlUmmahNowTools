@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using AlUmmahNow.ToolsCore.Widgets;
 
 namespace AlUmmahNow.ToolsCore;
 
@@ -75,6 +76,37 @@ public sealed class AdminApiClient
             {
                 return new StaffCheck(StaffCheckOutcome.Unreachable);
             }
+        }
+    }
+
+    /// <summary>The figures of the desktop widgets, for all of them at once. Nothing of the answer is ever logged.</summary>
+    public async Task<WidgetAnswer> WidgetSummaryAsync(string accessToken, CancellationToken ct = default)
+    {
+        if (!ShellBrowserLauncher.IsAllowedUri(_base)) throw new ArgumentException("Refused insecure admin API URI.", nameof(accessToken));
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_base, "/api/widgets/summary"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        try
+        {
+            using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (response.IsSuccessStatusCode) return new WidgetAnswer(WidgetOutcome.Ok, WidgetSummary.Parse(body));
+            return new WidgetAnswer(response.StatusCode switch
+            {
+                HttpStatusCode.Unauthorized => WidgetOutcome.SignedOut,
+                HttpStatusCode.Forbidden when body.Contains("passkey_required", StringComparison.Ordinal) => WidgetOutcome.NeedsPasskey,
+                HttpStatusCode.Forbidden => WidgetOutcome.NotStaff,
+                HttpStatusCode.NotFound => WidgetOutcome.NotThere,
+                _ => WidgetOutcome.Failed,
+            })
+            { RetryAfter = response.Headers.RetryAfter?.Delta };
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException && !ct.IsCancellationRequested)
+        {
+            return new WidgetAnswer(WidgetOutcome.Offline);
+        }
+        catch (JsonException)
+        {
+            return new WidgetAnswer(WidgetOutcome.Failed);
         }
     }
 
