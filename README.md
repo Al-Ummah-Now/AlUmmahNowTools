@@ -86,7 +86,7 @@ All of them share one request, admin-api `GET /api/widgets/summary` (AlUmmahNow 
 - `Widgets/WidgetFaces*.cs` word the figures, `Widgets/FaceLayout.cs` says where each part stands (for the drawing and the pointer), `Widgets/WidgetPainter.cs` draws them (the desktop, the page's previews and the review pictures are the same drawing), `Widgets/DesktopWidgets.cs` holds the Windows windows and the tray icon.
 - The page is hidden on macOS and Linux, except in the demo mode.
 
-Screenshots: `TOOLS_DEMO=1 TOOLS_DEMO_PAGE=widgets TOOLS_DEMO_WIDGETS_ON=calm|everything|small|medium|large|medium:users,costs`, with `TOOLS_DEMO_WIDGETS=ok|over|quiet|empty|forbidden|failed|missing|offline|loading`; the choice in Settings: `TOOLS_DEMO_PAGE=settings TOOLS_DEMO_SETTINGS=widgets`. `TOOLS_DEMO=1 TOOLS_WIDGET_FRAMES=<folder>` writes every widget, size and state as pictures and ends. On a real Windows desktop at 2560 × 1440, with checks of how they behave there: `gh workflow run review-frames.yml --ref <branch> -f windows_widgets=true`.
+Screenshots: `TOOLS_DEMO=1 TOOLS_DEMO_PAGE=widgets TOOLS_DEMO_WIDGETS_ON=calm|everything|small|medium|large|medium:users,costs`, with `TOOLS_DEMO_WIDGETS=ok|over|quiet|empty|forbidden|failed|missing|offline|loading`; the choice in Settings: `TOOLS_DEMO_PAGE=settings TOOLS_DEMO_SETTINGS=widgets|widgets-open`. `TOOLS_DEMO=1 TOOLS_WIDGET_FRAMES=<folder>` writes every widget, size and state as pictures and ends. On a real Windows desktop at 2560 × 1440, with checks of how they behave there: `gh workflow run review-frames.yml --ref <branch> -f windows_widgets=true`.
 
 ## ??? Architecture
 
