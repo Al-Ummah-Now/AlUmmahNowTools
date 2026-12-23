@@ -240,6 +240,40 @@ public class WidgetScreenTests
 
     // ---- Unplugged, and back ----
 
+    /// <summary>A place is kept from the nearest corner: on a taller main screen those from the lower half must not end at its foot, apart from the others.</summary>
+    [Theory]
+    [InlineData(1280, 1440, 1.25)]
+    [InlineData(1920, 1080, 1)]
+    [InlineData(2560, 1440, 1.5)]
+    public void Unplugged_they_keep_their_arrangement(int width, int height, double scale)
+    {
+        var other = Monitor("other", 2560, 0, width, height, scale);
+        var board = Mine((WidgetKind.Users, M, 2072, 24), (WidgetKind.Costs, S, 2312, 264), (WidgetKind.Live, S, 2072, 264), (WidgetKind.Jobs, M, 2072, 504));
+        var before = Shown(board, [Main]);
+        board.ChooseScreen("other", [Main, other]);
+        Assert.Contains(board.Widgets, w => w.Spot!.FromBottom);
+        Assert.Contains(board.Widgets, w => !w.Spot!.FromBottom);
+
+        var folder = Directory.CreateTempSubdirectory("widget-unplugged").FullName;
+        try
+        {
+            var path = Path.Combine(folder, "widgets.json");
+            board.Save(path);
+            Assert.Equal(before, Shown(WidgetBoard.Load(path), [Main]));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        // Not known in a board from before: they are on the main screen all the same, and apart
+        foreach (var widget in board.Widgets) (widget.Spot!.Across, widget.Spot.Down) = (null, null);
+        var boxes = Shown(board, [Main]);
+        Assert.Equal(before.Count, boxes.Count);
+        AllOn(Main, boxes);
+        Apart(boxes);
+    }
+
     [Theory]
     [MemberData(nameof(Others))]
     public void Unplugged_they_are_on_the_main_screen_and_back_in_their_own_places_with_it(int x, int y, int width, int height, double scale, bool third)
