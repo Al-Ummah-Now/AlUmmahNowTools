@@ -741,6 +741,8 @@ public sealed class ImportQueue : IDisposable
     }
 
     /// <summary>Pauses the file: a running step stops (an upload keeps its offset) and nothing starts until Resume.</summary>
+    private IEnumerable<QueueItem> Of(IReadOnlySet<string>? only) => only is null ? _items : _items.Where(i => only.Contains(i.Id));
+
     public void Pause(string id) => Update(id, item =>
     {
         if (!item.Pausable) return false;
@@ -753,12 +755,13 @@ public sealed class ImportQueue : IDisposable
 
     public void Recheck(string id) => Update(id, RecheckLocked);
 
-    public int RecheckAll()
+    /// <param name="only">These files alone; null: every file</param>
+    public int RecheckAll(IReadOnlySet<string>? only = null)
     {
         var changed = 0;
         lock (_gate)
         {
-            foreach (var item in _items)
+            foreach (var item in Of(only))
             {
                 if (RecheckLocked(item)) changed++;
             }
@@ -786,30 +789,34 @@ public sealed class ImportQueue : IDisposable
     /// waiting for the server, or given up on something trying again may fix. Each then reads Paused and keeps its step,
     /// its offset and the time of its next try. A failure that trying again cannot fix stays failed. Kept over a restart.
     /// </summary>
-    public void PauseAll()
+    /// <param name="only">These files alone, as if each was paused by its row; null: every file</param>
+    public void PauseAll(IReadOnlySet<string>? only = null)
     {
         lock (_gate)
         {
-            var pausable = _items.Where(i => i.Pausable).ToList();
-            if (pausable.Count == 0 && (_allPaused || _items.All(i => i.Phase != ItemPhase.Paused))) return;
+            var pausable = Of(only).Where(i => i.Pausable).ToList();
+            if (pausable.Count == 0 && (only is not null || _allPaused || _items.All(i => i.Phase != ItemPhase.Paused))) return;
             foreach (var item in pausable) PauseLocked(item);
-            _allPaused = true;
-            _headerDirty = true;
+            if (only is null) _allPaused = _headerDirty = true;
             SaveLocked();
         }
         Notify(null);
     }
 
     /// <summary>Every paused file goes on from its own step.</summary>
-    public void ResumeAll()
+    /// <param name="only">These files alone, as if each was resumed by its row; null: every file</param>
+    public void ResumeAll(IReadOnlySet<string>? only = null)
     {
         lock (_gate)
         {
             var resumed = false;
-            foreach (var item in _items) resumed |= ResumeLocked(item);
-            if (!resumed && !_allPaused) return;
-            _allPaused = false;
-            _headerDirty = true;
+            foreach (var item in Of(only)) resumed |= ResumeLocked(item);
+            if (!resumed && (only is not null || !_allPaused)) return;
+            if (only is null)
+            {
+                _allPaused = false;
+                _headerDirty = true;
+            }
             SaveLocked();
         }
         Notify(null);

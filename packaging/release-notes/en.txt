@@ -1,5 +1,1 @@
-Adding videos no longer needs a long scroll. A bar at the bottom of the Import page always shows how many videos are selected and has the button that adds them. The speech to text and translation choices are now above the list. The queue’s buttons are in the bar too.
-
-For videos with no real title, one link now uses every title suggested from their captions. It shows only when there are two or more to use, and says how many. You can edit an accepted title, or stop using it, until you add the video to the queue.
-
-In a narrow window the side menu now opens over the page instead of squeezing it.
+The upload queue can now show only part of its videos. Choose All, Needs you, In progress or Finished. Needs you holds the videos that stopped, each with the reason, and its count is always in the bar at the bottom: press it to see only those. Select all and the buttons at the bottom act only on the videos that are shown.

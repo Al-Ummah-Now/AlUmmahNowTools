@@ -75,6 +75,11 @@ public sealed class ImportWorkspace : IDisposable
                 Queue.Start();
                 return;
             }
+            if (DemoImport.LongQueueScene)
+            {
+                Queue.Add(DemoImport.LongQueue());
+                return;
+            }
             if (DemoImport.DubQueueScene)
             {
                 Queue.Add(DemoImport.DubQueue());
@@ -370,6 +375,44 @@ internal sealed class DemoRetryStep : IImportStep
 internal static class DemoImport
 {
     public static bool Empty => System.Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT") == "empty";
+
+    /// <summary>A folder of 230 on its way: most are up, and four of them stopped, far apart.</summary>
+    public static bool LongQueueScene => State == "queue-long";
+
+    public static IEnumerable<QueueItem> LongQueue()
+    {
+        var stopped = new Dictionary<int, (ImportStepKind Kind, string Code, string Text)>
+        {
+            [22] = (ImportStepKind.Upload, "server_unreachable", "The server could not be reached"),
+            [76] = (ImportStepKind.Hash, "file_changed", "The file changed after it was scanned"),
+            [117] = (ImportStepKind.Upload, "server_unreachable", "The server could not be reached"),
+            [138] = (ImportStepKind.Upload, "server_unreachable", "The server could not be reached"),
+        };
+        const int running = 142;
+        var index = 0;
+        foreach (var video in LongScan().Videos)
+        {
+            var item = QueueItem.For(video, "batch_long", ChannelId, Now.AddHours(-9).AddMilliseconds(index));
+            if (stopped.TryGetValue(index, out var stop))
+            {
+                foreach (var step in item.Steps.Where(step => step.Kind < stop.Kind)) step.Status = StepStatus.Done;
+                var at = item.Steps.First(step => step.Kind == stop.Kind);
+                (at.Status, at.Attempts, at.Retryable, at.LastErrorCode, at.LastError) = (StepStatus.Failed, 3, true, stop.Code, stop.Text);
+            }
+            else if (index < running)
+            {
+                foreach (var step in item.Steps) step.Status = StepStatus.Done;
+            }
+            else if (index == running)
+            {
+                foreach (var step in item.Steps.Where(step => step.Kind < ImportStepKind.Upload)) step.Status = StepStatus.Done;
+                item.Steps.First(step => step.Kind == ImportStepKind.Upload).Status = StepStatus.Running;
+                typeof(QueueItem).GetProperty(nameof(QueueItem.Progress))!.SetValue(item, 0.64);
+            }
+            index++;
+            yield return item;
+        }
+    }
 
     public static bool DubQueueScene => State is "dub-progress" or "dub-refused" or "dub-existing";
 

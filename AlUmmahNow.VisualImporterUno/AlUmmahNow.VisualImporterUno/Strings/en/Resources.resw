@@ -4178,7 +4178,7 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportTitle_Incomplete" xml:space="preserve"><value>Fill in both titles, each in its own language, to use them.</value></data>
   <data name="Import_AcceptTitlesNote.Text" xml:space="preserve"><value>These titles come from the captions of videos that have no real title.</value></data>
   <data name="Import_ReviewSelected" xml:space="preserve"><value>{0} of {1} selected</value></data>
-  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>Go to the upload queue</value></data>
+  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>Go to the queue</value></data>
   <data name="ImportTitle_Accept" xml:space="preserve"><value>Accept title</value></data>
   <data name="ImportTitle_Retry" xml:space="preserve"><value>Retry</value></data>
   <data name="ImportTitle_Arabic" xml:space="preserve"><value>Arabic title</value></data>
@@ -4199,6 +4199,33 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportLog_title_suggest_updated" xml:space="preserve"><value>Accepted title saved to the uploaded video.</value></data>
   <data name="ImportLog_title_suggest_changed" xml:space="preserve"><value>The uploaded title changed during review. The accepted title was skipped.</value></data>
   <data name="Import_QueueMore.Text" xml:space="preserve"><value>More</value></data>
+  <data name="Import_FilterAll.Content" xml:space="preserve">
+    <value>All</value>
+  </data>
+  <data name="Import_ShowWholeQueue" xml:space="preserve">
+    <value>Show all</value>
+  </data>
+  <data name="Import_NeedsYouTip" xml:space="preserve">
+    <value>Shows only the videos that stopped, with the reason for each</value>
+  </data>
+  <data name="Import_FilterNeedsYou" xml:space="preserve">
+    <value>Needs you ({0})</value>
+  </data>
+  <data name="Import_FilterInProgress.Content" xml:space="preserve">
+    <value>In progress</value>
+  </data>
+  <data name="Import_FilterFinished.Content" xml:space="preserve">
+    <value>Finished</value>
+  </data>
+  <data name="Import_FilterNone_NeedsYou" xml:space="preserve">
+    <value>Nothing needs you right now.</value>
+  </data>
+  <data name="Import_FilterNone_InProgress" xml:space="preserve">
+    <value>No videos are in progress.</value>
+  </data>
+  <data name="Import_FilterNone_Finished" xml:space="preserve">
+    <value>No finished videos in the queue.</value>
+  </data>
   <data name="Import_SelectQueue.Text" xml:space="preserve">
     <value>Select all</value>
   </data>
