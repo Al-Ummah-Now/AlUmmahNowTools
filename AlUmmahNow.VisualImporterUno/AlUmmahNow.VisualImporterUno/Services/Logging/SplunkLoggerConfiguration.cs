@@ -56,6 +56,8 @@ public static class SplunkLoggerConfiguration
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
             .MinimumLevel.Override("System", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore", LogEventLevel.Information)
+            // How far a load got, also in a release (which logs warnings on): counts only, no names (#207)
+            .MinimumLevel.Override(typeof(ViewModels.ApprovalViewModel).FullName!, LogEventLevel.Information)
             .Enrich.FromLogContext()
             .Enrich.WithMachineName()
             .Enrich.WithThreadId()
