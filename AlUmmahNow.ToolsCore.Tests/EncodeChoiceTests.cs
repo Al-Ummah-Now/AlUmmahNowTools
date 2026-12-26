@@ -301,23 +301,41 @@ public sealed class EncodeChoiceTests : IDisposable
     }
 
     [Fact]
-    public async Task Off_and_on_at_random_the_status_the_choice_and_what_is_sent_agree()
+    public Task Off_and_on_at_random_the_status_the_choice_and_what_is_sent_agree() => OffAndOnAtRandom(Random.Shared.Next());
+
+    /// <summary>
+    /// The seed gives the same choices and encode times again; when each step ends is still the computer's.
+    /// </summary>
+    private async Task OffAndOnAtRandom(int seed)
     {
+        var (choices, times) = (new Random(seed), new Random(seed));
         _queue.Settings.Parallel[ImportStepKind.Encode] = 4;
         _encodes = async ct =>
         {
-            await Task.Delay(Random.Shared.Next(6), ct);
+            int time;
+            lock (times) time = times.Next(6);
+            await Task.Delay(time, ct);
             return StepResult.Done;
         };
         var items = Enumerable.Range(0, 40).Select(i => Add($"{i}.mp4")).ToList();
-        await Until(() =>
+        var rounds = 0;
+        try
         {
-            _queue.SetServerEncodes(Random.Shared.Next(2) == 0);
-            return items.All(i => i.Phase == ItemPhase.Done);
-        });
-        Assert.All(_began, b => Assert.NotEqual(b.Server, b.Renditions));
-        Assert.All(items, i => Assert.Equal(i.ServerEncodes ? StepStatus.Skipped : StepStatus.Done, Step(i, ImportStepKind.Encode).Status));
-        Assert.Equal(items.Count, _began.Count);
+            await Until(() =>
+            {
+                rounds++;
+                _queue.SetServerEncodes(choices.Next(2) == 0);
+                return items.All(i => i.Phase == ItemPhase.Done);
+            });
+            Assert.All(_began, b => Assert.NotEqual(b.Server, b.Renditions));
+            Assert.All(items, i => Assert.Equal(i.ServerEncodes ? StepStatus.Skipped : StepStatus.Done, Step(i, ImportStepKind.Encode).Status));
+            Assert.Equal(items.Count, _began.Count);
+        }
+        catch (Exception ex)
+        {
+            var open = items.Where(i => i.Phase != ItemPhase.Done).Select(i => $"{i.Video.FileName} {i.Phase} at {i.CurrentStep?.Kind}, {(i.ServerEncodes ? "server" : "here")}, {i.CurrentStep?.LastError}");
+            throw new Xunit.Sdk.XunitException($"Seed {seed}, {rounds} rounds, not done: [{string.Join("; ", open)}]", ex);
+        }
     }
 
     [Fact]

@@ -78,7 +78,8 @@ internal static class Temp
     private static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle file, uint controlCode,
         IntPtr input, uint inputSize, IntPtr output, uint outputSize, out uint returned, IntPtr overlapped);
 
-    public static async Task WaitUntil(Func<bool> condition, int ms = 5000)
+    /// <summary>The limit is for a condition that never comes: one save of a queue can take seconds while the disk is busy.</summary>
+    public static async Task WaitUntil(Func<bool> condition, int ms = 60_000)
     {
         var until = DateTime.UtcNow.AddMilliseconds(ms);
         while (!condition())
