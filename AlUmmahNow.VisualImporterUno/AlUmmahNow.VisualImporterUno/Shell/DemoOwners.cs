@@ -56,18 +56,18 @@ internal static class DemoOwners
             {
                 case "searching" or "results" or "forbidden" or "offline": field.DemoType(Name("ahmad", "أحمد")); break;
                 case "none": field.DemoType(Name("zaynab q", "زينب ق")); break;
-                case "chosen": field.Picker.Choose(People[0]); break;
-                case "invited": field.Picker.Choose(People[2]); break;
+                case "chosen": field.DemoChoose(People[0]); break;
+                case "invited": field.DemoChoose(People[2]); break;
                 case "unchosen":
-                    field.Picker.Typed = "ahmad";
+                    field.DemoLeave(Name("ahmad", "أحمد"));
                     await create();
                     break;
                 case "gone":
-                    field.Picker.Choose(People[0]);
+                    field.DemoChoose(People[0]);
                     await create();
                     break;
                 case "made" or "made-invited" or "made-self":
-                    if (state != "made-self") field.Picker.Choose(People[state == "made" ? 0 : 2]);
+                    if (state != "made-self") field.DemoChoose(People[state == "made" ? 0 : 2]);
                     if (await create()) dialog.Hide();
                     break;
             }

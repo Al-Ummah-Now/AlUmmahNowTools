@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using AlUmmahNow.ToolsCore.Import;
 using AlUmmahNow.VisualImporterUno.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -37,6 +38,16 @@ public sealed partial class ChannelOwnerField : UserControl
         FocusBox();
         if (Inner() is { } typed) typed.Select(typed.Text.Length, 0);
     }
+
+    /// <summary>Demo frames: a person chosen, with their name left in the box as after a click in the list.</summary>
+    internal void DemoChoose(ChannelOwner owner)
+    {
+        Picker.Choose(owner);
+        Box.Text = Picker.Name;
+    }
+
+    /// <summary>Demo frames: a name typed and left, nobody chosen.</summary>
+    internal void DemoLeave(string text) => Box.Text = text;
 
     private void Changed(object? sender, PropertyChangedEventArgs e)
     {
