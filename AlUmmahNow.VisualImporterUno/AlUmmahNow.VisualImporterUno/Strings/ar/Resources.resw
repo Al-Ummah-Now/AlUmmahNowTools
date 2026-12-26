@@ -4672,6 +4672,33 @@
   <data name="ImportLog_title_suggest_updated" xml:space="preserve"><value>حُفظ العنوان المقبول في المرئي المرفوع.</value></data>
   <data name="ImportLog_title_suggest_changed" xml:space="preserve"><value>تغيّر عنوان المرئي المرفوع أثناء المراجعة، فتُرك كما هو.</value></data>
   <data name="Import_QueueMore.Text" xml:space="preserve"><value>المزيد</value></data>
+  <data name="Import_FilterAll.Content" xml:space="preserve">
+    <value>الكل</value>
+  </data>
+  <data name="Import_ShowWholeQueue" xml:space="preserve">
+    <value>عرض الكل</value>
+  </data>
+  <data name="Import_NeedsYouTip" xml:space="preserve">
+    <value>تُعرض المرئيات التي توقفت وحدها، مع سبب كل منها</value>
+  </data>
+  <data name="Import_FilterNeedsYou" xml:space="preserve">
+    <value>بحاجة إليك ({0})</value>
+  </data>
+  <data name="Import_FilterInProgress.Content" xml:space="preserve">
+    <value>قيد العمل</value>
+  </data>
+  <data name="Import_FilterFinished.Content" xml:space="preserve">
+    <value>مكتملة</value>
+  </data>
+  <data name="Import_FilterNone_NeedsYou" xml:space="preserve">
+    <value>لا شيء يحتاج إليك الآن.</value>
+  </data>
+  <data name="Import_FilterNone_InProgress" xml:space="preserve">
+    <value>لا مرئيات قيد العمل.</value>
+  </data>
+  <data name="Import_FilterNone_Finished" xml:space="preserve">
+    <value>لا مرئيات مكتملة في القائمة.</value>
+  </data>
   <data name="Import_SelectQueue.Text" xml:space="preserve">
     <value>تحديد الكل</value>
   </data>

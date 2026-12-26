@@ -344,13 +344,13 @@ async function barChecks() {
 			await until(`the arrow key goes to ${row}`, row);
 		}
 	};
-	await tabs('GoToQueueLink', 'AddButton');
+	await tabs('NeedsYouLink', 'GoToQueueLink', 'AddButton');
 	picture('review');
 	await startAt('GoToQueueLink');
 	KEYS.key('Enter');
-	await until('Go to the upload queue: the keyboard is in the bar of the queue', 'QueueMoreButton');
+	await until('Go to the queue: the keyboard is in the bar of the queue', 'QueueMoreButton');
 	picture('queue');
-	await tabs('RetryAllFailedButton', 'PauseAllButton', 'ResumeAllButton');
+	await tabs('NeedsYouButton', 'RetryAllFailedButton', 'PauseAllButton', 'ResumeAllButton');
 	// How many of the others fit depends on the system's font and the language: the menu has the rest, in the same order
 	const extras = ['PauseNewButton', 'RecheckAllButton', 'ClearFinishedButton'];
 	for (let shown = 0; shown <= extras.length; shown++) {
@@ -379,10 +379,36 @@ async function barChecks() {
 	await startAt('PauseAllButton');
 	KEYS.key('Enter');
 	await wait(2500);
-	const inBar = ['RetryAllFailedButton', 'PauseAllButton', 'ResumeAllButton', 'ResumeNewButton', ...extras, 'SelectQueueButton', 'QueueMoreButton'].includes(focus());
+	const inBar = ['NeedsYouButton', 'RetryAllFailedButton', 'PauseAllButton', 'ResumeAllButton', 'ResumeNewButton', ...extras, 'SelectQueueButton', 'QueueMoreButton'].includes(focus());
 	console.log(`${inBar ? 'ok  ' : 'FAIL'} ${page}: Pause all: the keyboard stays in the bar -- on ${focus()}`);
 	if (!inBar) problems.push(`Pause all: the keyboard left the bar, on "${focus()}"`);
 	picture('paused');
+	// The filter above the rows: one stop, and the arrow keys choose
+	await startAt('FilterAll');
+	for (const next of ['FilterNeedsYou', 'FilterInProgress', 'FilterFinished']) {
+		KEYS.key('Down');
+		await until(`the arrow key chooses ${next}`, next);
+	}
+	picture('filter');
+	KEYS.key('Down');
+	await until('the arrow key goes round to FilterAll', 'FilterAll');
+	// The count in the bar: one press lists what stopped alone, one more lists all again
+	await startAt('NeedsYouButton');
+	KEYS.key('Enter');
+	await wait(1500);
+	await until('Needs you: the keyboard stays on its button', 'NeedsYouButton');
+	picture('stopped');
+	KEYS.key('Enter');
+	await wait(1500);
+	await until('Show all: the keyboard stays on its button', 'NeedsYouButton');
+	// The same count while the videos to add are on screen
+	await startAt('SelectAllLink');
+	await wait(1500);
+	await startAt('NeedsYouLink');
+	KEYS.key('Enter');
+	// All its buttons fit in Arabic, so there is no menu
+	await until('Needs you, from the videos to add: the keyboard is in the bar of the queue', env.TOOLS_DEMO_LANG === 'ar' ? 'SelectQueueButton' : 'QueueMoreButton');
+	picture('stopped-link');
 }
 try {
 	for (let i = 0; i < 240 && !ended && !lines().length; i++) await wait(500);

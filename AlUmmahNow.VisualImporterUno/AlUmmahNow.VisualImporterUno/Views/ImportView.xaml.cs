@@ -30,6 +30,8 @@ public sealed partial class ImportView : Page
     {
         ViewModel = App.GetService<BulkImportViewModel>();
         InitializeComponent();
+        // A radio button takes every arrow key for itself, also when it goes nowhere with it
+        QueueFilters.AddHandler(KeyDownEvent, new Microsoft.UI.Xaml.Input.KeyEventHandler(QueueFilters_KeyDown), true);
         DataContext = ViewModel;
         if (ViewModel.SelectedChannel is { } channel) ChannelBox.Text = channel.LocalizedName;
         SuggestionsUnderBox.Attach(ChannelBox);
@@ -43,6 +45,7 @@ public sealed partial class ImportView : Page
             ViewModel.PropertyChanged += ViewModelChanged;
             ViewModel.Added += VideosAdded;
             UpdateBars();
+            ShowQueueFilter();
             if (clock is not null)
             {
                 Console.WriteLine($"import UI attach: {clock.Elapsed.TotalMilliseconds:F0} ms");
@@ -78,8 +81,10 @@ public sealed partial class ImportView : Page
     private void ViewModelChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ViewModel.HasReview) or nameof(ViewModel.HasQueue) or nameof(ViewModel.HasChannel)) UpdateBars();
+        else if (e.PropertyName == nameof(ViewModel.QueueFilter)) ShowQueueFilter();
+        else if (e.PropertyName == nameof(ViewModel.HasNeedsYou)) ShowNeedsYouLink();
         else if (e.PropertyName is nameof(ViewModel.CanPauseAll) or nameof(ViewModel.CanResumeAll) or nameof(ViewModel.CanRecheckAll) or nameof(ViewModel.HasFinished)
-            or nameof(ViewModel.NewPaused) or nameof(ViewModel.RetryAllFailedText) or nameof(ViewModel.ResendThumbnailsText) or nameof(ViewModel.HasQueueSelection)) FitQueueBarSoon();
+            or nameof(ViewModel.NewPaused) or nameof(ViewModel.RetryAllFailedText) or nameof(ViewModel.ResendThumbnailsText) or nameof(ViewModel.HasQueueSelection) or nameof(ViewModel.NothingShown) or nameof(ViewModel.NeedsYouButtonText)) FitQueueBarSoon();
         else if (e.PropertyName == nameof(ViewModel.ReviewSelectedText)) SaySelected();
     }
 
@@ -121,6 +126,18 @@ public sealed partial class ImportView : Page
         ReviewBar.Visibility = Shown(review && !(atQueue && PageRoot.ActualHeight < (PageRoot.ActualWidth < WidePage ? LowPage : LowWidePage)));
         // Without a channel that comes first, and the two links take a line more in a narrow window
         GoToQueueLink.Visibility = Shown(queue && !atQueue && ViewModel.HasChannel);
+        ShowNeedsYouLink();
+    }
+
+    /// <summary>The queue's bar has it too, once that is there.</summary>
+    private void ShowNeedsYouLink() => NeedsYouLink.Visibility = Shown(ViewModel.HasNeedsYou && QueueBar.Visibility == Visibility.Collapsed);
+
+    /// <summary>Only what stopped, from its first row; pressed again, the whole queue.</summary>
+    private async void NeedsYou_Click(object sender, RoutedEventArgs e)
+    {
+        ViewModel.QueueFilter = ViewModel.OnlyNeedsYou && ReferenceEquals(sender, NeedsYouButton) ? QueueGroup.All : QueueGroup.NeedsYou;
+        await GoToQueueAsync();
+        if (ReferenceEquals(sender, NeedsYouLink)) AppDialogs.KeepFocus(() => QueueFocus);
     }
 
     private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
@@ -132,7 +149,7 @@ public sealed partial class ImportView : Page
         (PauseNewButton, !ViewModel.NewPaused, ViewModel.NewUploadsText, () => ViewModel.ToggleNewUploadsCommand.Execute(null)),
         (RecheckAllButton, ViewModel.CanRecheckAll, Loc.Get("Import_RecheckAll/Text"), () => ViewModel.RecheckAllCommand.Execute(null)),
         (ClearFinishedButton, ViewModel.HasFinished, Loc.Get("Import_ClearFinished/Text"), () => ViewModel.ClearFinishedCommand.Execute(null)),
-        (SelectQueueButton, true, Loc.Get("Import_SelectQueue/Text"), () => SelectQueue_Click(this, new RoutedEventArgs())),
+        (SelectQueueButton, !ViewModel.NothingShown, Loc.Get("Import_SelectQueue/Text"), () => SelectQueue_Click(this, new RoutedEventArgs())),
     ];
 
     private bool _fitting;
@@ -161,7 +178,7 @@ public sealed partial class ImportView : Page
         var extras = QueueExtras().Where(extra => extra.Offered).ToArray();
         foreach (var extra in QueueExtras()) extra.Button.Visibility = Shown(extra.Offered);
         QueueMoreButton.Visibility = Visibility.Visible;
-        var always = new[] { RetryAllFailedButton, PauseAllButton, ResumeAllButton, ResumeNewButton }.Where(button => button.Visibility == Visibility.Visible);
+        var always = new[] { NeedsYouButton, RetryAllFailedButton, PauseAllButton, ResumeAllButton, ResumeNewButton }.Where(button => button.Visibility == Visibility.Visible);
         var stay = BarFit.Shown([.. always.Select(Wide)], [.. extras.Select(extra => Wide(extra.Button))], Wide(QueueMoreButton), width, QueueButtons.Spacing);
         foreach (var extra in extras.Skip(stay)) extra.Button.Visibility = Visibility.Collapsed;
         QueueMoreButton.Visibility = Shown(stay < extras.Length);
@@ -189,8 +206,44 @@ public sealed partial class ImportView : Page
         : AddButton.IsEnabled ? AddButton
         : GoToQueueLink.Visibility == Visibility.Visible ? GoToQueueLink : null;
 
-    /// <summary>Where a keyboard goes on in the queue's bar.</summary>
-    private Button QueueFocus => ViewModel.HasQueueSelection ? ClearQueueSelectionButton
+    private RadioButton ChosenFilter => ViewModel.QueueFilter switch
+    {
+        QueueGroup.NeedsYou => FilterNeedsYou,
+        QueueGroup.InProgress => FilterInProgress,
+        QueueGroup.Finished => FilterFinished,
+        _ => FilterAll,
+    };
+
+    private void ShowQueueFilter()
+    {
+        ChosenFilter.IsChecked = true;
+        // One stop for Tab: the chosen one
+        foreach (var filter in new[] { FilterAll, FilterNeedsYou, FilterInProgress, FilterFinished }) filter.IsTabStop = filter == ChosenFilter;
+    }
+
+    /// <summary>The arrow keys choose, as in any group of radio buttons; Uno moves the focus at most.</summary>
+    private void QueueFilters_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (ViewModel.QueueFilter.Arrow(e.Key, QueueFilters.FlowDirection == FlowDirection.RightToLeft) is not { } next) return;
+        e.Handled = true;
+        ViewModel.QueueFilter = next;
+        ChosenFilter.Focus(FocusState.Keyboard);
+    }
+
+    private void QueueFilter_Checked(object sender, RoutedEventArgs e)
+    {
+        if (Enum.TryParse<QueueGroup>((sender as FrameworkElement)?.Tag as string, out var group)) ViewModel.QueueFilter = group;
+    }
+
+    /// <summary>The row may have left the filter with what was pressed on it, and its button with it.</summary>
+    private void KeepRowFocus()
+    {
+        if (ViewModel.QueueFilter != QueueGroup.All) AppDialogs.KeepFocus(() => QueueFocus);
+    }
+
+    /// <summary>Where a keyboard goes on in the queue's bar, or at its filter when that shows no file.</summary>
+    private Control QueueFocus => ViewModel.HasQueueSelection ? ClearQueueSelectionButton
+        : ViewModel.NothingShown ? ChosenFilter
         : SelectQueueButton.Visibility == Visibility.Visible ? SelectQueueButton : QueueMoreButton;
 
     private void QueueMoreMenu_Opening(object? sender, object e)
@@ -324,6 +377,8 @@ public sealed partial class ImportView : Page
                 PageScroll.ChangeView(null, Math.Max(0, top - 8), null, true);
             });
         }
+        // Frames of the queue's filter (TOOLS_DEMO_IMPORT_FILTER=NeedsYou|InProgress|Finished)
+        if (Enum.TryParse<QueueGroup>(Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_FILTER"), out var shown)) ViewModel.QueueFilter = shown;
         if (DemoImport.BulkRetry)
         {
             if (DemoImport.State is "bulk-retry-selected" or "bulk-retry-running")
@@ -770,11 +825,13 @@ public sealed partial class ImportView : Page
     private void Pause_Click(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { } row) ViewModel.Pause(row);
+        KeepRowFocus();
     }
 
     private void Resume_Click(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { } row) ViewModel.Resume(row);
+        KeepRowFocus();
     }
 
     private void Recheck_Click(object sender, RoutedEventArgs e)
@@ -785,11 +842,13 @@ public sealed partial class ImportView : Page
     private void Retry_Click(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { } row) ViewModel.Retry(row);
+        KeepRowFocus();
     }
 
     private void ResendThumbnail_Click(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { } row) ViewModel.ResendThumbnail(row);
+        KeepRowFocus();
     }
 
     private void LeaveToServer_Click(object sender, RoutedEventArgs e)

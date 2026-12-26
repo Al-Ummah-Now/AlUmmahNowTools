@@ -310,7 +310,7 @@
                                                             <TextBlock x:Uid="Import_CaptionChoiceLabel" Text="Language of the caption file" Style="{StaticResource ToolsLabel}" />
                                                             <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
                                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
-                                                            <ComboBox ItemsSource="{x:Bind Options}" SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}" MinWidth="220"
+                                                            <ComboBox ItemsSource="{x:Bind Options}" SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}" MinWidth="180"
                                                                       AutomationProperties.Name="{x:Bind AccessibleName}" />
                                                             <TextBlock Text="{x:Bind Taken, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap"
                                                                        AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind HasTaken, Mode=OneWay}" />
@@ -352,6 +352,15 @@
                     <shell:LinesText x:Name="AddedText" Text="{x:Bind ViewModel.AddedToQueue, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
                                      AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.AddedToQueue, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                     <TextBlock x:Name="QueueSummaryText" Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                    <!-- Which files are listed; the buttons of the bar act on these alone -->
+                    <shell:WrapRow x:Name="QueueFilters" Spacing="8">
+                        <RadioButton x:Name="FilterAll" x:Uid="Import_FilterAll" Content="All" GroupName="queue-filter" Style="{StaticResource ToolsFilterChoice}" Tag="All" Checked="QueueFilter_Checked" />
+                        <RadioButton x:Name="FilterNeedsYou" Content="{x:Bind ViewModel.NeedsYouText, Mode=OneWay}" GroupName="queue-filter" Style="{StaticResource ToolsFilterChoice}" Tag="NeedsYou" Checked="QueueFilter_Checked" />
+                        <RadioButton x:Name="FilterInProgress" x:Uid="Import_FilterInProgress" Content="In progress" GroupName="queue-filter" Style="{StaticResource ToolsFilterChoice}" Tag="InProgress" Checked="QueueFilter_Checked" />
+                        <RadioButton x:Name="FilterFinished" x:Uid="Import_FilterFinished" Content="Finished" GroupName="queue-filter" Style="{StaticResource ToolsFilterChoice}" Tag="Finished" Checked="QueueFilter_Checked" />
+                    </shell:WrapRow>
+                    <TextBlock x:Name="NothingShownLine" Text="{x:Bind ViewModel.NothingShownText, Mode=OneWay}" Style="{StaticResource ToolsBody}" Padding="0,8"
+                               AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.NothingShown, Mode=OneWay}" />
 
                     <ItemsRepeater ItemsSource="{x:Bind ViewModel.QueueRows}">
                         <ItemsRepeater.ItemTemplate>
@@ -523,8 +532,13 @@
                                          Visibility="{x:Bind ViewModel.HasChannel, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
                             <TextBlock x:Uid="Import_PickChannelFirst" Text="Choose a channel first" TextWrapping="Wrap" />
                         </HyperlinkButton>
+                        <!-- What stopped is said here too, long before the queue is on screen -->
+                        <HyperlinkButton x:Name="NeedsYouLink" Style="{StaticResource ToolsLinkButton}" Padding="0,4" Click="NeedsYou_Click" Visibility="Collapsed"
+                                         AutomationProperties.HelpText="{x:Bind ViewModel.NeedsYouTip}" AutomationProperties.Name="{x:Bind ViewModel.NeedsYouText, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind ViewModel.NeedsYouText, Mode=OneWay}" />
+                        </HyperlinkButton>
                         <HyperlinkButton x:Name="GoToQueueLink" Style="{StaticResource ToolsLinkButton}" Padding="0,4" Click="GoToQueue_Click" Visibility="Collapsed">
-                            <TextBlock x:Uid="Import_GoToQueue" Text="Go to the upload queue" TextWrapping="Wrap" />
+                            <TextBlock x:Uid="Import_GoToQueue" Text="Go to the queue" TextWrapping="Wrap" />
                         </HyperlinkButton>
                     </shell:WrapRow>
                     <Button x:Name="AddButton" Grid.Column="1" Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.AddToQueueCommand}">
@@ -548,6 +562,16 @@
             <StackPanel x:Name="QueueBarContent" SizeChanged="QueueBarContent_SizeChanged" MaxWidth="1200" Padding="24,10,24,12" Spacing="8">
                 <shell:WrapRow x:Name="QueueButtons" Spacing="8" Visibility="{x:Bind ViewModel.HasQueueSelection, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
                     <!-- These always stay in the bar -->
+                    <Button x:Name="NeedsYouButton" Style="{StaticResource ToolsSecondaryButton}" Click="NeedsYou_Click"
+                            Visibility="{x:Bind ViewModel.ShowNeedsYouButton, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind ViewModel.NeedsYouButtonText, Mode=OneWay}" AutomationProperties.HelpText="{x:Bind ViewModel.NeedsYouTip}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.NeedsYouTip}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE7BA;" FontSize="14" Foreground="{ThemeResource FanousErrorTextBrush}"
+                                      Visibility="{x:Bind ViewModel.OnlyNeedsYou, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
+                            <TextBlock Text="{x:Bind ViewModel.NeedsYouButtonText, Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="RetryAllFailedButton" Style="{StaticResource ToolsPrimaryButton}"
                             Command="{x:Bind ViewModel.RetryAllFailedCommand}" IsEnabled="{x:Bind ViewModel.CanRetryAllFailed, Mode=OneWay}"
                             Content="{x:Bind ViewModel.RetryAllFailedText, Mode=OneWay}" />

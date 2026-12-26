@@ -43,7 +43,7 @@ public sealed class PausedRestart(Func<ImportQueue?> queue, Func<bool> busy, Fun
             if (pause && queue() is { } imports)
             {
                 // It saves the whole queue
-                await Task.Run(imports.PauseAll).ConfigureAwait(false);
+                await Task.Run(() => imports.PauseAll()).ConfigureAwait(false);
                 var until = Stopwatch.StartNew();
                 while (busy() && until.Elapsed < (grace ?? ImportQueue.StepStopGrace)) await Task.Delay(100).ConfigureAwait(false);
             }
