@@ -65,6 +65,16 @@ jobs:
             CHECK_LANG=ar node scripts/suggest-check.mjs "$exe" $page pictures/ar || failed=1
           done
           exit $failed
+      # The runner has demo data only. The app's log says why a page stayed empty (#207)
+      - name: Keep the app's log
+        if: failure()
+        run: |
+          mkdir -p pictures/logs
+          for data in "${LOCALAPPDATA:-}" "$HOME/Library/Application Support" "$HOME/.local/share"; do
+            [ -n "$data" ] && [ -d "$data/AlUmmahNow" ] || continue
+            find "$data/AlUmmahNow" -path '*/Logs/*.txt' -exec cp {} pictures/logs/ \;
+          done
+          ls -l pictures/logs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
