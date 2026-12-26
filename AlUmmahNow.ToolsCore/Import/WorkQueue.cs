@@ -302,6 +302,13 @@ public sealed class QueueItem
     [JsonIgnore]
     public bool ThumbnailNotTriedCut => ThumbnailToResend is { SidecarOutcome: ThumbnailBars.RefusedShape };
 
+    /// <summary>
+    /// Done, with nothing left to do from its row. A picture an older app sent with its bars can only be sent again from there, so
+    /// such a row stays until that was tried once.
+    /// </summary>
+    [JsonIgnore]
+    public bool Clearable => Phase == ItemPhase.Done && !ThumbnailNotTriedCut;
+
     [JsonIgnore]
     internal StepState? ThumbnailToResend => AlreadyImported && ServerItemId is not null && Video.ThumbnailPath is not null
         ? Steps.FirstOrDefault(s => s is { Kind: ImportStepKind.ExistingThumbnail, Status: StepStatus.Done, SidecarOutcome: ThumbnailBars.OtherShape or ThumbnailBars.RefusedShape })
@@ -1127,8 +1134,8 @@ public sealed class ImportQueue : IDisposable
         List<QueueItem> done;
         lock (_gate)
         {
-            done = _items.Where(i => i.Phase == ItemPhase.Done).ToList();
-            _items.RemoveAll(i => i.Phase == ItemPhase.Done);
+            done = _items.Where(i => i.Clearable).ToList();
+            _items.RemoveAll(i => i.Clearable);
             foreach (var item in done) Forget(item);
             if (done.Count > 0) SaveLocked();
         }

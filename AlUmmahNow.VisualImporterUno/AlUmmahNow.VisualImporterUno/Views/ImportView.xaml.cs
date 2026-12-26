@@ -270,6 +270,7 @@ public sealed partial class ImportView : Page
         Grid.SetRow(QueueActions, under ? 1 : 0);
         Grid.SetColumn(QueueActions, under ? 0 : 1);
         Grid.SetColumnSpan(QueueActions, under ? 2 : 1);
+        QueueActions.HorizontalAlignment = under ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
         // The counts always take the whole width, under the buttons once they stack
         Grid.SetRow(QueueSummaryText, under ? 2 : 1);
         // Two by two, or one column when narrow
