@@ -50,6 +50,10 @@ Arabic text uses the bundled IBM Plex Sans Arabic (SIL Open Font License, `Asset
 
 One app serves every brand of the platform. `brands/brands.json` is a checked copy of AlUmmahNow's `packages/tenancy/brands.json` (never edit it: `node scripts/brands.mjs sync <commit>`), and `brands/<id>/tools.json` has this app's sign-in client per environment; a brand without one is not offered. Each brand has its own sign-in (aun-core's `AuthManager.ForTenant`, which refuses another brand's token or saved session), queue, work files, settings and folder scanner records, under `aun-tenants/<id>/`; Al Ummah Now's stay where they always were. Choosing a brand stays hidden (`ToolsBrands.ChooserApproved`) until its design is approved.
 
+## Titles and descriptions on import
+
+A video's title and description come from the folder's CSV, then `lesson.info.json` (yt-dlp), then `lesson.json`; a later file wins for what it gives. One given without its language (yt-dlp's, a plain `title` or `description` key or column) goes into the Arabic or the English field by its letters: more Arabic letters than others is Arabic. The metadata's `language` decides only a tie or a text without letters, and links are not counted. Urdu, Persian, French and every other language go into the English field, as before. `titleEn`, `titleAr`, `title_en`, `title_ar` and `title: { en, ar }` always stay as written. When two files give different languages both are kept, and the stronger file's is the one shown first. `lesson.description` (plain UTF-8, at most 5,000 characters) is read only when no other file has a description.
+
 ## Caption languages on import
 
 The folder scan takes each caption file's language from its name first (`lesson.ar.srt`, `lesson.en.vtt`), then from the video's metadata (`lesson.json`, `lesson.info.json` or the folder's CSV). For a file with neither (`lesson.srt`), it reads the start of the file (at most 64 KB, UTF-8 with or without a byte order mark, or UTF-16), leaves out the timings, cue numbers, tags and the WebVTT header, and looks at the letters (`AlUmmahNow.ToolsCore/Import/CaptionLanguageDetector.cs`). It runs on the computer, with no AI and no network:

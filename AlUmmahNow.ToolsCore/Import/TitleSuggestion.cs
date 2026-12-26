@@ -61,7 +61,7 @@ public static partial class CaptionTitles
 
     public static ScannedVideo Apply(ScannedVideo video, TitleSuggestion? suggestion) =>
         IsPlaceholder(video.Metadata) && CanAccept(suggestion)
-            ? video with { Metadata = video.Metadata with { TitleAr = suggestion!.Ar.Trim(), TitleEn = suggestion.En.Trim() } }
+            ? video with { Metadata = video.Metadata with { TitleAr = suggestion!.Ar.Trim(), TitleEn = suggestion.En.Trim(), ArabicTitleFirst = false } }
             : video;
 
     public static async Task<string> FileHashAsync(ScannedVideo video, SourceAccess source, CancellationToken ct)

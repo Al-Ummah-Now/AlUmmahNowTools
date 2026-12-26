@@ -1,1 +1,1 @@
-If this version of the app is no longer supported while imports run, the update screen shows what is being imported and offers Pause all and restart. What is finished is kept, and uploads continue from where they stopped.
+Titles and descriptions beside a video now go into the language they are written in. An Arabic title from a downloaded video's file or your sheet fills the Arabic title, not the English one. If no other file has a description, the app reads the one saved in a .description file. Videos already in the queue keep the text they have.

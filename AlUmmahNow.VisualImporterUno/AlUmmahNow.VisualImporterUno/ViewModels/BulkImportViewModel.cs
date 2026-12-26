@@ -1466,8 +1466,8 @@ public sealed partial class ReviewRow : ObservableObject
     /// <summary>The title in the app's language when the file has one; the other language's under it.</summary>
     public string Title => BulkImportViewModel.TitleFor(Video.Metadata);
 
-    public string OtherTitle => Video.Metadata.Title is var en && en != Title ? en
-        : Video.Metadata.TitleAr is { Length: > 0 } ar && ar != Title ? ar : "";
+    public string OtherTitle => Video.Metadata.Title is var main && main != Title ? main
+        : new[] { Video.Metadata.TitleAr, Video.Metadata.TitleEn }.FirstOrDefault(t => t is { Length: > 0 } && t != Title) ?? "";
 
     public bool HasOtherTitle => OtherTitle.Length > 0;
 
