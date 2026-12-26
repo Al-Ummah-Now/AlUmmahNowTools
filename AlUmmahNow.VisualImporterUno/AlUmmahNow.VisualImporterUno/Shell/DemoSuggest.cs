@@ -9,7 +9,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// <summary>
 /// The check of the boxes that suggest while one types (scripts/suggest-check.mjs), demo only: <c>TOOLS_DEMO_SUGGEST_LOG=file</c>
 /// moves to the page's first such box and writes down whenever its list opens, closes or changes. The script types with the
-/// system's keyboard and reads the file.
+/// system's keyboard and reads the file. With the New channel dialog open (<c>TOOLS_DEMO_IMPORT_DIALOG=channel</c>) it is the dialog's.
 /// </summary>
 internal static class DemoSuggest
 {
@@ -26,13 +26,22 @@ internal static class DemoSuggest
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var focused = false;
         var last = "";
+        var inDialog = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") == "channel";
         var timer = dispatcher.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(30);
         timer.Tick += (_, _) =>
         {
             if (clock.ElapsedMilliseconds < 4000) return;
-            if (Find<AutoSuggestBox>(root) is not { ActualWidth: > 0 } box)
+            var dialog = inDialog ? OpenDialog(root) : null;
+            if (inDialog && dialog is null)
             {
+                if (focused && last != "closed") File.AppendAllText(path, $"{clock.ElapsedMilliseconds}\topen=0\titems=0\tfocus=\ttext=\tfirst=\trow=\tunder=\tchosen=\tdialog=0\n");
+                if (focused) last = "closed";
+                return;
+            }
+            if (Find<AutoSuggestBox>(dialog ?? root) is not { ActualWidth: > 0 } box)
+            {
+                if (inDialog) return;
                 // Watched folders' box is in the form its first button opens; the Approvals filters are folded
                 if (root is Frame { Content: Views.WatchManagementPage { ViewModel: { IsCreateDialogOpen: false } watch } }) watch.OpenCreateWatchDialogCommand.Execute(null);
                 if (Find<Expander>(root) is { IsExpanded: false } folded) folded.IsExpanded = true;
@@ -54,7 +63,7 @@ internal static class DemoSuggest
                 if (focused && !focusRequested) text.SelectAll();
             }
             var items = (box.ItemsSource as IEnumerable)?.Cast<object>().ToList() ?? new List<object>();
-            var state = $"open={(box.IsSuggestionListOpen ? 1 : 0)}\titems={items.Count}\tfocus={FocusManager.GetFocusedElement(box.XamlRoot!)?.GetType().Name}\ttext={box.Text}\tfirst={items.FirstOrDefault()}\trow={Row(box)}\tunder={Under(box)}\tchosen={Chosen(root)}";
+            var state = $"open={(box.IsSuggestionListOpen ? 1 : 0)}\titems={items.Count}\tfocus={FocusManager.GetFocusedElement(box.XamlRoot!)?.GetType().Name}\ttext={box.Text}\tfirst={items.FirstOrDefault()}\trow={Row(box)}\tunder={Under(box)}\tchosen={(dialog is null ? Chosen(root) : Find<ChannelOwnerField>(dialog)?.Picker.Chosen?.Id)}\tdialog={(dialog is null ? 0 : 1)}";
             if (state != last)
             {
                 File.AppendAllText(path, $"{clock.ElapsedMilliseconds}\t{state.ReplaceLineEndings(" ")}\n");
@@ -63,6 +72,14 @@ internal static class DemoSuggest
             if (focusRequested && focused) File.Delete(focusRequest);
         };
         timer.Start();
+    }
+
+    private static ContentDialog? OpenDialog(DependencyObject root)
+    {
+        if ((root as FrameworkElement)?.XamlRoot is not { } window) return null;
+        foreach (var popup in VisualTreeHelper.GetOpenPopupsForXamlRoot(window))
+            if (popup.Child is { } child && (child as ContentDialog ?? Find<ContentDialog>(child)) is { } dialog) return dialog;
+        return null;
     }
 
     /// <summary>The middle of the open list's first row, in the window's own pixels: where the script clicks.</summary>

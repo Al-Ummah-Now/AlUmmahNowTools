@@ -10,7 +10,8 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// <summary>
 /// The app's dialog buttons: the default one filled, the others outlined, all the same height. Uno puts its own,
 /// shorter accent style on the platform's default button over any style given, so the dialog has no platform default:
-/// the filled style marks it, and Enter presses it (from a one-line box too) as it would the platform's.
+/// the filled style marks it, and Enter presses it (from a one-line box too) as it would the platform's. In a box that
+/// suggests, Enter chooses from its list and presses nothing.
 /// </summary>
 internal static class DialogLook
 {
@@ -36,13 +37,20 @@ internal static class DialogLook
         var name = chosen switch { ContentDialogButton.Primary => "PrimaryButton", ContentDialogButton.Secondary => "SecondaryButton", _ => "CloseButton" };
         dialog.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
         {
-            if (e.Key != VirtualKey.Enter || e.OriginalSource is TextBox { AcceptsReturn: true } or TextBox { Tag: EnterDoesNothing } or Button) return;
+            if (e.Key != VirtualKey.Enter || e.OriginalSource is TextBox { AcceptsReturn: true } or TextBox { Tag: EnterDoesNothing } or Button || InSuggestBox(e.OriginalSource as DependencyObject)) return;
             if (FindChild(dialog, name) is Button button && button.IsEnabled && new ButtonAutomationPeer(button).GetPattern(PatternInterface.Invoke) is Microsoft.UI.Xaml.Automation.Provider.IInvokeProvider invoke)
             {
                 invoke.Invoke();
                 e.Handled = true;
             }
         }), true);
+    }
+
+    private static bool InSuggestBox(DependencyObject? element)
+    {
+        for (; element is not null and not ContentDialog; element = VisualTreeHelper.GetParent(element))
+            if (element is AutoSuggestBox) return true;
+        return false;
     }
 
     private static DependencyObject? FindChild(DependencyObject parent, string name)

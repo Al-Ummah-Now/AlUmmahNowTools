@@ -1,2 +1,1 @@
-Desktop widgets on more than one monitor: choose the screen for all of them on the Widgets page or from the tray icon, or send one alone from its right-click menu. When that screen is unplugged they wait on the main one and return to their own places with it.
-The widgets have a new background: an Islamic pattern of eight-pointed stars joined by interlaced bands, quieter behind the words.
+A new channel can belong to someone else: in Import, New channel, search for its owner by name, @handle or email. People who are invited but have not signed in yet can own one too. For super admins.

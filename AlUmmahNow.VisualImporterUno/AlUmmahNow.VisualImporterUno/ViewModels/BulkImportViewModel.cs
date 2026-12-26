@@ -214,6 +214,10 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _channelError = "";
 
+    /// <summary>The chosen channel was just made here: that, and who owns it. Goes with the next choice.</summary>
+    [ObservableProperty]
+    private string _channelMade = "";
+
     public bool HasChannel => SelectedChannel is not null;
 
     public string ChannelSummary => SelectedChannel is null
@@ -231,17 +235,29 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     public Task<FieldTranslateItem> TranslateFieldAsync(string from, string to, string text, string field, CancellationToken ct = default) =>
         _workspace.Api.TranslateFieldAsync(from, to, text, field, ct);
 
-    /// <summary>Result of attempting to create a bilingual channel from the Import dialog.</summary>
-    public sealed record CreateChannelOutcome(ChannelFormErrors? FieldErrors = null, string? Error = null)
+    /// <summary>The owner field of a New channel dialog that is about to open; the caller disposes it with the dialog.</summary>
+    public ChannelOwnerPicker NewOwnerPicker()
     {
-        public bool Succeeded => FieldErrors is null && Error is null;
+        var (profile, account) = (_shell.Session.Profile, _shell.Session.Account);
+        var self = new ChannelOwner(profile?.UserId ?? account?.UserId ?? "", account?.DisplayName, Email: account?.Email ?? profile?.Email);
+        return new ChannelOwnerPicker(ChannelOwner.CanChoose(profile), self, _workspace.Api.SearchUsersAsync, TimeSpan.FromMilliseconds(300));
     }
 
-    /// <summary>Makes a bilingual channel owned by the signed-in admin and picks it; answers field or form errors, or success.</summary>
-    public async Task<CreateChannelOutcome> CreateChannelAsync(string nameEn, string nameAr, string? handle, string? descriptionEn, string? descriptionAr)
+    /// <summary>Result of attempting to create a bilingual channel from the Import dialog.</summary>
+    /// <param name="OwnerRefused">The owner field says why</param>
+    public sealed record CreateChannelOutcome(ChannelFormErrors? FieldErrors = null, string? Error = null, bool OwnerRefused = false)
+    {
+        public bool Succeeded => FieldErrors is null && Error is null && !OwnerRefused;
+    }
+
+    /// <summary>Makes a bilingual channel, the signed-in admin's or the chosen owner's, and picks it; answers field or form errors, or success.</summary>
+    public async Task<CreateChannelOutcome> CreateChannelAsync(string nameEn, string nameAr, string? handle, string? descriptionEn, string? descriptionAr, ChannelOwnerPicker? owner = null)
     {
         var validation = ChannelValidation.Validate(nameEn, nameAr, descriptionEn, descriptionAr);
-        if (validation.HasErrors) return new CreateChannelOutcome(FieldErrors: validation);
+        var ownerClear = owner?.Check() ?? true;
+        if (validation.HasErrors || !ownerClear) return new CreateChannelOutcome(FieldErrors: validation.HasErrors ? validation : null, OwnerRefused: !ownerClear);
+        // As it is now: the field stays usable while the server answers
+        var (chosen, email) = (owner?.Chosen, owner?.Email);
         try
         {
             var channel = await _workspace.Api.CreateChannelAsync(
@@ -249,12 +265,27 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
                 nameAr.Trim(),
                 string.IsNullOrWhiteSpace(handle) ? null : handle.Trim().TrimStart('@'),
                 string.IsNullOrWhiteSpace(descriptionEn) ? null : descriptionEn.Trim(),
-                string.IsNullOrWhiteSpace(descriptionAr) ? null : descriptionAr.Trim());
+                string.IsNullOrWhiteSpace(descriptionAr) ? null : descriptionAr.Trim(),
+                chosen?.Id);
+            // The answer does not name the owner
+            if (channel.OwnerEmail is null && email is not null) channel = channel with { OwnerEmail = email };
             _channelNames[channel.Id] = channel.LocalizedName;
             ChannelSearch.Show([channel, .. ChannelSearch.Found]);
             SelectedChannel = channel;
             ChannelError = "";
+            ChannelMade = chosen is null
+                ? Loc.Get("Import_ChannelMadeSelf")
+                : Loc.WithDetail(Loc.GetWithDetail("Import_ChannelMadeOther", ChannelOwnerPicker.NameOf(chosen)), chosen.AwaitsSignIn ? Loc.Get("Import_ChannelMadeInvited") : null);
             return new CreateChannelOutcome();
+        }
+        catch (ImportApiException ex) when (chosen is not null && ChannelOwnerPicker.Refusal(ex) is { } refused)
+        {
+            owner!.Error = refused;
+            return new CreateChannelOutcome(OwnerRefused: true);
+        }
+        catch (ImportApiException ex) when (ex is { Status: 409, Code: "duplicate_channel_name" })
+        {
+            return new CreateChannelOutcome(Error: Loc.Get(chosen is null ? "Import_NewChannelNameUsedSelf" : "Import_NewChannelNameUsedOther"));
         }
         catch (ImportApiException ex) when (ex.Status == 409)
         {

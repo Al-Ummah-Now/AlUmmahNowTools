@@ -33,7 +33,7 @@ public sealed partial class ImportView : Page
         DataContext = ViewModel;
         if (ViewModel.SelectedChannel is { } channel) ChannelBox.Text = channel.LocalizedName;
         SuggestionsUnderBox.Attach(ChannelBox);
-        ChannelBoxes.Attach(ChannelBox, ViewModel.ChannelSearch, channel => ViewModel.SelectedChannel = channel);
+        SuggestionBoxes.Attach(ChannelBox, ViewModel.ChannelSearch, channel => ViewModel.SelectedChannel = channel);
         AutomationProperties.SetName(RemoveSelectedButton, Loc.Get("Import_RemoveSelectedName"));
         Loaded += (_, _) =>
         {
@@ -313,6 +313,8 @@ public sealed partial class ImportView : Page
             required: false,
             multiline: true,
             maxLength: ChannelValidation.MaxDescriptionLength);
+        using var picker = ViewModel.NewOwnerPicker();
+        var owner = picker.Shown ? new ChannelOwnerField(picker) : null;
 
         if (ImportWorkspace.Current.IsDemo && Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_CHANNEL") is { Length: > 0 } demoMode)
         {
@@ -375,8 +377,10 @@ public sealed partial class ImportView : Page
         void FitPanel() => panel.Width = Math.Min(560, Math.Max(200, root.Size.Width - 96));
         void RootChanged(XamlRoot sender, XamlRootChangedEventArgs args) => FitPanel();
         FitPanel();
-        panel.Children.Add(DialogText(Loc.Get("Import_NewChannelBody")));
+        panel.Children.Add(DialogText(Loc.Get(owner is null ? "Import_NewChannelBody" : "Import_NewChannelBodyOwner")));
         panel.Children.Add(namePair.Element);
+        // Near the top, so it is seen before Create is pressed
+        if (owner is not null) panel.Children.Add(owner);
         panel.Children.Add(handleLabel);
         panel.Children.Add(handle);
         panel.Children.Add(descriptionPair.Element);
@@ -411,45 +415,50 @@ public sealed partial class ImportView : Page
         }
         if (Loc.IsArabic && ShellState.TextFontFor("ar") is { } arFont) dialog.FontFamily = arFont;
         DialogLook.Apply(dialog);
+        async Task<bool> CreateAsync()
+        {
+            namePair.SetErrors(null, null);
+            descriptionPair.SetErrors(null, null);
+            error.Visibility = Visibility.Collapsed;
+            var outcome = await ViewModel.CreateChannelAsync(
+                namePair.English,
+                namePair.Arabic,
+                handle.Text,
+                descriptionPair.English,
+                descriptionPair.Arabic,
+                picker);
+            if (outcome.FieldErrors is { } fe)
+            {
+                namePair.SetErrors(
+                    ChannelFieldErrorText("NameEn", fe.NameEn),
+                    ChannelFieldErrorText("NameAr", fe.NameAr));
+                descriptionPair.SetErrors(
+                    ChannelFieldErrorText("DescEn", fe.DescriptionEn),
+                    ChannelFieldErrorText("DescAr", fe.DescriptionAr));
+            }
+            if (outcome.Error is not null)
+            {
+                error.Text = outcome.Error;
+                error.Visibility = Visibility.Visible;
+            }
+            // Its reason is at the field, which may be scrolled away
+            if (outcome.OwnerRefused) owner?.StartBringIntoView();
+            return outcome.Succeeded;
+        }
         dialog.PrimaryButtonClick += async (d, args) =>
         {
             // Keep the dialog open until admin-api has answered, and show inline or server errors when refused
             var deferral = args.GetDeferral();
             try
             {
-                namePair.SetErrors(null, null);
-                descriptionPair.SetErrors(null, null);
-                error.Visibility = Visibility.Collapsed;
-                var outcome = await ViewModel.CreateChannelAsync(
-                    namePair.English,
-                    namePair.Arabic,
-                    handle.Text,
-                    descriptionPair.English,
-                    descriptionPair.Arabic);
-                if (!outcome.Succeeded)
-                {
-                    if (outcome.FieldErrors is { } fe)
-                    {
-                        namePair.SetErrors(
-                            ChannelFieldErrorText("NameEn", fe.NameEn),
-                            ChannelFieldErrorText("NameAr", fe.NameAr));
-                        descriptionPair.SetErrors(
-                            ChannelFieldErrorText("DescEn", fe.DescriptionEn),
-                            ChannelFieldErrorText("DescAr", fe.DescriptionAr));
-                    }
-                    if (outcome.Error is not null)
-                    {
-                        error.Text = outcome.Error;
-                        error.Visibility = Visibility.Visible;
-                    }
-                    args.Cancel = true;
-                }
+                args.Cancel = !await CreateAsync();
             }
             finally
             {
                 deferral.Complete();
             }
         };
+        if (owner is not null && ImportWorkspace.Current.IsDemo) DemoOwners.Drive(dialog, owner, CreateAsync);
         ContentDialogResult? result;
         root.Changed += RootChanged;
         try

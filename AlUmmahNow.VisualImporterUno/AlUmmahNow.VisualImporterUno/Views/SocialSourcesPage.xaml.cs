@@ -22,7 +22,7 @@ public sealed partial class SocialSourcesPage : Page
         DataContext = ViewModel;
         if (ViewModel.SelectedChannel is { } channel) ChannelBox.Text = channel.Name;
         SuggestionsUnderBox.Attach(ChannelBox);
-        ChannelBoxes.Attach(ChannelBox, ViewModel.ChannelSearch, channel => ViewModel.SelectedChannel = channel);
+        SuggestionBoxes.Attach(ChannelBox, ViewModel.ChannelSearch, channel => ViewModel.SelectedChannel = channel);
         // Typed values start at the start edge in Arabic (the Import page's rule, TA-13): Arabic text runs right to left, a
         // Latin value (an address, a Latin name) keeps its order but starts at the right edge. An empty field starts on the
         // right (Uno places its caret by its alignment). Two Latin lines under a channel's name end at the right edge too.

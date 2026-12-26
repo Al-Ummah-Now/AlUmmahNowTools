@@ -1,4 +1,3 @@
-using AlUmmahNow.ToolsCore.Import;
 using AlUmmahNow.VisualImporterUno.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -8,28 +7,30 @@ using Windows.System;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// A box that suggests channels: typing searches, the arrow keys look through the list, Enter and a click choose, Escape and
+/// A box that suggests channels or people: typing searches, the arrow keys look through the list, Enter and a click choose, Escape and
 /// leaving the box give up. Uno opens the list at every change of the text or the rows while the box has the focus: a list that
 /// was closed stays closed, and its search is given up, until something is typed or the box is moved to again.
 /// </summary>
-internal sealed class ChannelBoxes
+internal sealed class SuggestionBoxes
 {
     private readonly AutoSuggestBox _box;
-    private readonly ChannelSearch _search;
-    private readonly Action<ImportChannel> _choose;
+    private readonly ISuggestionSearch _search;
+    private readonly Action<object> _choose;
     private bool _closed;
+    /// <summary>The list was opened and not closed since</summary>
+    private bool _opened;
     /// <summary>The text is this row's, which the arrow keys are on (or a click is about to choose), not chosen yet</summary>
-    private ChannelSuggestion? _looking;
+    private Suggestion? _looking;
     /// <summary>The text before the arrow keys</summary>
     private string _typed = "";
     /// <summary>The text a choice or Escape left: moving back to it opens nothing</summary>
     private string? _settled;
 
-    private ChannelBoxes(AutoSuggestBox box, ChannelSearch search, Action<ImportChannel> choose) => (_box, _search, _choose) = (box, search, choose);
+    private SuggestionBoxes(AutoSuggestBox box, ISuggestionSearch search, Action<object> choose) => (_box, _search, _choose) = (box, search, choose);
 
-    public static ChannelBoxes Attach(AutoSuggestBox box, ChannelSearch search, Action<ImportChannel> choose)
+    public static SuggestionBoxes Attach<T, TRow>(AutoSuggestBox box, SuggestionSearch<T, TRow> search, Action<T> choose) where TRow : Suggestion
     {
-        var boxes = new ChannelBoxes(box, search, choose);
+        var boxes = new SuggestionBoxes(box, search, choice => choose((T)choice));
         // A row that only says something about the search never becomes the text
         box.UpdateTextOnSelect = false;
         box.TextChanged += (_, args) => boxes.TextChanged(args.Reason);
@@ -39,7 +40,10 @@ internal sealed class ChannelBoxes
         box.QuerySubmitted += (_, args) => boxes.Submit(args.ChosenSuggestion);
         box.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler((_, e) =>
         {
-            if (e.Key == VirtualKey.Escape) boxes.Escape();
+            if (e.Key != VirtualKey.Escape) return;
+            // The first Escape is the list's; only the next one closes a dialog the box is in
+            if (boxes._opened) e.Handled = true;
+            boxes.Escape();
         }), true);
         box.RegisterPropertyChangedCallback(AutoSuggestBox.IsSuggestionListOpenProperty, (_, _) =>
         {
@@ -64,7 +68,7 @@ internal sealed class ChannelBoxes
     /// <summary>Closes the list, and nothing that is still to come opens it.</summary>
     public void Close()
     {
-        _closed = true;
+        (_closed, _opened) = (true, false);
         _search.Cancel();
         _box.IsSuggestionListOpen = false;
         Deselect();
@@ -121,10 +125,11 @@ internal sealed class ChannelBoxes
     /// <summary>Opens the list, and once more when the event of a close just before has closed it (it comes later).</summary>
     private void Open()
     {
+        _opened = true;
         _box.IsSuggestionListOpen = true;
         _box.DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
-            if (!_closed && !_box.IsSuggestionListOpen && _search.Rows.Count > 0 && _box.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is TextBox text && Within(text))
+            if (!_closed && !_box.IsSuggestionListOpen && _search.HasRows && _box.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is TextBox text && Within(text))
                 _box.IsSuggestionListOpen = true;
         });
     }
@@ -146,10 +151,10 @@ internal sealed class ChannelBoxes
     /// <summary>The arrow keys are on this row: its name is shown, nothing is chosen.</summary>
     private void LookAt(object? row)
     {
-        if (row is not ChannelSuggestion { Channel: not null } channel) return;
+        if (row is not Suggestion { Choice: not null } found) return;
         if (_looking is null) _typed = _box.Text;
-        _looking = channel;
-        _box.Text = channel.Title;
+        _looking = found;
+        _box.Text = found.Title;
     }
 
     /// <summary>
@@ -158,10 +163,10 @@ internal sealed class ChannelBoxes
     /// </summary>
     private void Submit(object? row)
     {
-        if (row is ChannelSuggestion { Channel: { } channel } chosen && ReferenceEquals(chosen, _looking))
+        if (row is Suggestion { Choice: { } choice } chosen && ReferenceEquals(chosen, _looking))
         {
             _looking = null;
-            _choose(channel);
+            _choose(choice);
             _box.Text = chosen.Title;
         }
         else

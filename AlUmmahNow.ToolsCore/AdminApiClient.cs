@@ -12,9 +12,13 @@ public sealed record StaffProfile(
     [property: JsonPropertyName("userId")] string UserId,
     [property: JsonPropertyName("email")] string? Email,
     [property: JsonPropertyName("roles")] IReadOnlyList<string> Roles,
-    [property: JsonPropertyName("permissions")] IReadOnlyList<string> Permissions)
+    [property: JsonPropertyName("permissions")] IReadOnlyList<string> Permissions,
+    [property: JsonPropertyName("contentPermissions")] IReadOnlyList<string>? ContentPermissions = null)
 {
     public bool Can(string permission) => Permissions.Contains(permission, StringComparer.Ordinal);
+
+    /// <summary>One of the videos admin's own permissions (channels, videos, users); none from a server that does not say.</summary>
+    public bool CanContent(string permission) => ContentPermissions?.Contains(permission, StringComparer.Ordinal) == true;
 }
 
 public enum StaffCheckOutcome
