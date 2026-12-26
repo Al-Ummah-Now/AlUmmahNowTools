@@ -111,6 +111,7 @@ jobs:
       run: |
         node scripts/brands.mjs check
         node scripts/brands.mjs stale
+        node --test scripts/fetch-retry.test.mjs
 
     - name: Fetch AlUmmahNow.Core
       run: scripts/fetch-core.sh

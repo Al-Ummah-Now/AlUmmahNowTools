@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { read } from './fetch-retry.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', 'brands');
 const PATH = 'packages/tenancy/brands.json';
@@ -20,7 +21,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const fail = (message) => { throw new Error(message); };
 const text = (...p) => readFileSync(join(ROOT, ...p), 'utf8').replace(/\r\n/g, '\n');
 const sha256 = (value) => createHash('sha256').update(value).digest('hex');
-const at = (ref) => fetch(`https://raw.githubusercontent.com/Al-Ummah-Now/AlUmmahNow/${ref}/${PATH}`);
+const at = (ref) => read(`https://raw.githubusercontent.com/Al-Ummah-Now/AlUmmahNow/${ref}/${PATH}`);
 const shape = (value) => JSON.parse(value).version === VERSION ? value : fail(`brands.json has another shape than ${VERSION}, the one this app reads`);
 
 function check() {
@@ -45,9 +46,8 @@ function check() {
 
 async function stale() {
 	const response = await at('main');
-	if (response.status === 404) return console.log('::notice::AlUmmahNow main has no packages/tenancy/brands.json yet: nothing to compare');
 	if (!response.ok) fail(`could not read AlUmmahNow's brands.json: ${response.status}`);
-	if ((await response.text()) !== text('brands.json')) fail('brands/brands.json is out of date. Run scripts/brands.mjs sync <commit on main> and commit');
+	if (response.body !== text('brands.json')) fail('brands/brands.json is out of date. Run scripts/brands.mjs sync <commit on main> and commit');
 	console.log('brands.json is the one on main');
 }
 
@@ -55,7 +55,7 @@ async function sync(commit) {
 	if (!/^[0-9a-f]{40}$/.test(commit ?? '')) fail('usage: brands.mjs sync <full commit of AlUmmahNow>');
 	const response = await at(commit);
 	if (!response.ok) fail(`could not read brands.json at ${commit}: ${response.status}`);
-	const copy = shape(await response.text());
+	const copy = shape(response.body);
 	writeFileSync(join(ROOT, 'brands.json'), copy);
 	writeFileSync(join(ROOT, 'SOURCE'), `Al-Ummah-Now/AlUmmahNow ${commit} ${PATH} sha256 ${sha256(copy)}\n`);
 	check();
