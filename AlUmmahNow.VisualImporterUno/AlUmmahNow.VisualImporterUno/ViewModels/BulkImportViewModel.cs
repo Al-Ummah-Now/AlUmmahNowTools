@@ -1758,6 +1758,19 @@ public sealed partial class QueueRow : ObservableObject
         return null;
     }
 
+    /// <summary>What a file's running step is doing, and how far it is where that is known.</summary>
+    internal static string RunningStatus(QueueItem item, ImportStepKind kind) => (item.Wait, kind) switch
+    {
+        (StepWait.Share, _) => Loc.Get("ImportPhase_WaitingShare"),
+        (StepWait.Cloud, _) => Loc.Get("ImportPhase_WaitingCloud"),
+        (StepWait.Space, _) => Loc.Get("ImportPhase_WaitingSpace"),
+        _ when item.Copying => Loc.Format("ImportPhase_Copying", Loc.Percent(item.Progress * 100)),
+        (_, ImportStepKind.Upload) => Loc.Format("ImportPhase_Uploading", Loc.Percent(item.Progress * 100)),
+        (_, ImportStepKind.Encode) => Loc.Format("ImportPhase_Encoding", Loc.Percent(item.Progress * 100)),
+        (_, ImportStepKind.Transcribe) => Loc.Format("ImportPhase_Transcribing", Loc.Percent(item.Progress * 100)),
+        _ => Loc.Get("ImportPhase_Running_" + kind),
+    };
+
     internal void Update(QueueItem item, string? channel, IReadOnlyList<LogLine>? recentLog = null)
     {
         Channel = channel ?? "";
@@ -1792,17 +1805,10 @@ public sealed partial class QueueRow : ObservableObject
         {
             ItemPhase.NoVideo => Loc.Get("ImportPhase_NoVideo"),
             ItemPhase.Done => item.AlreadyImported ? ExistingStatus(item) : Loc.Get("ImportPhase_Done"),
-            ItemPhase.Running when item.Wait == StepWait.Share => Loc.Get("ImportPhase_WaitingShare"),
-            ItemPhase.Running when item.Wait == StepWait.Cloud => Loc.Get("ImportPhase_WaitingCloud"),
-            ItemPhase.Running when item.Wait == StepWait.Space => Loc.Get("ImportPhase_WaitingSpace"),
-            ItemPhase.Running when item.Copying => Loc.Format("ImportPhase_Copying", Loc.Percent(item.Progress * 100)),
-            ItemPhase.Running when kind == ImportStepKind.Upload => Loc.Format("ImportPhase_Uploading", Loc.Percent(item.Progress * 100)),
-            ItemPhase.Running when kind == ImportStepKind.Encode => Loc.Format("ImportPhase_Encoding", Loc.Percent(item.Progress * 100)),
-            ItemPhase.Running when kind == ImportStepKind.Transcribe => Loc.Format("ImportPhase_Transcribing", Loc.Percent(item.Progress * 100)),
+            ItemPhase.Running when kind is { } running => RunningStatus(item, running),
             ItemPhase.ServerWorking when kind == ImportStepKind.Transcribe => Loc.Get("ImportPhase_WaitingQuranIndex"),
             ItemPhase.ServerWorking when kind == ImportStepKind.Translate => Loc.Get("ImportPhase_WaitingDraft"),
             ItemPhase.ServerWorking => Loc.Get("ImportPhase_ServerWorking"),
-            ItemPhase.Running when kind is not null => Loc.Get("ImportPhase_Running_" + kind),
             ItemPhase.RetryWaiting when retryAt is { } at => Loc.Format("ImportPhase_RetryAt", Loc.TimeWithZone(at.LocalDateTime)),
             ItemPhase.Paused => Loc.Get("ImportPhase_Paused"),
             ItemPhase.Held => Loc.Get("ImportPhase_Held"),

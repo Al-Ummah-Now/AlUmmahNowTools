@@ -122,13 +122,13 @@ namespace AlUmmahNow.VisualImporterUno.Views
         private AlUmmahNow.ToolsCore.Import.ImportQueue? _queue;
         private int _queueBusy;
         private bool _rendering;
-        private bool _restarting;
 
         private void ConnectUpdates()
         {
             if (_updates is not null || AppUpdates.Service is not { } updates) return;
             _updates = updates;
             _updates.Changed += UpdateChanged;
+            if (AppUpdates.Restart is { } restart) restart.Changed += RestartChanged;
             _queue = ImportWorkspace.IfStarted?.Queue;
             _queueBusy = AppUpdates.IsBusy() ? 1 : 0;
             if (_queue is not null) _queue.Changed += QueueChanged;
@@ -138,12 +138,14 @@ namespace AlUmmahNow.VisualImporterUno.Views
         private void DisconnectUpdates()
         {
             if (_updates is not null) _updates.Changed -= UpdateChanged;
+            if (AppUpdates.Restart is { } restart) restart.Changed -= RestartChanged;
             if (_queue is not null) _queue.Changed -= QueueChanged;
             _updates = null;
             _queue = null;
         }
 
         private void UpdateChanged(UpdateView _) => DispatcherQueue.TryEnqueue(RenderUpdates);
+        private void RestartChanged() => DispatcherQueue.TryEnqueue(RenderUpdates);
         private void QueueChanged(string? _)
         {
             var busy = AppUpdates.IsBusy() ? 1 : 0;
@@ -155,6 +157,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
             if (_updates is not { } updates) return;
             var view = updates.SettingsView;
             var busy = AppUpdates.IsBusy();
+            var restarting = AppUpdates.IsRestarting;
             var downloading = view.Stage == UpdateStage.Downloading;
             var ready = view.Stage == UpdateStage.Ready;
             var available = view.Stage == UpdateStage.Available;
@@ -185,7 +188,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
             UpdatesAuto.IsOn = updates.AutoInstall;
             UpdatesAutoHint.Text = Loc.Get("Update_SettingsAutoHint");
             UpdatesCheckNow.Content = Loc.Get(updates.Failure is null ? "Update_SettingsCheckNow" : "Update_SettingsRetry");
-            UpdatesCheckNow.IsEnabled = !updates.IsChecking && !downloading && !_restarting;
+            UpdatesCheckNow.IsEnabled = !updates.IsChecking && !downloading && !restarting;
             var status = updates.Failure is { } failure ? Loc.Get(failure switch
             {
                 UpdateFailure.Disabled => "Update_SettingsDisabled",
@@ -214,10 +217,10 @@ namespace AlUmmahNow.VisualImporterUno.Views
             UpdatesStatusDetail.Text = hasVersion ? parts[1] : string.Empty;
             UpdatesAction.Content = Loc.Get(ready ? "Update_RestartNow" : view.DownloadOnly ? "Update_Download" : "Update_SettingsUpdateNow");
             UpdatesAction.Visibility = Visible(!updates.IsChecking && (available || ready));
-            UpdatesAction.IsEnabled = !_restarting && (!ready || (!busy && !updates.OtherCopyRunning));
+            UpdatesAction.IsEnabled = !restarting && (!ready || (!busy && !updates.OtherCopyRunning));
             UpdatesPauseRestart.Content = Loc.Get("Update_SettingsPauseRestart");
             UpdatesPauseRestart.Visibility = Visible(ready && busy);
-            UpdatesPauseRestart.IsEnabled = ready && busy && !_restarting && !updates.IsChecking && !updates.OtherCopyRunning;
+            UpdatesPauseRestart.IsEnabled = ready && busy && !restarting && !updates.IsChecking && !updates.OtherCopyRunning;
             UpdatesNotes.Content = Loc.Get("Update_WhatsNew");
             UpdatesNotes.Visibility = Visible(available && (Loc.IsArabic ? view.NotesAr : view.NotesEn) is { Length: > 0 });
             _rendering = false;
@@ -246,28 +249,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
 
         private async void UpdatesPauseRestart_Click(object sender, RoutedEventArgs e) => await RestartAsync(pause: true);
 
-        private async System.Threading.Tasks.Task RestartAsync(bool pause)
-        {
-            if (_updates is not { } updates || _restarting) return;
-            _restarting = true;
-            RenderUpdates();
-            try
-            {
-                if (pause && ImportWorkspace.IfStarted is { } workspace)
-                {
-                    workspace.Queue.PauseAll();
-                    var until = System.Diagnostics.Stopwatch.StartNew();
-                    while (AppUpdates.IsBusy() && until.Elapsed < AlUmmahNow.ToolsCore.Import.ImportQueue.StepStopGrace)
-                        await System.Threading.Tasks.Task.Delay(100);
-                }
-                await updates.RestartNowAsync();
-            }
-            finally
-            {
-                _restarting = false;
-                RenderUpdates();
-            }
-        }
+        private static System.Threading.Tasks.Task RestartAsync(bool pause) => AppUpdates.Restart?.RunAsync(pause) ?? System.Threading.Tasks.Task.CompletedTask;
 
         private async void UpdatesNotes_Click(object sender, RoutedEventArgs e)
         {

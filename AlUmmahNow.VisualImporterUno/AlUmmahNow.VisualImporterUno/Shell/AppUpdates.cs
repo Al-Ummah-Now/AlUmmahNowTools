@@ -14,11 +14,18 @@ public static class AppUpdates
 {
     public static UpdateService? Service { get; private set; }
 
+    /// <summary>Restart now, and Pause all and restart, for every screen; there when <see cref="Service"/> is.</summary>
+    public static PausedRestart? Restart { get; private set; }
+
+    /// <summary>The imports are being paused for a restart, or it is about to come.</summary>
+    public static bool IsRestarting => Restart?.Working == true || Environment.GetEnvironmentVariable("TOOLS_DEMO_UPDATE") == "forced-pausing";
+
     /// <summary>An import step is running: never restart for an update then.</summary>
     public static bool IsBusy() =>
         Environment.GetEnvironmentVariable("TOOLS_DEMO_UPDATE") == "ready-busy" ||
         ImportWorkspace.IfStarted is { } workspace && (workspace.IsDemo
-            ? workspace.Queue.Items.Any(i => i.CurrentStep?.Status == StepStatus.Running)
+            // Its steps never run, so none stops when it is paused
+            ? workspace.Queue.Items.Any(i => i.CurrentStep?.Status == StepStatus.Running && !i.Paused)
             : workspace.Queue.HasRunningSteps);
 
     /// <summary>This build's version (2026.11.22[.N]); "0.0.0" for a development build without one.</summary>
@@ -55,6 +62,7 @@ public static class AppUpdates
             // Velopack's updater ends every process of the install folder: never while another copy runs from it (Tools #89)
             quit: () => AppQuit.QuitNowAsync("restart now"),
             otherCopy: () => demo is { Length: > 0 } ? demo == "ready-other" : AppInstance.Install?.OtherCopyRunning() == true);
+        Restart = new PausedRestart(() => ImportWorkspace.IfStarted?.Queue, IsBusy, () => Service.OtherCopyRunning, () => Service.RestartNowAsync());
 #if UPDATE_TEST
         UpdateTestHandler.Watch(Service);
 #endif
@@ -100,6 +108,8 @@ public static class AppUpdates
             "ready" or "ready-other" or "ready-busy" => new UpdateView(UpdateStage.Ready, "2026.11.23", notesEn, notesAr),
             "required-soon" => new UpdateView(UpdateStage.RequiredSoon),
             "forced" => new UpdateView(UpdateStage.Forced, "2026.11.23", notesEn, notesAr, "Sign-in changed. This version can no longer reach the server.", "تغيّر تسجيل الدخول. لم يعد هذا الإصدار يصل إلى الخادم.", Required: true),
+            // Downloaded: Restart now, or Pause all and restart while TOOLS_DEMO_IMPORT has files running; and its press
+            "forced-ready" or "forced-pausing" => DemoView("forced") with { Stage = UpdateStage.Ready },
             "forced-notice" => new UpdateView(UpdateStage.Forced, "2026.11.23", DownloadOnly: true, Required: true),
             _ => UpdateView.None,
         };
