@@ -40,6 +40,9 @@ public sealed partial class ImportView : Page
             var fixture = ImportWorkspace.Current.IsDemo && Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_FIXTURE") is { Length: > 0 };
             var clock = fixture ? System.Diagnostics.Stopwatch.StartNew() : null;
             ViewModel.Attach();
+            ViewModel.PropertyChanged += ViewModelChanged;
+            ViewModel.Added += VideosAdded;
+            UpdateBars();
             if (clock is not null)
             {
                 Console.WriteLine($"import UI attach: {clock.Elapsed.TotalMilliseconds:F0} ms");
@@ -54,7 +57,199 @@ public sealed partial class ImportView : Page
             KeepLastWords(PageContent);
             OpenDemoDialog();
         };
-        Unloaded += (_, _) => ViewModel.Detach();
+        Unloaded += (_, _) =>
+        {
+            _saySelected?.Stop();
+            ViewModel.PropertyChanged -= ViewModelChanged;
+            ViewModel.Added -= VideosAdded;
+            ViewModel.Detach();
+        };
+    }
+
+    // ------------------------------------------------------------ The bars under the page
+
+    /// <summary>Both bars are too much for a window this low: it shows the one for what is on screen. A wide one has room for both sooner, as their buttons take fewer lines.</summary>
+    private const double LowPage = 600;
+    private const double LowWidePage = 440;
+    private const double WidePage = 900;
+
+    private DispatcherTimer? _saySelected;
+
+    private void ViewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ViewModel.HasReview) or nameof(ViewModel.HasQueue) or nameof(ViewModel.HasChannel)) UpdateBars();
+        else if (e.PropertyName is nameof(ViewModel.CanPauseAll) or nameof(ViewModel.CanResumeAll) or nameof(ViewModel.CanRecheckAll) or nameof(ViewModel.HasFinished)
+            or nameof(ViewModel.NewPaused) or nameof(ViewModel.RetryAllFailedText) or nameof(ViewModel.ResendThumbnailsText) or nameof(ViewModel.HasQueueSelection)) FitQueueBarSoon();
+        else if (e.PropertyName == nameof(ViewModel.ReviewSelectedText)) SaySelected();
+    }
+
+    /// <summary>Screen readers hear how many are selected once the ticking pauses, not once per tick.</summary>
+    private void SaySelected()
+    {
+        if (_saySelected is null)
+        {
+            _saySelected = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+            _saySelected.Tick += (_, _) =>
+            {
+                _saySelected.Stop();
+                if (ViewModel.HasReview)
+                    Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer.FromElement(ReviewSelected)?
+                        .RaiseAutomationEvent(Microsoft.UI.Xaml.Automation.Peers.AutomationEvents.LiveRegionChanged);
+            };
+        }
+        _saySelected.Stop();
+        _saySelected.Start();
+    }
+
+    private void PageScroll_ViewChanged(object? sender, ScrollViewerViewChangedEventArgs e) => UpdateBars();
+
+    private void PageContent_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateBars();
+
+    /// <summary>
+    /// The bar of the videos found stays as long as there are any. The queue's joins it once the queue is on screen, or is
+    /// alone when nothing is left to choose. Where the queue starts is measured against the whole page, bars included, so a
+    /// bar that appears never moves the line that made it appear.
+    /// </summary>
+    private void UpdateBars()
+    {
+        var (review, queue) = (ViewModel.HasReview, ViewModel.HasQueue);
+        var atQueue = queue && QueueCard.ActualHeight > 0
+            && QueueCard.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y - PageScroll.VerticalOffset < PageRoot.ActualHeight - 160;
+        var bar = queue && (atQueue || !review);
+        if (bar && QueueBar.Visibility == Visibility.Collapsed) FitQueueBarSoon();
+        QueueBar.Visibility = Shown(bar);
+        ReviewBar.Visibility = Shown(review && !(atQueue && PageRoot.ActualHeight < (PageRoot.ActualWidth < WidePage ? LowPage : LowWidePage)));
+        // Without a channel that comes first, and the two links take a line more in a narrow window
+        GoToQueueLink.Visibility = Shown(queue && !atQueue && ViewModel.HasChannel);
+    }
+
+    private static Visibility Shown(bool shown) => shown ? Visibility.Visible : Visibility.Collapsed;
+
+    /// <summary>The queue's buttons that go in the More menu when the bar is too narrow, in their order.</summary>
+    private (Button Button, bool Offered, string Label, Action Do)[] QueueExtras() =>
+    [
+        (ResendThumbnailsButton, ViewModel.HasThumbnailsToResend, ViewModel.ResendThumbnailsText, () => ViewModel.ResendThumbnailsCommand.Execute(null)),
+        (PauseNewButton, !ViewModel.NewPaused, ViewModel.NewUploadsText, () => ViewModel.ToggleNewUploadsCommand.Execute(null)),
+        (RecheckAllButton, ViewModel.CanRecheckAll, Loc.Get("Import_RecheckAll/Text"), () => ViewModel.RecheckAllCommand.Execute(null)),
+        (ClearFinishedButton, ViewModel.HasFinished, Loc.Get("Import_ClearFinished/Text"), () => ViewModel.ClearFinishedCommand.Execute(null)),
+        (SelectQueueButton, true, Loc.Get("Import_SelectQueue/Text"), () => SelectQueue_Click(this, new RoutedEventArgs())),
+    ];
+
+    private bool _fitting;
+
+    /// <summary>Once for all that changed together.</summary>
+    private void FitQueueBarSoon()
+    {
+        if (_fitting) return;
+        _fitting = DispatcherQueue.TryEnqueue(() =>
+        {
+            _fitting = false;
+            FitQueueBar();
+        });
+    }
+
+    private void QueueBarContent_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (e.NewSize.Width != e.PreviousSize.Width) FitQueueBarSoon();
+    }
+
+    /// <summary>The buttons that fit stay in the bar; those that would add a row to it go in the More menu.</summary>
+    private void FitQueueBar()
+    {
+        var width = QueueBarContent.ActualWidth - QueueBarContent.Padding.Left - QueueBarContent.Padding.Right;
+        if (width <= 0 || ViewModel.HasQueueSelection) return;
+        var extras = QueueExtras().Where(extra => extra.Offered).ToArray();
+        foreach (var extra in QueueExtras()) extra.Button.Visibility = Shown(extra.Offered);
+        QueueMoreButton.Visibility = Visibility.Visible;
+        var always = new[] { RetryAllFailedButton, PauseAllButton, ResumeAllButton, ResumeNewButton }.Where(button => button.Visibility == Visibility.Visible);
+        var stay = BarFit.Shown([.. always.Select(Wide)], [.. extras.Select(extra => Wide(extra.Button))], Wide(QueueMoreButton), width, QueueButtons.Spacing);
+        foreach (var extra in extras.Skip(stay)) extra.Button.Visibility = Visibility.Collapsed;
+        QueueMoreButton.Visibility = Shown(stay < extras.Length);
+
+        static double Wide(FrameworkElement button)
+        {
+            button.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            return button.DesiredSize.Width;
+        }
+    }
+
+    /// <summary>
+    /// A button goes while the keyboard is on it: once pressed, into the menu, or with its whole bar. The keyboard stays in the
+    /// bars, on the same button when that was only off while it worked.
+    /// </summary>
+    private void Bar_LostFocus(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource is Control left && !Usable(left)) AppDialogs.KeepFocus(() => Usable(left) ? left : BarFocus);
+
+        static bool Usable(Control button) => button.IsEnabled && AppDialogs.IsShown(button);
+    }
+
+    private Control? BarFocus => QueueBar.Visibility == Visibility.Visible ? QueueFocus
+        : ReviewBar.Visibility == Visibility.Collapsed ? null
+        : AddButton.IsEnabled ? AddButton
+        : GoToQueueLink.Visibility == Visibility.Visible ? GoToQueueLink : null;
+
+    /// <summary>Where a keyboard goes on in the queue's bar.</summary>
+    private Button QueueFocus => ViewModel.HasQueueSelection ? ClearQueueSelectionButton
+        : SelectQueueButton.Visibility == Visibility.Visible ? SelectQueueButton : QueueMoreButton;
+
+    private void QueueMoreMenu_Opening(object? sender, object e)
+    {
+        QueueMoreMenu.Items.Clear();
+        foreach (var extra in QueueExtras())
+        {
+            if (!extra.Offered || extra.Button.Visibility == Visibility.Visible) continue;
+            // The menu opens in its own popup, outside what the page's font reaches
+            var item = new MenuFlyoutItem { Text = Loc.PopupLine(extra.Label), FontFamily = FontFamily };
+            AutomationProperties.SetName(item, extra.Label);
+            if (ReferenceEquals(extra.Button, PauseNewButton)) AutomationProperties.SetHelpText(item, ViewModel.NewUploadsTip);
+            item.Click += (_, _) => extra.Do();
+            QueueMoreMenu.Items.Add(item);
+        }
+    }
+
+    /// <summary>
+    /// The list above the queue guesses the height of the rows it has not made, and guesses again as they come into view, so
+    /// the queue moves while the page scrolls to it: go on until it stays where the page went, half a second at most.
+    /// </summary>
+    private async Task GoToQueueAsync()
+    {
+        for (var (go, still) = (0, 0); go < 12 && still < 2 && IsLoaded; go++)
+        {
+            UpdateLayout();
+            var top = Math.Max(0, QueueCard.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y - 8);
+            var there = Math.Abs(Math.Min(top, PageScroll.ScrollableHeight) - PageScroll.VerticalOffset) < 1;
+            still = there ? still + 1 : 0;
+            if (!there) PageScroll.ChangeView(null, top, null, true);
+            await Task.Delay(40);
+        }
+        if (!IsLoaded) return;
+        UpdateBars();
+        AppDialogs.KeepFocus(() => QueueFocus);
+    }
+
+    private void GoToQueue_Click(object sender, RoutedEventArgs e) => _ = GoToQueueAsync();
+
+    /// <summary>With every video added the page goes on to the queue; with some left it stays, and the bar has the way there.</summary>
+    private void VideosAdded()
+    {
+        if (!ViewModel.HasReview) _ = GoToQueueAsync();
+        else AppDialogs.KeepFocus(GoToQueueLink);
+    }
+
+    private void ChooseChannel_Click(object sender, RoutedEventArgs e)
+    {
+        PageScroll.ChangeView(null, 0, null, true);
+        ChannelBox.Focus(FocusState.Keyboard);
+    }
+
+    /// <summary>
+    /// The link is gone once pressed: the keyboard goes on from the start of its row, at once. Left to Uno it lands on the first
+    /// video's tick, where one more Space takes that video out of the import.
+    /// </summary>
+    private void AcceptTitles_Click(object sender, RoutedEventArgs e)
+    {
+        if (AcceptTitlesLink.FocusState is not FocusState.Unfocused and var state) SelectAllLink.Focus(state);
     }
 
     private readonly SemaphoreSlim _thumbnailReads = new(2);
@@ -161,7 +356,7 @@ public sealed partial class ImportView : Page
         var dialog = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") ?? (DemoImport.State == "remove-all" ? "remove-all" : null);
         // No caret in a frame unless it shows typing: focus rests on a button, without its keyboard ring
         if (!DemoSuggest.OwnsFocus && dialog?.StartsWith("suggest", StringComparison.Ordinal) != true) DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => BrowseButton.Focus(FocusState.Programmatic));
-        if (dialog is null) return;
+        if (await PressForFrameAsync() || dialog is null) return;
         // A dialog needs the window's XamlRoot, which is ready a moment after the page loads
         await System.Threading.Tasks.Task.Delay(1000);
         // TOOLS_DEMO_IMPORT_ROW picks the row (the transcribed one is 10); the upload retry otherwise
@@ -195,6 +390,55 @@ public sealed partial class ImportView : Page
                 ChannelBox.IsSuggestionListOpen = true;
                 break;
         }
+    }
+
+    /// <summary>
+    /// Frames of the videos found: a place in the list (<c>TOOLS_DEMO_IMPORT_LIST=top|middle|end</c>), and what is pressed
+    /// first (<c>TOOLS_DEMO_IMPORT_PRESS=titles|none|add|add-some|channel|queue|more|tick</c>). Demo only; false when neither is asked for.
+    /// </summary>
+    private async Task<bool> PressForFrameAsync()
+    {
+        var press = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_PRESS");
+        var place = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_LIST");
+        if (string.IsNullOrEmpty(press) && string.IsNullOrEmpty(place)) return false;
+        // The window has its size by then
+        await Task.Delay(1500);
+        // The rows above are measured as they come into view, so the place is found in a few goes
+        for (var i = 0; i < 4 && place is not (null or ""); i++)
+        {
+            UpdateLayout();
+            var top = ReviewCard.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y - 8;
+            PageScroll.ChangeView(null, place switch
+            {
+                "middle" => top + ReviewCard.ActualHeight / 2,
+                "end" => top + 16 + ReviewCard.ActualHeight - PageScroll.ViewportHeight,
+                _ => top,
+            }, null, true);
+            await Task.Delay(150);
+        }
+        switch (press)
+        {
+            case "titles": ViewModel.AcceptAllTitlesCommand.Execute(null); break;
+            case "none": ViewModel.SelectNoneCommand.Execute(null); break;
+            case "channel": ChooseChannel_Click(this, new RoutedEventArgs()); break;
+            case "queue": await GoToQueueAsync(); break;
+            case "more":
+                await GoToQueueAsync();
+                await Task.Delay(100);
+                if (QueueMoreButton.Visibility == Visibility.Visible) QueueMoreMenu.ShowAt(QueueMoreButton);
+                break;
+            case "tick":
+                await GoToQueueAsync();
+                foreach (var row in ViewModel.QueueRows.Take(2)) row.IsSelected = true;
+                break;
+            case "add" or "add-some":
+                for (var i = 14; press == "add-some" && i < ViewModel.ReviewRows.Count; i++) ViewModel.ReviewRows[i].IsSelected = false;
+                _ = ViewModel.AddToQueueCommand.ExecuteAsync(null);
+                break;
+        }
+        await Task.Delay(500);
+        Console.WriteLine($"import review: {ViewModel.ReviewRows.Count} videos, {Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(ReviewList)} rows made, page {PageScroll.ViewportWidth:F0}x{PageRoot.ActualHeight:F0}, bars {ReviewBar.ActualHeight:F0} + {QueueBar.ActualHeight:F0}, at {PageScroll.VerticalOffset:F0} of {PageScroll.ScrollableHeight:F0}");
+        return true;
     }
 
     /// <summary>
@@ -254,7 +498,7 @@ public sealed partial class ImportView : Page
         Bindings.Update();
     }
 
-    /// <summary>Narrow windows stack the queue's buttons under its title and the four counts under each other.</summary>
+    /// <summary>Narrow windows stack each field's button under it, and the four counts under each other.</summary>
     private void Page_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var narrow = e.NewSize.Width < NarrowWidth;
@@ -265,14 +509,12 @@ public sealed partial class ImportView : Page
             row.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : GridLength.Auto;
             row.ColumnSpacing = narrow ? 0 : 12;
         }
-        // Stack the queue actions under the title unless there is room beside it
-        var under = e.NewSize.Width < 960;
-        Grid.SetRow(QueueActions, under ? 1 : 0);
-        Grid.SetColumn(QueueActions, under ? 0 : 1);
-        Grid.SetColumnSpan(QueueActions, under ? 2 : 1);
-        QueueActions.HorizontalAlignment = under ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
-        // The counts always take the whole width, under the buttons once they stack
-        Grid.SetRow(QueueSummaryText, under ? 2 : 1);
+        // The Add button goes under the count, across the bar
+        Grid.SetRow(AddButton, narrow ? 1 : 0);
+        Grid.SetColumn(AddButton, narrow ? 0 : 1);
+        Grid.SetColumnSpan(AddButton, narrow ? 2 : 1);
+        AddButton.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
+        UpdateBars();
         // Two by two, or one column when narrow
         var boxes = new FrameworkElement[] { HashBox, EncodeBox, UploadBox, AttachBox };
         while (narrow && ParallelGrid.RowDefinitions.Count < boxes.Length) ParallelGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -563,7 +805,7 @@ public sealed partial class ImportView : Page
         if (!await ConfirmDialog.AskAsync(remove, XamlRoot)) return;
         ViewModel.Remove(row);
         // Its button went with the row
-        AppDialogs.KeepFocus(ViewModel.QueueIsEmpty ? BrowseButton : ViewModel.HasQueueSelection ? ClearQueueSelectionButton : SelectQueueButton);
+        AppDialogs.KeepFocus(() => ViewModel.QueueIsEmpty ? BrowseButton : QueueFocus);
     }
 
     private void SelectQueue_Click(object sender, RoutedEventArgs e)
@@ -575,7 +817,7 @@ public sealed partial class ImportView : Page
     private void ClearQueueSelection_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.ClearQueueSelectionCommand.Execute(null);
-        AppDialogs.KeepFocus(SelectQueueButton);
+        AppDialogs.KeepFocus(() => QueueFocus);
     }
 
     private void Import_KeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
@@ -599,7 +841,7 @@ public sealed partial class ImportView : Page
             var (remove, files) = ViewModel.RemoveAllRequest(selectedOnly);
             if (files.Count == 0 || !await ConfirmDialog.AskAsync(remove, XamlRoot)) return;
             await ViewModel.RemoveAllAsync(files);
-            AppDialogs.KeepFocus(ViewModel.QueueIsEmpty ? BrowseButton : SelectQueueButton);
+            AppDialogs.KeepFocus(() => ViewModel.QueueIsEmpty ? BrowseButton : QueueFocus);
         }
         finally
         {

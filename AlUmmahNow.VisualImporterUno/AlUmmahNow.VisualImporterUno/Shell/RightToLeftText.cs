@@ -8,7 +8,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
 /// A title that may be Arabic, wrapping correctly in either interface language. In the Arabic window, and for text that
-/// is not Arabic, it is one wrapping TextBlock. For an Arabic title in the English window, Uno's Skia text lays the line
+/// is not Arabic, it is one wrapping TextBlock, in the text's own direction. For an Arabic title in the English window, Uno's Skia text lays the line
 /// out left to right in pieces split at punctuation, and storing the pieces in reverse (<see cref="Loc.RightToLeftLine"/>)
 /// only holds on one line: once the title wraps, its halves land on the wrong lines. Here each word and each mark is its own
 /// block, laid out from the right edge and wrapped onto the next line as an Arabic line is, so any width reads in order.
@@ -53,19 +53,26 @@ public sealed partial class RightToLeftText : Panel
         else ClearValue(FlowDirectionProperty);
         if (!_flowing)
         {
-            // A title keeps its last two words together, except a Latin one in the Arabic window, where a no-break space
-            // moves a trailing colon to the wrong side
-            Children.Add(Block(LooksArabic(text) || !Loc.IsArabic ? Loc.KeepLastWords(text) : text, wrap: true));
+            // A title keeps its last two words together
+            var block = Block(Loc.KeepLastWords(text), wrap: true);
+            // A Latin title in the Arabic window reads left to right, or a comma that ends its first line moves to the
+            // line's start; it is still aligned to the row's start, the right
+            if (Loc.IsArabic && !LooksArabic(text))
+            {
+                block.FlowDirection = FlowDirection.LeftToRight;
+                block.TextAlignment = TextAlignment.Right;
+            }
+            Children.Add(block);
             return;
         }
         foreach (Match m in Tokens.Matches(text))
         {
             var token = m.Value;
             // Digits as stored: Uno 6.5 draws Arabic-Indic digits in logical order (#149)
-            var block = Block(token, wrap: false);
+            var piece = Block(token, wrap: false);
             // A mark with spaces around it (" - ") keeps them; others (": " , ".") sit against the word before
-            block.Tag = !Mark.IsMatch(token) ? "word" : m.Index > 0 && char.IsWhiteSpace(text[m.Index - 1]) ? "spaced" : "mark";
-            Children.Add(block);
+            piece.Tag = !Mark.IsMatch(token) ? "word" : m.Index > 0 && char.IsWhiteSpace(text[m.Index - 1]) ? "spaced" : "mark";
+            Children.Add(piece);
         }
     }
 

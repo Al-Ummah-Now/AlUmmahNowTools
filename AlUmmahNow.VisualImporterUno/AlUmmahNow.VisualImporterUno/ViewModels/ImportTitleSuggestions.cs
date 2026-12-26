@@ -12,11 +12,56 @@ public sealed partial class BulkImportViewModel
     private readonly SemaphoreSlim _titleWorkers = new(2);
     private CancellationTokenSource? _titleRun;
 
-    public string AcceptAllTitlesLabel => Loc.Get("ImportTitle_AcceptAll");
+    /// <summary>How many ticked rows have a suggested title that can be used and is not used yet.</summary>
+    private int _openTitles;
+    private bool _updatingTitles;
+
+    /// <summary>Only where it saves something: one suggestion has its own button in its row.</summary>
+    public bool ShowAcceptAllTitles => _openTitles >= 2;
+
+    public string AcceptAllTitlesLabel => Loc.Plural("ImportTitle_AcceptAll", _openTitles);
+
+    /// <summary>"12 titles accepted", after the link was pressed.</summary>
+    [ObservableProperty]
+    private string _titlesAccepted = "";
+
+    private void SetOpenTitles(int count)
+    {
+        if (count == _openTitles) return;
+        var shown = ShowAcceptAllTitles;
+        _openTitles = count;
+        // The last label stays while the link goes away
+        if (ShowAcceptAllTitles)
+        {
+            TitlesAccepted = "";
+            OnPropertyChanged(nameof(AcceptAllTitlesLabel));
+        }
+        if (shown != ShowAcceptAllTitles) OnPropertyChanged(nameof(ShowAcceptAllTitles));
+    }
+
+    private void CountTitles()
+    {
+        var channelId = SelectedChannel?.Id;
+        var open = 0;
+        foreach (var row in ReviewRows)
+            if (row.CountedTitle = CanUseTitle(row, channelId)) open++;
+        SetOpenTitles(open);
+    }
+
+    /// <summary>One row changed: only it is looked at again, however long the list is.</summary>
+    private void CountTitle(ReviewRow row)
+    {
+        var open = CanUseTitle(row, SelectedChannel?.Id);
+        if (open == row.CountedTitle) return;
+        row.CountedTitle = open;
+        SetOpenTitles(_openTitles + (open ? 1 : -1));
+    }
 
     partial void OnSelectedChannelChanged(ImportChannel? value)
     {
         ChannelMade = "";
+        TitlesAccepted = "";
+        CountTitles();
         StartTitleSuggestions();
     }
 
@@ -61,6 +106,8 @@ public sealed partial class BulkImportViewModel
     private async Task LoadTitleAsync(ReviewRow row, string? channelId, CancellationToken ct)
     {
         if (!row.Video.HasPlaceholderTitle || row.LeftReview || ct.IsCancellationRequested) return;
+        // Coming back to the page never asks again for a title already in use, nor replaces what the person wrote in it
+        if (row.TitleAccepted && row.HasTitleSuggestion && row.TitleChannelId == channelId) return;
         if (_workspace.IsDemo)
         {
             if (DemoImport.State == "title-suggestions")
@@ -69,7 +116,7 @@ public sealed partial class BulkImportViewModel
                     if (row.Video.Captions.Count == 0 && row.Video.UnlabelledCaptionPaths.Count == 0)
                         row.SetTitleStatus("ImportTitle_NoCaptions");
                     else
-                        row.ShowSuggestion(new("شرح كتاب الزكاة", "Explanation of the Book of Zakah"), null, channelId);
+                        row.ShowSuggestion(DemoImport.SuggestedTitle(row.Video), null, channelId);
                 }, ct);
             return;
         }
@@ -135,13 +182,39 @@ public sealed partial class BulkImportViewModel
     }
 
     [RelayCommand]
-    private void AcceptAllTitles() => AcceptTitles(ReviewRows, SelectedChannel?.Id);
-
-    internal static void AcceptTitles(IEnumerable<ReviewRow> rows, string? channelId)
+    private void AcceptAllTitles()
     {
+        var accepted = 0;
+        _updatingTitles = true;
+        try
+        {
+            accepted = AcceptTitles(ReviewRows, SelectedChannel?.Id);
+        }
+        finally
+        {
+            _updatingTitles = false;
+        }
+        CountTitles();
+        TitlesAccepted = accepted == 0 ? "" : Loc.Plural("ImportTitle_AcceptedAll", accepted);
+    }
+
+    /// <summary>
+    /// A row the person unticked is not imported, so its suggestion stays open: ticked again, it is offered again.
+    /// </summary>
+    private static bool CanUseTitle(ReviewRow row, string? channelId) =>
+        row.HasTitleSuggestion && row.IsSelected && !row.TitleAccepted && row.TitleChannelId == channelId
+        && row.Video.HasPlaceholderTitle && row.AcceptTitleCommand.CanExecute(null);
+
+    internal static int AcceptTitles(IEnumerable<ReviewRow> rows, string? channelId)
+    {
+        var accepted = 0;
         foreach (var row in rows)
-            if (row.Video.HasPlaceholderTitle && row.TitleChannelId == channelId && row.AcceptTitleCommand.CanExecute(null))
-                row.AcceptTitleCommand.Execute(null);
+        {
+            if (!CanUseTitle(row, channelId)) continue;
+            row.AcceptTitleCommand.Execute(null);
+            accepted++;
+        }
+        return accepted;
     }
 }
 
@@ -151,19 +224,46 @@ public sealed partial class ReviewRow
     internal Func<ReviewRow, Task>? RequestTitleRetry { get; set; }
     internal ExistingPlaceholderTitle? TitleTarget { get; private set; }
     internal string? TitleChannelId { get; private set; }
-    private TitleSuggestion? _acceptedTitle;
+    /// <summary>This row is in the page's count of titles that can be used.</summary>
+    internal bool CountedTitle { get; set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(AcceptTitleCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AcceptTitleCommand), nameof(ToggleTitleCommand))]
     private string _suggestedTitleAr = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(AcceptTitleCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AcceptTitleCommand), nameof(ToggleTitleCommand))]
     private string _suggestedTitleEn = "";
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(AcceptTitleCommand))]
+    [NotifyCanExecuteChangedFor(nameof(AcceptTitleCommand), nameof(ToggleTitleCommand))]
     private bool _hasTitleSuggestion;
+
+    /// <summary>The video is imported under the titles in the two fields, as they read when it is added to the queue.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TitleButtonLabel))]
+    [NotifyCanExecuteChangedFor(nameof(AcceptTitleCommand), nameof(ToggleTitleCommand))]
+    private bool _titleAccepted;
+
+    partial void OnTitleAcceptedChanged(bool value) => HeadingChanged();
+
+    /// <summary>The row is headed by the title the video goes up with.</summary>
+    private void HeadingChanged()
+    {
+        OnPropertyChanged(nameof(Title));
+        OnPropertyChanged(nameof(OtherTitle));
+        OnPropertyChanged(nameof(HasOtherTitle));
+    }
+
+    partial void OnSuggestedTitleArChanged(string value) => TitleEdited();
+    partial void OnSuggestedTitleEnChanged(string value) => TitleEdited();
+
+    /// <summary>An accepted title can still be edited; one that cannot be used says so instead of going up unnoticed.</summary>
+    private void TitleEdited()
+    {
+        HeadingChanged();
+        if (TitleAccepted && HasTitleSuggestion) SetTitleStatus(TitlesUsable ? "ImportTitle_Accepted" : "ImportTitle_Incomplete");
+    }
 
     [ObservableProperty]
     private bool _titleFailed;
@@ -176,7 +276,7 @@ public sealed partial class ReviewRow
     private string _livePlaceholderTitle = "";
 
     public bool HasTitleStatus => TitleStatus.Length > 0;
-    public string AcceptTitleLabel => Loc.Get("ImportTitle_Accept");
+    public string TitleButtonLabel => Loc.Get(TitleAccepted ? "ImportTitle_Undo" : "ImportTitle_Accept");
     public string RetryTitleLabel => Loc.Get("ImportTitle_Retry");
     public string ArabicTitleLabel => Loc.Get("ImportTitle_Arabic");
     public string EnglishTitleLabel => Loc.Get("ImportTitle_English");
@@ -215,33 +315,57 @@ public sealed partial class ReviewRow
             SetTitleStatus("ImportTitle_Failed", failed: true);
             return;
         }
-        if (TitleChannelId != channelId || TitleTarget != target) _acceptedTitle = null;
+        var kept = TitleAccepted && TitleChannelId == channelId && TitleTarget == target && TitlesUsable;
+        if (!kept) TitleAccepted = false;
         TitleChannelId = channelId;
         TitleTarget = target;
         LivePlaceholderTitle = target?.Title ?? "";
         OnPropertyChanged(nameof(HasLivePlaceholderTitle));
-        SuggestedTitleAr = suggestion.Ar;
-        SuggestedTitleEn = suggestion.En;
+        if (!kept)
+        {
+            SuggestedTitleAr = suggestion.Ar;
+            SuggestedTitleEn = suggestion.En;
+        }
         HasTitleSuggestion = true;
-        SetTitleStatus(target is null ? "ImportTitle_Ready" : "ImportTitle_Update");
+        SetTitleStatus(kept ? "ImportTitle_Accepted" : OpenStatus);
+        OnPropertyChanged(nameof(TitleChannelId));
     }
+
+    private string OpenStatus => TitleTarget is null ? "ImportTitle_Ready" : "ImportTitle_Update";
 
     /// <summary>The video as it goes to the queue: the accepted title, and the caption languages chosen here.</summary>
     internal (ScannedVideo Video, ExistingPlaceholderTitle? Target) ForQueue(string channelId)
     {
         var chosen = ChosenLanguages();
         if (TitleChannelId is not null && TitleChannelId != channelId) return (CaptionChoices.Apply(Video, chosen), null);
-        var video = CaptionTitles.Apply(Video, _acceptedTitle);
+        var video = TitleAccepted ? CaptionTitles.Apply(Video, new(SuggestedTitleAr, SuggestedTitleEn)) : Video;
         return (CaptionChoices.Apply(video, chosen), video == Video ? null : TitleTarget);
     }
 
-    private bool CanAcceptTitle() => !LeftReview && HasTitleSuggestion && CaptionTitles.CanAccept(new(SuggestedTitleAr, SuggestedTitleEn));
+    private bool TitlesUsable => CaptionTitles.CanAccept(new(SuggestedTitleAr, SuggestedTitleEn));
+
+    private bool CanAcceptTitle() => !LeftReview && HasTitleSuggestion && !TitleAccepted && TitlesUsable;
 
     [RelayCommand(CanExecute = nameof(CanAcceptTitle))]
     private void AcceptTitle()
     {
-        _acceptedTitle = new(SuggestedTitleAr, SuggestedTitleEn);
+        TitleAccepted = true;
         SetTitleStatus("ImportTitle_Accepted");
+    }
+
+    private bool CanToggleTitle() => CanAcceptTitle() || (!LeftReview && HasTitleSuggestion && TitleAccepted);
+
+    /// <summary>The row's one button: accept the title, and once accepted, go back to the title the video had.</summary>
+    [RelayCommand(CanExecute = nameof(CanToggleTitle))]
+    private void ToggleTitle()
+    {
+        if (!TitleAccepted)
+        {
+            AcceptTitle();
+            return;
+        }
+        TitleAccepted = false;
+        SetTitleStatus(OpenStatus);
     }
 
     [RelayCommand]

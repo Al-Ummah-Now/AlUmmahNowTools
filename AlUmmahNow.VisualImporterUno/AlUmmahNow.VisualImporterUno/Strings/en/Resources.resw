@@ -1714,7 +1714,7 @@ Try again.</value>
     <value>Include folders inside it</value>
   </data>
   <data name="Import_PickChannelFirst.Text" xml:space="preserve">
-    <value>Choose a channel above first.</value>
+    <value>Choose a channel first</value>
   </data>
   <data name="Import_QueueTitle.Text" xml:space="preserve">
     <value>Upload queue</value>
@@ -4170,7 +4170,15 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Nav_Collapse" xml:space="preserve"><value>Collapse navigation</value></data>
   <data name="Nav_Expand" xml:space="preserve"><value>Expand navigation</value></data>
-  <data name="ImportTitle_AcceptAll" xml:space="preserve"><value>Accept all suggestions</value></data>
+  <data name="ImportTitle_AcceptAll_One" xml:space="preserve"><value>Use {0} suggested title</value></data>
+  <data name="ImportTitle_AcceptAll_Other" xml:space="preserve"><value>Use all {0} suggested titles</value></data>
+  <data name="ImportTitle_AcceptedAll_One" xml:space="preserve"><value>{0} title accepted</value></data>
+  <data name="ImportTitle_AcceptedAll_Other" xml:space="preserve"><value>{0} titles accepted</value></data>
+  <data name="ImportTitle_Undo" xml:space="preserve"><value>Don’t use this title</value></data>
+  <data name="ImportTitle_Incomplete" xml:space="preserve"><value>Fill in both titles, each in its own language, to use them.</value></data>
+  <data name="Import_AcceptTitlesNote.Text" xml:space="preserve"><value>These titles come from the captions of videos that have no real title.</value></data>
+  <data name="Import_ReviewSelected" xml:space="preserve"><value>{0} of {1} selected</value></data>
+  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>Go to the upload queue</value></data>
   <data name="ImportTitle_Accept" xml:space="preserve"><value>Accept title</value></data>
   <data name="ImportTitle_Retry" xml:space="preserve"><value>Retry</value></data>
   <data name="ImportTitle_Arabic" xml:space="preserve"><value>Arabic title</value></data>
@@ -4190,6 +4198,7 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportTitle_Accepted" xml:space="preserve"><value>Title accepted for this import.</value></data>
   <data name="ImportLog_title_suggest_updated" xml:space="preserve"><value>Accepted title saved to the uploaded video.</value></data>
   <data name="ImportLog_title_suggest_changed" xml:space="preserve"><value>The uploaded title changed during review. The accepted title was skipped.</value></data>
+  <data name="Import_QueueMore.Text" xml:space="preserve"><value>More</value></data>
   <data name="Import_SelectQueue.Text" xml:space="preserve">
     <value>Select all</value>
   </data>

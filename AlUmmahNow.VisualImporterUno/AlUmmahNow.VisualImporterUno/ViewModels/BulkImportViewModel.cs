@@ -54,7 +54,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         if (_workspace.IsDemo && !DemoImport.Empty && !DemoImport.DubQueueScene)
         {
             ChannelSearch.Show(DemoImport.Channels);
-            SelectedChannel = DemoImport.Channels[0];
+            if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_CHOSEN") != "none") SelectedChannel = DemoImport.Channels[0];
             FolderPath = DemoImport.Folder;
             ShowScan(DemoImport.State is "fixture-review" or "title-suggestions" && DemoImport.Fixture is { } fixture
                 ? FolderScanner.Scan(fixture, true, "en") : DemoImport.Scan());
@@ -314,7 +314,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private string _scanMessage = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasReview), nameof(ShowEmptyReview))]
+    [NotifyPropertyChangedFor(nameof(HasReview), nameof(ShowEmptyReview), nameof(ReviewSelectedText))]
     private int _reviewCount;
 
     public BatchRows<ReviewRow> ReviewRows { get; } = new();
@@ -327,8 +327,27 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private string _reviewSummary = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ReviewSelectedText))]
     [NotifyCanExecuteChangedFor(nameof(AddToQueueCommand))]
     private int _selectedCount;
+
+    /// <summary>"214 of 230 selected", in the bar under the page.</summary>
+    public string ReviewSelectedText => Loc.Format("Import_ReviewSelected", SelectedCount, ReviewCount);
+
+    /// <summary>What was added, in the bar: other videos are still here to choose from.</summary>
+    [ObservableProperty]
+    private string _addStatus = "";
+
+    /// <summary>What was added, in the queue: the page goes there once no video is left to choose.</summary>
+    [ObservableProperty]
+    private string _addedToQueue = "";
+
+    /// <summary>Why nothing was added, or empty.</summary>
+    [ObservableProperty]
+    private string _addError = "";
+
+    /// <summary>Videos were added; the queue on the page already has them.</summary>
+    internal event Action? Added;
 
     [ObservableProperty]
     private string _addButtonText = "";
@@ -412,18 +431,23 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         ReviewCount = ReviewRows.Count;
         CountSelected();
-        ReviewSummary = ReviewRows.Count == 0 ? "" : Loc.Format("Import_DubSummary", Loc.Plural("Import_VideoCount", ReviewRows.Count),
-            Loc.Plural("Import_DubCount", ReviewRows.Sum(r => r.Video.Dubs.Count)), Loc.Bytes(ReviewRows.Sum(r => r.Video.Size)));
+        var (videos, dubs, size) = (Loc.Plural("Import_VideoCount", ReviewRows.Count), ReviewRows.Sum(r => r.Video.Dubs.Count), Loc.Bytes(ReviewRows.Sum(r => r.Video.Size)));
+        ReviewSummary = ReviewRows.Count == 0 ? ""
+            : dubs == 0 ? Loc.Format("Import_FoundSummary", videos, size)
+            : Loc.Format("Import_DubSummary", videos, Loc.Plural("Import_DubCount", dubs), size);
+        CountTitles();
         OnPropertyChanged(nameof(ShowEmptyReview));
     }
 
-    private void ShowScan(ScanResult result)
+    internal void ShowScan(ScanResult result)
     {
         UnfinishedShown = false;
+        AddStatus = AddedToQueue = AddError = TitlesAccepted = "";
         // An active entry already has this file. A finished entry can stay in the queue while the file is added again.
         var queued = _workspace.Queue.Items.Where(i => i.Phase != ItemPhase.Done).Select(i => i.Video.Path).ToHashSet(StringComparer.Ordinal);
         // Languages chosen before a rescan stay chosen for the files still unplaced
         var chosen = ReviewRow.ChosenByPath(ReviewRows);
+        foreach (var row in ReviewRows) row.LeftReview = true;
         ReviewRows.Replace(result.Videos.Where(video => !queued.Contains(video.Path)).Select(video =>
         {
             var row = CreateReviewRow(video);
@@ -446,8 +470,22 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private void ReviewRowChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
-        if (!_updatingSelection && args.PropertyName == nameof(ReviewRow.IsSelected) && sender is ReviewRow row)
-            SetSelectedCount(SelectedCount + (row.IsSelected ? 1 : -1));
+        if (sender is not ReviewRow { LeftReview: false } row) return;
+        switch (args.PropertyName)
+        {
+            case nameof(ReviewRow.IsSelected):
+                if (_updatingSelection) return;
+                SetSelectedCount(SelectedCount + (row.IsSelected ? 1 : -1));
+                break;
+            case nameof(ReviewRow.TitleAccepted):
+                if (!row.TitleAccepted) TitlesAccepted = "";
+                break;
+            case nameof(ReviewRow.HasTitleSuggestion) or nameof(ReviewRow.SuggestedTitleAr) or nameof(ReviewRow.SuggestedTitleEn) or nameof(ReviewRow.TitleChannelId):
+                break;
+            default:
+                return;
+        }
+        if (!_updatingTitles) CountTitle(row);
     }
 
     private void CountSelected() => SetSelectedCount(ReviewRows.Count(row => row.IsSelected));
@@ -477,6 +515,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             _updatingSelection = false;
         }
         SetSelectedCount(selected ? ReviewRows.Count : 0);
+        CountTitles();
     }
 
     private bool CanAdd() => SelectedChannel is not null && SelectedCount > 0 && !IsAdding;
@@ -489,6 +528,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         var chosen = ReviewRows.Where(r => r.IsSelected).ToList();
         var reviewed = chosen.Select(row => row.ForQueue(channel.Id)).ToArray();
         IsAdding = true;
+        AddStatus = AddedToQueue = AddError = "";
         AddToQueueCommand.NotifyCanExecuteChanged();
         try
         {
@@ -508,12 +548,18 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             var added = chosen.ToHashSet();
             foreach (var row in added) row.LeftReview = true;
             ReviewRows.Replace(ReviewRows.Where(row => !added.Contains(row)));
+            TitlesAccepted = "";
             SumReview();
-            ScanMessage = Loc.WithDetail(Loc.Plural("Import_Added", chosen.Count), channel.LocalizedName);
+            // The new files are in the queue on the page before it says so and goes there
+            SyncQueue();
+            var text = Loc.WithDetail(Loc.Plural("Import_Added", chosen.Count), channel.LocalizedName);
+            if (HasReview) AddStatus = text;
+            else AddedToQueue = text;
+            Added?.Invoke();
         }
         catch (Exception ex)
         {
-            ScanMessage = ErrorText(ex);
+            AddError = ErrorText(ex);
         }
         finally
         {
@@ -1480,15 +1526,16 @@ public sealed partial class ReviewRow : ObservableObject
     public string FileName => Video.FileName;
 
     /// <summary>The title in the app's language when the file has one; the other language's under it.</summary>
-    public string Title => BulkImportViewModel.TitleFor(Video.Metadata);
+    public string Title => BulkImportViewModel.TitleFor(Metadata);
 
-    public string OtherTitle => Video.Metadata.Title is var main && main != Title ? main
-        : new[] { Video.Metadata.TitleAr, Video.Metadata.TitleEn }.FirstOrDefault(t => t is { Length: > 0 } && t != Title) ?? "";
+    /// <summary>What the video goes up with: the accepted title's, as long as it is used.</summary>
+    private ImportMetadata Metadata => (TitleAccepted ? CaptionTitles.Apply(Video, new(SuggestedTitleAr, SuggestedTitleEn)) : Video).Metadata;
+
+    public string OtherTitle => Metadata.Title is var main && main != Title ? main
+        : new[] { Metadata.TitleAr, Metadata.TitleEn }.FirstOrDefault(t => t is { Length: > 0 } && t != Title) ?? "";
 
     public bool HasOtherTitle => OtherTitle.Length > 0;
 
-    public string TitleShown => Loc.RightToLeftLine(Title);
-    public string OtherTitleShown => Loc.RightToLeftLine(OtherTitle);
     public string Size => Loc.Bytes(Video.Size);
 
     [ObservableProperty]

@@ -1,3 +1,5 @@
-A thumbnail that doesn’t fit its video no longer marks the video as failed. The video shows as uploaded, with a note about the picture, and videos already in your queue are corrected when you open the app.
+Adding videos no longer needs a long scroll. A bar at the bottom of the Import page always shows how many videos are selected and has the button that adds them. The speech to text and translation choices are now above the list. The queue’s buttons are in the bar too.
 
-Many older YouTube thumbnails have black bars around the picture. The app now removes only the bars before sending, and never changes the file on your computer. To send the ones that were refused before, use Send thumbnails again. No video is uploaded again.
+For videos with no real title, one link now uses every title suggested from their captions. It shows only when there are two or more to use, and says how many. You can edit an accepted title, or stop using it, until you add the video to the queue.
+
+In a narrow window the side menu now opens over the page instead of squeezing it.

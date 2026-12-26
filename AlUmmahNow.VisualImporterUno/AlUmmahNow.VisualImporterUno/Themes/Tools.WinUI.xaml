@@ -57,6 +57,8 @@
             <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FFF7F1E8" />
             <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FFF7F1E8" />
             <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FF0E2B3D" />
+            <!-- A menu has the colour of the card it opens over: its line shows where it ends -->
+            <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#FF8BA3AE" />
             <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FF0E2B3D" />
             <SolidColorBrush x:Key="ContentDialogBackground" Color="#FF0E2B3D" />
             <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="#3D8BA3AE" />
@@ -125,6 +127,7 @@
             <SolidColorBrush x:Key="ButtonForegroundPointerOver" Color="#FF16232B" />
             <SolidColorBrush x:Key="ButtonForegroundPressed" Color="#FF16232B" />
             <SolidColorBrush x:Key="MenuFlyoutPresenterBackground" Color="#FFFFFDF9" />
+            <SolidColorBrush x:Key="MenuFlyoutPresenterBorderBrush" Color="#FF7A7468" />
             <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#FFFFFDF9" />
             <SolidColorBrush x:Key="ContentDialogBackground" Color="#FFFFFDF9" />
             <SolidColorBrush x:Key="ContentDialogBorderBrush" Color="#5C7A7468" />

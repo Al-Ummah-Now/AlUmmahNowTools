@@ -3,6 +3,8 @@
  * The boxes that suggest while one types, in the real app with the system's own keyboard (the owner's report 2026-11-25: the
  * channels found in Import showed and vanished at once). Starts the app's demo mode on a page, types, and fails unless the
  * list stays. Usage: suggest-check.mjs <exe> <page> [pictures dir]; the page NewChannel is the owner box of Import's New channel dialog.
+ * The page ImportBars is another check with the same keyboard: the way through the bars under Import's long list, and their More menu.
+ * ImportTitles is a third one: the link that uses all suggested titles goes once pressed, and the keyboard goes on beside it.
  * The keyboard: SendKeys on Windows, System Events on macOS, xdotool on Linux (run under xvfb-run).
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -13,12 +15,15 @@ import { join } from 'node:path';
 const [exe, page, pictures] = process.argv.slice(2);
 const log = join(mkdtempSync(join(tmpdir(), 'suggest-')), 'log.tsv');
 const dialog = page === 'NewChannel';
+const titles = page === 'ImportTitles';
+const bars = page === 'ImportBars' || titles;
 const server = page === 'Import' || page === 'SocialSources'; // the list comes from the server, with its rows about the search
 const env = {
 	...process.env,
 	TOOLS_DEMO: '1', TOOLS_DEMO_LANG: process.env.CHECK_LANG ?? 'en', TOOLS_DEMO_THEME: process.env.CHECK_THEME ?? 'dark', TOOLS_DEMO_UPDATE: 'none',
 	TOOLS_DEMO_PAGE: dialog ? 'Import' : page, ...(dialog && { TOOLS_DEMO_IMPORT_DIALOG: 'channel', TOOLS_DEMO_IMPORT_CHANNEL: 'filled' }), TOOLS_DEMO_ROLE: 'super_admin', TOOLS_DEMO_IMPORT: 'empty', TOOLS_DEMO_SOCIAL: 'all', TOOLS_DEMO_SCANNER: '1',
 	TOOLS_DEMO_CHANNELS_MS: '1500', TOOLS_DEMO_SUGGEST_LOG: log,
+	...(bars && { TOOLS_DEMO_PAGE: 'Import', TOOLS_DEMO_IMPORT: titles ? 'title-suggestions' : 'review-long', TOOLS_DEMO_IMPORT_LIST: 'top', TOOLS_DEMO_SUGGEST_LOG: '', TOOLS_DEMO_FOCUS_LOG: log, TOOLS_DEMO_FOCUS_SIZE: '480x640' }),
 };
 const app = spawn(exe, [], { env, stdio: 'ignore' });
 let ended = false;
@@ -292,14 +297,107 @@ async function listChecks() {
 		expect('typing opens it again after that', (s) => s.open && s.items > 0 && s.text === WORD);
 	}
 }
+/** What the keyboard is on, by the control's name (a menu's row: by its words). */
+const focus = () => (lines().at(-1) ?? '').split('\t').find((field) => field.startsWith('focus='))?.slice(6) ?? '';
+async function until(what, wanted, ms = 6000) {
+	for (let t = 0; t < ms && focus() !== wanted; t += 50) await wait(50);
+	const ok = focus() === wanted;
+	console.log(`${ok ? 'ok  ' : 'FAIL'} ${page}: ${what} -- on ${focus()}, expected ${wanted}`);
+	if (!ok) problems.push(`${what}: on "${focus()}", expected "${wanted}"`);
+	return ok;
+}
+async function startAt(name) {
+	writeFileSync(`${log}.name`, name);
+	renameSync(`${log}.name`, `${log}.focus`);
+	await until(`the keyboard starts at ${name}`, name);
+}
+/** Tab after Tab, the controls in this order. */
+async function tabs(from, ...order) {
+	await startAt(from);
+	for (const next of order) {
+		KEYS.key('Tab');
+		await until(`Tab from ${from} goes to ${next}`, next);
+		from = next;
+	}
+}
+async function titleChecks() {
+	await startAt('AcceptTitlesLink');
+	KEYS.key('Enter');
+	await until('all suggested titles are used: the keyboard goes on from the start of the row of links', 'SelectAllLink');
+	// It stays there, and was never on a video's tick on the way
+	await wait(1000);
+	await until('it stays there', 'SelectAllLink');
+	const ticks = lines().slice(1).filter((l) => l.includes('focus=CheckBox'));
+	if (ticks.length) problems.push(`the keyboard was on a video's tick: ${ticks.join(' | ')}`);
+	picture('used');
+}
+async function barChecks() {
+	let menu = env.TOOLS_DEMO_LANG === 'ar' ? ['إيقاف الرفع الجديد مؤقتًا', 'إعادة فحص الكل', 'إزالة ما اكتمل', 'تحديد الكل'] : ['Pause new uploads', 'Recheck all', 'Clear finished', 'Select all'];
+	/** Opens the menu with the keyboard and goes down to its last row. */
+	const through = async () => {
+		KEYS.key('Enter');
+		await wait(1000);
+		if (!menu.includes(focus())) KEYS.key('Down');
+		await until('the menu opens on its first row', menu[0]);
+		for (const row of menu.slice(1)) {
+			KEYS.key('Down');
+			await until(`the arrow key goes to ${row}`, row);
+		}
+	};
+	await tabs('GoToQueueLink', 'AddButton');
+	picture('review');
+	await startAt('GoToQueueLink');
+	KEYS.key('Enter');
+	await until('Go to the upload queue: the keyboard is in the bar of the queue', 'QueueMoreButton');
+	picture('queue');
+	await tabs('RetryAllFailedButton', 'PauseAllButton', 'ResumeAllButton');
+	// How many of the others fit depends on the system's font and the language: the menu has the rest, in the same order
+	const extras = ['PauseNewButton', 'RecheckAllButton', 'ClearFinishedButton'];
+	for (let shown = 0; shown <= extras.length; shown++) {
+		const before = focus();
+		KEYS.key('Tab');
+		for (let t = 0; t < 3000 && focus() === before; t += 50) await wait(50);
+		await wait(200);
+		if (focus() !== extras[shown]) {
+			menu = menu.slice(shown);
+			break;
+		}
+	}
+	await until('Tab goes on to the menu with what does not fit', 'QueueMoreButton');
+	await through();
+	picture('more');
+	KEYS.key('Escape');
+	await until('Escape closes the menu, back on its button', 'QueueMoreButton');
+	await through();
+	KEYS.key('Enter');
+	await until('Select all: the keyboard is in the bar of the rows ticked', 'ClearQueueSelectionButton');
+	picture('ticked');
+	await tabs('ClearQueueSelectionButton', 'RetrySelectedButton', 'RemoveSelectedButton');
+	KEYS.key('Escape');
+	await until('Escape unticks the rows: the keyboard is back in the bar of the queue', 'QueueMoreButton');
+	// Its button goes once all are paused
+	await startAt('PauseAllButton');
+	KEYS.key('Enter');
+	await wait(2500);
+	const inBar = ['RetryAllFailedButton', 'PauseAllButton', 'ResumeAllButton', 'ResumeNewButton', ...extras, 'SelectQueueButton', 'QueueMoreButton'].includes(focus());
+	console.log(`${inBar ? 'ok  ' : 'FAIL'} ${page}: Pause all: the keyboard stays in the bar -- on ${focus()}`);
+	if (!inBar) problems.push(`Pause all: the keyboard left the bar, on "${focus()}"`);
+	picture('paused');
+}
 try {
 	for (let i = 0; i < 240 && !ended && !lines().length; i++) await wait(500);
 	if (!lines().length) throw new Error(ended ? 'the app ended' : 'the box was not found');
 	KEYS.top?.();
 	await front();
-	await back();
-	await wait(3000);
-	await (dialog ? ownerBox() : listChecks());
+	if (bars) {
+		// The page has its size and its place in the list by then
+		await wait(6000);
+		await (titles ? titleChecks() : barChecks());
+	} else {
+		await back();
+		await wait(3000);
+		await (dialog ? ownerBox() : listChecks());
+	}
 } catch (e) {
 	problems.push(e.message);
 	console.log(e.stack);
