@@ -435,6 +435,34 @@ public sealed class ImportLinesTests
         WithCulture("ar", () => BulkImportViewModel.LogText(line).Should().Be("إرسال المرئي المرمّز (٧٠٠ ميغابايت) في ملفات عددها ٨، بالشكل الذي يعرضه الخادم"));
     }
 
+    [Theory]
+    [InlineData("en", true, "The thumbnail file has a different shape from the video, so the video’s current picture stays. You can choose one on the video’s page.", "Black bars removed from the thumbnail before sending")]
+    [InlineData("en", false, "The thumbnail file has a different shape from the video, so the video’s current picture stays. You can choose one on the video’s page.", "Black bars removed from the thumbnail before sending")]
+    [InlineData("ar", true, "شكل ملف الصورة المصغرة يختلف عن شكل المرئي، فبقيت صورة المرئي الحالية. يمكنك اختيار صورة من صفحة المرئي.", "أزيلت الأشرطة السوداء من الصورة المصغرة قبل إرسالها")]
+    [InlineData("ar", false, "شكل ملف الصورة المصغرة يختلف عن شكل المرئي، فبقيت صورة المرئي الحالية. يمكنك اختيار صورة من صفحة المرئي.", "أزيلت الأشرطة السوداء من الصورة المصغرة قبل إرسالها")]
+    public void A_picture_of_another_shape_is_a_note_on_an_uploaded_row(string language, bool existing, string note, string cut) => WithCulture(language, () =>
+    {
+        var item = new QueueItem
+        {
+            AlreadyImported = existing,
+            ServerItemId = "item",
+            Video = new ScannedVideo("/v/lesson.mp4", 1, 1, "video/mp4", [], null, "/v/lesson.jpg", null, new ImportMetadata(), []),
+            Steps = [new StepState { Kind = existing ? ImportStepKind.ExistingThumbnail : ImportStepKind.Attach, Status = StepStatus.Done, SidecarOutcome = "other_shape" }],
+        };
+        var row = new QueueRow(item.Id, "lesson.mp4", "Lesson");
+        row.Update(item, null);
+        row.IsDone.Should().BeTrue();
+        (row.IsFailed || row.HasDetail || row.CanRetry).Should().BeFalse();
+        row.Note.Replace('\u00A0', ' ').Should().Be(note);
+        row.ShowProblemNote.Should().BeTrue();
+        row.ShowNote.Should().BeFalse();
+        row.CanResendThumbnail.Should().Be(existing);
+        BulkImportViewModel.Summary([item]).Should().NotContain("stopped");
+        foreach (var outcome in new[] { "other_shape", "refused_shape" })
+            BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UtcNow, LogLevel.Warning, "x", "sidecar_thumbnail_outcome", [outcome])).Should().Be(note);
+        BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UtcNow, LogLevel.Info, "x", "thumbnail_bars_cut")).Should().Be(cut);
+    });
+
     [Fact]
     public void Existing_sidecar_log_lines_show_language_size_and_outcomes_in_English_and_Arabic()
     {

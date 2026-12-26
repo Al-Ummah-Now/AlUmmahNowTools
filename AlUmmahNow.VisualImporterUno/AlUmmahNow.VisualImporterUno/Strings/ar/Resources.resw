@@ -2862,6 +2862,18 @@
   <data name="ImportLog_sidecar_thumbnail_differs" xml:space="preserve">
     <value>بقيت الصورة المصغرة الموجودة، والملف المحلي مختلف</value>
   </data>
+  <data name="ImportLog_sidecar_thumbnail_other_shape" xml:space="preserve">
+    <value>شكل ملف الصورة المصغرة يختلف عن شكل المرئي، فبقيت صورة المرئي الحالية. يمكنك اختيار صورة من صفحة المرئي.</value>
+  </data>
+  <data name="Import_RowResendThumbnail.Text" xml:space="preserve">
+    <value>إعادة إرسال الصورة المصغرة</value>
+  </data>
+  <data name="Import_ResendThumbnails" xml:space="preserve">
+    <value>إعادة إرسال الصور المصغرة ({0})</value>
+  </data>
+  <data name="ImportLog_thumbnail_bars_cut" xml:space="preserve">
+    <value>أزيلت الأشرطة السوداء من الصورة المصغرة قبل إرسالها</value>
+  </data>
   <data name="ImportLog_sidecar_caption_added" xml:space="preserve">
     <value>أضيفت الترجمات ({0}) إلى المرئي الموجود</value>
   </data>

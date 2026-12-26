@@ -290,6 +290,36 @@ public sealed class QueueItem
         && (Phase == ItemPhase.NoVideo || (!AlreadyImported &&
             CurrentStep?.Kind is ImportStepKind.Hash or ImportStepKind.Encode or ImportStepKind.Upload));
 
+    /// <summary>Its picture has another shape than the video and was not used. The video is on the channel all the same.</summary>
+    [JsonIgnore]
+    public bool ThumbnailLeftOut => Steps.Any(s => s.SidecarOutcome is ThumbnailBars.OtherShape or ThumbnailBars.RefusedShape);
+
+    /// <summary>The picture can be sent once more by itself.</summary>
+    [JsonIgnore]
+    public bool CanResendThumbnail => ThumbnailToResend is not null;
+
+    /// <summary>An older app sent it as it was, with its bars.</summary>
+    [JsonIgnore]
+    public bool ThumbnailNotTriedCut => ThumbnailToResend is { SidecarOutcome: ThumbnailBars.RefusedShape };
+
+    [JsonIgnore]
+    internal StepState? ThumbnailToResend => AlreadyImported && ServerItemId is not null && Video.ThumbnailPath is not null
+        ? Steps.FirstOrDefault(s => s is { Kind: ImportStepKind.ExistingThumbnail, Status: StepStatus.Done, SidecarOutcome: ThumbnailBars.OtherShape or ThumbnailBars.RefusedShape })
+        : null;
+
+    /// <summary>
+    /// Saved by an app that called the whole file failed because its picture has another shape: the video is on the channel, so the
+    /// file reads so, and its picture is noted.
+    /// </summary>
+    internal bool NoteRefusedThumbnail()
+    {
+        if (Steps.FirstOrDefault(s => s is { Kind: ImportStepKind.ExistingThumbnail, Status: StepStatus.Failed } && s.LastError?.Contains("thumbnail_shape", StringComparison.Ordinal) == true) is not { } step) return false;
+        step.Status = StepStatus.Done;
+        step.SidecarOutcome = ThumbnailBars.RefusedShape;
+        (step.LastError, step.LastErrorCode, step.ReadError, step.Retryable, step.NextAttemptAt) = (null, null, null, null, null);
+        return true;
+    }
+
     [JsonIgnore] public bool IsFailedRetryCandidate => Phase is ItemPhase.Failed or ItemPhase.RetryWaiting;
 
     /// <summary>The file itself is what is wrong: trying again helps only once there is another one in its place.</summary>
@@ -892,6 +922,33 @@ public sealed class ImportQueue : IDisposable
             Wake();
         }
         return (queued, total - queued);
+    }
+
+    /// <summary>
+    /// Sends pictures that were not used once more, and nothing else of their files: the given ones, or every one an older app sent
+    /// with its bars.
+    /// </summary>
+    public int ResendThumbnails(IReadOnlyCollection<string>? selection)
+    {
+        var queued = 0;
+        lock (_gate)
+        {
+            foreach (var item in selection is null ? _items.Where(i => i.ThumbnailNotTriedCut).ToArray() : selection.Distinct().Select(Find).OfType<QueueItem>().ToArray())
+            {
+                if (_running.ContainsKey(item.Id) || item.ThumbnailToResend is not { } step) continue;
+                step.SidecarOutcome = null;
+                item.Paused = false;
+                Again(item, step);
+                queued++;
+            }
+            if (queued > 0) SaveLocked();
+        }
+        if (queued > 0)
+        {
+            Notify(null);
+            Wake();
+        }
+        return queued;
     }
 
     private bool RetryLocked(QueueItem item)
@@ -1613,6 +1670,11 @@ public sealed class ImportQueue : IDisposable
                 if (item.Paused || step.WaitingOnServer) step.Attempts = Math.Max(0, step.Attempts - 1);
             }
             item.AddMissingSteps();
+            if (item.NoteRefusedThumbnail())
+            {
+                AppendLog(item, LogLevel.Warning, "sidecar_thumbnail_outcome", ThumbnailBars.LeftOutText, ThumbnailBars.RefusedShape);
+                migrate = true;
+            }
             // Older queues also saved these flags for checks that did not get an answer.
             if (probeVersion < VideoProbeVersion) item.VideoChecked = item.VideoProbed = false;
             if (item.CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "no_video" } noVideo)
