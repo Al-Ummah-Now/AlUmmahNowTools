@@ -29,6 +29,12 @@ public sealed partial class ChannelOwnerField : UserControl
     public static FlowDirection ContactFlow(string? contact) =>
         Loc.IsArabic && !(contact?.Contains('@') ?? false) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
 
+    /// <summary>
+    /// What the box holds right now, before the channel is made. Its TextChanged comes a moment later: Create pressed at once
+    /// would pass a name nobody was chosen for, and the channel would be the admin's.
+    /// </summary>
+    internal void TakeTyped() => Picker.Typed = Inner()?.Text ?? Box.Text;
+
     internal void FocusBox() => Box.Focus(FocusState.Keyboard);
 
     /// <summary>Demo frames: a name typed into the box, looked up as if by hand.</summary>

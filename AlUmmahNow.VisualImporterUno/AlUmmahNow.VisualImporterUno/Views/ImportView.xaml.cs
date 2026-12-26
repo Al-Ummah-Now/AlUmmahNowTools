@@ -421,6 +421,7 @@ public sealed partial class ImportView : Page
             namePair.SetErrors(null, null);
             descriptionPair.SetErrors(null, null);
             error.Visibility = Visibility.Collapsed;
+            owner?.TakeTyped();
             var outcome = await ViewModel.CreateChannelAsync(
                 namePair.English,
                 namePair.Arabic,
