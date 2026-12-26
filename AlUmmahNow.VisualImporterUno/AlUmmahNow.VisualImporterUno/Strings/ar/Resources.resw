@@ -2032,7 +2032,7 @@
     <value>الترجمات والملحقات</value>
   </data>
   <data name="Channel_Searching" xml:space="preserve">
-    <value>جارٍ التحقق من التحديثات…</value>
+    <value>جارٍ البحث…</value>
   </data>
   <data name="Import_ChannelNone" xml:space="preserve">
     <value>لا توجد قناة مطابقة.</value>
@@ -2330,6 +2330,87 @@
   </data>
   <data name="Localized_ErrorFailed" xml:space="preserve">
     <value>تعذّرت الترجمة، حاول مجددًا.</value>
+  </data>
+  <data name="Import_OwnerLabel.Text" xml:space="preserve">
+    <value>المالك</value>
+  </data>
+  <data name="Import_OwnerWill" xml:space="preserve">
+    <value>مالك هذه القناة عند إنشائها</value>
+  </data>
+  <data name="Import_OwnerWillText.Text" xml:space="preserve">
+    <value>مالك هذه القناة عند إنشائها</value>
+  </data>
+  <data name="Import_OwnerYou" xml:space="preserve">
+    <value>أنت</value>
+  </data>
+  <data name="Import_OwnerSelf.Text" xml:space="preserve">
+    <value>اجعلني المالك</value>
+  </data>
+  <data name="Import_OwnerBox.PlaceholderText" xml:space="preserve">
+    <value>مالك آخر: الاسم أو المعرّف أو البريد</value>
+  </data>
+  <data name="Import_OwnerSearchName" xml:space="preserve">
+    <value>ابحث عن مالك آخر بالاسم أو المعرّف أو البريد الإلكتروني</value>
+  </data>
+  <data name="Import_OwnerInvited" xml:space="preserve">
+    <value>مدعو، لم يسجّل الدخول بعد</value>
+  </data>
+  <data name="Import_OwnerInvitedText.Text" xml:space="preserve">
+    <value>مدعو، لم يسجّل الدخول بعد</value>
+  </data>
+  <data name="Import_OwnerInvitedTip.Content" xml:space="preserve">
+    <value>يمكنه امتلاك قناة من الآن، ويراها عند تسجيل الدخول.</value>
+  </data>
+  <data name="Import_OwnerBanned" xml:space="preserve">
+    <value>محظور</value>
+  </data>
+  <data name="Import_OwnerNoEmail" xml:space="preserve">
+    <value>لا بريد إلكتروني</value>
+  </data>
+  <data name="Import_OwnerNoName" xml:space="preserve">
+    <value>بلا اسم</value>
+  </data>
+  <data name="Import_OwnerTypeMore" xml:space="preserve">
+    <value>اكتب حرفين على الأقل.</value>
+  </data>
+  <data name="Import_OwnerNone" xml:space="preserve">
+    <value>لا أحد بهذا الاسم أو المعرّف أو البريد.</value>
+  </data>
+  <data name="Import_OwnerNotChosen" xml:space="preserve">
+    <value>اختر شخصًا من القائمة، أو أفرغ مربع البحث.</value>
+  </data>
+  <data name="Import_OwnerGone" xml:space="preserve">
+    <value>لم يعد لهذا الشخص حساب هنا. اختر غيره.</value>
+  </data>
+  <data name="Import_OwnerForbidden" xml:space="preserve">
+    <value>لا يتيح حسابك إنشاء قناة لشخص آخر.</value>
+  </data>
+  <data name="Import_OwnerSearchForbidden" xml:space="preserve">
+    <value>لا يتيح حسابك البحث عن الأشخاص.</value>
+  </data>
+  <data name="Import_OwnerOffline" xml:space="preserve">
+    <value>تعذّر الوصول إلى الخادم. تحقق من اتصالك وابحث مجددًا.</value>
+  </data>
+  <data name="Import_OwnerSearchFailed" xml:space="preserve">
+    <value>لم ينجح البحث. حاول مجددًا.</value>
+  </data>
+  <data name="Import_NewChannelBodyOwner" xml:space="preserve">
+    <value>اختر مالك القناة. يمكنك تسليمها لشخص آخر لاحقًا من إدارة المرئيات.</value>
+  </data>
+  <data name="Import_NewChannelNameUsedSelf" xml:space="preserve">
+    <value>لديك قناة بهذا الاسم.</value>
+  </data>
+  <data name="Import_NewChannelNameUsedOther" xml:space="preserve">
+    <value>لدى المالك قناة بهذا الاسم.</value>
+  </data>
+  <data name="Import_ChannelMadeSelf" xml:space="preserve">
+    <value>أُنشئت القناة، وأنت مالكها.</value>
+  </data>
+  <data name="Import_ChannelMadeOther" xml:space="preserve">
+    <value>أُنشئت القناة، ومالكها:</value>
+  </data>
+  <data name="Import_ChannelMadeInvited" xml:space="preserve">
+    <value>يراها عند تسجيل الدخول.</value>
   </data>
   <data name="Import_NewChannelTaken" xml:space="preserve">
     <value>هذا المعرّف مستخدم. اختر غيره.</value>

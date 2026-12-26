@@ -453,12 +453,26 @@ public partial class ImportApiClient
         return result?["items"]?.Deserialize<List<ImportChannel>>(Json) ?? new List<ImportChannel>();
     }
 
+    /// <summary>
+    /// Users matching a name, email or @handle (theirs or one of their channels'), best first, invited ones included. Nothing is
+    /// asked for less than <see cref="ChannelOwner.MinSearchLength"/> characters.
+    /// </summary>
+    public virtual async Task<IReadOnlyList<ChannelOwner>> SearchUsersAsync(string? query, CancellationToken ct = default)
+    {
+        var term = ChannelOwner.SearchTerm(query);
+        if (term.Length < ChannelOwner.MinSearchLength) return [];
+        var result = await SendAsync(HttpMethod.Get, "/api/content/users/search?q=" + Uri.EscapeDataString(term), null, ct).ConfigureAwait(false);
+        return result?["items"]?.Deserialize<List<ChannelOwner>>(Json) ?? throw Unreadable();
+    }
+
+    /// <param name="ownerId">The user who will own the channel; null: the signed-in admin</param>
     public virtual async Task<ImportChannel> CreateChannelAsync(
         string nameEn,
         string nameAr,
         string? handle,
         string? descriptionEn,
         string? descriptionAr,
+        string? ownerId = null,
         CancellationToken ct = default)
     {
         var enName = nameEn.Trim();
@@ -478,6 +492,7 @@ public partial class ImportApiClient
         {
             body["descriptionLocalized"] = new Dictionary<string, string> { ["en"] = enDesc, ["ar"] = arDesc };
         }
+        if (ownerId is not null) body["ownerId"] = ownerId;
         var result = await SendAsync(HttpMethod.Post, "/api/admin/import/channels", body, ct).ConfigureAwait(false);
         return result?["channel"]?.Deserialize<ImportChannel>(Json) ?? throw Unreadable();
     }

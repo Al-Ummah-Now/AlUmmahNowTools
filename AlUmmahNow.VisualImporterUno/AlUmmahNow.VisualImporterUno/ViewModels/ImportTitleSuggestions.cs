@@ -14,7 +14,11 @@ public sealed partial class BulkImportViewModel
 
     public string AcceptAllTitlesLabel => Loc.Get("ImportTitle_AcceptAll");
 
-    partial void OnSelectedChannelChanged(ImportChannel? value) => StartTitleSuggestions();
+    partial void OnSelectedChannelChanged(ImportChannel? value)
+    {
+        ChannelMade = "";
+        StartTitleSuggestions();
+    }
 
     private void StopTitleSuggestions()
     {

@@ -2,7 +2,7 @@
 /**
  * The boxes that suggest while one types, in the real app with the system's own keyboard (the owner's report 2026-11-25: the
  * channels found in Import showed and vanished at once). Starts the app's demo mode on a page, types, and fails unless the
- * list stays. Usage: suggest-check.mjs <exe> <page> [pictures dir]
+ * list stays. Usage: suggest-check.mjs <exe> <page> [pictures dir]; the page NewChannel is the owner box of Import's New channel dialog.
  * The keyboard: SendKeys on Windows, System Events on macOS, xdotool on Linux (run under xvfb-run).
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -12,11 +12,12 @@ import { join } from 'node:path';
 
 const [exe, page, pictures] = process.argv.slice(2);
 const log = join(mkdtempSync(join(tmpdir(), 'suggest-')), 'log.tsv');
+const dialog = page === 'NewChannel';
 const server = page === 'Import' || page === 'SocialSources'; // the list comes from the server, with its rows about the search
 const env = {
 	...process.env,
 	TOOLS_DEMO: '1', TOOLS_DEMO_LANG: process.env.CHECK_LANG ?? 'en', TOOLS_DEMO_THEME: process.env.CHECK_THEME ?? 'dark', TOOLS_DEMO_UPDATE: 'none',
-	TOOLS_DEMO_PAGE: page, TOOLS_DEMO_ROLE: 'super_admin', TOOLS_DEMO_IMPORT: 'empty', TOOLS_DEMO_SOCIAL: 'all', TOOLS_DEMO_SCANNER: '1',
+	TOOLS_DEMO_PAGE: dialog ? 'Import' : page, ...(dialog && { TOOLS_DEMO_IMPORT_DIALOG: 'channel', TOOLS_DEMO_IMPORT_CHANNEL: 'filled' }), TOOLS_DEMO_ROLE: 'super_admin', TOOLS_DEMO_IMPORT: 'empty', TOOLS_DEMO_SOCIAL: 'all', TOOLS_DEMO_SCANNER: '1',
 	TOOLS_DEMO_CHANNELS_MS: '1500', TOOLS_DEMO_SUGGEST_LOG: log,
 };
 const app = spawn(exe, [], { env, stdio: 'ignore' });
@@ -26,9 +27,9 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
 const state = () => {
-	const [ms, open, items, focus, text, first, row, under, chosen] = (lines().at(-1) ?? '').split('\t');
+	const [ms, open, items, focus, text, first, row, under, chosen, shown] = (lines().at(-1) ?? '').split('\t');
 	const of = (field) => (field ?? '').split('=').slice(1).join('=');
-	return { ms: Number(ms), open: of(open) === '1', items: Number(of(items) || 0), focus: of(focus), text: of(text), first: of(first), row: of(row), under: of(under), chosen: of(chosen) };
+	return { ms: Number(ms), open: of(open) === '1', items: Number(of(items) || 0), focus: of(focus), text: of(text), first: of(first), row: of(row), under: of(under), chosen: of(chosen), dialog: of(shown) === '1' };
 };
 
 function run(command, args, timeout = 30_000) {
@@ -122,13 +123,34 @@ async function back() {
 	throw new Error(`the app did not focus the suggestion textbox: ${JSON.stringify(state())}`);
 }
 const [SOME, NONE] = ['se', 'zz'];
-try {
-	for (let i = 0; i < 240 && !ended && !lines().length; i++) await wait(500);
-	if (!lines().length) throw new Error(ended ? 'the app ended' : 'the box was not found');
-	KEYS.top?.();
-	await front();
-	await back();
-	await wait(3000);
+/** Enter and Escape in the owner box are its list's: neither makes the channel nor closes the dialog with it. */
+async function ownerBox() {
+	expect('moving to the empty box offers the admin', (s) => s.dialog && s.open && s.items === 1);
+	KEYS.text('sal');
+	await wait(3500);
+	picture('found');
+	expect('what is typed is found, and the list stays', (s) => s.dialog && s.open && s.items === 2 && s.text === 'sal');
+	KEYS.key('Escape');
+	await wait(1500);
+	expect('Escape closes the list, not the dialog', (s) => s.dialog && !s.open && s.text === 'sal' && !s.chosen);
+	KEYS.key('Backspace');
+	await wait(3500);
+	expect('typing opens it again', (s) => s.dialog && s.open && s.items === 2);
+	KEYS.key('Down');
+	await wait(700);
+	expect('the arrow key chooses nothing', (s) => s.dialog && s.open && !s.chosen);
+	KEYS.key('Enter');
+	await wait(2000);
+	picture('chosen');
+	expect('Enter chooses the person and makes no channel', (s) => s.dialog && !s.open && s.chosen === 'usr_0000000000000000000000000000a001');
+	KEYS.key('Enter');
+	await wait(2000);
+	expect('Enter once more makes no channel either', (s) => s.dialog && s.chosen === 'usr_0000000000000000000000000000a001');
+	KEYS.key('Escape');
+	await wait(2000);
+	expect('Escape without a list closes the dialog', (s) => !s.dialog);
+}
+async function listChecks() {
 	if (server) expect('moving to the empty box lists the first channels, and they stay', (s) => s.open && s.items > 1);
 	KEYS.text(SOME);
 	await wait(400);
@@ -262,6 +284,15 @@ try {
 		await wait(1500);
 		expect('typing opens it again after that', (s) => s.open && s.items > 0 && s.text === WORD);
 	}
+}
+try {
+	for (let i = 0; i < 240 && !ended && !lines().length; i++) await wait(500);
+	if (!lines().length) throw new Error(ended ? 'the app ended' : 'the box was not found');
+	KEYS.top?.();
+	await front();
+	await back();
+	await wait(3000);
+	await (dialog ? ownerBox() : listChecks());
 } catch (e) {
 	problems.push(e.message);
 	console.log(e.stack);

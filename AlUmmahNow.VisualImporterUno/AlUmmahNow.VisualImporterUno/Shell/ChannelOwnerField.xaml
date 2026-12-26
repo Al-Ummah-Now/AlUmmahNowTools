@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AlUmmahNow.VisualImporterUno.Shell.ChannelOwnerField"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:AlUmmahNow.VisualImporterUno.ViewModels"
+    xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell"
+    xmlns:converters="using:AlUmmahNow.VisualImporterUno.Converters">
+
+    <UserControl.Resources>
+        <converters:StringToVisibilityConverter x:Key="StringToVisibility" />
+    </UserControl.Resources>
+
+    <StackPanel Spacing="8">
+        <TextBlock x:Uid="Import_OwnerLabel" Text="Owner" Style="{StaticResource ToolsLabel}" />
+
+        <!-- Who will own the channel, so it is never in doubt before it is made -->
+        <Border Style="{StaticResource ToolsInsetCard}">
+            <Grid ColumnSpacing="12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <PersonPicture Width="40" Height="40" DisplayName="{x:Bind Picker.Initials, Mode=OneWay}" ProfilePicture="{x:Bind Picker.Picture, Mode=OneWay}"
+                               AutomationProperties.AccessibilityView="Raw" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                    <!-- Speaks for the whole card -->
+                    <TextBlock x:Name="Will" x:Uid="Import_OwnerWillText" Text="Will own this channel" AutomationProperties.LiveSetting="Polite" Style="{StaticResource ToolsMuted}" />
+                    <TextBlock Text="{x:Bind Picker.Name, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" FontWeight="SemiBold" AutomationProperties.AccessibilityView="Raw" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                    <TextBlock Text="{x:Bind Picker.Contact, Mode=OneWay}" Style="{StaticResource ToolsMuted}" FlowDirection="{x:Bind shell:ChannelOwnerField.ContactFlow(Picker.Contact), Mode=OneWay}" HorizontalAlignment="Left" AutomationProperties.AccessibilityView="Raw"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="{x:Bind Picker.Contact, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    <Border Style="{StaticResource ToolsPill}" BorderBrush="{ThemeResource FanousDividerBrush}" Margin="0,4,0,0" Visibility="{x:Bind Picker.AwaitsSignIn, Mode=OneWay}">
+                        <ToolTipService.ToolTip>
+                            <ToolTip x:Uid="Import_OwnerInvitedTip" Content="The channel is theirs already. They see it once they sign in." />
+                        </ToolTipService.ToolTip>
+                        <TextBlock x:Uid="Import_OwnerInvitedText" Text="Invited, not signed in yet" AutomationProperties.AccessibilityView="Raw" Style="{StaticResource ToolsMuted}" />
+                    </Border>
+                </StackPanel>
+                <Button x:Name="SelfButton" Grid.Column="2" Style="{StaticResource ToolsSecondaryButton}" Click="Self_Click" VerticalAlignment="Center" Visibility="{x:Bind Picker.IsOther, Mode=OneWay}">
+                    <TextBlock x:Uid="Import_OwnerSelf" Text="Make me the owner" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <AutoSuggestBox x:Name="Box" x:Uid="Import_OwnerBox" PlaceholderText="Another owner: name, @handle or email"
+                        ItemsSource="{x:Bind Picker.Search.Rows, Mode=OneWay}" TextChanged="Box_TextChanged" QueryIcon="Find">
+            <AutoSuggestBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:OwnerSuggestion">
+                    <Grid Padding="0,6" ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <PersonPicture Width="32" Height="32" DisplayName="{x:Bind Title}" ProfilePicture="{x:Bind Picture}" Visibility="{x:Bind PersonShown}" AutomationProperties.AccessibilityView="Raw" />
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource ToolsMuted}" FlowDirection="{x:Bind shell:ChannelOwnerField.ContactFlow(Detail)}" HorizontalAlignment="Left" Visibility="{x:Bind DetailShown}" />
+                        </StackPanel>
+                        <Border Grid.Column="2" Style="{StaticResource ToolsPill}" BorderBrush="{ThemeResource FanousDividerBrush}" Visibility="{x:Bind MarkShown}">
+                            <TextBlock Text="{x:Bind Mark}" Style="{StaticResource ToolsMuted}" />
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </AutoSuggestBox.ItemTemplate>
+        </AutoSuggestBox>
+        <shell:LinesText x:Name="ErrorLines" Text="{x:Bind Picker.Error, Mode=OneWay}" InPopup="True" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
+                         AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind Picker.Error, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+    </StackPanel>
+</UserControl>

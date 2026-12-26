@@ -21,7 +21,8 @@ public sealed class ImportWorkspace : IDisposable
     private static readonly Queue<(string Kind, Exception Error)> ScannerFailures = new();
     private volatile bool _disposed;
 
-    internal ImportWorkspace(ShellState shell, ImportQueue? queue = null)
+    /// <param name="server">Tests: admin-api</param>
+    internal ImportWorkspace(ShellState shell, ImportQueue? queue = null, HttpMessageHandler? server = null)
     {
         Environment = shell.Session.Environment;
         IsDemo = shell.Demo is not null;
@@ -34,7 +35,7 @@ public sealed class ImportWorkspace : IDisposable
         Func<bool> isActive = () => !_disposed && ReferenceEquals(ShellState.Current.Session, session);
         Func<CancellationToken, Task<string?>> token = ct =>
             isActive() ? session.AccessTokenAsync(ct) : Task.FromResult<string?>(null);
-        HttpMessageHandler? adminHandler = IsDemo ? new DemoImportServer() : null;
+        var adminHandler = server ?? (IsDemo ? new DemoImportServer() : null);
         // The server's error messages come in the app's language (admin-api's error envelope reads X-App-Locale)
         Api = CreateApiClient(Environment, session, isActive, adminHandler, () => shell.Preferences.Language);
         // A YouTube source's Takeout files go up through the record's own upload (wiki TOOLS-ADMIN TA-9/TA-13)
@@ -853,6 +854,16 @@ internal sealed class DemoImportServer : HttpMessageHandler
                 var locJson = c.NameLocalized is null ? "" : ",\"nameLocalized\":" + System.Text.Json.JsonSerializer.Serialize(c.NameLocalized);
                 return $"{{\"id\":\"{c.Id}\",\"name\":\"{c.Name}\",\"handle\":\"{c.Handle}\",\"ownerEmail\":\"{c.OwnerEmail}\"{locJson}}}";
             })) + "],\"total\":3,\"page\":1,\"pageSize\":20,\"indexComplete\":true}}";
+        }
+        else if (path == "/api/content/users/search")
+        {
+            if (DemoOwners.SearchFailure() is { } failed) return failed;
+            if (int.TryParse(Environment.GetEnvironmentVariable("TOOLS_DEMO_CHANNELS_MS"), out var wait)) await Task.Delay(wait, cancellationToken);
+            body = DemoOwners.Found(System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query)["q"] ?? "");
+        }
+        else if (path == "/api/admin/import/channels" && DemoOwners.CreateFailure() is { } refused)
+        {
+            return refused;
         }
         else if (path == "/api/admin/import/channels")
         {

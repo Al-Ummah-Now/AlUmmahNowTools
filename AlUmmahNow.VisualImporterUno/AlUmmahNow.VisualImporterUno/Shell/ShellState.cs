@@ -349,7 +349,8 @@ public sealed class ShellDemo
             // TOOLS_DEMO_ROLE=super_admin: the account also manages social sources (TA-13)
             var superAdmin = Environment.GetEnvironmentVariable("TOOLS_DEMO_ROLE") == "super_admin";
             var me = "{\"success\":true,\"result\":{\"userId\":\"usr_demo\",\"email\":\"mariam.haddad@mail.alummahnow.net\",\"roles\":[\"" + (superAdmin ? "super_admin" : "admin") +
-                "\"],\"permissions\":[\"imports:manage\"" + (superAdmin ? ",\"import_sources:manage\"" : "") + "]}}";
+                "\"],\"permissions\":[\"imports:manage\"" + (superAdmin ? ",\"import_sources:manage\"" : "") +
+                "],\"contentPermissions\":[\"channels:manage\",\"users:manage\"" + (superAdmin ? ",\"channels:transfer\"" : "") + "]}}";
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(me, Encoding.UTF8, "application/json") };
         }
     }
