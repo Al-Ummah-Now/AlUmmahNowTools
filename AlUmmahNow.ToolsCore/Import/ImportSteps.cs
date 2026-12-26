@@ -520,10 +520,12 @@ public sealed class AttachStep : IImportStep
     public const long MaxThumbnailBytes = 6L * 1024 * 1024;
     private readonly ImportApiClient _api;
     private readonly SourceAccess _source;
+    private readonly IMediaTools? _media;
 
-    public AttachStep(ImportApiClient api, SourceAccess? source = null)
+    public AttachStep(ImportApiClient api, SourceAccess? source = null, IMediaTools? media = null)
     {
         _api = api;
+        _media = media;
         _source = source ?? SourceAccess.Default;
     }
 
@@ -541,7 +543,7 @@ public sealed class AttachStep : IImportStep
             var batch = batches[index];
             var key = string.Join(",", batch.Select(c => c.Language));
             if (item.AttachJobs.ContainsKey(key)) { sent = true; continue; }
-            var payload = await BuildAsync(item.Video with { Captions = batch }, _source, context, ct, includeOtherParts: index == 0).ConfigureAwait(false);
+            var payload = await BuildAsync(item.Video with { Captions = batch }, _source, context, ct, includeOtherParts: index == 0, _media, item.Steps.FirstOrDefault(s => s.Kind == Kind)).ConfigureAwait(false);
             if (payload.IsEmpty) continue;
             var jobId = await _api.AttachSidecarsAsync(item.ServerItemId, payload, ct).ConfigureAwait(false);
             item.AttachJobId = jobId;
@@ -569,7 +571,7 @@ public sealed class AttachStep : IImportStep
     /// What can be sent: a part that cannot be read is left out with a line in the log. A share that dropped fails the step
     /// instead, so nothing is left out because of it.
     /// </summary>
-    internal static async Task<SidecarPayload> BuildAsync(ScannedVideo video, SourceAccess source, IStepContext context, CancellationToken ct, bool includeOtherParts = true)
+    internal static async Task<SidecarPayload> BuildAsync(ScannedVideo video, SourceAccess source, IStepContext context, CancellationToken ct, bool includeOtherParts = true, IMediaTools? media = null, StepState? step = null)
     {
         var captions = new List<CaptionSidecar>();
         foreach (var caption in video.Captions)
@@ -608,7 +610,9 @@ public sealed class AttachStep : IImportStep
                 else
                 {
                     var bytes = await source.ReadAllBytesAsync(video.ThumbnailPath, context, ct).ConfigureAwait(false);
-                    thumbnail = new ThumbnailSidecar(Convert.ToBase64String(bytes), FolderScanner.ImageTypes[Path.GetExtension(name)]);
+                    var size = await ThumbnailBars.VideoSizeAsync(video, media, source, context, ct).ConfigureAwait(false);
+                    thumbnail = ThumbnailBars.Fit(bytes, FolderScanner.ImageTypes[Path.GetExtension(name)], size, context);
+                    if (thumbnail is null) ThumbnailBars.LeftOut(step, context);
                 }
             }
             catch (Exception ex) when (LeftOut(ex))

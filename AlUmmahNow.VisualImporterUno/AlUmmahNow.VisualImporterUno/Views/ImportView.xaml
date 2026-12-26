@@ -402,6 +402,8 @@
                                     <TextBlock x:Name="RecheckAllText" x:Uid="Import_RecheckAll" Text="Recheck all" />
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="ResendThumbnailsButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ResendThumbnailsCommand}"
+                                    Visibility="{x:Bind ViewModel.HasThumbnailsToResend, Mode=OneWay}" Content="{x:Bind ViewModel.ResendThumbnailsText, Mode=OneWay}" />
                             <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ClearFinishedCommand}" Visibility="{x:Bind ViewModel.HasFinished, Mode=OneWay}">
                                 <TextBlock x:Uid="Import_ClearFinished" Text="Clear finished" />
                             </Button>
@@ -461,6 +463,9 @@
                                                 </HyperlinkButton>
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Retry_Click" Visibility="{x:Bind CanRetry, Mode=OneWay}">
                                                     <TextBlock x:Uid="Import_RowRetry" Text="Try again now" />
+                                                </HyperlinkButton>
+                                                <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="ResendThumbnail_Click" Visibility="{x:Bind CanResendThumbnail, Mode=OneWay}">
+                                                    <TextBlock x:Uid="Import_RowResendThumbnail" Text="Send thumbnail again" />
                                                 </HyperlinkButton>
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="LeaveToServer_Click" Visibility="{x:Bind CanLeaveToServer, Mode=OneWay}">
                                                     <TextBlock x:Uid="Import_RowServerEncodes" Text="Let the server encode" />

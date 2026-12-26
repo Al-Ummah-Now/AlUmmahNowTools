@@ -672,6 +672,15 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task RetrySelectedAsync() => CanRetrySelected ? SubmitRetriesAsync(_selectedQueueIds.ToArray()) : Task.CompletedTask;
 
+    public bool HasThumbnailsToResend => _queueTotals.Thumbnails > 0;
+    public string ResendThumbnailsText => Loc.Format("Import_ResendThumbnails", _queueTotals.Thumbnails);
+
+    /// <summary>Only the pictures an older app sent with their bars; nothing else of their files is sent again.</summary>
+    [RelayCommand]
+    private Task ResendThumbnailsAsync() => Task.Run(() => _workspace.Queue.ResendThumbnails(null));
+
+    public void ResendThumbnail(QueueRow row) => _workspace.Queue.ResendThumbnails([row.Id]);
+
     [RelayCommand]
     private Task RetryAllFailedAsync() => CanRetryAllFailed ? SubmitRetriesAsync(null) : Task.CompletedTask;
 
@@ -823,6 +832,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(CanRetrySelected));
         OnPropertyChanged(nameof(CanRetryAllFailed));
         OnPropertyChanged(nameof(RetryAllFailedText));
+        OnPropertyChanged(nameof(HasThumbnailsToResend));
+        OnPropertyChanged(nameof(ResendThumbnailsText));
         if (QueueCount == 0) BulkRetryStatus = "";
         if (_queueTotals.Count(ItemPhase.Done) + _queueTotals.Count(ItemPhase.NoVideo) == QueueCount) EncodeChanged = "";
         OnPropertyChanged(nameof(ShowEmptyReview));
@@ -849,9 +860,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         return totals.Summary();
     }
 
-    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed)
+    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed, bool Thumbnail)
     {
-        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate);
+        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate, item.ThumbnailNotTriedCut);
     }
 
     private sealed class QueueTotals
@@ -861,6 +872,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         public int Pausable { get; private set; }
         public int RetryableFailures { get; private set; }
         public int BlockedFailures { get; private set; }
+        /// <summary>Pictures an older app sent with their bars</summary>
+        public int Thumbnails { get; private set; }
         public int Count(ItemPhase phase) => _phases[(int)phase];
 
         public void Add(QueueStatus status, int direction)
@@ -870,12 +883,13 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             if (status.Pausable) Pausable += direction;
             if (status is { Failed: true, Retryable: true }) RetryableFailures += direction;
             if (status is { Failed: true, Retryable: false }) BlockedFailures += direction;
+            if (status.Thumbnail) Thumbnails += direction;
         }
 
         public void Clear()
         {
             Array.Clear(_phases);
-            _existing = Pausable = RetryableFailures = BlockedFailures = 0;
+            _existing = Pausable = RetryableFailures = BlockedFailures = Thumbnails = 0;
         }
 
         public string Summary()
@@ -999,7 +1013,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "title_suggest_updated" or "title_suggest_changed" => Loc.Get("ImportLog_" + line.Code),
             "added" or "sha" or "upload_opened" or "upload_reopened" or "uploaded" or "already_imported" => Loc.WithDetail(Loc.Get("ImportLog_" + line.Code), Arg(0)),
             "upload_restarted" => Loc.RightToLeftLine(Loc.Get("ImportLog_upload_restarted")),
-            "paused" or "resumed" or "finished" or "session_ended" or "upload_not_taken" or "video_replaced" or "video_unchecked" or "video_undecided" or "no_video" or "no_video_found" => Loc.Get("ImportLog_" + line.Code),
+            "paused" or "resumed" or "finished" or "session_ended" or "upload_not_taken" or "thumbnail_bars_cut" or "video_replaced" or "video_unchecked" or "video_undecided" or "no_video" or "no_video_found" => Loc.Get("ImportLog_" + line.Code),
             "report_failed" => Loc.WithDetail(Loc.Get("ImportLog_report_failed"), ErrorText(Arg(0), Arg(1))),
             "retry" or "started" or "stopped" or "done" or "skipped" => StepLogLine("ImportLog_" + line.Code, Arg(0)),
             "attempt" => StepLogLine("ImportLog_attempt", Arg(0), Num(1)),
@@ -1070,7 +1084,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     private static string SidecarThumbnailOutcomeText(string outcome)
     {
-        var key = "ImportLog_sidecar_thumbnail_" + outcome;
+        var key = "ImportLog_sidecar_thumbnail_" + (outcome == "refused_shape" ? "other_shape" : outcome);
         var text = Loc.Get(key);
         return text == key ? outcome : text;
     }
@@ -1692,6 +1706,7 @@ public sealed partial class QueueRow : ObservableObject
     [ObservableProperty] private bool _canResume;
     [ObservableProperty] private bool _canRecheck;
     [ObservableProperty] private bool _canRetry;
+    [ObservableProperty] private bool _canResendThumbnail;
     [ObservableProperty] private bool _canLeaveToServer;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RemoveLast))]
@@ -1862,13 +1877,16 @@ public sealed partial class QueueRow : ObservableObject
             ShowTranscriptNote = false;
             return;
         }
+        CanResendThumbnail = item.CanResendThumbnail;
+        var otherShape = item.ThumbnailLeftOut ? Loc.Get("ImportLog_sidecar_thumbnail_other_shape") : "";
         if (item.AlreadyImported)
         {
             var notes = item.Steps.Where(s => s.CaptionLanguage is not null && s.SidecarOutcome is "differs" or "pending")
                 .Select(s => BulkImportViewModel.ExistingCaptionNote(s.CaptionLanguage!, s.SidecarOutcome!));
-            Note = Loc.KeepLastWords(string.Join("\n", notes));
-            ShowNote = Note.Length > 0;
-            ShowProblemNote = false;
+            if (otherShape.Length > 0) notes = notes.Prepend(otherShape);
+            Note = string.Join("\n", notes.Select(Loc.KeepLastWords));
+            ShowProblemNote = otherShape.Length > 0;
+            ShowNote = Note.Length > 0 && !ShowProblemNote;
             TranscriptNote = "";
             ShowTranscriptNote = false;
             return;
@@ -1879,11 +1897,11 @@ public sealed partial class QueueRow : ObservableObject
         var encoding = verdict.Length > 0 ? Loc.KeepLastWords(verdict) : item.ServerEncodes && phase != ItemPhase.Done ? Loc.Get("ImportRow_ServerEncodes") : "";
         // and a transcript made here says it is with the server, on a line of its own (TA-13)
         var transcript = item.Transcript is { Sent: true } t ? Loc.Format("ImportRow_TranscriptSent", BulkImportViewModel.LanguageName(t.Language)) : "";
-        Note = encoding;
+        Note = otherShape.Length == 0 ? encoding : encoding.Length == 0 ? Loc.KeepLastWords(otherShape) : encoding + "\n" + Loc.KeepLastWords(otherShape);
         TranscriptNote = transcript;
         ShowTranscriptNote = transcript.Length > 0;
         // Encoded again, stopped or not processed: worth a second look, in the accent colour
-        var problem = verdict.Length > 0 && item.Verdict is not { Used: true };
+        var problem = otherShape.Length > 0 || (verdict.Length > 0 && item.Verdict is not { Used: true });
         ShowProblemNote = Note.Length > 0 && problem;
         ShowNote = Note.Length > 0 && !problem;
     }

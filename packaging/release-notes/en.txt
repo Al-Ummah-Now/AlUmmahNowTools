@@ -1,1 +1,3 @@
-Titles and descriptions beside a video now go into the language they are written in. An Arabic title from a downloaded video's file or your sheet fills the Arabic title, not the English one. If no other file has a description, the app reads the one saved in a .description file. Videos already in the queue keep the text they have.
+A thumbnail that doesn’t fit its video no longer marks the video as failed. The video shows as uploaded, with a note about the picture, and videos already in your queue are corrected when you open the app.
+
+Many older YouTube thumbnails have black bars around the picture. The app now removes only the bars before sending, and never changes the file on your computer. To send the ones that were refused before, use Send thumbnails again. No video is uploaded again.

@@ -50,8 +50,8 @@ public sealed class ImportWorkspace : IDisposable
             new HashStep(media: Media),
             new EncodeStep(Api, Environment.VideosApi, Media, new CoreRenditionPackager(), work.Renditions, "Al Ummah Now Tools " + Release, ReportEncodeFailure),
             new UploadStep(Api, new TusClient(), Environment.VideosApi, token, media: Media),
-            new AttachStep(Api),
-            new ExistingSidecarStep(Api, ImportStepKind.ExistingThumbnail),
+            new AttachStep(Api, media: Media),
+            new ExistingSidecarStep(Api, ImportStepKind.ExistingThumbnail, media: Media),
             new ExistingSidecarStep(Api, ImportStepKind.ExistingCaption),
             new DubStep(Api, media),
             new TranscribeStep(Api, Transcriber, Media, new QuranIndexSource(Api), work.Transcripts, ReportTranscribeFailure),
@@ -610,6 +610,7 @@ internal static class DemoImport
         // Queued: it goes on as queued, beside the others, all paused
         if (State == "resumed") queue.Resume(items[8].Id);
         if (State is "content" or "content-changed") SettleContent(items);
+        if (State == "thumbnail-shape") SettleThumbnails(items);
         // The first two were copied again: another file, by size and time, is in their places
         if (State == "content-changed")
         {
@@ -664,6 +665,37 @@ internal static class DemoImport
         step.LastError = text;
         step.ReadError = new ReadError("Windows", 59, text, 440401920);
         item.Log.Add(new LogLine(at.AddMinutes(7), LogLevel.Error, "Hash: failed", "failed", new[] { "Hash", "1", step.LastErrorCode, "ERR-7K2M-Q9XD", text, "Windows", "59", text, offset }));
+    }
+
+    /// <summary>
+    /// The first four files: a picture an older app sent with its bars, one of another shape, one sent without its bars (all three
+    /// already on the channel), and a new upload whose picture has another shape.
+    /// </summary>
+    private static void SettleThumbnails(IReadOnlyList<QueueItem> items)
+    {
+        string?[] outcomes = ["refused_shape", "other_shape", "added", "other_shape"];
+        for (var i = 0; i < outcomes.Length; i++)
+        {
+            var item = items[i];
+            var existing = i < 3;
+            foreach (var step in item.Steps) (step.Status, step.WaitingOnServer, step.NextAttemptAt, step.LastError, step.LastErrorCode) = (StepStatus.Done, false, null, null, null);
+            item.Verdict = null;
+            item.ServerItemId = "import_sample";
+            item.AlreadyImported = existing;
+            item.Steps.First(s => s.Kind == (existing ? ImportStepKind.ExistingThumbnail : ImportStepKind.Attach)).SidecarOutcome = outcomes[i];
+            if (existing) item.Steps.First(s => s.Kind == ImportStepKind.ExistingCaption).SidecarOutcome = "added";
+            item.Log.RemoveRange(1, item.Log.Count - 1);
+            var at = Now.AddMinutes(-8);
+            var key = existing ? "ExistingThumbnail" : "Attach";
+            item.Log.Add(new LogLine(at, LogLevel.Info, "Started", "started", [key]));
+            if (outcomes[i] == "added")
+            {
+                item.Log.Add(new LogLine(at, LogLevel.Info, "Bars removed", "thumbnail_bars_cut"));
+                item.Log.Add(new LogLine(at, LogLevel.Info, "Sending", "sidecar_sending_thumbnail", ["41984"]));
+            }
+            item.Log.Add(new LogLine(at, outcomes[i] == "added" ? LogLevel.Info : LogLevel.Warning, "Outcome", "sidecar_thumbnail_outcome", [outcomes[i]!]));
+            item.Log.Add(new LogLine(at, LogLevel.Info, "Done", "done", [key]));
+        }
     }
 
     /// <summary>The first four files: sound alone, no readable video, not what was checked, and the stopped upload still on the server.</summary>

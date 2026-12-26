@@ -5,7 +5,7 @@ using AlUmmahNow.ToolsCore.Import.Sources;
 namespace AlUmmahNow.ToolsCore.Import;
 
 /// <summary>One thumbnail or caption language for a video the server already received.</summary>
-public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind, SourceAccess? source = null) : IImportStep
+public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind, SourceAccess? source = null, IMediaTools? media = null) : IImportStep
 {
     private readonly SourceAccess _source = source ?? SourceAccess.Default;
 
@@ -22,6 +22,7 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         var step = item.CurrentStep!;
         CaptionSidecar? caption = null;
         ThumbnailSidecar? thumbnail = null;
+        byte[]? picture = null;
         SourceStat? captionStat = null;
         if (Kind == ImportStepKind.ExistingThumbnail)
         {
@@ -29,11 +30,17 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
             var stat = await _source.StatAsync(path, context, ct).ConfigureAwait(false);
             if (stat.Length > AttachStep.MaxThumbnailBytes)
                 throw new StepFailedException("thumbnail_unreadable", FormatThumbnailLimit(stat.Length), retryable: false);
-            var bytes = await _source.ReadAllBytesAsync(path, context, ct).ConfigureAwait(false);
+            var bytes = picture = await _source.ReadAllBytesAsync(path, context, ct).ConfigureAwait(false);
             if (bytes.Length > AttachStep.MaxThumbnailBytes)
                 throw new StepFailedException("thumbnail_unreadable", FormatThumbnailLimit(bytes.Length), retryable: false);
-            context.Log(LogLevel.Info, "sidecar_sending_thumbnail", $"Sending thumbnail ({FormatBytes(bytes.Length)})", bytes.Length.ToString(CultureInfo.InvariantCulture));
-            thumbnail = new ThumbnailSidecar(Convert.ToBase64String(bytes), FolderScanner.ImageTypes[Path.GetExtension(path)]);
+            var shape = await ThumbnailBars.VideoSizeAsync(item.Video, media, _source, context, ct).ConfigureAwait(false);
+            thumbnail = ThumbnailBars.Fit(bytes, FolderScanner.ImageTypes[Path.GetExtension(path)], shape, context);
+            if (thumbnail is null)
+            {
+                ThumbnailBars.LeftOut(step, context);
+                return StepResult.Done;
+            }
+            LogSending(thumbnail);
         }
         else
         {
@@ -55,7 +62,23 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         string outcome;
         try
         {
-            outcome = await api.AttachExistingSidecarAsync(item.ServerItemId, item.Id, caption, thumbnail, ct).ConfigureAwait(false);
+            try
+            {
+                outcome = await SendAsync().ConfigureAwait(false);
+            }
+            catch (ImportApiException refused) when (OtherShape(refused) && ThumbnailBars.VideoSize(refused) is { } size
+                && ThumbnailBars.Cut(picture!, size) is not null && ThumbnailBars.Fit(picture!, thumbnail!.MimeType, size, context) is { } cut && cut.Data != thumbnail.Data)
+            {
+                // The file's own size could not be told here, or the server has another one
+                thumbnail = cut;
+                LogSending(cut);
+                outcome = await SendAsync().ConfigureAwait(false);
+            }
+        }
+        catch (ImportApiException refused) when (OtherShape(refused))
+        {
+            ThumbnailBars.LeftOut(step, context);
+            return StepResult.Done;
         }
         catch (ImportApiException error) when (Kind == ImportStepKind.ExistingCaption && error.Status == 422 && error.Code == "invalid_caption")
         {
@@ -69,6 +92,16 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         else
             context.Log(LogLevel.Info, "sidecar_caption_outcome", CaptionOutcomeText(caption!.Language, outcome), caption.Language, outcome);
         return StepResult.Done;
+
+        Task<string> SendAsync() => api.AttachExistingSidecarAsync(item.ServerItemId, item.Id, caption, thumbnail, ct);
+
+        void LogSending(ThumbnailSidecar sent)
+        {
+            var length = Convert.FromBase64String(sent.Data).Length;
+            context.Log(LogLevel.Info, "sidecar_sending_thumbnail", $"Sending thumbnail ({FormatBytes(length)})", length.ToString(CultureInfo.InvariantCulture));
+        }
+
+        bool OtherShape(ImportApiException error) => Kind == ImportStepKind.ExistingThumbnail && error is { Status: 422, Code: "thumbnail_shape" };
     }
 
     private static string ThumbnailOutcomeText(string outcome) => outcome switch

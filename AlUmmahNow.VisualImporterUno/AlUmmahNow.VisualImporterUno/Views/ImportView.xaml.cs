@@ -544,6 +544,11 @@ public sealed partial class ImportView : Page
         if (RowOf(sender) is { } row) ViewModel.Retry(row);
     }
 
+    private void ResendThumbnail_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) ViewModel.ResendThumbnail(row);
+    }
+
     private void LeaveToServer_Click(object sender, RoutedEventArgs e)
     {
         if (RowOf(sender) is { } row) ViewModel.LeaveToServer(row);
