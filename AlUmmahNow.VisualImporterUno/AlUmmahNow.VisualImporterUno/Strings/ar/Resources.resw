@@ -4336,6 +4336,69 @@
   <data name="Update_ForcedRequiredVersion" xml:space="preserve">
     <value>حَدِّث إلى الإصدار</value>
   </data>
+  <data name="Update_ForcedRunning_One" xml:space="preserve">
+    <value>مرئي واحد يُستورد الآن</value>
+  </data>
+  <data name="Update_ForcedRunning_Other" xml:space="preserve">
+    <value>{0} مرئي يُستورد الآن</value>
+  </data>
+  <data name="Update_ForcedRunning_Zero" xml:space="preserve">
+    <value>لا مرئيات تُستورد الآن</value>
+  </data>
+  <data name="Update_ForcedRunning_Two" xml:space="preserve">
+    <value>مرئيان يُستوردان الآن</value>
+  </data>
+  <data name="Update_ForcedRunning_Few" xml:space="preserve">
+    <value>{0} مرئيات تُستورد الآن</value>
+  </data>
+  <data name="Update_ForcedRunning_Many" xml:space="preserve">
+    <value>{0} مرئيًا يُستورد الآن</value>
+  </data>
+  <data name="Update_ForcedMore_One" xml:space="preserve">
+    <value>ومرئي واحد آخر</value>
+  </data>
+  <data name="Update_ForcedMore_Other" xml:space="preserve">
+    <value>و{0} مرئي آخر</value>
+  </data>
+  <data name="Update_ForcedMore_Zero" xml:space="preserve">
+    <value>لا غيرها</value>
+  </data>
+  <data name="Update_ForcedMore_Two" xml:space="preserve">
+    <value>ومرئيان آخران</value>
+  </data>
+  <data name="Update_ForcedMore_Few" xml:space="preserve">
+    <value>و{0} مرئيات أخرى</value>
+  </data>
+  <data name="Update_ForcedMore_Many" xml:space="preserve">
+    <value>و{0} مرئيًا آخر</value>
+  </data>
+  <data name="Update_ForcedGoOn" xml:space="preserve">
+    <value>تستمر عمليات الاستيراد أثناء تنزيل التحديث.</value>
+  </data>
+  <data name="Update_ForcedReady" xml:space="preserve">
+    <value>التحديث جاهز. أعد تشغيل التطبيق لتثبيته.</value>
+  </data>
+  <data name="Update_ForcedPauseHint" xml:space="preserve">
+    <value>ما اكتمل يبقى محفوظًا. بعد إعادة التشغيل اضغط «استئناف الكل» في صفحة الاستيراد، فيكمل الرفع من حيث توقف.</value>
+  </data>
+  <data name="Update_ForcedPausing" xml:space="preserve">
+    <value>جارٍ إيقاف عمليات الاستيراد مؤقتًا. يُعاد تشغيل التطبيق عندما تتوقف.</value>
+  </data>
+  <data name="Update_ForcedPausingAction" xml:space="preserve">
+    <value>جارٍ الإيقاف المؤقت…</value>
+  </data>
+  <data name="Update_ForcedRestarting" xml:space="preserve">
+    <value>جارٍ إعادة التشغيل…</value>
+  </data>
+  <data name="Update_ForcedPaused" xml:space="preserve">
+    <value>عمليات الاستيراد متوقفة مؤقتًا. بعد إعادة التشغيل اضغط «استئناف الكل» في صفحة الاستيراد، فيكمل الرفع من حيث توقف.</value>
+  </data>
+  <data name="Update_ForcedStillRunning" xml:space="preserve">
+    <value>لم تتوقف إحدى عمليات الاستيراد بعد. انتظر قليلًا ثم حاول مرة أخرى.</value>
+  </data>
+  <data name="Update_ForcedRefused" xml:space="preserve">
+    <value>تعذّرت إعادة تشغيل التطبيق. حاول مرة أخرى.</value>
+  </data>
   <data name="Update_Quit" xml:space="preserve">
     <value>إنهاء</value>
   </data>

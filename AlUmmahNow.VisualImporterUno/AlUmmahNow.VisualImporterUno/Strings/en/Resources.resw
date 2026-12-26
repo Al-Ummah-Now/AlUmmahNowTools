@@ -3919,6 +3919,45 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Update_ForcedRequiredVersion" xml:space="preserve">
     <value>Update to version</value>
   </data>
+  <data name="Update_ForcedRunning_One" xml:space="preserve">
+    <value>1 video is being imported now</value>
+  </data>
+  <data name="Update_ForcedRunning_Other" xml:space="preserve">
+    <value>{0} videos are being imported now</value>
+  </data>
+  <data name="Update_ForcedMore_One" xml:space="preserve">
+    <value>and 1 more</value>
+  </data>
+  <data name="Update_ForcedMore_Other" xml:space="preserve">
+    <value>and {0} more</value>
+  </data>
+  <data name="Update_ForcedGoOn" xml:space="preserve">
+    <value>Your imports go on while the update downloads.</value>
+  </data>
+  <data name="Update_ForcedReady" xml:space="preserve">
+    <value>The update is ready. Restart the app to install it.</value>
+  </data>
+  <data name="Update_ForcedPauseHint" xml:space="preserve">
+    <value>What is finished is kept. After the restart, press Resume all in Import, and uploads continue from where they stopped.</value>
+  </data>
+  <data name="Update_ForcedPausing" xml:space="preserve">
+    <value>Pausing your imports. The app restarts when they have stopped.</value>
+  </data>
+  <data name="Update_ForcedPausingAction" xml:space="preserve">
+    <value>Pausing…</value>
+  </data>
+  <data name="Update_ForcedRestarting" xml:space="preserve">
+    <value>Restarting…</value>
+  </data>
+  <data name="Update_ForcedPaused" xml:space="preserve">
+    <value>Your imports are paused. After the restart, press Resume all in Import, and uploads continue from where they stopped.</value>
+  </data>
+  <data name="Update_ForcedStillRunning" xml:space="preserve">
+    <value>An import has not stopped yet. Wait a moment, then try again.</value>
+  </data>
+  <data name="Update_ForcedRefused" xml:space="preserve">
+    <value>The app could not restart. Try again.</value>
+  </data>
   <data name="Update_Quit" xml:space="preserve">
     <value>Quit</value>
   </data>
