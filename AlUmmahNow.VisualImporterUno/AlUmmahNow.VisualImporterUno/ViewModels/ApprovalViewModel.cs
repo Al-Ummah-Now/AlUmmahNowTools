@@ -5,6 +5,7 @@ using AlUmmahNow.Data.Services;
 using AlUmmahNow.Data.Models.Video;
 using AlUmmahNow.Data.Video;
 using AlUmmahNow.VisualImporterUno.Services;
+using AlUmmahNow.VisualImporterUno.Services.Logging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using System;
@@ -27,6 +28,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
     private readonly INotificationService _notificationService;
     private readonly VideoThumbnailService _videoThumbnailService;
     private readonly DispatcherQueue? _dispatcherQueue;
+    private readonly Serilog.ILogger? _log;
     private bool _disposed = false;
 
     #region Observable Properties
@@ -240,8 +242,10 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
     }
 
     /// <param name="start">Connects and loads the list by itself; tests load what they need</param>
-    internal ApprovalViewModel(FileScanSignalRClient signalRClient, IFilterPresetService filterPresetService, INotificationService notificationService, VideoThumbnailService videoThumbnailService, bool start)
+    /// <param name="log">Instead of the app's log</param>
+    internal ApprovalViewModel(FileScanSignalRClient signalRClient, IFilterPresetService filterPresetService, INotificationService notificationService, VideoThumbnailService videoThumbnailService, bool start, Serilog.ILogger? log = null)
     {
+        _log = log;
         _signalRClient = signalRClient ?? throw new ArgumentNullException(nameof(signalRClient));
         _filterPresetService = filterPresetService ?? throw new ArgumentNullException(nameof(filterPresetService));
         _notificationService = notificationService ?? throw new ArgumentNullException(nameof(notificationService));
@@ -272,6 +276,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         PropertyChanged += OnPropertyChanged;
         _signalRClient.ServiceStatusChanged += OnScannerStatusChanged;
         if (!start) return;
+        if (_dispatcherQueue is null) Log.Warning("[Approvals] No window to show changes on: they are made on the thread that loads");
 
         // Initialize with background data load
         _ = Task.Run(async () =>
@@ -283,7 +288,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Background initialization failed: {ex.Message}");
+                LogFailure("start", ex);
                 DispatcherExecute(() =>
                 {
                     StatusMessage = Loc.GetWithDetail("Approve_StartFailed", ex.Message);
@@ -305,6 +310,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
             });
 
             if (_signalRClient.IsConnected) await RefreshApprovalsAsync();
+            else Log.Information("[Approvals] Started without the scanner: the list is not loaded yet");
 
             // Load filter presets
             await LoadPresetsAsync();
@@ -320,6 +326,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            LogFailure("start", ex);
             DispatcherExecute(() =>
             {
                 StatusMessage = Loc.GetWithDetail("Approve_StartFailed", ex.Message);
@@ -399,13 +406,16 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
                 throw new InvalidOperationException(Loc.Get("Watch_NotConnected"));
             }
 
+            // One line for each part: the last one in the log says how far an empty page got
+            Log.Information("[Approvals] Loading");
             // Load pending approvals from service
             var approvals = await _signalRClient.GetPendingApprovalsAsync();
 
             // Load statistics
             var stats = await _signalRClient.GetApprovalStatisticsAsync();
+            Log.Information("[Approvals] The scanner answered: {Files} files", approvals.Count);
 
-            DispatcherExecute(() =>
+            Show("load", () =>
             {
                 // Update collections
                 PendingApprovals.Clear();
@@ -425,11 +435,13 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
 
                 StatusMessage = Loc.Format("Approve_Loaded", approvals.Count(a => a.Status == ApprovalStatus.Pending));
                 AddLog(Loc.Format("Approve_Loaded", approvals.Count(a => a.Status == ApprovalStatus.Pending)), LogType.Success);
+                Log.Information("[Approvals] Shown: {Files} listed, {Matching} match the filters", PendingApprovals.Count, FilteredApprovals.Count);
             });
             return approvals;
         }
         catch (Exception ex)
         {
+            LogFailure("load", ex);
             DispatcherExecute(() =>
             {
                 StatusMessage = Loc.GetWithDetail("Approve_LoadFailed", ex.Message);
@@ -673,7 +685,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
 
             var approvals = await _signalRClient.GetPendingApprovalsByChannelAsync(channelName);
 
-            DispatcherExecute(() =>
+            Show("load by channel", () =>
             {
                 PendingApprovals.Clear();
                 foreach (var approval in approvals)
@@ -688,6 +700,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            LogFailure("load by channel", ex);
             DispatcherExecute(() =>
             {
                 StatusMessage = Loc.GetWithDetail("Approve_LoadFailed", ex.Message);
@@ -723,6 +736,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
+            LogFailure("load presets", ex);
             DispatcherExecute(() =>
             {
                 AddLog(Loc.GetWithDetail("Approve_PresetsFailed", ex.Message), LogType.Error);
@@ -1250,6 +1264,26 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         }
     }
 
+    private Serilog.ILogger Log => (_log ?? Serilog.Log.Logger).ForContext<ApprovalViewModel>();
+
+    /// <summary>To the app's log, without the message, which can name files and people (<see cref="PrivateFailure"/>).</summary>
+    private void LogFailure(string step, Exception error) =>
+        Log.Error("[Approvals] Failed at {Step}:{NewLine}{Failure}", step, Environment.NewLine, PrivateFailure.Describe(error));
+
+    /// <summary>Shows what was loaded. It runs after its caller has moved on, so a failure in it is logged here.</summary>
+    private void Show(string step, Action action) => DispatcherExecute(() =>
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            LogFailure($"show after {step}", ex);
+            throw;
+        }
+    });
+
     private void DispatcherExecute(Action action)
     {
         if (_dispatcherQueue?.HasThreadAccess == true)
@@ -1258,7 +1292,8 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         }
         else if (_dispatcherQueue != null)
         {
-            _dispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () => action());
+            if (!_dispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Normal, () => action()))
+                Log.Warning("[Approvals] The window took no more work: a change was not shown");
         }
         else
         {
