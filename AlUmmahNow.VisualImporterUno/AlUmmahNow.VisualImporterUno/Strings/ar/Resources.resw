@@ -1963,7 +1963,7 @@
     <value>تضمين المجلدات التي بداخله</value>
   </data>
   <data name="Import_PickChannelFirst.Text" xml:space="preserve">
-    <value>اختر قناة في الأعلى أولًا.</value>
+    <value>اختر قناة أولًا</value>
   </data>
   <data name="Import_QueueTitle.Text" xml:space="preserve">
     <value>قائمة الرفع</value>
@@ -4635,7 +4635,23 @@
   </data>
   <data name="Nav_Collapse" xml:space="preserve"><value>طي قائمة التنقل</value></data>
   <data name="Nav_Expand" xml:space="preserve"><value>توسيع قائمة التنقل</value></data>
-  <data name="ImportTitle_AcceptAll" xml:space="preserve"><value>قبول جميع الاقتراحات</value></data>
+  <data name="ImportTitle_AcceptAll_Zero" xml:space="preserve"><value>استخدام {0} عنوان مقترح</value></data>
+  <data name="ImportTitle_AcceptAll_One" xml:space="preserve"><value>استخدام عنوان مقترح واحد</value></data>
+  <data name="ImportTitle_AcceptAll_Two" xml:space="preserve"><value>استخدام العنوانين المقترحين</value></data>
+  <data name="ImportTitle_AcceptAll_Few" xml:space="preserve"><value>استخدام {0} عناوين مقترحة</value></data>
+  <data name="ImportTitle_AcceptAll_Many" xml:space="preserve"><value>استخدام {0} عنوانًا مقترحًا</value></data>
+  <data name="ImportTitle_AcceptAll_Other" xml:space="preserve"><value>استخدام {0} عنوان مقترح</value></data>
+  <data name="ImportTitle_AcceptedAll_Zero" xml:space="preserve"><value>قُبل {0} عنوان</value></data>
+  <data name="ImportTitle_AcceptedAll_One" xml:space="preserve"><value>قُبل عنوان واحد</value></data>
+  <data name="ImportTitle_AcceptedAll_Two" xml:space="preserve"><value>قُبل عنوانان</value></data>
+  <data name="ImportTitle_AcceptedAll_Few" xml:space="preserve"><value>قُبلت {0} عناوين</value></data>
+  <data name="ImportTitle_AcceptedAll_Many" xml:space="preserve"><value>قُبل {0} عنوانًا</value></data>
+  <data name="ImportTitle_AcceptedAll_Other" xml:space="preserve"><value>قُبل {0} عنوان</value></data>
+  <data name="ImportTitle_Undo" xml:space="preserve"><value>عدم استخدام هذا العنوان</value></data>
+  <data name="ImportTitle_Incomplete" xml:space="preserve"><value>اكتب العنوانين، كلًّا بلغته، لاستخدامهما.</value></data>
+  <data name="Import_AcceptTitlesNote.Text" xml:space="preserve"><value>هذه العناوين مأخوذة من الترجمات النصية لمرئيات ليس لها عنوان حقيقي.</value></data>
+  <data name="Import_ReviewSelected" xml:space="preserve"><value>المحدد: {0} من {1}</value></data>
+  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>الانتقال إلى قائمة الرفع</value></data>
   <data name="ImportTitle_Accept" xml:space="preserve"><value>قبول العنوان</value></data>
   <data name="ImportTitle_Retry" xml:space="preserve"><value>إعادة المحاولة</value></data>
   <data name="ImportTitle_Arabic" xml:space="preserve"><value>العنوان بالعربية</value></data>
@@ -4655,6 +4671,7 @@
   <data name="ImportTitle_Accepted" xml:space="preserve"><value>قُبل العنوان لهذا الاستيراد.</value></data>
   <data name="ImportLog_title_suggest_updated" xml:space="preserve"><value>حُفظ العنوان المقبول في المرئي المرفوع.</value></data>
   <data name="ImportLog_title_suggest_changed" xml:space="preserve"><value>تغيّر عنوان المرئي المرفوع أثناء المراجعة، فتُرك كما هو.</value></data>
+  <data name="Import_QueueMore.Text" xml:space="preserve"><value>المزيد</value></data>
   <data name="Import_SelectQueue.Text" xml:space="preserve">
     <value>تحديد الكل</value>
   </data>

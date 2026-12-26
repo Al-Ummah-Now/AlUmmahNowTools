@@ -1,5 +1,5 @@
 name: Suggestions check
-# The boxes that suggest while one types (channels), in the real app on Windows and macOS with the system's own keyboard.
+# The boxes that suggest while one types (channels) and the bars of the Import page, in the real app on Windows and macOS with the system's own keyboard.
 # The app runs in its demo mode: nothing is sent to any server.
 on:
   pull_request:
@@ -57,11 +57,11 @@ jobs:
           exe="$PWD/AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/bin/Release/net9.0-desktop/AlUmmahNow.VisualImporterUno"
           [ "$RUNNER_OS" = Windows ] && exe="$(cygpath -w "$exe.exe")"
           failed=0
-          for page in Import NewChannel SocialSources WatchManagement ApprovalWorkflow; do
+          for page in Import NewChannel SocialSources WatchManagement ApprovalWorkflow ImportBars ImportTitles; do
             node scripts/suggest-check.mjs "$exe" $page pictures || failed=1
           done
           # Right to left, the lists are placed by the app
-          for page in Import NewChannel SocialSources WatchManagement ApprovalWorkflow; do
+          for page in Import NewChannel SocialSources WatchManagement ApprovalWorkflow ImportBars ImportTitles; do
             CHECK_LANG=ar node scripts/suggest-check.mjs "$exe" $page pictures/ar || failed=1
           done
           exit $failed

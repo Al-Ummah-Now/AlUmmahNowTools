@@ -453,7 +453,40 @@ internal static class DemoImport
 
     public const string Folder = "/Volumes/Media/Lessons/Fiqh of Fasting";
 
-    public static ScanResult Scan() => new(new[]
+    /// <summary>230 lessons, for frames of a long list.</summary>
+    private static ScanResult LongScan() => new(Enumerable.Range(1, 230).Select(n =>
+    {
+        const string folder = "/Volumes/Media/Lessons/Gardens of the Righteous";
+        var name = $"gardens-lesson-{n:000}.mp4";
+        var arabic = "شرح رياض الصالحين، الدرس " + Loc.ToArabicDigits(n.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        var video = Video(folder, name, 640_000_000 + n * 1_370_000L, arabic, n % 3 == 0 ? new[] { "ar" } : new[] { "ar", "en" }, n % 2 == 0, false);
+        return video with { Metadata = video.Metadata with { TitleEn = $"Gardens of the Righteous, lesson {n}" } };
+    }).ToArray(), Array.Empty<ScanNote>());
+
+    private static readonly Dictionary<string, TitleSuggestion> Suggestions = new()
+    {
+        ["video 12.mp4"] = new("شروط وجوب الزكاة", "When Zakah Becomes Due"),
+        ["video 13.mp4"] = new("زكاة الذهب والفضة", "Zakah on Gold and Silver"),
+        ["20260114.mp4"] = new("لمن تُدفع الزكاة", "Who May Receive Zakah"),
+        ["IMG_2041.mp4"] = new("أسئلة عن زكاة التجارة", "Questions About Zakah on Trade"),
+    };
+
+    public static TitleSuggestion SuggestedTitle(ScannedVideo video) =>
+        Suggestions.GetValueOrDefault(video.FileName) ?? new("شرح كتاب الزكاة", "Explanation of the Book of Zakah");
+
+    private static ScanResult UntitledScan() => new(Suggestions.Keys
+        .Select((name, n) => Video("/Volumes/Media/Lessons/Zakah", name, 412_000_000 + n * 96_000_000L, null, new[] { "ar" }, false, false))
+        .Append(Video(Folder, "fiqh-of-fasting-08.mp4", 1_288_490_189, "فقه الصيام، الدرس الثامن: قيام الليل", new[] { "ar", "en" }, true, true))
+        .ToArray(), Array.Empty<ScanNote>());
+
+    public static ScanResult Scan() => State switch
+    {
+        "review-long" => LongScan(),
+        "title-suggestions" => UntitledScan(),
+        _ => FastingScan(),
+    };
+
+    private static ScanResult FastingScan() => new(new[]
     {
         Video(Folder, "fiqh-of-fasting-08.mp4", 1_288_490_189, "فقه الصيام، الدرس الثامن: قيام الليل", new[] { "ar", "en" }, true, true),
         Video(Folder, "fiqh-of-fasting-09.mp4", 1_181_116_006, "فقه الصيام، الدرس التاسع: ليلة القدر", new[] { "ar", "en" }, true, true),
@@ -903,6 +936,8 @@ internal sealed class DemoImportServer : HttpMessageHandler
         }
         else if (path == "/api/admin/import/batches")
         {
+            // Frames of the button while it adds (TOOLS_DEMO_BATCH_MS)
+            if (int.TryParse(Environment.GetEnvironmentVariable("TOOLS_DEMO_BATCH_MS"), out var wait)) await Task.Delay(wait, cancellationToken);
             body = "{\"success\":true,\"result\":{\"batch\":{\"id\":\"batch_demo_2\",\"channelId\":\"" + DemoImport.ChannelId + "\",\"name\":null}}}";
         }
         else if (path == "/api/admin/import/diagnostics")

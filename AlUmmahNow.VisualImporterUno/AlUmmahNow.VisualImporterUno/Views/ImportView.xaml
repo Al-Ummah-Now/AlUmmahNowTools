@@ -67,13 +67,14 @@
         </DataTemplate>
     </Page.Resources>
 
-    <Grid KeyDown="Import_KeyDown">
+    <Grid x:Name="PageRoot" KeyDown="Import_KeyDown">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-    <ScrollViewer x:Name="PageScroll" SizeChanged="Page_SizeChanged" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
-        <StackPanel x:Name="PageContent" Spacing="16" Padding="24,8,24,24" MaxWidth="1200">
+    <ScrollViewer x:Name="PageScroll" SizeChanged="Page_SizeChanged" ViewChanged="PageScroll_ViewChanged" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="PageContent" SizeChanged="PageContent_SizeChanged" Spacing="16" Padding="24,8,24,24" MaxWidth="1200">
 
             <!-- 1. The channel the videos go to -->
             <Border Style="{StaticResource ToolsCard}">
@@ -226,22 +227,59 @@
                 </StackPanel>
             </Border>
 
+            <!-- Speech to text: on this computer, Quran as verse references, translated by the server (TA-13). For every video below, so above them -->
+            <Border x:Name="SpeechCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasReview, Mode=OneWay}">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Uid="Import_TranscribeTitle" Text="Speech to text and translation" Style="{StaticResource ToolsCardTitle}" />
+                    <TextBlock x:Uid="Import_TranscribeBody" Text="Tools writes down what is said in each video." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                    <CheckBox x:Uid="Import_TranscribeHere" Content="Transcribe the videos that have no captions" IsChecked="{x:Bind ViewModel.TranscribeHere, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanTranscribe, Mode=OneWay}" />
+                    <TextBlock x:Uid="Import_TranscribeUnavailable" Text="This copy of Tools can't transcribe." Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}"
+                               TextWrapping="Wrap" Visibility="{x:Bind ViewModel.CannotTranscribe, Mode=OneWay}" />
+                    <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.TranscribeHere, Mode=OneWay}">
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="SpokenLanguageLabel" x:Uid="Import_SpokenLanguageLabel" Text="What they speak" Style="{StaticResource ToolsLabel}" />
+                            <ComboBox SelectedIndex="{x:Bind ViewModel.SpokenLanguageIndex, Mode=TwoWay}" MinWidth="220"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=SpokenLanguageLabel}">
+                                <ComboBoxItem x:Uid="Import_SpokenLanguageDetect" Content="Find out from each video" />
+                                <ComboBoxItem x:Uid="Import_SpokenLanguageAr" Content="Arabic" />
+                                <ComboBoxItem x:Uid="Import_SpokenLanguageEn" Content="English" />
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Spacing="6">
+                            <TextBlock x:Name="SpeechModelLabel" x:Uid="Import_SpeechModelLabel" Text="Speech model" Style="{StaticResource ToolsLabel}" />
+                            <ComboBox ItemsSource="{x:Bind ViewModel.ModelChoices}" SelectedIndex="{x:Bind ViewModel.ModelIndex, Mode=TwoWay}" MinWidth="220"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=SpeechModelLabel}" />
+                            <TextBlock Text="{x:Bind ViewModel.ModelStatus, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                        </StackPanel>
+                        <shell:LinesText Text="{x:Bind ViewModel.DeviceText, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
+                    </StackPanel>
+                    <CheckBox x:Uid="Import_TranslateCaptions" Content="Ask the server to translate the captions into the site’s other language" IsChecked="{x:Bind ViewModel.TranslateCaptions, Mode=TwoWay}" />
+                    <TextBlock x:Uid="Import_TranslateNote" Text="Each translation is a machine-made draft." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.TranslateCaptions, Mode=OneWay}" />
+                </StackPanel>
+            </Border>
+
             <!-- 3. What the scan found -->
             <Border x:Name="ReviewCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasReview, Mode=OneWay}">
                 <StackPanel Spacing="12">
                     <TextBlock x:Uid="Import_FoundTitle" Text="Videos found" Style="{StaticResource ToolsCardTitle}" />
                     <TextBlock Text="{x:Bind ViewModel.ReviewSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
-                    <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,0,0,0">
-                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Command="{x:Bind ViewModel.SelectAllCommand}">
+                    <shell:WrapRow Spacing="4" Margin="-8,0,0,0">
+                        <HyperlinkButton x:Name="SelectAllLink" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Command="{x:Bind ViewModel.SelectAllCommand}">
                             <TextBlock x:Uid="Import_SelectAll" Text="Select all" />
                         </HyperlinkButton>
                         <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Command="{x:Bind ViewModel.SelectNoneCommand}">
                             <TextBlock x:Uid="Import_SelectNone" Text="Select none" />
                         </HyperlinkButton>
-                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Command="{x:Bind ViewModel.AcceptAllTitlesCommand}"
-                                         Content="{x:Bind ViewModel.AcceptAllTitlesLabel}" />
-                    </StackPanel>
-                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.ReviewRows}"
+                        <HyperlinkButton x:Name="AcceptTitlesLink" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Command="{x:Bind ViewModel.AcceptAllTitlesCommand}" Click="AcceptTitles_Click"
+                                         Visibility="{x:Bind ViewModel.ShowAcceptAllTitles, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind ViewModel.AcceptAllTitlesLabel, Mode=OneWay}" TextWrapping="Wrap" />
+                        </HyperlinkButton>
+                    </shell:WrapRow>
+                    <TextBlock x:Name="AcceptTitlesNote" x:Uid="Import_AcceptTitlesNote" Text="Suggested from the captions, for videos that have no real title." Style="{StaticResource ToolsMuted}"
+                               Visibility="{x:Bind ViewModel.ShowAcceptAllTitles, Mode=OneWay}" />
+                    <shell:LinesText Text="{x:Bind ViewModel.TitlesAccepted, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
+                                     AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.TitlesAccepted, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    <ItemsRepeater x:Name="ReviewList" ItemsSource="{x:Bind ViewModel.ReviewRows}"
                                    ElementPrepared="ReviewElementPrepared" ElementClearing="ReviewElementClearing">
                         <ItemsRepeater.ItemTemplate>
                             <DataTemplate x:DataType="vm:ReviewRow">
@@ -253,12 +291,12 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind Title}" />
+                                        <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}" />
                                         <Image Grid.Column="1" Width="72" Height="44" Stretch="UniformToFill"
                                                VerticalAlignment="Top" Visibility="Collapsed" />
                                         <StackPanel Grid.Column="2" Spacing="3">
-                                            <shell:RightToLeftText Text="{x:Bind Title}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
-                                            <shell:RightToLeftText Visibility="{x:Bind HasOtherTitle}" Text="{x:Bind OtherTitle}" TextStyle="{StaticResource ToolsBody}" />
+                                            <shell:RightToLeftText Text="{x:Bind Title, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                                            <shell:RightToLeftText Visibility="{x:Bind HasOtherTitle, Mode=OneWay}" Text="{x:Bind OtherTitle, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" />
                                             <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
                                             <TextBlock Text="{x:Bind Sidecars, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
@@ -287,11 +325,14 @@
                                             <StackPanel Spacing="6" Margin="0,4,0,0" Visibility="{x:Bind HasTitleSuggestion, Mode=OneWay}">
                                                 <shell:RightToLeftText Text="{x:Bind LivePlaceholderTitle, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}"
                                                                        Visibility="{x:Bind HasLivePlaceholderTitle, Mode=OneWay}" />
-                                                <TextBox Header="{x:Bind ArabicTitleLabel}" Text="{x:Bind SuggestedTitleAr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                         FlowDirection="RightToLeft" MaxLength="160" />
-                                                <TextBox Header="{x:Bind EnglishTitleLabel}" Text="{x:Bind SuggestedTitleEn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                         FlowDirection="LeftToRight" MaxLength="160" />
-                                                <Button Content="{x:Bind AcceptTitleLabel}" Command="{x:Bind AcceptTitleCommand}" HorizontalAlignment="Left" />
+                                                <!-- Only what is typed keeps its language's direction: the labels start where the page's other labels do -->
+                                                <TextBlock Text="{x:Bind ArabicTitleLabel}" Style="{StaticResource ToolsLabel}" />
+                                                <TextBox Text="{x:Bind SuggestedTitleAr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         FlowDirection="RightToLeft" MaxLength="160" AutomationProperties.Name="{x:Bind ArabicTitleLabel}" />
+                                                <TextBlock Text="{x:Bind EnglishTitleLabel}" Style="{StaticResource ToolsLabel}" />
+                                                <TextBox Text="{x:Bind SuggestedTitleEn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                         FlowDirection="LeftToRight" MaxLength="160" AutomationProperties.Name="{x:Bind EnglishTitleLabel}" />
+                                                <Button Content="{x:Bind TitleButtonLabel, Mode=OneWay}" Command="{x:Bind ToggleTitleCommand}" HorizontalAlignment="Left" />
                                             </StackPanel>
                                         </StackPanel>
                                         <TextBlock Grid.Column="3" Text="{x:Bind Size}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
@@ -300,116 +341,17 @@
                             </DataTemplate>
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
-                    <!-- Speech to text: on this computer, Quran as verse references, translated by the server (TA-13) -->
-                    <Border Style="{StaticResource ToolsInsetCard}">
-                        <StackPanel Spacing="8">
-                            <TextBlock x:Uid="Import_TranscribeTitle" Text="Speech to text and translation" Style="{StaticResource ToolsLabel}" />
-                            <TextBlock x:Uid="Import_TranscribeBody" Text="Tools writes down what is said in each video." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                            <CheckBox x:Uid="Import_TranscribeHere" Content="Transcribe the videos that have no captions" IsChecked="{x:Bind ViewModel.TranscribeHere, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanTranscribe, Mode=OneWay}" />
-                            <TextBlock x:Uid="Import_TranscribeUnavailable" Text="This copy of Tools can't transcribe." Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}"
-                                       TextWrapping="Wrap" Visibility="{x:Bind ViewModel.CannotTranscribe, Mode=OneWay}" />
-                            <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.TranscribeHere, Mode=OneWay}">
-                                <StackPanel Spacing="6">
-                                    <TextBlock x:Name="SpokenLanguageLabel" x:Uid="Import_SpokenLanguageLabel" Text="What they speak" Style="{StaticResource ToolsLabel}" />
-                                    <ComboBox SelectedIndex="{x:Bind ViewModel.SpokenLanguageIndex, Mode=TwoWay}" MinWidth="220"
-                                              AutomationProperties.LabeledBy="{Binding ElementName=SpokenLanguageLabel}">
-                                        <ComboBoxItem x:Uid="Import_SpokenLanguageDetect" Content="Find out from each video" />
-                                        <ComboBoxItem x:Uid="Import_SpokenLanguageAr" Content="Arabic" />
-                                        <ComboBoxItem x:Uid="Import_SpokenLanguageEn" Content="English" />
-                                    </ComboBox>
-                                </StackPanel>
-                                <StackPanel Spacing="6">
-                                    <TextBlock x:Name="SpeechModelLabel" x:Uid="Import_SpeechModelLabel" Text="Speech model" Style="{StaticResource ToolsLabel}" />
-                                    <ComboBox ItemsSource="{x:Bind ViewModel.ModelChoices}" SelectedIndex="{x:Bind ViewModel.ModelIndex, Mode=TwoWay}" MinWidth="220"
-                                              AutomationProperties.LabeledBy="{Binding ElementName=SpeechModelLabel}" />
-                                    <TextBlock Text="{x:Bind ViewModel.ModelStatus, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                                </StackPanel>
-                                <shell:LinesText Text="{x:Bind ViewModel.DeviceText, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
-                            </StackPanel>
-                            <CheckBox x:Uid="Import_TranslateCaptions" Content="Ask the server to translate the captions into the site’s other language" IsChecked="{x:Bind ViewModel.TranslateCaptions, Mode=TwoWay}" />
-                            <TextBlock x:Uid="Import_TranslateNote" Text="Each translation is a machine-made draft." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.TranslateCaptions, Mode=OneWay}" />
-                        </StackPanel>
-                    </Border>
-                    <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.AddToQueueCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <ProgressRing Width="16" Height="16" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsAdding, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay}" />
-                            <FontIcon Glyph="&#xE898;" FontSize="14" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
-                            <TextBlock Text="{x:Bind ViewModel.AddButtonText, Mode=OneWay}" />
-                        </StackPanel>
-                    </Button>
-                    <TextBlock x:Uid="Import_PickChannelFirst" Text="Choose a channel above first." Style="{StaticResource ToolsMuted}"
-                               Visibility="{x:Bind ViewModel.HasChannel, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
                 </StackPanel>
             </Border>
 
             <!-- 4. The work queue: survives restarts, retries on its own -->
             <Border x:Name="QueueCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasQueue, Mode=OneWay}">
                 <StackPanel Spacing="12">
-                    <Grid ColumnSpacing="12" RowSpacing="8">
-                        <Grid.ColumnDefinitions>
-                            <!-- The title whole; the buttons go on in a next row where the rest of the width ends -->
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock x:Uid="Import_QueueTitle" Text="Queue" Style="{StaticResource ToolsCardTitle}" VerticalAlignment="Center" />
-                        <!-- The whole width, under the title and the buttons: never squeezed into short lines beside them -->
-                        <TextBlock x:Name="QueueSummaryText" Grid.Row="1" Grid.ColumnSpan="2" Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                        <shell:WrapRow x:Name="QueueActions" Grid.Column="1" Spacing="8" VerticalAlignment="Top">
-                            <!-- Pause new uploads, off: a plain button -->
-                            <Button x:Name="PauseNewButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ToggleNewUploadsCommand}"
-                                    Visibility="{x:Bind ViewModel.NewPaused, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}"
-                                    ToolTipService.ToolTip="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}"
-                                    AutomationProperties.Name="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}"
-                                    AutomationProperties.HelpText="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE769;" FontSize="14" />
-                                    <TextBlock Text="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}" />
-                                </StackPanel>
-                            </Button>
-                            <!-- On: the active look, offering to resume -->
-                            <Button x:Name="ResumeNewButton" Style="{StaticResource ToolsActiveButton}" Command="{x:Bind ViewModel.ToggleNewUploadsCommand}"
-                                    Visibility="{x:Bind ViewModel.NewPaused, Mode=OneWay}"
-                                    ToolTipService.ToolTip="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}"
-                                    AutomationProperties.Name="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}"
-                                    AutomationProperties.HelpText="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE768;" FontSize="14" />
-                                    <TextBlock Text="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}" />
-                                </StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.PauseAllCommand}"
-                                    Visibility="{x:Bind ViewModel.CanPauseAll, Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE769;" FontSize="14" />
-                                    <TextBlock x:Uid="Import_PauseAll" Text="Pause all" />
-                                </StackPanel>
-                            </Button>
-                            <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.ResumeAllCommand}" Visibility="{x:Bind ViewModel.CanResumeAll, Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE768;" FontSize="14" />
-                                    <TextBlock x:Uid="Import_ResumeAll" Text="Resume all" />
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="RecheckAllButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.RecheckAllCommand}"
-                                    Visibility="{x:Bind ViewModel.CanRecheckAll, Mode=OneWay}"
-                                    AutomationProperties.LabeledBy="{Binding ElementName=RecheckAllText}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <FontIcon Glyph="&#xE72C;" FontSize="14" />
-                                    <TextBlock x:Name="RecheckAllText" x:Uid="Import_RecheckAll" Text="Recheck all" />
-                                </StackPanel>
-                            </Button>
-                            <Button x:Name="ResendThumbnailsButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ResendThumbnailsCommand}"
-                                    Visibility="{x:Bind ViewModel.HasThumbnailsToResend, Mode=OneWay}" Content="{x:Bind ViewModel.ResendThumbnailsText, Mode=OneWay}" />
-                            <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ClearFinishedCommand}" Visibility="{x:Bind ViewModel.HasFinished, Mode=OneWay}">
-                                <TextBlock x:Uid="Import_ClearFinished" Text="Clear finished" />
-                            </Button>
-                        </shell:WrapRow>
-                    </Grid>
+                    <!-- Its buttons are in the bar under the page, so they are at hand however long the queue is -->
+                    <TextBlock x:Uid="Import_QueueTitle" Text="Queue" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:LinesText x:Name="AddedText" Text="{x:Bind ViewModel.AddedToQueue, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
+                                     AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.AddedToQueue, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    <TextBlock x:Name="QueueSummaryText" Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
 
                     <ItemsRepeater ItemsSource="{x:Bind ViewModel.QueueRows}">
                         <ItemsRepeater.ItemTemplate>
@@ -555,15 +497,117 @@
             </Border>
         </StackPanel>
     </ScrollViewer>
-        <Border Grid.Row="1" Visibility="{x:Bind ViewModel.HasQueue, Mode=OneWay}"
+        <!-- The videos found: how many are selected, and the one button that adds them, at hand from anywhere in the list.
+             A row of its own under the page, never over it: it covers no row and no focused control -->
+        <Border x:Name="ReviewBar" LostFocus="Bar_LostFocus" Grid.Row="1" Visibility="Collapsed"
                 Background="{ThemeResource FanousSurfaceBrush}" BorderBrush="{ThemeResource FanousOutlineBrush}" BorderThickness="0,1,0,0">
             <StackPanel MaxWidth="1200" Padding="24,10,24,12" Spacing="8">
-                <shell:WrapRow Spacing="8" Visibility="{x:Bind ViewModel.HasQueueSelection, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                <shell:LinesText Text="{x:Bind ViewModel.AddStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
+                                 AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.AddStatus, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                <shell:LinesText Text="{x:Bind ViewModel.AddError, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousErrorTextBrush}"
+                                 AutomationProperties.LiveSetting="Assertive" Visibility="{x:Bind ViewModel.AddError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                <Grid ColumnSpacing="12" RowSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <shell:WrapRow Spacing="16" VerticalAlignment="Center">
+                        <!-- Read out a moment after the last change (SaySelected), not at every tick -->
+                        <TextBlock x:Name="ReviewSelected" Text="{x:Bind ViewModel.ReviewSelectedText, Mode=OneWay}" Style="{StaticResource ToolsLabel}" Margin="0,5"
+                                   AutomationProperties.LiveSetting="Polite" />
+                        <HyperlinkButton x:Name="ChooseChannelLink" Style="{StaticResource ToolsLinkButton}" Padding="0,4" Click="ChooseChannel_Click"
+                                         Visibility="{x:Bind ViewModel.HasChannel, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                            <TextBlock x:Uid="Import_PickChannelFirst" Text="Choose a channel first" TextWrapping="Wrap" />
+                        </HyperlinkButton>
+                        <HyperlinkButton x:Name="GoToQueueLink" Style="{StaticResource ToolsLinkButton}" Padding="0,4" Click="GoToQueue_Click" Visibility="Collapsed">
+                            <TextBlock x:Uid="Import_GoToQueue" Text="Go to the upload queue" TextWrapping="Wrap" />
+                        </HyperlinkButton>
+                    </shell:WrapRow>
+                    <Button x:Name="AddButton" Grid.Column="1" Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.AddToQueueCommand}">
+                        <!-- Long words (a brand's name, large text) go on in a second line -->
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ProgressRing Width="16" Height="16" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsAdding, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay}" />
+                            <FontIcon Glyph="&#xE898;" FontSize="14" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
+                            <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.AddButtonText, Mode=OneWay}" TextWrapping="Wrap" />
+                        </Grid>
+                    </Button>
+                </Grid>
+            </StackPanel>
+        </Border>
+        <!-- The queue: its buttons, while it is on screen or there is nothing left to choose (UpdateBars) -->
+        <Border x:Name="QueueBar" LostFocus="Bar_LostFocus" Grid.Row="2" Visibility="Collapsed"
+                Background="{ThemeResource FanousSurfaceBrush}" BorderBrush="{ThemeResource FanousOutlineBrush}" BorderThickness="0,1,0,0">
+            <StackPanel x:Name="QueueBarContent" SizeChanged="QueueBarContent_SizeChanged" MaxWidth="1200" Padding="24,10,24,12" Spacing="8">
+                <shell:WrapRow x:Name="QueueButtons" Spacing="8" Visibility="{x:Bind ViewModel.HasQueueSelection, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <!-- These always stay in the bar -->
                     <Button x:Name="RetryAllFailedButton" Style="{StaticResource ToolsPrimaryButton}"
                             Command="{x:Bind ViewModel.RetryAllFailedCommand}" IsEnabled="{x:Bind ViewModel.CanRetryAllFailed, Mode=OneWay}"
                             Content="{x:Bind ViewModel.RetryAllFailedText, Mode=OneWay}" />
+                    <Button x:Name="PauseAllButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.PauseAllCommand}"
+                            Visibility="{x:Bind ViewModel.CanPauseAll, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE769;" FontSize="14" />
+                            <TextBlock x:Uid="Import_PauseAll" Text="Pause all" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ResumeAllButton" Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.ResumeAllCommand}" Visibility="{x:Bind ViewModel.CanResumeAll, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE768;" FontSize="14" />
+                            <TextBlock x:Uid="Import_ResumeAll" Text="Resume all" />
+                        </StackPanel>
+                    </Button>
+                    <!-- Pause new uploads, on: the active look, offering to resume. It stays in the bar, so one sees why files wait -->
+                    <Button x:Name="ResumeNewButton" Style="{StaticResource ToolsActiveButton}" Command="{x:Bind ViewModel.ToggleNewUploadsCommand}"
+                            Visibility="{x:Bind ViewModel.NewPaused, Mode=OneWay}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}"
+                            AutomationProperties.HelpText="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE768;" FontSize="14" />
+                            <TextBlock Text="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
+                    <!-- These stay where they fit, or go in the More menu (FitQueueBar) -->
+                    <Button x:Name="ResendThumbnailsButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ResendThumbnailsCommand}"
+                            Content="{x:Bind ViewModel.ResendThumbnailsText, Mode=OneWay}" />
+                    <Button x:Name="PauseNewButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ToggleNewUploadsCommand}"
+                            ToolTipService.ToolTip="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}"
+                            AutomationProperties.Name="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}"
+                            AutomationProperties.HelpText="{x:Bind ViewModel.NewUploadsTip, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE769;" FontSize="14" />
+                            <TextBlock Text="{x:Bind ViewModel.NewUploadsText, Mode=OneWay}" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="RecheckAllButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.RecheckAllCommand}"
+                            AutomationProperties.LabeledBy="{Binding ElementName=RecheckAllText}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                            <TextBlock x:Name="RecheckAllText" x:Uid="Import_RecheckAll" Text="Recheck all" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ClearFinishedButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ClearFinishedCommand}">
+                        <TextBlock x:Uid="Import_ClearFinished" Text="Clear finished" />
+                    </Button>
                     <Button x:Name="SelectQueueButton" Style="{StaticResource ToolsSecondaryButton}" Click="SelectQueue_Click">
                         <TextBlock x:Uid="Import_SelectQueue" Text="Select all" />
+                    </Button>
+                    <Button x:Name="QueueMoreButton" Style="{StaticResource ToolsSecondaryButton}" Visibility="Collapsed">
+                        <Button.Flyout>
+                            <MenuFlyout x:Name="QueueMoreMenu" Placement="Top" Opening="QueueMoreMenu_Opening" />
+                        </Button.Flyout>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE712;" FontSize="14" />
+                            <TextBlock x:Uid="Import_QueueMore" Text="More" />
+                        </StackPanel>
                     </Button>
                 </shell:WrapRow>
                 <shell:WrapRow Spacing="8" Visibility="{x:Bind ViewModel.HasQueueSelection, Mode=OneWay}">
@@ -574,7 +618,7 @@
                     <Button x:Name="ClearQueueSelectionButton" Style="{StaticResource ToolsSecondaryButton}" Click="ClearQueueSelection_Click">
                         <TextBlock x:Uid="Import_ClearQueueSelection" Text="Clear selection" />
                     </Button>
-                    <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.RetrySelectedCommand}"
+                    <Button x:Name="RetrySelectedButton" Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.RetrySelectedCommand}"
                             IsEnabled="{x:Bind ViewModel.CanRetrySelected, Mode=OneWay}">
                         <TextBlock x:Uid="Import_RetrySelected" Text="Retry selected" />
                     </Button>

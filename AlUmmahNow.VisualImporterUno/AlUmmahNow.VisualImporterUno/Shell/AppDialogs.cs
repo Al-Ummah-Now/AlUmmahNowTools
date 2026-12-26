@@ -60,17 +60,38 @@ internal static class AppDialogs
         }
     }
 
-    /// <summary>The control a keyboard goes on from when the one it was on has gone (with what was removed).</summary>
-    public static async void KeepFocus(Control next)
+    /// <summary>
+    /// The control a keyboard goes on from when the one it was on has gone (with what was removed). Uno puts the focus on the
+    /// window's first control then, in the menu or the header; where the user went on to in the page, a menu or a dialog stays.
+    /// </summary>
+    public static void KeepFocus(Control next) => KeepFocus(() => next);
+
+    /// <summary>The same, with the control chosen once what follows has changed too.</summary>
+    public static async void KeepFocus(Func<Control?> choose)
     {
         // The list follows what was removed a moment later
         await Task.Delay(300).ConfigureAwait(true);
-        if (next.XamlRoot is not { } root) return;
-        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) is Control { IsLoaded: true, IsEnabled: true, ActualWidth: > 0 } now && now is not ScrollViewer && Shown(now)) return;
+        // A page that was left keeps nothing
+        if (choose() is not { IsLoaded: true, XamlRoot: { } root } next) return;
+        if (Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(root) is Control { IsLoaded: true, IsEnabled: true, ActualWidth: > 0 } now && now is not ScrollViewer && IsShown(now) && !ThrownOut(now, next, root)) return;
         next.Focus(FocusState.Programmatic);
     }
 
-    private static bool Shown(DependencyObject? element)
+    /// <summary>In the window around the page: neither in the page itself, nor in a popup.</summary>
+    private static bool ThrownOut(DependencyObject now, DependencyObject next, XamlRoot root)
+    {
+        DependencyObject? page = next;
+        while (page is not null and not Page) page = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(page);
+        if (page is null) return false;
+        for (DependencyObject? element = now; element is not null; element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
+        {
+            if (ReferenceEquals(element, page)) return false;
+            if (ReferenceEquals(element, root.Content)) return true;
+        }
+        return false;
+    }
+
+    internal static bool IsShown(DependencyObject? element)
     {
         for (; element is not null; element = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element))
             if (element is UIElement { Visibility: Visibility.Collapsed }) return false;

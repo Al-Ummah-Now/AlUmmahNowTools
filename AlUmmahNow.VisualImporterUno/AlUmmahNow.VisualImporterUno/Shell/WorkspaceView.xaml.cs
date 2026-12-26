@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Navigation;
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 
 namespace AlUmmahNow.VisualImporterUno.Shell
 {
@@ -48,12 +49,21 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         public WorkspaceView(string? startPage = null)
         {
             InitializeComponent();
+            NavView.SizeChanged += (_, e) =>
+            {
+                if (_narrow == (e.NewSize.Width < NarrowWidth)) return;
+                _narrow = !_narrow;
+                ApplyPane(ShellState.Current.Preferences.NavigationCollapsed);
+            };
             ApplyPane(ShellState.Current.Preferences.NavigationCollapsed);
             NavView.Loaded += (_, _) =>
             {
                 // NavigationView may close its pane while it applies the template and initial selection.
                 ApplyPane(ShellState.Current.Preferences.NavigationCollapsed);
                 _paneChanged ??= NavView.RegisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty, PaneChanged);
+                // A review frame of the menu open over the page of a narrow window
+                if (Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1" && Environment.GetEnvironmentVariable("TOOLS_DEMO_NAV") == "open")
+                    _ = OpenForFrameAsync();
             };
             foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
                 AutomationProperties.SetName(item, item.Content?.ToString() ?? "");
@@ -63,6 +73,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             var start = Pages.FirstOrDefault(p => string.Equals(p.Key, startPage, StringComparison.OrdinalIgnoreCase));
             Select(start.Page == null ? ViewState.Dashboard : start.View);
             DemoSuggest.Start(ContentFrame, DispatcherQueue);
+            DemoFocus.Start(this);
         }
 
         public ViewState CurrentView => _currentView;
@@ -119,9 +130,32 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             }
         }
 
+        /// <summary>
+        /// Under this width the open menu beside the page would leave the page too little: it opens over the page and closes
+        /// once a page is chosen, and the choice made for a wide window is kept.
+        /// </summary>
+        internal const double NarrowWidth = 720;
+
+        private bool _narrow;
+
+        /// <summary>How the menu is shown: beside the page or over it, and whether it is open before anyone opens it.</summary>
+        internal static (NavigationViewPaneDisplayMode Mode, bool Open) PaneFor(bool collapsed, bool narrow) =>
+            collapsed || narrow ? (NavigationViewPaneDisplayMode.LeftCompact, false) : (NavigationViewPaneDisplayMode.Left, true);
+
+        private async Task OpenForFrameAsync()
+        {
+            await Task.Delay(1500);
+            NavView.IsPaneOpen = true;
+        }
+
         private void PaneChanged(DependencyObject sender, DependencyProperty property)
         {
             if (_settingPane || _isClosing) return;
+            if (_narrow)
+            {
+                ShowPaneState();
+                return;
+            }
             var collapsed = !NavView.IsPaneOpen;
             ApplyPane(collapsed);
             ShellState.Current.SetNavigationCollapsed(collapsed);
@@ -132,13 +166,18 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             _settingPane = true;
             try
             {
-                NavView.PaneDisplayMode = collapsed ? NavigationViewPaneDisplayMode.LeftCompact : NavigationViewPaneDisplayMode.Left;
-                NavView.IsPaneOpen = !collapsed;
+                (NavView.PaneDisplayMode, NavView.IsPaneOpen) = PaneFor(collapsed, _narrow);
             }
             finally
             {
                 _settingPane = false;
             }
+            ShowPaneState();
+        }
+
+        private void ShowPaneState()
+        {
+            var collapsed = !NavView.IsPaneOpen;
             foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
             {
                 ToolTipService.SetToolTip(item, collapsed && item.Content is string label

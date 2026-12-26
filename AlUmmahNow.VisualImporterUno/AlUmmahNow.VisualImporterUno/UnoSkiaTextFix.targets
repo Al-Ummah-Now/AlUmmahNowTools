@@ -1,5 +1,5 @@
 <Project>
-  <!-- Two fixes to the desktop runtime copy, leaving the NuGet cache and the native WinUI target alone.
+  <!-- Three fixes to the desktop runtime copy, leaving the NuGet cache and the native WinUI target alone.
        1. Uno 6.5.237 passes HarfBuzz's y-up offsets directly to Skia's y-down canvas.
           Upstream source: unoplatform/uno@6.5.237, src/Uno.UI/UI/Xaml/Documents/Run.skia.cs (GetGlyphs).
        2. Uno 6.5.237 lays text out by TextAlignment alone: Left (which WinUI also calls Start) draws at the
@@ -7,7 +7,10 @@
           WinUI puts Left/Start at the start edge, the right under RightToLeft, and Right/End at the left.
           The fix swaps Left and Right on entry to UnicodeText when the flow is right to left and an alignment is
           given. A TextBox left at its default alignment passes none and keeps Uno's alignment by content.
-          Upstream source: src/Uno.UI/UI/Xaml/Documents/UnicodeText.skia.cs (the constructor and LayoutLines). -->
+          Upstream source: src/Uno.UI/UI/Xaml/Documents/UnicodeText.skia.cs (the constructor and LayoutLines).
+       3. An empty box whose text starts at the right drew its caret at the left: the width it is measured from is never
+          set for empty text. It takes the width the text is laid out in, less the caret's own.
+          Upstream source: UnicodeText.skia.cs (GetCaretRectForIndex). -->
   <UsingTask TaskName="FixUnoSkiaTextOffsets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <SourcePath ParameterType="System.String" Required="true" />
@@ -129,6 +132,26 @@
                 c.Create(OpCodes.Starg, alignment),
             })
                 c.InsertBefore(start, instruction);
+
+            // 3. The caret of an empty box: _desiredSize.Width is 0 there, _size.Width is the box's.
+            var caret = unicodeText.Methods.Single(method => method.Name == "GetCaretRectForIndex");
+            var laidOut = unicodeText.Fields.Single(field => field.Name == "_size");
+            var measured = caret.Body.Instructions.Where(instruction => instruction.OpCode == OpCodes.Ldfld
+                && instruction.Operand is FieldReference field && field.Name == "_desiredSize").ToArray();
+            // Load the size, store it, load its address, get_Width: the centre is halved after it, the right is stored as it is
+            if (measured.Length != 2 || laidOut.FieldType.FullName != ((FieldReference)measured[0].Operand).FieldType.FullName
+                || measured.Any(load => !(load.Next.Next.Next.Operand is MethodReference width && width.Name == "get_Width"))
+                || measured[1].Next.Next.Next.Next.OpCode != OpCodes.Stloc_1)
+            {
+                Log.LogError("Could not identify the caret of an empty Uno Skia text box.");
+                return false;
+            }
+            foreach (var load in measured) load.Operand = laidOut;
+            var k = caret.Body.GetILProcessor();
+            var fullWidth = measured[1].Next.Next.Next;
+            k.InsertAfter(fullWidth, k.Create(OpCodes.Sub));
+            k.InsertAfter(fullWidth, k.Create(OpCodes.Conv_R8));
+            k.InsertAfter(fullWidth, k.Create(OpCodes.Ldarg_2));
 
             Directory.CreateDirectory(Path.GetDirectoryName(PatchedPath));
             using var output = new MemoryStream();
