@@ -1,1 +1,1 @@
-An import keeps going when its channel is given to another person while it runs. Files that stopped with “No such video” start again with Try again or Retry all failed, and what was already encoded on this computer is not encoded again.
+If this version of the app is no longer supported while imports run, the update screen shows what is being imported and offers Pause all and restart. What is finished is kept, and uploads continue from where they stopped.
