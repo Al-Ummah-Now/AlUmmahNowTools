@@ -4242,7 +4242,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Remove selected</value>
   </data>
   <data name="Import_RetryAllFailed" xml:space="preserve">
-    <value>Retry all failed ({0})</value>
+    <value>Try all again now ({0})</value>
   </data>
   <data name="Import_QueueSelected_One" xml:space="preserve">
     <value>{0} video selected</value>

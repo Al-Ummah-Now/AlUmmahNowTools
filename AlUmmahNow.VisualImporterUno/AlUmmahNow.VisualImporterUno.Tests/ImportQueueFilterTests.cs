@@ -72,7 +72,10 @@ public class ImportQueueFilterTests : IDisposable
         AddOneOfEach();
         _view.QueueFilter = QueueGroup.NeedsYou;
         Assert.Equal((false, false, false, false, false), (_view.CanPauseAll, _view.CanResumeAll, _view.CanRecheckAll, _view.HasFinished, _view.HasThumbnailsToResend));
-        Assert.Equal("Retry all failed (1)", _view.RetryAllFailedText);
+        Assert.Equal("Try all again now (1)", _view.RetryAllFailedText);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
+        Assert.Equal("أعد محاولة الكل الآن (١)", _view.RetryAllFailedText);
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
         _view.SelectQueueCommand.Execute(null);
         Assert.Equal("3 videos selected", _view.QueueSelectionText);
         Assert.Equal(["failed", "no-video", "blocked"], _view.RemoveAllRequest(selectedOnly: true).Files);

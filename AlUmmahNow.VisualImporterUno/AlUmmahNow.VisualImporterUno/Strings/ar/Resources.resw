@@ -4715,7 +4715,7 @@
     <value>إزالة المحدد</value>
   </data>
   <data name="Import_RetryAllFailed" xml:space="preserve">
-    <value>إعادة محاولة كل ما تعذّر رفعه ({0})</value>
+    <value>أعد محاولة الكل الآن ({0})</value>
   </data>
   <data name="Import_BulkRetryWithSkipped" xml:space="preserve">
     <value>{0}، و{1}</value>
