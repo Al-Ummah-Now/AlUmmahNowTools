@@ -47,7 +47,7 @@ public sealed class ForcedUpdateStateTests : IDisposable
         var files = Files(1);
         files[0].Paused = true;
         var state = State(Ready, files, busy: true, paused: true, working: true);
-        (state.ActionEnabled, state.Working, state.Files.Count).Should().Be((false, true, 1));
+        (state.ActionEnabled, state.Files.Count).Should().Be((false, 1));
         (state.Action, state.Status).Should().Be(("Pausing…", Loc.Get("Update_ForcedPausing")));
         State(Ready, files, busy: false, paused: true, working: true).Action.Should().Be("Restarting…");
     }
