@@ -2565,6 +2565,12 @@
   <data name="ImportError_upload_gone" xml:space="preserve">
     <value>انتهت جلسة الرفع، وتُفتح جلسة جديدة.</value>
   </data>
+  <data name="ImportError_video_gone" xml:space="preserve">
+    <value>أزال الخادم مرتين المرئي الذي يُرسل إليه هذا الملف. ينبغي التأكد من أن القناة ما زالت موجودة، ثم إعادة المحاولة.</value>
+  </data>
+  <data name="ImportError_video_removed" xml:space="preserve">
+    <value>لم يعد مرئي هذا الملف موجودًا على الموقع، فتعذّر تنفيذ هذه الخطوة. ربما حُذف.</value>
+  </data>
   <data name="ImportError_already_imported" xml:space="preserve">
     <value>هذا الملف موجود في هذه القناة أصلًا.</value>
   </data>
@@ -2759,6 +2765,9 @@
   </data>
   <data name="ImportLog_upload_restarted" xml:space="preserve">
     <value>فقد الخادم بيانات الرفع. تجري إعادة إرسال الملف من البداية.</value>
+  </data>
+  <data name="ImportLog_video_replaced" xml:space="preserve">
+    <value>لم يعد المرئي الذي يُرسل إليه هذا الملف موجودًا على الخادم. يجري إرسال الملف إلى مرئي جديد.</value>
   </data>
   <data name="ImportLog_session_ended" xml:space="preserve">
     <value>انتهت جلسة الرفع، وتُفتح من جديد</value>

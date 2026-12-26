@@ -2250,6 +2250,12 @@ Try again.</value>
   <data name="ImportError_upload_gone" xml:space="preserve">
     <value>The upload session ended. It opens a new one.</value>
   </data>
+  <data name="ImportError_video_gone" xml:space="preserve">
+    <value>The server removed the video this file was being sent to, twice. Check that the channel still exists, then try again.</value>
+  </data>
+  <data name="ImportError_video_removed" xml:space="preserve">
+    <value>This file’s video is no longer on the site, so this step can’t run. It may have been deleted.</value>
+  </data>
   <data name="ImportError_already_imported" xml:space="preserve">
     <value>This file is already in this channel.</value>
   </data>
@@ -2444,6 +2450,9 @@ Try again.</value>
   </data>
   <data name="ImportLog_upload_restarted" xml:space="preserve">
     <value>The server lost the upload. Sending the file again from the beginning.</value>
+  </data>
+  <data name="ImportLog_video_replaced" xml:space="preserve">
+    <value>The video this file was being sent to is gone from the server. Sending the file to a new one.</value>
   </data>
   <data name="ImportLog_session_ended" xml:space="preserve">
     <value>The upload session ended; opening it again</value>

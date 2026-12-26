@@ -95,6 +95,16 @@ public sealed class ImportLinesTests
         });
     }
 
+    [Theory]
+    [InlineData("en-US", "removed the video", "no longer on the site", "to a new one")]
+    [InlineData("ar", "أزال الخادم", "على الموقع", "إلى مرئي جديد")]
+    public void A_video_gone_from_the_server_is_said_in_the_apps_language(string culture, string twice, string removed, string replaced) => WithCulture(culture, () =>
+    {
+        BulkImportViewModel.ErrorText("video_gone", "x").Should().Contain(twice);
+        BulkImportViewModel.ErrorText("video_removed", "No such video").Should().Contain(removed).And.NotContain("No such video");
+        BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UnixEpoch, LogLevel.Warning, "x", "video_replaced")).Should().Contain(replaced);
+    });
+
     private const string Share = @"\\nas\media\a.mp4";
     private const string System59 = "An unexpected network error occurred";
 

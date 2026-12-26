@@ -1,1 +1,1 @@
-A new channel can belong to someone else: in Import, New channel, search for its owner by name, @handle or email. People who are invited but have not signed in yet can own one too. For super admins.
+An import keeps going when its channel is given to another person while it runs. Files that stopped with “No such video” start again with Try again or Retry all failed, and what was already encoded on this computer is not encoded again.
