@@ -35,6 +35,18 @@ public sealed class RenditionSet
     /// <summary>Parts the server took (<c>720p/stream.mp4#3</c>) to this staging: not sent again after a restart</summary>
     public List<string> SentParts { get; set; } = new();
 
+    /// <summary>
+    /// The same files for another video, with nothing sent yet. Null when the earlier video's staging took them: they are no
+    /// longer on this computer, and the server encodes the new video itself.
+    /// </summary>
+    public RenditionSet? ForNewVideo()
+    {
+        if (Sent) return null;
+        (StagingId, FirstPassDone) = (null, false);
+        SentParts.Clear();
+        return this;
+    }
+
     /// <summary>How many PUTs a file takes: 1, or its parts (the server's prebuiltParts).</summary>
     public int Parts(long bytes) => MaxFileBytes <= 0 || PartBytes <= 0 || bytes <= MaxFileBytes ? 1 : (int)((bytes + PartBytes - 1) / PartBytes);
 }
@@ -1546,7 +1558,8 @@ public sealed class EncodeStep : IImportStep
             {
                 if (!await UploadStep.OpenAsync(_api, _tusEndpoint, item, context, ct).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
             }
-            var delivery = await _api.GetDeliveryAsync(item.ServerItemId!, ct).ConfigureAwait(false);
+            var delivery = await DeliveryAsync(item, context, ct).ConfigureAwait(false);
+            if (delivery is null) return StepResult.AlreadyUploaded;
             if (!delivery.TakesRenditions)
             {
                 context.Log(LogLevel.Info, "server_encodes_target", "This channel's videos are encoded by its delivery service: nothing to encode here");
@@ -1689,6 +1702,27 @@ public sealed class EncodeStep : IImportStep
         {
             if (item.Renditions is null) WorkFiles.DeleteFolder(directory, _workRoot, item.Id);
             _space.Give(directory);
+        }
+    }
+
+    /// <summary>How the file's video is encoded; null when the channel has the file by now. A video gone since it was opened is opened again, once.</summary>
+    private async Task<DeliveryState?> DeliveryAsync(QueueItem item, IStepContext context, CancellationToken ct)
+    {
+        try
+        {
+            return await _api.GetDeliveryAsync(item.ServerItemId!, ct).ConfigureAwait(false);
+        }
+        catch (ImportApiException gone) when (gone.IsVideoGone)
+        {
+            if (!await UploadStep.OpenAsync(_api, _tusEndpoint, item, context, ct).ConfigureAwait(false)) return null;
+        }
+        try
+        {
+            return await _api.GetDeliveryAsync(item.ServerItemId!, ct).ConfigureAwait(false);
+        }
+        catch (ImportApiException again) when (again.IsVideoGone)
+        {
+            throw UploadStep.VideoGone(again);
         }
     }
 

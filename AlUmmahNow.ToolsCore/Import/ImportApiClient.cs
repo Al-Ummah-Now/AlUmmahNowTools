@@ -337,6 +337,9 @@ public sealed class ImportApiException : Exception
     /// </summary>
     public string? ServerMessage => ImportApiClient.ErrorField(Body, "message");
 
+    /// <summary>The file's video is not on the server (any more): removed there, whoever did it.</summary>
+    public bool IsVideoGone => Status == 404 && Code == "video_not_found";
+
     /// <summary>A feature switched off on the Features page (<c>404 feature_off</c>): the action is not offered, nothing to show.</summary>
     public bool IsFeatureOff => Status == 404 && Code == "feature_off";
 

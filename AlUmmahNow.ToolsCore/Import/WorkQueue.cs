@@ -1494,7 +1494,7 @@ public sealed class ImportQueue : IDisposable
 
     /// <summary>
     /// The kind of failure, for the app's words: the step's own code, admin_unreachable, videos_unreachable, server_unreachable,
-    /// signed_out, already_imported, upload_gone, upload_refused, file_missing, file_denied, server (admin-api's own words
+    /// signed_out, already_imported, upload_gone, video_removed, upload_refused, file_missing, file_denied, server (admin-api's own words
     /// follow), one of <see cref="ReadFailure"/>'s for a file that could not be read, or unexpected.
     /// </summary>
     public static string ErrorCode(Exception error) => error switch
@@ -1502,6 +1502,7 @@ public sealed class ImportQueue : IDisposable
         StepFailedException f => f.Code,
         ImportApiException { Status: 0 } => "admin_unreachable",
         ImportApiException { Status: 401 } => "signed_out",
+        ImportApiException { IsVideoGone: true } => "video_removed",
         ImportApiException => "server",
         TusException { Status: 0 } => "videos_unreachable",
         TusException { Code: "upload_completed" } => "upload_already_complete",

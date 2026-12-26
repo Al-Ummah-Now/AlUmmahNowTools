@@ -65,7 +65,8 @@ internal sealed class UploadNotTakenException(TusException conflict) : Exception
 /// <summary>
 /// Opens the file on admin-api (a new video for the channel, or the unfinished one of this same file), sends the
 /// renditions encoded here (TA-12; the server takes them only before the original completes), sends the file over TUS
-/// from where the server has it, and marks it uploaded. A file the channel already has is skipped.
+/// from where the server has it, and marks it uploaded. A file the channel already has is skipped. When its video is gone
+/// from the server the item is opened again, once, and everything goes to the new video.
 /// </summary>
 public sealed class UploadStep : IImportStep
 {
@@ -106,19 +107,21 @@ public sealed class UploadStep : IImportStep
             if (!await OpenAsync(_api, _tusEndpoint, item, context, ct).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
         }
 
-        // The renditions' share of the step's progress, by bytes
         var share = 0.0;
-        if (!item.ServerEncodes && item.Renditions is { Sent: false } set)
-        {
-            share = (double)set.Bytes / Math.Max(1, set.Bytes + item.Video.Size);
-            await _renditions.SendAsync(item, context, new DirectProgress(p => context.Progress(p * share)), ct).ConfigureAwait(false);
-        }
-
         var reopened = false;
+        var replaced = false;
         while (true)
         {
+            var video = item.VideoId;
+            var recovering = true;
             try
             {
+                if (!item.ServerEncodes && item.Renditions is { Sent: false } set)
+                {
+                    // The renditions' share of the step's progress, by bytes
+                    share = (double)set.Bytes / Math.Max(1, set.Bytes + item.Video.Size);
+                    await _renditions.SendAsync(item, context, new DirectProgress(p => context.Progress(p * share)), ct).ConfigureAwait(false);
+                }
                 await TransferAsync(item, context, share, ct, canReplaceGoneUpload: reopened).ConfigureAwait(false);
                 break;
             }
@@ -128,14 +131,28 @@ public sealed class UploadStep : IImportStep
                 if (reopened) throw;
                 reopened = true;
                 context.Log(LogLevel.Warning, "session_ended", "The upload session ended; opening it again");
-                if (!await OpenAsync(_api, _tusEndpoint, item, context, ct, recovering: true).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
             }
             catch (UploadNotTakenException refused)
             {
                 if (reopened) throw refused.Conflict;
                 reopened = true;
                 context.Log(LogLevel.Warning, "upload_not_taken", "The server stopped taking this upload before it was complete; opening it again");
-                if (!await OpenAsync(_api, _tusEndpoint, item, context, ct, recovering: true).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
+            }
+            catch (ImportApiException gone) when (gone.IsVideoGone)
+            {
+                if (replaced) throw VideoGone(gone);
+                recovering = false;
+            }
+            if (!await OpenAsync(_api, _tusEndpoint, item, context, ct, recovering).ConfigureAwait(false)) return StepResult.AlreadyUploaded;
+            // Another video each time would never end: the second one that goes is where it stops
+            if (item.VideoId != video)
+            {
+                if (replaced) throw VideoGone();
+                replaced = true;
+            }
+            else if (!recovering)
+            {
+                throw VideoGone();
             }
         }
 
@@ -144,6 +161,23 @@ public sealed class UploadStep : IImportStep
         await _api.MarkUploadedAsync(item.ServerItemId!, ct).ConfigureAwait(false);
         context.Log(LogLevel.Info, "uploaded", $"Uploaded: video {item.VideoId}", item.VideoId ?? "");
         return StepResult.Done;
+    }
+
+    internal static StepFailedException VideoGone(Exception? inner = null) =>
+        new("video_gone", "The video this file was being sent to is gone from the server again", retryable: false, inner);
+
+    /// <summary>
+    /// The server gave the file another video: the one before was removed there (its channel was given to someone else, or it
+    /// waited too long for its first byte). Nothing the old one had counts for the new one; what was encoded here does.
+    /// </summary>
+    private static void MoveToNewVideo(QueueItem item, IStepContext context)
+    {
+        context.Log(LogLevel.Warning, "video_replaced", "The video this file was being sent to is gone from the server. Sending the file to a new one");
+        item.Sending?.Dispose();
+        item.Sending = null;
+        (item.UploadUrl, item.UploadOffset, item.UploadCreatePending, item.UploadPatchPending) = (null, 0, false, false);
+        (item.SentTo, item.SentSha256, item.RestartedLostUpload, item.LeftUploadUrl) = (0, null, false, null);
+        if (item.Renditions is { } set) item.Renditions = set.ForNewVideo();
     }
 
     private static void RecordLostUploadRestart(QueueItem item, IStepContext context)
@@ -170,6 +204,7 @@ public sealed class UploadStep : IImportStep
         {
             var opened = await api.OpenItemAsync(item.BatchId, request, ct).ConfigureAwait(false);
             var url = string.IsNullOrEmpty(opened.Upload.TusUploadId) ? null : TusClient.ResolveUploadUrl(tusEndpoint, opened.Upload.TusUploadId).ToString();
+            if (item.VideoId is { } before && before != opened.Upload.VideoId) MoveToNewVideo(item, context);
             if (url == item.LeftUploadUrl) url = null;
             if (recovering && item.UploadUrl is not null && url is null)
                 RecordLostUploadRestart(item, context);
