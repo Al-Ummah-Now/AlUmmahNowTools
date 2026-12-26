@@ -1,5 +1,7 @@
 using System.Collections;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Automation.Provider;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
@@ -35,7 +37,7 @@ internal static class DemoSuggest
             var dialog = inDialog ? OpenDialog(root) : null;
             if (inDialog && dialog is null)
             {
-                if (focused && last != "closed") File.AppendAllText(path, $"{clock.ElapsedMilliseconds}\topen=0\titems=0\tfocus=\ttext=\tfirst=\trow=\tunder=\tchosen=\tdialog=0\n");
+                if (focused && last != "closed") File.AppendAllText(path, $"{clock.ElapsedMilliseconds}\topen=0\titems=0\tfocus=\ttext=\tfirst=\trow=\tunder=\tchosen=\tdialog=0\tsaid=\n");
                 if (focused) last = "closed";
                 return;
             }
@@ -55,6 +57,13 @@ internal static class DemoSuggest
                 if (root is Frame { Content: Views.WatchManagementPage watched }) watched.ViewModel.RefreshWatchesCommand.Execute(null);
                 if (root is Frame { Content: Views.ApprovalWorkflowPage waiting }) waiting.ViewModel.RefreshApprovalsCommand.Execute(null);
             }
+            // Typed and Create pressed in one go, before the box has told of its text: no keyboard is reliably that quick
+            if (dialog is not null && File.Exists(path + ".create"))
+            {
+                var name = File.ReadAllText(path + ".create");
+                File.Delete(path + ".create");
+                TypeAndCreate(dialog, box, name);
+            }
             if (!focused || focusRequested)
             {
                 if (Find<TextBox>(box) is not { } text) return;
@@ -63,7 +72,7 @@ internal static class DemoSuggest
                 if (focused && !focusRequested) text.SelectAll();
             }
             var items = (box.ItemsSource as IEnumerable)?.Cast<object>().ToList() ?? new List<object>();
-            var state = $"open={(box.IsSuggestionListOpen ? 1 : 0)}\titems={items.Count}\tfocus={FocusManager.GetFocusedElement(box.XamlRoot!)?.GetType().Name}\ttext={box.Text}\tfirst={items.FirstOrDefault()}\trow={Row(box)}\tunder={Under(box)}\tchosen={(dialog is null ? Chosen(root) : Find<ChannelOwnerField>(dialog)?.Picker.Chosen?.Id)}\tdialog={(dialog is null ? 0 : 1)}";
+            var state = $"open={(box.IsSuggestionListOpen ? 1 : 0)}\titems={items.Count}\tfocus={FocusManager.GetFocusedElement(box.XamlRoot!)?.GetType().Name}\ttext={box.Text}\tfirst={items.FirstOrDefault()}\trow={Row(box)}\tunder={Under(box)}\tchosen={(dialog is null ? Chosen(root) : Find<ChannelOwnerField>(dialog)?.Picker.Chosen?.Id)}\tdialog={(dialog is null ? 0 : 1)}\tsaid={(dialog is null ? null : Find<ChannelOwnerField>(dialog)?.Picker.Error)}";
             if (state != last)
             {
                 File.AppendAllText(path, $"{clock.ElapsedMilliseconds}\t{state.ReplaceLineEndings(" ")}\n");
@@ -72,6 +81,13 @@ internal static class DemoSuggest
             if (focusRequested && focused) File.Delete(focusRequest);
         };
         timer.Start();
+    }
+
+    private static void TypeAndCreate(ContentDialog dialog, AutoSuggestBox box, string name)
+    {
+        if (Find<TextBox>(box) is not { } text || Find<Button>(dialog, b => b.Name == "PrimaryButton") is not { } create) return;
+        text.Text = name;
+        (new ButtonAutomationPeer(create).GetPattern(PatternInterface.Invoke) as IInvokeProvider)?.Invoke();
     }
 
     private static ContentDialog? OpenDialog(DependencyObject root)
@@ -106,13 +122,13 @@ internal static class DemoSuggest
         return FormattableString.Invariant($"{Left(list) - Left(box):0}");
     }
 
-    private static T? Find<T>(DependencyObject parent) where T : class
+    private static T? Find<T>(DependencyObject parent, Func<T, bool>? which = null) where T : class
     {
         for (var i = 0; i < VisualTreeHelper.GetChildrenCount(parent); i++)
         {
             var child = VisualTreeHelper.GetChild(parent, i);
-            if (child is T match) return match;
-            if (Find<T>(child) is { } deeper) return deeper;
+            if (child is T match && which?.Invoke(match) != false) return match;
+            if (Find(child, which) is { } deeper) return deeper;
         }
         return null;
     }
