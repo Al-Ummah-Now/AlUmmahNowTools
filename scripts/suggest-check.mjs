@@ -6,7 +6,7 @@
  * The keyboard: SendKeys on Windows, System Events on macOS, xdotool on Linux (run under xvfb-run).
  */
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -27,9 +27,9 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
 const state = () => {
-	const [ms, open, items, focus, text, first, row, under, chosen, shown] = (lines().at(-1) ?? '').split('\t');
+	const [ms, open, items, focus, text, first, row, under, chosen, shown, said] = (lines().at(-1) ?? '').split('\t');
 	const of = (field) => (field ?? '').split('=').slice(1).join('=');
-	return { ms: Number(ms), open: of(open) === '1', items: Number(of(items) || 0), focus: of(focus), text: of(text), first: of(first), row: of(row), under: of(under), chosen: of(chosen), dialog: of(shown) === '1' };
+	return { ms: Number(ms), open: of(open) === '1', items: Number(of(items) || 0), focus: of(focus), text: of(text), first: of(first), row: of(row), under: of(under), chosen: of(chosen), dialog: of(shown) === '1', said: of(said) };
 };
 
 function run(command, args, timeout = 30_000) {
@@ -126,6 +126,13 @@ const [SOME, NONE] = ['se', 'zz'];
 /** Enter and Escape in the owner box are its list's: neither makes the channel nor closes the dialog with it. */
 async function ownerBox() {
 	expect('moving to the empty box offers the admin', (s) => s.dialog && s.open && s.items === 1);
+	// Whole at once: the app looks for it all the time
+	writeFileSync(`${log}.name`, 'sal');
+	renameSync(`${log}.name`, `${log}.create`);
+	await wait(2500);
+	expect('a name typed and Create pressed at once: no channel is made, and the field says why', (s) => s.dialog && s.text === 'sal' && !s.chosen && s.said !== '');
+	await back();
+	KEYS.key('All');
 	KEYS.text('sal');
 	await wait(3500);
 	picture('found');
