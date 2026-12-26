@@ -7,11 +7,10 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// <summary>What the forced update screen says and offers, from the update and the import queue (<see cref="ForcedUpdateView"/> shows it).</summary>
 /// <param name="Action">The first button's words</param>
 /// <param name="Pauses">The first button pauses the imports before it restarts</param>
-/// <param name="Working">The imports are being paused, or the app is about to restart</param>
 /// <param name="Heading">How many are being imported now; empty when none is</param>
 /// <param name="Files">The first of them (<see cref="Shown"/>), with what is done to each</param>
 /// <param name="More">How many more there are; empty when all are shown</param>
-internal sealed record ForcedUpdateState(string Action, bool ActionEnabled, bool Pauses, bool Working, string Status, string Heading, IReadOnlyList<(string Title, string Status)> Files, string More)
+internal sealed record ForcedUpdateState(string Action, bool ActionEnabled, bool Pauses, string Status, string Heading, IReadOnlyList<(string Title, string Status)> Files, string More)
 {
     /// <summary>More would push Quit out of a small window.</summary>
     public const int Shown = 3;
@@ -40,7 +39,6 @@ internal sealed record ForcedUpdateState(string Action, bool ActionEnabled, bool
                 : view.DownloadOnly ? "Update_Download" : "Update_Update"),
             !working && view.Stage != UpdateStage.Downloading,
             ready && busy,
-            working,
             status,
             running.Count > 0 ? Loc.Plural("Update_ForcedRunning", running.Count) : "",
             running.Take(Shown).Select(i => (Loc.RightToLeftLine(BulkImportViewModel.TitleFor(i.Video.Metadata)), QueueRow.RunningStatus(i, i.CurrentStep!.Kind))).ToList(),

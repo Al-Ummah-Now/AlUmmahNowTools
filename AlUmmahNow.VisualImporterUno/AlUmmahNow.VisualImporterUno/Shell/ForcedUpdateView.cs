@@ -102,7 +102,8 @@ public sealed partial class ForcedUpdateView : UserControl
 
     private static (Grid, TextBlock, TextBlock) FileRow()
     {
-        var title = new TextBlock { TextTrimming = TextTrimming.CharacterEllipsis, Style = (Style)Application.Current.Resources["ToolsBody"], TextWrapping = TextWrapping.NoWrap };
+        // A long title in full: this is where a person checks what stops
+        var title = new TextBlock { Style = (Style)Application.Current.Resources["ToolsBody"], TextWrapping = TextWrapping.Wrap };
         var status = new TextBlock { Style = (Style)Application.Current.Resources["ToolsMuted"], TextWrapping = TextWrapping.NoWrap };
         Grid.SetColumn(status, 1);
         var row = new Grid { ColumnSpacing = 12, Children = { title, status } };
@@ -145,8 +146,8 @@ public sealed partial class ForcedUpdateView : UserControl
         }
         _more.Text = state.More;
         _more.Visibility = state.More.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _progress.IsIndeterminate = state.Working;
-        _progress.Visibility = state.Working || v.Stage == UpdateStage.Downloading ? Visibility.Visible : Visibility.Collapsed;
+        // The download has a measure; pausing has none, and the button and the line below it say so
+        _progress.Visibility = v.Stage == UpdateStage.Downloading ? Visibility.Visible : Visibility.Collapsed;
         _status.Visibility = state.Status.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_status.Text == state.Status) return;
         _status.Text = state.Status;
