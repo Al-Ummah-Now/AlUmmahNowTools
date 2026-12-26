@@ -415,6 +415,7 @@ public sealed partial class ImportView : Page
         }
         if (Loc.IsArabic && ShellState.TextFontFor("ar") is { } arFont) dialog.FontFamily = arFont;
         DialogLook.Apply(dialog);
+        var made = false;
         async Task<bool> CreateAsync()
         {
             namePair.SetErrors(null, null);
@@ -443,7 +444,7 @@ public sealed partial class ImportView : Page
             }
             // Its reason is at the field, which may be scrolled away
             if (outcome.OwnerRefused) owner?.StartBringIntoView();
-            return outcome.Succeeded;
+            return made = outcome.Succeeded;
         }
         dialog.PrimaryButtonClick += async (d, args) =>
         {
@@ -459,17 +460,16 @@ public sealed partial class ImportView : Page
             }
         };
         if (owner is not null && ImportWorkspace.Current.IsDemo) DemoOwners.Drive(dialog, owner, CreateAsync);
-        ContentDialogResult? result;
         root.Changed += RootChanged;
         try
         {
-            result = await AppDialogs.ShowAsync(_ => dialog, AlUmmahNow.ToolsCore.DialogKind.Question, root);
+            await AppDialogs.ShowAsync(_ => dialog, AlUmmahNow.ToolsCore.DialogKind.Question, root);
         }
         finally
         {
             root.Changed -= RootChanged;
         }
-        if (result == ContentDialogResult.Primary && ViewModel.SelectedChannel is { } channel) ChannelBox.Text = channel.LocalizedName;
+        if (made && ViewModel.SelectedChannel is { } channel) ChannelBox.Text = channel.LocalizedName;
     }
 
     private static string? ChannelFieldErrorText(string slot, string? code) => code switch
