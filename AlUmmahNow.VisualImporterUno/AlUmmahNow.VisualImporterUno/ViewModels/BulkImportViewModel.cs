@@ -827,7 +827,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         CanResumeAll = _queueTotals.Count(ItemPhase.Paused) > 0;
         CanRecheckAll = _queueTotals.Count(ItemPhase.ServerWorking) > 0;
         NewPaused = queue.NewPaused;
-        HasFinished = _queueTotals.Count(ItemPhase.Done) > 0;
+        HasFinished = _queueTotals.Clearable > 0;
         QueueSummary = _queueTotals.Summary();
         OnPropertyChanged(nameof(CanRetrySelected));
         OnPropertyChanged(nameof(CanRetryAllFailed));
@@ -860,9 +860,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         return totals.Summary();
     }
 
-    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed, bool Thumbnail)
+    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed, bool Thumbnail, bool Clearable)
     {
-        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate, item.ThumbnailNotTriedCut);
+        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate, item.ThumbnailNotTriedCut, item.Clearable);
     }
 
     private sealed class QueueTotals
@@ -874,6 +874,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         public int BlockedFailures { get; private set; }
         /// <summary>Pictures an older app sent with their bars</summary>
         public int Thumbnails { get; private set; }
+        public int Clearable { get; private set; }
         public int Count(ItemPhase phase) => _phases[(int)phase];
 
         public void Add(QueueStatus status, int direction)
@@ -884,12 +885,13 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             if (status is { Failed: true, Retryable: true }) RetryableFailures += direction;
             if (status is { Failed: true, Retryable: false }) BlockedFailures += direction;
             if (status.Thumbnail) Thumbnails += direction;
+            if (status.Clearable) Clearable += direction;
         }
 
         public void Clear()
         {
             Array.Clear(_phases);
-            _existing = Pausable = RetryableFailures = BlockedFailures = Thumbnails = 0;
+            _existing = Pausable = RetryableFailures = BlockedFailures = Thumbnails = Clearable = 0;
         }
 
         public string Summary()

@@ -78,8 +78,10 @@ internal static class ThumbnailBars
         if (level > black) return null;
         var bar = 0;
         while (bar < length && Line(bar, level) is var line && Math.Abs(line.Mean - level) <= 3 && line.Off <= 0.01) bar++;
-        if (Math.Abs(bar - expected) > near) return null;
-        // JPEG blurs the picture's edge into the bar's last lines
+        // JPEG blurs the picture's edge into the bar's last lines, back to the start of the 16-pixel block the edge is in
+        var edge = fromEnd ? length - expected : expected;
+        var clean = fromEnd ? length - Math.Min(length, Math.Ceiling(edge / 16) * 16) : Math.Floor(edge / 16) * 16;
+        if (bar < Math.Min(clean, expected - near) || bar > expected + near) return null;
         while (bar < (int)Math.Round(expected) && Line(bar, level).Mean <= level + 10) bar++;
         return bar;
 

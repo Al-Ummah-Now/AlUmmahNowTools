@@ -60,6 +60,31 @@ public class ImportBulkRetryTests : IDisposable
     }
 
     [Fact]
+    public async Task Clear_finished_is_not_offered_for_rows_whose_refused_picture_was_not_sent_again()
+    {
+        var shell = DemoShell();
+        using var session = shell.Session;
+        using var workspace = new ImportWorkspace(shell, new ImportQueue(QueuePath, []));
+        var refused = new QueueItem
+        {
+            Id = "refused",
+            AlreadyImported = true,
+            ServerItemId = "server-item",
+            Video = new ScannedVideo("/v/refused.mp4", 1, 1, "video/mp4", [], null, "/v/refused.jpg", null, new ImportMetadata(), []),
+            Steps = [new StepState { Kind = ImportStepKind.ExistingThumbnail, Status = StepStatus.Done, SidecarOutcome = "refused_shape" }],
+        };
+        workspace.Queue.Add([refused, Item("finished", StepStatus.Done)]);
+        using var view = new BulkImportViewModel(shell, workspace, dispatcher: null);
+
+        Assert.True(view.HasFinished);
+        await view.ClearFinishedCommand.ExecuteAsync(null);
+        Assert.Same(refused, Assert.Single(workspace.Queue.Items));
+        Assert.False(view.HasFinished);
+        Assert.True(view.HasThumbnailsToResend);
+        Assert.False(view.CanRetryAllFailed);
+    }
+
+    [Fact]
     public async Task Retry_all_failed_ignores_selection_and_leaves_other_work_alone()
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");

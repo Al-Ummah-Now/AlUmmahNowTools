@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using AlUmmahNow.ToolsCore.Import;
 using AlUmmahNow.ToolsCore.Import.Sources;
 using SkiaSharp;
+using Xunit;
 
 namespace AlUmmahNow.ToolsCore.Tests;
 
@@ -160,8 +161,7 @@ public class ThumbnailBarsTests
         var (item, _, _) = Existing(Picture(640, 480, top: top));
         var asked = 0;
         var server = new FakeServer { ExistingSidecar = _ => ++asked == 1 ? (HttpStatusCode.UnprocessableEntity, Refused) : (HttpStatusCode.OK, "added") };
-        Assert.Equal(StepResult.Done, await new ExistingSidecarStep(Api(server), ImportStepKind.ExistingThumbnail,
-            media: new FakeMedia { Fail = new LocalEncodeException("ffmpeg_missing", "x") }).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal(StepResult.Done, await new ExistingSidecarStep(Api(server), ImportStepKind.ExistingThumbnail).RunAsync(item, new RecordingContext(), default));
         Assert.Equal(outcome, item.Steps.Single(s => s.Kind == ImportStepKind.ExistingThumbnail).SidecarOutcome);
         Assert.Equal(calls, server.Calls.Count);
     }
@@ -247,5 +247,46 @@ public class ThumbnailBarsTests
         Assert.Equal(0, queue.ResendThumbnails(null));
         Assert.True(other.CanResendThumbnail);
         Assert.Equal(1, queue.ResendThumbnails([other.Id]));
+    }
+
+    [Theory]
+    [InlineData(60, "added")]
+    // No bars to cut: its picture is left out for good, and the row may go
+    [InlineData(0, "other_shape")]
+    public async Task Clear_finished_keeps_a_row_until_its_refused_picture_was_sent_once_more(int top, string outcome)
+    {
+        var path = Path.Combine(Temp.Folder(), "queue.json");
+        var (refused, _, _) = Existing(Picture(640, 480, top: top));
+        var (finished, _, _) = Existing(Picture(640, 480));
+        finished.Steps.Single(s => s.Kind == ImportStepKind.ExistingThumbnail).Status = StepStatus.Done;
+        using (var old = new ImportQueue(path, []))
+        {
+            var step = refused.Steps.Single(s => s.Kind == ImportStepKind.ExistingThumbnail);
+            (step.Status, step.Attempts, step.LastErrorCode, step.LastError, step.Retryable) = (StepStatus.Failed, 1, "server", Refusal + " (422 thumbnail_shape)", false);
+            old.Add([refused, finished]);
+        }
+
+        var server = new FakeServer { ExistingSidecar = _ => (HttpStatusCode.OK, "added") };
+        using var queue = new ImportQueue(path, [new ExistingSidecarStep(Api(server), ImportStepKind.ExistingThumbnail, media: new FakeMedia { Info = new(1920, 1080, 0, 30, true, 12) })]);
+        refused = queue.Find(refused.Id)!;
+        Assert.Equal(ItemPhase.Done, refused.Phase);
+        Assert.False(refused.Clearable);
+        Assert.Equal(1, queue.ClearDone());
+        Assert.Same(refused, Assert.Single(queue.Items));
+        Assert.Equal(0, queue.ClearDone());
+
+        Assert.Equal(1, queue.ResendThumbnails(null));
+        await Temp.WaitUntil(() =>
+        {
+            queue.Pump();
+            return refused.Phase == ItemPhase.Done;
+        }, 20_000);
+        Assert.Equal(outcome, refused.Steps.Single(s => s.Kind == ImportStepKind.ExistingThumbnail).SidecarOutcome);
+        // The picture alone went, if anything did: no upload
+        Assert.All(server.Calls, c => Assert.EndsWith("/existing-sidecar", c.Path));
+        Assert.Equal(top > 0 ? 1 : 0, server.Calls.Count);
+        Assert.True(refused.Clearable);
+        Assert.Equal(1, queue.ClearDone());
+        Assert.Empty(queue.Items);
     }
 }
