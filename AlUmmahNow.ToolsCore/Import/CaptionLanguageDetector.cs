@@ -77,35 +77,13 @@ public static class CaptionLanguageDetector
     public static string? DetectText(string content)
     {
         var text = SpokenText(content);
-        int arabic = 0, latin = 0, other = 0, urduPersian = 0, persianForms = 0, arabicForms = 0;
-        foreach (var c in text)
-        {
-            if (!char.IsLetter(c)) continue;
-            if (IsArabicScript(c))
-            {
-                arabic++;
-                if (UrduPersianLetters.Contains(c)) urduPersian++;
-                // Persian and Urdu write yeh and kaf as ی and ک; Arabic as ي ى and ك.
-                if (c is '\u06CC' or '\u06A9') persianForms++;
-                if (c is '\u064A' or '\u0649' or '\u0643') arabicForms++;
-            }
-            else if (IsLatin(c)) latin++;
-            else other++;
-        }
-
-        var letters = arabic + latin + other;
+        var count = Letters.In(text);
+        var letters = count.Arabic + count.Latin + count.Other;
         if (letters < MinLetters) return null;
 
-        if (arabic >= letters * ScriptShare)
-        {
-            // One stray letter in a long Arabic file (a borrowed name) is not enough to doubt it; a few in every
-            // two hundred letters is how Urdu and Persian read.
-            if (urduPersian > 0 && urduPersian * 200 >= arabic) return null;
-            if (persianForms > arabicForms) return null;
-            return "ar";
-        }
+        if (count.Arabic >= letters * ScriptShare) return count.IsUrduOrPersian ? null : "ar";
 
-        if (latin >= letters * ScriptShare)
+        if (count.Latin >= letters * ScriptShare)
         {
             var words = LatinWords(text);
             if (words.Count < MinWords) return null;
@@ -114,6 +92,48 @@ public static class CaptionLanguageDetector
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The language field ("ar" or "en") a title or description given without one goes into. Only its letters decide:
+    /// mostly Arabic is "ar". <paramref name="language"/>, the metadata's own, is for a tie or a text without letters.
+    /// Links and addresses are not counted. Any other language, Urdu and Persian too, stays in the English field, which
+    /// is where a text without a language always went.
+    /// </summary>
+    internal static string FieldLanguage(string text, string? language)
+    {
+        var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Where(w => !w.Contains("://", StringComparison.Ordinal) && !w.Contains('@') && !w.StartsWith("www.", StringComparison.OrdinalIgnoreCase));
+        var count = Letters.In(string.Join(' ', words));
+        var others = count.Latin + count.Other;
+        if (count.Arabic == others) return language is not null && ImportMetadata.BaseLanguage(language) == "ar" ? "ar" : "en";
+        return count.Arabic > others && !count.IsUrduOrPersian ? "ar" : "en";
+    }
+
+    private readonly record struct Letters(int Arabic, int Latin, int Other, bool IsUrduOrPersian)
+    {
+        public static Letters In(string text)
+        {
+            int arabic = 0, latin = 0, other = 0, urduPersian = 0, persianForms = 0, arabicForms = 0;
+            foreach (var c in text)
+            {
+                if (!char.IsLetter(c)) continue;
+                if (IsArabicScript(c))
+                {
+                    arabic++;
+                    if (UrduPersianLetters.Contains(c)) urduPersian++;
+                    // Persian and Urdu write yeh and kaf as ی and ک; Arabic as ي ى and ك.
+                    if (c is '\u06CC' or '\u06A9') persianForms++;
+                    if (c is '\u064A' or '\u0649' or '\u0643') arabicForms++;
+                }
+                else if (IsLatin(c)) latin++;
+                else other++;
+            }
+
+            // One stray letter in a long Arabic file (a borrowed name) is not enough to doubt it; a few in every
+            // two hundred letters is how Urdu and Persian read.
+            return new Letters(arabic, latin, other, (urduPersian > 0 && urduPersian * 200 >= arabic) || persianForms > arabicForms);
+        }
     }
 
     /// <summary>What is said: the header, notes, styles, cue numbers, timings, and tags taken out.</summary>

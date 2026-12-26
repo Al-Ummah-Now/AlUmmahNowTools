@@ -31,6 +31,14 @@ public sealed class ImportTitleSuggestionTests
     }
 
     [Fact]
+    public void TheReviewRowShowsTheStrongestTitleAndTheOtherLanguageUnderIt()
+    {
+        var metadata = new ImportMetadata { TitleEn = "Zakah" }.Merge(new ImportMetadata { TitleAr = "شرح كتاب الزكاة" });
+        var row = new ReviewRow(new ScannedVideo("/v/a.mp4", 10, 0, "video/mp4", [], null, null, null, metadata, []));
+        Assert.Equal(("شرح كتاب الزكاة", "Zakah"), (row.Title, row.OtherTitle));
+    }
+
+    [Fact]
     public void EditingTheProposalNeedsAnExplicitAccept()
     {
         var row = Row("video 12");

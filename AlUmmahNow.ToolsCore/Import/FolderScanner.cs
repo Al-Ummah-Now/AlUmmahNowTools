@@ -85,7 +85,8 @@ public sealed record ScanResult(IReadOnlyList<ScannedVideo> Videos, IReadOnlyLis
 /// <item>metadata from the folder's CSV (<see cref="MetadataCsv"/>), then yt-dlp's <c>lesson-01.info.json</c>,
 /// then <c>lesson-01.json</c>, with later sources overriding fields they provide. The scanner uses
 /// yt-dlp's title, description, tags, upload date, and language, plus its chapters when there is no
-/// chapter sidecar.</item>
+/// chapter sidecar. A title or description without a language goes into the Arabic or English field by its letters.
+/// yt-dlp's <c>lesson-01.description</c> is read only when none of them has a description.</item>
 /// </list>
 /// </summary>
 public static class FolderScanner
@@ -320,7 +321,8 @@ public static class FolderScanner
             var name = Path.GetFileName(file);
             var extension = Path.GetExtension(name);
             if (!ImageTypes.ContainsKey(extension) && !extension.Equals(".json", StringComparison.OrdinalIgnoreCase)
-                && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) && !CaptionTypes.Contains(extension, StringComparer.OrdinalIgnoreCase))
+                && !extension.Equals(".txt", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".description", StringComparison.OrdinalIgnoreCase)
+                && !CaptionTypes.Contains(extension, StringComparer.OrdinalIgnoreCase))
                 return;
             // Try the longest stem first: talk.part2.ar.srt belongs to talk.part2.mp4 ahead of talk.mp4.
             var dot = name.LastIndexOf('.', name.Length - 2);
@@ -343,7 +345,7 @@ public static class FolderScanner
             var info = new FileInfo(video);
             var own = new List<ScanNote>();
             if (orphanPaths.Contains(video)) own.Add(new ScanNote(ScanNoteCode.DubWithoutVideo, info.Name));
-            string? metadataPath = null, infoPath = null, chaptersPath = null, thumbnailPath = null;
+            string? metadataPath = null, infoPath = null, descriptionPath = null, chaptersPath = null, thumbnailPath = null;
             ImportMetadata? fromJson = null;
             YtDlpInfo? fromInfo = null;
             var captionFiles = new List<(string Path, string? Named)>();
@@ -387,6 +389,10 @@ public static class FolderScanner
                         own.Add(new ScanNote(ScanNoteCode.MetadataUnreadable, $"{Path.GetFileName(path)}: {Why(ex)}"));
                     }
                 }
+                else if (rest.Equals("description", StringComparison.OrdinalIgnoreCase))
+                {
+                    descriptionPath = path;
+                }
                 else if (middle.Equals("chapters", StringComparison.OrdinalIgnoreCase) && ext is ".txt" or ".json")
                 {
                     chaptersPath ??= path;
@@ -404,6 +410,23 @@ public static class FolderScanner
                 .Merge(csv?.For(info.Name))
                 .Merge(fromInfo?.Metadata)
                 .Merge(fromJson);
+            if (descriptionPath is not null && metadata.Description is null)
+            {
+                try
+                {
+                    var (en, ar) = ImportMetadata.ByLanguage(YtDlpDescription.Read(descriptionPath), metadata.Language);
+                    metadata = metadata with { DescriptionEn = en, DescriptionAr = ar };
+                }
+                catch (Exception ex) when (Unreadable(source, ex, descriptionPath))
+                {
+                    own.Add(new ScanNote(ScanNoteCode.MetadataUnreadable, $"{Path.GetFileName(descriptionPath)}: {Why(ex)}"));
+                    descriptionPath = null;
+                }
+            }
+            else
+            {
+                descriptionPath = null;
+            }
             var batch = ImportMetadata.LanguageCode(batchLanguage);
             // The name, then the metadata, then the text, then the batch; null: unknown, the person chooses.
             var resolved = captionFiles.Select(file => file.Named is { } named
@@ -438,7 +461,7 @@ public static class FolderScanner
                 }
             }
 
-            metadataPath ??= infoPath;
+            metadataPath ??= infoPath ?? descriptionPath;
             (isDownload ? unfinished : videos).Add(new ScannedVideo(
                 show(video),
                 info.Length,
