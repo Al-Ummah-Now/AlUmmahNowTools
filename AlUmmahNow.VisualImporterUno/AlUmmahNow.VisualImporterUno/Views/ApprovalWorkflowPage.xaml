@@ -192,7 +192,8 @@
                                 <FontIcon Glyph="&#xE72C;" FontSize="14" />
                             </Button>
                         </Grid>
-                        <shell:LinesText Text="{x:Bind ViewModel.ListStatusText, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
+                        <shell:LinesText Text="{x:Bind ViewModel.ListStatusText, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}"
+                                         Visibility="{x:Bind ViewModel.ListStatusText, Mode=OneWay, Converter={StaticResource NullToVisibility}}" />
 
                         <Grid ColumnSpacing="8">
                             <Grid.ColumnDefinitions>

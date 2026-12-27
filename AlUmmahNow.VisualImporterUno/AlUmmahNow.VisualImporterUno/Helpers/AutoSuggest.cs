@@ -24,8 +24,14 @@ public static class AutoSuggest
     public static readonly DependencyProperty CandidatesProperty = DependencyProperty.RegisterAttached(
         "Candidates", typeof(IEnumerable<string>), typeof(AutoSuggest), new PropertyMetadata(null, OnCandidatesChanged));
 
+    /// <summary>
+    /// No filter's value. A box with no filter yet is bound to null: were that the default too, nothing would change, the box would
+    /// never be listened to, and choosing a suggestion would filter nothing.
+    /// </summary>
+    private const string Unbound = "\0";
+
     public static readonly DependencyProperty ValueProperty = DependencyProperty.RegisterAttached(
-        "Value", typeof(string), typeof(AutoSuggest), new PropertyMetadata(null, OnValueChanged));
+        "Value", typeof(string), typeof(AutoSuggest), new PropertyMetadata(Unbound, OnValueChanged));
 
     public static string? GetValue(DependencyObject d) => (string?)d.GetValue(ValueProperty);
 
