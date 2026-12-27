@@ -71,7 +71,23 @@ public sealed class DemoScannerClient : FileScanSignalRClient
     /// <summary>The scanner is on with no scan running, as its card says; the call never reaches a real hub.</summary>
     public override Task<List<ScanSessionDto>> GetAllSessionsAsync() => Task.FromResult(new List<ScanSessionDto>());
 
-    public override Task<List<PendingApprovalDto>> GetPendingApprovalsAsync() => Task.FromResult(_approvals.ToList());
+    /// <summary>
+    /// TOOLS_DEMO_APPROVALS: "failed" fails, "no-answer" as after the wait for one, "none" has nothing waiting, and "held" answers once
+    /// the check of the keyboard says so (scripts/suggest-check.mjs), which types before that.
+    /// </summary>
+    public override async Task<List<PendingApprovalDto>> GetPendingApprovalsAsync()
+    {
+        switch (Environment.GetEnvironmentVariable("TOOLS_DEMO_APPROVALS"))
+        {
+            case "failed": throw new InvalidOperationException("The connection was closed before the answer arrived.");
+            case "no-answer": throw new TimeoutException(Loc.Get("Approve_NoAnswer"));
+            case "none": return _approvals.Where(a => a.Status != ApprovalStatus.Pending).ToList();
+            case "held":
+                while (!File.Exists(Environment.GetEnvironmentVariable("TOOLS_DEMO_SUGGEST_LOG") + ".answer")) await Task.Delay(50);
+                break;
+        }
+        return _approvals.ToList();
+    }
 
     public override Task<ApprovalStatistics> GetApprovalStatisticsAsync(Guid? channelWatchId = null)
     {

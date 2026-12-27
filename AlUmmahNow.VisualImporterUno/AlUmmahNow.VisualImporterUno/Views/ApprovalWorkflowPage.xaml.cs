@@ -26,6 +26,7 @@ public sealed partial class ApprovalWorkflowPage : Page
         // Undo goes with the line it is on
         ViewModel.PropertyChanged += (_, e) =>
         {
+            if (e.PropertyName == nameof(ViewModel.HasLoadProblem) && !ViewModel.HasLoadProblem && RetryLoad.FocusState != FocusState.Unfocused) AppDialogs.KeepFocus(RefreshButton);
             if (e.PropertyName == nameof(ViewModel.HasDeletedPreset) && !ViewModel.HasDeletedPreset && UndoPreset.FocusState != FocusState.Unfocused) AppDialogs.KeepFocus(PresetBox);
         };
         // Review frames of its questions (TOOLS_DEMO_DIALOG), over what the demo scanner lists
@@ -35,6 +36,11 @@ public sealed partial class ApprovalWorkflowPage : Page
         foreach (var all in new[] { "reject-all", "reject-all-typed" })
             DemoDialogs.OnLoaded(this, all, () => ApprovalViewModel.AskToRejectAsync(Files(int.MaxValue), typed: true));
         DemoDialogs.OnLoaded(this, "approve-all", () => ApprovalViewModel.AskToApproveAsync(Files(int.MaxValue).Length));
+        DemoDialogs.OnLoaded(this, "none-match", () =>
+        {
+            ViewModel.ExtensionFilter = "mkv";
+            return System.Threading.Tasks.Task.CompletedTask;
+        });
         DemoDialogs.OnLoaded(this, "preset-deleted", async () =>
         {
             ViewModel.DeletedPreset = new AlUmmahNow.Data.Models.FilterPreset { Name = Loc.IsArabic ? "دروس السيرة" : "Seerah lessons" };
@@ -44,10 +50,10 @@ public sealed partial class ApprovalWorkflowPage : Page
         });
     }
 
-    private void OfflineCard_Connected(object? sender, EventArgs e)
+    private void ShowAll_Click(object sender, RoutedEventArgs e)
     {
-        ViewModel.RefreshApprovalsCommand.NotifyCanExecuteChanged();
-        if (ViewModel.RefreshApprovalsCommand.CanExecute(null)) _ = ViewModel.RefreshApprovalsCommand.ExecuteAsync(null);
+        ViewModel.ClearFiltersCommand.Execute(null);
+        AppDialogs.KeepFocus(RefreshButton);
     }
 
     private void ApprovalsList_SelectionChanged(object sender, SelectionChangedEventArgs e) =>

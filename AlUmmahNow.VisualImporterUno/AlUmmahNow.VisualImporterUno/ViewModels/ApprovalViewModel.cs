@@ -37,7 +37,15 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
     private bool _isLoading = false;
 
     [ObservableProperty]
-    private string _statusMessage = Loc.Get("Approve_Ready");
+    private string _statusMessage = Loc.Get("Approve_Loading");
+
+    /// <summary>The list was loaded at least once: until then the page has no numbers, and does not say that nothing waits.</summary>
+    [ObservableProperty]
+    private bool _isLoaded;
+
+    /// <summary>Why the list is missing or old, until it is loaded; null when it is as the scanner last gave it</summary>
+    [ObservableProperty]
+    private string? _loadProblem;
 
     [ObservableProperty]
     private PendingApprovalDto? _currentApproval;
@@ -134,12 +142,68 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
     public ObservableCollection<PendingApprovalDto> SelectedApprovals { get; } = new();
 
     // Text for the page, in the chosen language's digits
-    public string PendingText => Loc.Number(Statistics.TotalPending);
-    public string ApprovedText => Loc.Number(Statistics.TotalApproved);
-    public string RejectedText => Loc.Number(Statistics.TotalRejected);
-    public string PendingSizeText => Loc.Bytes(PendingApprovals.Where(a => a.Status == ApprovalStatus.Pending).Sum(a => a.FileSize));
-    public bool HasApprovals => FilteredApprovals.Count > 0;
-    public string ListTitleText => Loc.Format("Approve_ListTitle", FilteredApprovals.Count);
+    public string PendingText => IsLoaded ? Loc.Number(Statistics.TotalPending) : Unknown;
+    public string ApprovedText => IsLoaded ? Loc.Number(Statistics.TotalApproved) : Unknown;
+    public string RejectedText => IsLoaded ? Loc.Number(Statistics.TotalRejected) : Unknown;
+    public string PendingSizeText => IsLoaded ? Loc.Bytes(PendingApprovals.Where(a => a.Status == ApprovalStatus.Pending).Sum(a => a.FileSize)) : Unknown;
+    public string ListTitleText => IsLoaded ? Loc.Format("Approve_ListTitle", FilteredApprovals.Count) : Loc.Format("Approve_ListTitle", Unknown);
+
+    /// <summary>In place of a number that is not known yet: 0 would say that nothing waits</summary>
+    private const string Unknown = "–";
+
+    public bool HasLoadProblem => LoadProblem is not null;
+
+    /// <summary>The reason stays on the page while the list is loaded again, and says so.</summary>
+    public string LoadProblemText => IsLoading ? Loc.Get("Approve_Loading") : LoadProblem ?? "";
+
+    /// <summary>The scanner was asked, and has nothing.</summary>
+    public bool NothingWaits => IsLoaded && !HasLoadProblem && FilteredApprovals.Count == 0 && WaitingCount == 0;
+
+    /// <summary>Something waits, and the filters leave all of it out.</summary>
+    public bool NoneMatch => IsLoaded && FilteredApprovals.Count == 0 && WaitingCount > 0;
+
+    public string NoneMatchText => Loc.Plural("Approve_NoneMatch", WaitingCount);
+
+    private int WaitingCount => PendingApprovals.Count(a => a.Status == ApprovalStatus.Pending);
+
+    private bool _filling;
+
+    /// <summary>One change for a whole list: the page's sums go through all of it at each.</summary>
+    private void Fill(Action action)
+    {
+        var inner = _filling;
+        _filling = true;
+        try
+        {
+            action();
+        }
+        finally
+        {
+            _filling = inner;
+            NotifyList();
+        }
+    }
+
+    private void NotifyList()
+    {
+        if (_filling) return;
+        foreach (var name in new[] { nameof(ListTitleText), nameof(PendingSizeText), nameof(NothingWaits), nameof(NoneMatch), nameof(NoneMatchText) }) OnPropertyChanged(name);
+    }
+
+    partial void OnIsLoadedChanged(bool value)
+    {
+        OnStatisticsChanged(Statistics);
+        NotifyList();
+    }
+
+    partial void OnLoadProblemChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasLoadProblem));
+        OnPropertyChanged(nameof(LoadProblemText));
+        NotifyList();
+    }
+
+    partial void OnIsLoadingChanged(bool value) => OnPropertyChanged(nameof(LoadProblemText));
     public string ApproveSelectedText => SelectedCount > 0 ? Loc.Format("Approve_ApproveN", SelectedCount) : Loc.Get("Approve_Approve");
     public string RejectSelectedText => SelectedCount > 0 ? Loc.Format("Approve_RejectN", SelectedCount) : Loc.Get("Approve_Reject");
 
@@ -250,12 +314,8 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         _filterPresetService = filterPresetService ?? throw new ArgumentNullException(nameof(filterPresetService));
         _notificationService = notificationService ?? throw new ArgumentNullException(nameof(notificationService));
         _videoThumbnailService = videoThumbnailService ?? throw new ArgumentNullException(nameof(videoThumbnailService));
-        PendingApprovals.CollectionChanged += (_, _) => OnPropertyChanged(nameof(PendingSizeText));
-        FilteredApprovals.CollectionChanged += (_, _) =>
-        {
-            OnPropertyChanged(nameof(HasApprovals));
-            OnPropertyChanged(nameof(ListTitleText));
-        };
+        PendingApprovals.CollectionChanged += (_, _) => NotifyList();
+        FilteredApprovals.CollectionChanged += (_, _) => NotifyList();
 
         // Get dispatcher queue for thread-safe UI updates
         try
@@ -300,17 +360,12 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
 
     #region Initialization
 
-    private async Task InitializeAsync()
+    internal async Task InitializeAsync()
     {
         try
         {
-            DispatcherExecute(() =>
-            {
-                IsLoading = true;
-            });
-
-            if (_signalRClient.IsConnected) await RefreshApprovalsAsync();
-            else Log.Information("[Approvals] Started without the scanner: the list is not loaded yet");
+            if (!_signalRClient.IsConnected) Log.Information("[Approvals] Started without the scanner: the list is loaded once it connects");
+            else if (!IsLoaded) await (LoadUnderWay ?? LoadListAsync());
 
             // Load filter presets
             await LoadPresetsAsync();
@@ -320,8 +375,17 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
 
             DispatcherExecute(() =>
             {
-                StatusMessage = Loc.Get("Approve_Ready");
-                AddLog(Loc.Get("Approve_Started"), LogType.Success);
+                if (IsLoaded && !HasLoadProblem && LoadUnderWay is null)
+                {
+                    StatusMessage = Loc.Get("Approve_Ready");
+                    AddLog(Loc.Get("Approve_Started"), LogType.Success);
+                }
+                // Never an empty page that says nothing, whatever kept the list from being asked for
+                else if (!IsLoaded && !HasLoadProblem && LoadUnderWay is null && _signalRClient.IsConnected)
+                {
+                    Log.Warning("[Approvals] Started, and the list was not asked for");
+                    LoadProblem = StatusMessage = Loc.Get("Approve_NotLoaded");
+                }
             });
         }
         catch (Exception ex)
@@ -329,13 +393,10 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
             LogFailure("start", ex);
             DispatcherExecute(() =>
             {
+                if (!IsLoaded) LoadProblem ??= ex.Message;
                 StatusMessage = Loc.GetWithDetail("Approve_StartFailed", ex.Message);
                 AddLog(Loc.GetWithDetail("Approve_StartFailed", ex.Message), LogType.Error);
             });
-        }
-        finally
-        {
-            DispatcherExecute(() => IsLoading = false);
         }
     }
 
@@ -391,15 +452,93 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
     #region Commands
 
     [RelayCommand(CanExecute = nameof(CanRefreshApprovals))]
-    private Task RefreshApprovalsAsync() => LoadApprovalsAsync();
+    private Task RefreshApprovalsAsync() => LoadListAsync();
 
-    /// <summary>Loads the list; null when it could not be.</summary>
-    private async Task<IReadOnlyList<PendingApprovalDto>?> LoadApprovalsAsync()
+    /// <summary>Beside the reason. It is never turned off, so the keyboard stays on it when the list fails once more.</summary>
+    [RelayCommand(AllowConcurrentExecutions = true)]
+    private Task RetryLoadAsync() => LoadUnderWay ?? LoadListAsync();
+
+    private readonly object _loadGate = new();
+    private TaskCompletionSource<IReadOnlyList<PendingApprovalDto>?>? _load;
+    private bool _loadAgain;
+
+    private Task? LoadUnderWay
     {
+        get { lock (_loadGate) return _load?.Task; }
+    }
+
+    /// <summary>
+    /// Loads the list; null when it could not be. Asked for during a load, it is loaded once more after it, however often it was
+    /// asked for: the one under way may have been answered, or have failed, before what it is asked for now (the scanner came
+    /// back, files were decided). Every caller gets what the last one brought.
+    /// </summary>
+    private Task<IReadOnlyList<PendingApprovalDto>?> LoadListAsync()
+    {
+        TaskCompletionSource<IReadOnlyList<PendingApprovalDto>?> load;
+        lock (_loadGate)
+        {
+            if (_load is not null)
+            {
+                _loadAgain = true;
+                return _load.Task;
+            }
+            load = _load = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        }
+        _ = LoadUntilCurrentAsync(load);
+        return load.Task;
+    }
+
+    private async Task LoadUntilCurrentAsync(TaskCompletionSource<IReadOnlyList<PendingApprovalDto>?> load)
+    {
+        IReadOnlyList<PendingApprovalDto>? list = null;
         try
         {
-            IsLoading = true;
-            StatusMessage = Loc.Get("Approve_Loading");
+            ShowLoading();
+            var again = true;
+            while (again)
+            {
+                list = await LoadApprovalsAsync();
+                lock (_loadGate)
+                {
+                    (again, _loadAgain) = (_loadAgain, false);
+                    if (!again) _load = null;
+                }
+                if (again) Log.Information("[Approvals] Asked for during the load: loading once more");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Left as it was, no later load would ever start
+            lock (_loadGate) (_load, _loadAgain) = (null, false);
+            LogFailure("load", ex);
+        }
+        ShowLoading();
+        load.SetResult(list);
+    }
+
+    /// <summary>As it is when the window gets to it: a load may end and another begin before that.</summary>
+    private void ShowLoading() => DispatcherExecute(() => IsLoading = LoadUnderWay is not null);
+
+    /// <summary>When a scanner that does not answer is given up; tests decide it themselves</summary>
+    internal Func<Task> GiveUp { get; set; } = () => Task.Delay(TimeSpan.FromMinutes(1));
+
+    private async Task<(List<PendingApprovalDto> Files, ApprovalStatistics Numbers)> AskScannerAsync()
+    {
+        async Task<(List<PendingApprovalDto>, ApprovalStatistics)> Ask() => (await _signalRClient.GetPendingApprovalsAsync(), await _signalRClient.GetApprovalStatisticsAsync());
+        var answer = Ask();
+        if (await Task.WhenAny(answer, GiveUp()) == answer) return await answer;
+        // An answer that comes later is dropped, and so is its failure
+        _ = answer.ContinueWith(late => late.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        throw new TimeoutException(Loc.Get("Approve_NoAnswer"));
+    }
+
+    /// <summary>One load; null when it failed.</summary>
+    private async Task<IReadOnlyList<PendingApprovalDto>?> LoadApprovalsAsync()
+    {
+        var step = "load";
+        try
+        {
+            DispatcherExecute(() => StatusMessage = Loc.Get("Approve_Loading"));
 
             if (!_signalRClient.IsConnected)
             {
@@ -408,14 +547,11 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
 
             // One line for each part: the last one in the log says how far an empty page got
             Log.Information("[Approvals] Loading");
-            // Load pending approvals from service
-            var approvals = await _signalRClient.GetPendingApprovalsAsync();
-
-            // Load statistics
-            var stats = await _signalRClient.GetApprovalStatisticsAsync();
+            var (approvals, stats) = await AskScannerAsync();
             Log.Information("[Approvals] The scanner answered: {Files} files", approvals.Count);
 
-            Show("load", () =>
+            step = "show after load";
+            await ShowAsync(() => Fill(() =>
             {
                 // Update collections
                 PendingApprovals.Clear();
@@ -431,27 +567,25 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
                 UpdateAvailableChannels();
 
                 // Apply filters
-                ApplyFiltersAndSorting();
+                Filter();
 
+                (IsLoaded, LoadProblem) = (true, null);
                 StatusMessage = Loc.Format("Approve_Loaded", approvals.Count(a => a.Status == ApprovalStatus.Pending));
                 AddLog(Loc.Format("Approve_Loaded", approvals.Count(a => a.Status == ApprovalStatus.Pending)), LogType.Success);
                 Log.Information("[Approvals] Shown: {Files} listed, {Matching} match the filters", PendingApprovals.Count, FilteredApprovals.Count);
-            });
+            }));
             return approvals;
         }
         catch (Exception ex)
         {
-            LogFailure("load", ex);
+            LogFailure(step, ex);
             DispatcherExecute(() =>
             {
+                LoadProblem = ex.Message;
                 StatusMessage = Loc.GetWithDetail("Approve_LoadFailed", ex.Message);
                 AddLog(Loc.GetWithDetail("Approve_LoadFailed", ex.Message), LogType.Error);
             });
             return null;
-        }
-        finally
-        {
-            DispatcherExecute(() => IsLoading = false);
         }
     }
 
@@ -485,7 +619,15 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         RefreshApprovalsCommand.NotifyCanExecuteChanged();
     }
 
-    private void OnScannerStatusChanged(object? sender, ServiceStatusEventArgs e) => DispatcherExecute(NotifyDecisions);
+    /// <summary>
+    /// The list is loaded whenever the scanner connects. Here and not in the page: a page opened after that hears of no change,
+    /// and one that is open may hear of it while the list is loading.
+    /// </summary>
+    private void OnScannerStatusChanged(object? sender, ServiceStatusEventArgs e)
+    {
+        DispatcherExecute(NotifyDecisions);
+        if (e.Status == ServiceStatus.Connected) _ = LoadListAsync();
+    }
 
     private async Task DecideSelectedAsync(ApprovalStatus decision, string notes)
     {
@@ -566,7 +708,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         // Also when the list cannot be loaded again, what was decided leaves it
         foreach (var file in accepted) file.Status = decision;
         var ids = files.Select(f => f.Id).ToHashSet();
-        var loaded = await LoadApprovalsAsync();
+        var loaded = await LoadListAsync();
         if (loaded is null) DispatcherExecute(ApplyFiltersAndSorting);
         var waiting = loaded?.Where(a => a.Status == ApprovalStatus.Pending && ids.Contains(a.Id)).Select(a => a.Id).ToHashSet();
         var decided = waiting is null ? accepted : accepted.Concat(unanswered).Where(f => !waiting.Contains(f.Id)).ToList();
@@ -984,89 +1126,97 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var filtered = PendingApprovals.AsEnumerable();
-
-            // Apply ShowOnlyPending filter
-            if (ShowOnlyPending)
-            {
-                filtered = filtered.Where(a => a.Status == ApprovalStatus.Pending);
-            }
-
-            // Apply channel filter
-            if (!string.IsNullOrWhiteSpace(ChannelFilter) && ChannelFilter != MainViewModel.AllChannels)
-            {
-                filtered = filtered.Where(a => a.ChannelName.Equals(ChannelFilter, StringComparison.OrdinalIgnoreCase));
-            }
-
-            // Apply priority filter
-            if (PriorityFilter.HasValue)
-            {
-                filtered = filtered.Where(a => a.Priority == PriorityFilter.Value);
-            }
-
-            // Apply size filters
-            if (MinSizeFilter.HasValue)
-            {
-                filtered = filtered.Where(a => a.FileSize >= MinSizeFilter.Value);
-            }
-            if (MaxSizeFilter.HasValue)
-            {
-                filtered = filtered.Where(a => a.FileSize <= MaxSizeFilter.Value);
-            }
-
-            // Apply date filters
-            if (DateFromFilter.HasValue)
-            {
-                filtered = filtered.Where(a => a.DetectedAt >= DateFromFilter.Value);
-            }
-            if (DateToFilter.HasValue)
-            {
-                filtered = filtered.Where(a => a.DetectedAt <= DateToFilter.Value);
-            }
-
-            // Apply extension filter
-            if (!string.IsNullOrWhiteSpace(ExtensionFilter))
-            {
-                var extensions = ExtensionFilter.Split(',', StringSplitOptions.RemoveEmptyEntries)
-                    .Select(e => e.Trim().ToLowerInvariant())
-                    .ToList();
-                filtered = filtered.Where(a => extensions.Contains(a.Extension.ToLowerInvariant()));
-            }
-
-            // Apply sorting
-            filtered = SortBy switch
-            {
-                "FileName" => SortDescending
-                    ? filtered.OrderByDescending(a => a.FileName)
-                    : filtered.OrderBy(a => a.FileName),
-                "FileSize" => SortDescending
-                    ? filtered.OrderByDescending(a => a.FileSize)
-                    : filtered.OrderBy(a => a.FileSize),
-                "Priority" => SortDescending
-                    ? filtered.OrderByDescending(a => a.Priority)
-                    : filtered.OrderBy(a => a.Priority),
-                "ChannelName" => SortDescending
-                    ? filtered.OrderByDescending(a => a.ChannelName)
-                    : filtered.OrderBy(a => a.ChannelName),
-                _ => SortDescending
-                    ? filtered.OrderByDescending(a => a.DetectedAt)
-                    : filtered.OrderBy(a => a.DetectedAt)
-            };
-
-            FilteredApprovals.Clear();
-            foreach (var approval in filtered)
-            {
-                FilteredApprovals.Add(approval);
-            }
-
-            StatusMessage = Loc.Format("Approve_Showing", FilteredApprovals.Count, PendingApprovals.Count);
+            Fill(Filter);
+            // Before the list is there, the page still says that it is loading, or why it is not there
+            if (IsLoaded) StatusMessage = Loc.Format("Approve_Showing", FilteredApprovals.Count, PendingApprovals.Count);
         }
         catch (Exception ex)
         {
-            System.Diagnostics.Debug.WriteLine(Loc.GetWithDetail("Approve_FilterFailed", ex.Message));
+            LogFailure("filter", ex);
             AddLog(Loc.GetWithDetail("Approve_FilterFailed", ex.Message), LogType.Error);
         }
     }
+
+    private void Filter()
+    {
+        var filtered = PendingApprovals.AsEnumerable();
+
+        // Apply ShowOnlyPending filter
+        if (ShowOnlyPending)
+        {
+            filtered = filtered.Where(a => a.Status == ApprovalStatus.Pending);
+        }
+
+        // Apply channel filter
+        if (!string.IsNullOrWhiteSpace(ChannelFilter) && ChannelFilter != MainViewModel.AllChannels)
+        {
+            filtered = filtered.Where(a => a.ChannelName.Equals(ChannelFilter, StringComparison.OrdinalIgnoreCase));
+        }
+
+        // Apply priority filter
+        if (PriorityFilter.HasValue)
+        {
+            filtered = filtered.Where(a => a.Priority == PriorityFilter.Value);
+        }
+
+        // Apply size filters
+        if (MinSizeFilter.HasValue)
+        {
+            filtered = filtered.Where(a => a.FileSize >= MinSizeFilter.Value);
+        }
+        if (MaxSizeFilter.HasValue)
+        {
+            filtered = filtered.Where(a => a.FileSize <= MaxSizeFilter.Value);
+        }
+
+        // Apply date filters
+        if (DateFromFilter.HasValue)
+        {
+            filtered = filtered.Where(a => a.DetectedAt >= DateFromFilter.Value);
+        }
+        if (DateToFilter.HasValue)
+        {
+            filtered = filtered.Where(a => a.DetectedAt <= DateToFilter.Value);
+        }
+
+        // Apply extension filter
+        if (!string.IsNullOrWhiteSpace(ExtensionFilter))
+        {
+            var extensions = ExtensionFilter.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                .Select(FileType)
+                .ToList();
+            filtered = filtered.Where(a => extensions.Contains(FileType(a.Extension)));
+        }
+
+        // Apply sorting
+        filtered = SortBy switch
+        {
+            "FileName" => SortDescending
+                ? filtered.OrderByDescending(a => a.FileName)
+                : filtered.OrderBy(a => a.FileName),
+            "FileSize" => SortDescending
+                ? filtered.OrderByDescending(a => a.FileSize)
+                : filtered.OrderBy(a => a.FileSize),
+            "Priority" => SortDescending
+                ? filtered.OrderByDescending(a => a.Priority)
+                : filtered.OrderBy(a => a.Priority),
+            "ChannelName" => SortDescending
+                ? filtered.OrderByDescending(a => a.ChannelName)
+                : filtered.OrderBy(a => a.ChannelName),
+            _ => SortDescending
+                ? filtered.OrderByDescending(a => a.DetectedAt)
+                : filtered.OrderBy(a => a.DetectedAt)
+        };
+
+        FilteredApprovals.Clear();
+        foreach (var approval in filtered)
+        {
+            FilteredApprovals.Add(approval);
+        }
+    }
+
+    /// <summary>The scanner gives ".mp4", and the box asks for "mp4".</summary>
+    private static string FileType(string typed) => typed.Trim().TrimStart('.').ToLowerInvariant();
 
     private bool HasActiveFilters =>
         (!string.IsNullOrWhiteSpace(ChannelFilter) && ChannelFilter != MainViewModel.AllChannels) ||
@@ -1283,6 +1433,30 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
             throw;
         }
     });
+
+    /// <summary>Done once it is shown; what goes wrong in it is its caller's to say.</summary>
+    private Task ShowAsync(Action action)
+    {
+        if (_dispatcherQueue is null || _dispatcherQueue.HasThreadAccess)
+        {
+            action();
+            return Task.CompletedTask;
+        }
+        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var queued = _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Normal, () =>
+        {
+            try
+            {
+                action();
+                shown.SetResult();
+            }
+            catch (Exception ex)
+            {
+                shown.SetException(ex);
+            }
+        });
+        return queued ? shown.Task : throw new InvalidOperationException("The window took no more work");
+    }
 
     private void DispatcherExecute(Action action)
     {

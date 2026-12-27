@@ -15,7 +15,6 @@
     <Page.Resources>
         <converters:LocFormatConverter x:Key="LocFormat"/>
         <converters:ColorConverter x:Key="ColorConverter"/>
-        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
         <local:NullToVisibilityConverter x:Key="NullToVisibility"/>
         <local:StringToLongConverter x:Key="StringToLong"/>
         <local:DateTimeToDateConverter x:Key="DateTimeToDate"/>
@@ -24,9 +23,29 @@
 
     <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="16" Padding="24,8,24,24" MaxWidth="1200">
-            <shell:ScannerOfflineCard x:Name="OfflineCard" Connected="OfflineCard_Connected" />
+            <shell:ScannerOfflineCard x:Name="OfflineCard" />
 
             <StackPanel Spacing="16" Visibility="{x:Bind OfflineCard.IsConnected, Mode=OneWay}">
+
+            <!-- Why the list is missing or old: above everything, so it is seen with the filters open too -->
+            <Border Style="{StaticResource ToolsCard}" Padding="16,12" BorderBrush="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind ViewModel.HasLoadProblem, Mode=OneWay}">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Border Width="36" Height="36" CornerRadius="18" Background="{ThemeResource FanousDividerBrush}" VerticalAlignment="Center">
+                        <FontIcon Glyph="&#xE7BA;" FontSize="18" Foreground="{ThemeResource FanousErrorTextBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+                        <TextBlock x:Uid="Approve_ProblemTitle" Text="Couldn’t load approvals" Style="{StaticResource ToolsCardTitle}" Foreground="{ThemeResource FanousErrorTextBrush}" TextWrapping="Wrap" />
+                        <shell:LinesText Text="{x:Bind ViewModel.LoadProblemText, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" AutomationProperties.LiveSetting="Polite" />
+                        <Button x:Name="RetryLoad" Style="{StaticResource ToolsSecondaryButton}" Margin="0,6,0,0" Command="{x:Bind ViewModel.RetryLoadCommand}">
+                            <TextBlock x:Uid="Offline_Retry" Text="Try again" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
 
             <!-- Numbers -->
             <shell:TileGrid MinItemWidth="200" MaxColumns="4" Spacing="16">
@@ -203,9 +222,16 @@
 
                         <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
 
-                        <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.HasApprovals, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.NothingWaits, Mode=OneWay}">
                             <TextBlock x:Uid="Approve_EmptyTitle" Text="Nothing is waiting" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
-                            <TextBlock x:Uid="Approve_EmptyBody" Text="Videos that arrive in watched folders wait here for a yes or a no. Clear the filters if you expected some." Style="{StaticResource ToolsMuted}" />
+                            <TextBlock x:Uid="Approve_EmptyBody" Text="Videos that arrive in watched folders wait here for a yes or a no." Style="{StaticResource ToolsMuted}" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="8" Visibility="{x:Bind ViewModel.NoneMatch, Mode=OneWay}">
+                            <TextBlock Text="{x:Bind ViewModel.NoneMatchText, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                            <Button Style="{StaticResource ToolsSecondaryButton}" Click="ShowAll_Click">
+                                <TextBlock x:Uid="Approve_ClearFilters" Text="Clear filters" />
+                            </Button>
                         </StackPanel>
 
                         <ListView x:Name="ApprovalsList" SelectionMode="Multiple" ItemsSource="{x:Bind ViewModel.FilteredApprovals, Mode=OneWay}"
