@@ -39,7 +39,7 @@ public sealed partial class ToolsShell : UserControl
         DemoDialogs.OnLoaded(this, "switch", () => AskToLeaveAsync(true));
         if (AppUpdates.Service is { } updates)
         {
-            UpdateBarHost.Content = new UpdateBar(updates, AppUpdates.IsBusy);
+            UpdateBarHost.Content = new UpdateBar(updates);
             ForcedUpdateHost.Content = new ForcedUpdateView(updates);
         }
         AutomationProperties.SetName(LanguageButton, L("Shell_LanguageButtonName"));

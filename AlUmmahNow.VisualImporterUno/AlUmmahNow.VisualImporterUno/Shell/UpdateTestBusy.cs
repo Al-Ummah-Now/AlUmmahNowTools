@@ -14,6 +14,11 @@ internal sealed class UpdateTestStep : IImportStep
 
     public static volatile bool Running;
 
+    private static readonly TaskCompletionSource Ending = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    /// <summary>The step ends by itself, as a file that is finished.</summary>
+    public static void End() => Ending.TrySetResult();
+
     public ImportStepKind Kind => ImportStepKind.Hash;
 
     public static QueueItem Item() =>
@@ -37,7 +42,7 @@ internal sealed class UpdateTestStep : IImportStep
         Running = true;
         try
         {
-            await Task.Delay(Timeout.Infinite, ct);
+            await Ending.Task.WaitAsync(ct);
         }
         catch (OperationCanceledException)
         {
@@ -46,7 +51,8 @@ internal sealed class UpdateTestStep : IImportStep
         child.Kill(entireProcessTree: true);
         await child.WaitForExitAsync(CancellationToken.None);
         UpdateTestHandler.Log("step stopped");
-        throw new OperationCanceledException(ct);
+        ct.ThrowIfCancellationRequested();
+        return StepResult.Done;
     }
 }
 #endif

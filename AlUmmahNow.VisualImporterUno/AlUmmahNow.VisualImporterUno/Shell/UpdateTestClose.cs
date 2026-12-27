@@ -16,7 +16,9 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// <item><c>window-close</c>: <c>Window.Close()</c>, a close that cannot be cancelled;</item>
 /// <item><c>cmd-q</c> (macOS): the Quit menu item's <c>terminate:</c>;</item>
 /// <item><c>dock-quit</c> and <c>log-out</c> (macOS): the system's quit event, without a reason and with the log-out's;</item>
-/// <item><c>restart</c>: the update bar's own Restart now button.</item>
+/// <item><c>restart</c>: the update bar's own Restart now button;</item>
+/// <item><c>restart-busy</c>: its Pause all and restart button, while a step runs;</item>
+/// <item><c>restart-after-work</c>: its Restart now button, once the step that ran when the update became ready has ended.</item>
 /// </list>
 /// Compiled only with -p:UpdateTest=true.
 /// </summary>
@@ -41,7 +43,12 @@ internal static class UpdateTestClose
                     case "cmd-q": Send(MacApp(), "terminate:", IntPtr.Zero); break;
                     case "dock-quit": SendQuitEvent(reason: 0); break;
                     case "log-out": SendQuitEvent(reason: 0x6C6F676F); break; // 'logo'
-                    case "restart": Press(window.Content!); break;
+                    case "restart": Press(window.Content!, "Update_RestartNow"); break;
+                    case "restart-busy":
+                        if (!AppUpdates.IsBusy()) throw new InvalidOperationException("no work is running");
+                        Press(window.Content!, "Update_SettingsPauseRestart");
+                        break;
+                    case "restart-after-work": AfterWork(window); break;
                     // With work running: the question, then the window goes under it, or Quit and stop is pressed
                     case "ask-then-close": _ = AppQuit.RequestQuitAsync("update test"); Later(window, window.Close); break;
                     case "quit-confirm": _ = AppQuit.RequestQuitAsync("update test"); Later(window, () => Confirm(window)); break;
@@ -77,11 +84,26 @@ internal static class UpdateTestClose
         throw new InvalidOperationException("no quit question");
     }
 
-    private static void Press(DependencyObject root)
+    /// <summary>The step ends by itself; two seconds later the bar has to have seen it.</summary>
+    private static void AfterWork(Window window) => _ = Task.Run(async () =>
+    {
+        UpdateTestStep.End();
+        for (var i = 0; i < 300 && AppUpdates.IsBusy(); i++) await Task.Delay(100);
+        UpdateTestHandler.Log($"work ended busy={AppUpdates.IsBusy()}");
+        await Task.Delay(2000);
+        window.DispatcherQueue.TryEnqueue(() =>
+        {
+            try { Press(window.Content!, "Update_RestartNow"); }
+            catch (Exception ex) { UpdateTestHandler.Log($"could not close: {ex.Message}"); }
+        });
+    });
+
+    private static void Press(DependencyObject root, string words)
     {
         var bar = Find<UpdateBar>(root, _ => true) ?? throw new InvalidOperationException("no update bar");
-        var button = Find<Button>(bar, b => b.Visibility == Visibility.Visible && Equals(b.Content, Loc.Get("Update_RestartNow"))) ?? throw new InvalidOperationException("no Restart now button");
-        if (!button.IsEnabled) throw new InvalidOperationException("Restart now is disabled");
+        var button = Find<Button>(bar, b => b.Visibility == Visibility.Visible && Equals(b.Content, Loc.Get(words))) ?? throw new InvalidOperationException($"no {Loc.Get(words)} button");
+        if (!button.IsEnabled) throw new InvalidOperationException($"{Loc.Get(words)} is disabled");
+        UpdateTestHandler.Log($"pressed {Loc.Get(words)}");
         new ButtonAutomationPeer(button).Invoke();
     }
 

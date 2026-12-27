@@ -596,6 +596,20 @@ public sealed class ImportQueue : IDisposable
         get { lock (_gate) return _running.Count > 0; }
     }
 
+    /// <summary>
+    /// A running step works on a file. One that only asks the server how far it is (every file the server works on, now and then)
+    /// does not count: it is cut short without loss, and with many such files one of them is nearly always asking.
+    /// </summary>
+    public bool HasRunningWork
+    {
+        get
+        {
+            lock (_gate)
+                return _running.Keys.Any(id => !_byId.TryGetValue(id, out var entry) || entry.Item.CurrentStep is not { } step
+                    || !(step.Kind == ImportStepKind.Check || (step.Kind == ImportStepKind.Translate && step.WaitingOnServer)));
+        }
+    }
+
     public QueueItem? Find(string id)
     {
         lock (_gate) return _byId.TryGetValue(id, out var entry) ? entry.Item : null;
@@ -1430,6 +1444,8 @@ public sealed class ImportQueue : IDisposable
             {
                 // The file was removed while this attempt ended. There is no longer a log or failure to report.
                 Finish(item);
+                // Nothing of it runs any more: whoever follows the queue is told, as for any other step that ends (not under the lock)
+                _ = Task.Run(() => Notify(item.Id));
                 Wake();
                 return;
             }

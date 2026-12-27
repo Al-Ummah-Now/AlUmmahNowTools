@@ -119,8 +119,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
         }
 
         private UpdateService? _updates;
-        private AlUmmahNow.ToolsCore.Import.ImportQueue? _queue;
-        private int _queueBusy;
+        private readonly RestartWatch _restartWatch = RestartWatch.ForApp();
         private bool _rendering;
 
         private void ConnectUpdates()
@@ -129,9 +128,6 @@ namespace AlUmmahNow.VisualImporterUno.Views
             _updates = updates;
             _updates.Changed += UpdateChanged;
             if (AppUpdates.Restart is { } restart) restart.Changed += RestartChanged;
-            _queue = ImportWorkspace.IfStarted?.Queue;
-            _queueBusy = AppUpdates.IsBusy() ? 1 : 0;
-            if (_queue is not null) _queue.Changed += QueueChanged;
             RenderUpdates();
         }
 
@@ -139,28 +135,24 @@ namespace AlUmmahNow.VisualImporterUno.Views
         {
             if (_updates is not null) _updates.Changed -= UpdateChanged;
             if (AppUpdates.Restart is { } restart) restart.Changed -= RestartChanged;
-            if (_queue is not null) _queue.Changed -= QueueChanged;
+            _restartWatch.Stop();
             _updates = null;
-            _queue = null;
         }
 
         private void UpdateChanged(UpdateView _) => DispatcherQueue.TryEnqueue(RenderUpdates);
         private void RestartChanged() => DispatcherQueue.TryEnqueue(RenderUpdates);
-        private void QueueChanged(string? _)
-        {
-            var busy = AppUpdates.IsBusy() ? 1 : 0;
-            if (System.Threading.Interlocked.Exchange(ref _queueBusy, busy) != busy) DispatcherQueue.TryEnqueue(RenderUpdates);
-        }
 
         private void RenderUpdates()
         {
             if (_updates is not { } updates) return;
             var view = updates.SettingsView;
-            var busy = AppUpdates.IsBusy();
             var restarting = AppUpdates.IsRestarting;
             var downloading = view.Stage == UpdateStage.Downloading;
             var ready = view.Stage == UpdateStage.Ready;
             var available = view.Stage == UpdateStage.Available;
+            if (ready) _restartWatch.Start(DispatcherQueue, RenderUpdates);
+            else _restartWatch.Stop();
+            var (busy, otherCopy, _) = ready ? _restartWatch.Now : default;
             _rendering = true;
             UpdatesTitle.Text = Loc.Get("Update_SettingsTitle");
             UpdatesVersionLabel.Text = Loc.Get("Update_SettingsVersionLabel");
@@ -202,7 +194,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
                 _ when updates.IsChecking => Loc.Get("Update_SettingsChecking"),
                 UpdateStage.Available or UpdateStage.Forced => Loc.Get("Update_SettingsAvailable"),
                 UpdateStage.Ready when busy => Loc.Get("Update_SettingsBusy"),
-                UpdateStage.Ready when updates.OtherCopyRunning => Loc.Get("Update_ReadyOtherCopy"),
+                UpdateStage.Ready when otherCopy => Loc.Get("Update_ReadyOtherCopy"),
                 UpdateStage.Ready => Loc.Get("Update_SettingsReady"),
                 UpdateStage.RequiredSoon => Loc.Get("Update_RequiredSoon"),
                 _ when updates.IsUpToDate => Loc.Get("Update_SettingsUpToDate"),
@@ -217,10 +209,10 @@ namespace AlUmmahNow.VisualImporterUno.Views
             UpdatesStatusDetail.Text = hasVersion ? parts[1] : string.Empty;
             UpdatesAction.Content = Loc.Get(ready ? "Update_RestartNow" : view.DownloadOnly ? "Update_Download" : "Update_SettingsUpdateNow");
             UpdatesAction.Visibility = Visible(!updates.IsChecking && (available || ready));
-            UpdatesAction.IsEnabled = !restarting && (!ready || (!busy && !updates.OtherCopyRunning));
+            UpdatesAction.IsEnabled = !restarting && (!ready || (!busy && !otherCopy));
             UpdatesPauseRestart.Content = Loc.Get("Update_SettingsPauseRestart");
             UpdatesPauseRestart.Visibility = Visible(ready && busy);
-            UpdatesPauseRestart.IsEnabled = ready && busy && !restarting && !updates.IsChecking && !updates.OtherCopyRunning;
+            UpdatesPauseRestart.IsEnabled = ready && busy && !restarting && !updates.IsChecking && !otherCopy;
             UpdatesNotes.Content = Loc.Get("Update_WhatsNew");
             UpdatesNotes.Visibility = Visible(available && (Loc.IsArabic ? view.NotesAr : view.NotesEn) is { Length: > 0 });
             _rendering = false;
