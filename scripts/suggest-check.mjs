@@ -5,6 +5,7 @@
  * list stays. Usage: suggest-check.mjs <exe> <page> [pictures dir]; the page NewChannel is the owner box of Import's New channel dialog.
  * The page ImportBars is another check with the same keyboard: the way through the bars under Import's long list, and their More menu.
  * ImportTitles is a third one: the link that uses all suggested titles goes once pressed, and the keyboard goes on beside it.
+ * ApprovalsLoading is a fourth one: what is typed into the Approvals page before the scanner has answered takes nothing of its list away (#207).
  * The keyboard: SendKeys on Windows, System Events on macOS, xdotool on Linux (run under xvfb-run).
  */
 import { spawn, spawnSync } from 'node:child_process';
@@ -16,6 +17,7 @@ const [exe, page, pictures] = process.argv.slice(2);
 const log = join(mkdtempSync(join(tmpdir(), 'suggest-')), 'log.tsv');
 const dialog = page === 'NewChannel';
 const titles = page === 'ImportTitles';
+const loading = page === 'ApprovalsLoading';
 const bars = page === 'ImportBars' || titles;
 const server = page === 'Import' || page === 'SocialSources'; // the list comes from the server, with its rows about the search
 const env = {
@@ -23,6 +25,7 @@ const env = {
 	TOOLS_DEMO: '1', TOOLS_DEMO_LANG: process.env.CHECK_LANG ?? 'en', TOOLS_DEMO_THEME: process.env.CHECK_THEME ?? 'dark', TOOLS_DEMO_UPDATE: 'none',
 	TOOLS_DEMO_PAGE: dialog ? 'Import' : page, ...(dialog && { TOOLS_DEMO_IMPORT_DIALOG: 'channel', TOOLS_DEMO_IMPORT_CHANNEL: 'filled' }), TOOLS_DEMO_ROLE: 'super_admin', TOOLS_DEMO_IMPORT: 'empty', TOOLS_DEMO_SOCIAL: 'all', TOOLS_DEMO_SCANNER: '1',
 	TOOLS_DEMO_CHANNELS_MS: '1500', TOOLS_DEMO_SUGGEST_LOG: log,
+	...(loading && { TOOLS_DEMO_PAGE: 'ApprovalWorkflow', TOOLS_DEMO_APPROVALS: 'held' }),
 	...(bars && { TOOLS_DEMO_PAGE: 'Import', TOOLS_DEMO_IMPORT: titles ? 'title-suggestions' : 'review-long', TOOLS_DEMO_IMPORT_LIST: 'top', TOOLS_DEMO_SUGGEST_LOG: '', TOOLS_DEMO_FOCUS_LOG: log, TOOLS_DEMO_FOCUS_SIZE: '480x640' }),
 };
 const app = spawn(exe, [], { env, stdio: 'ignore' });
@@ -32,9 +35,9 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const lines = () => (existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n').filter(Boolean) : []);
 const state = () => {
-	const [ms, open, items, focus, text, first, row, under, chosen, shown, said] = (lines().at(-1) ?? '').split('\t');
+	const [ms, open, items, focus, text, first, row, under, chosen, shown, said, files] = (lines().at(-1) ?? '').split('\t');
 	const of = (field) => (field ?? '').split('=').slice(1).join('=');
-	return { ms: Number(ms), open: of(open) === '1', items: Number(of(items) || 0), focus: of(focus), text: of(text), first: of(first), row: of(row), under: of(under), chosen: of(chosen), dialog: of(shown) === '1', said: of(said) };
+	return { ms: Number(ms), open: of(open) === '1', items: Number(of(items) || 0), focus: of(focus), text: of(text), first: of(first), row: of(row), under: of(under), chosen: of(chosen), dialog: of(shown) === '1', said: of(said), files: of(files) };
 };
 
 function run(command, args, timeout = 30_000) {
@@ -297,6 +300,25 @@ async function listChecks() {
 		expect('typing opens it again after that', (s) => s.open && s.items > 0 && s.text === WORD);
 	}
 }
+/** The demo scanner holds its answer until `.answer` is there: 22 videos, 5 of them waiting, one of these in Friday Khutbah. */
+async function loadingChecks() {
+	expect('the scanner has not answered: nothing is listed', (s) => s.files === '' && s.focus === 'TextBox');
+	KEYS.text('fri');
+	await wait(1000);
+	picture('typing');
+	expect('typed while it loads', (s) => s.files === '' && s.text === 'fri');
+	writeFileSync(`${log}.answer`, '');
+	for (let i = 0; i < 200 && !ended && !state().files; i++) await wait(50);
+	expect('the scanner answers: the list is there, and so is what was typed', (s) => s.files === '22/5' && s.text === 'fri' && s.focus === 'TextBox');
+	KEYS.text('d');
+	await wait(3000);
+	picture('found');
+	expect('typing on finds the channel', (s) => s.open && s.items === 1 && s.text === 'frid' && s.files === '22/5');
+	KEYS.key('Enter');
+	await wait(2000);
+	picture('chosen');
+	expect('Enter lists the channel alone', (s) => !s.open && s.text === 'Friday Khutbah' && s.files === '22/1');
+}
 /** What the keyboard is on, by the control's name (a menu's row: by its words). */
 const focus = () => (lines().at(-1) ?? '').split('\t').find((field) => field.startsWith('focus='))?.slice(6) ?? '';
 async function until(what, wanted, ms = 6000) {
@@ -422,7 +444,7 @@ try {
 	} else {
 		await back();
 		await wait(3000);
-		await (dialog ? ownerBox() : listChecks());
+		await (dialog ? ownerBox() : loading ? loadingChecks() : listChecks());
 	}
 } catch (e) {
 	problems.push(e.message);

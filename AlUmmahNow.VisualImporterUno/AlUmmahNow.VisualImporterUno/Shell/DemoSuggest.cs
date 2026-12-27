@@ -72,7 +72,7 @@ internal static class DemoSuggest
                 if (focused && !focusRequested) text.SelectAll();
             }
             var items = (box.ItemsSource as IEnumerable)?.Cast<object>().ToList() ?? new List<object>();
-            var state = $"open={(box.IsSuggestionListOpen ? 1 : 0)}\titems={items.Count}\tfocus={FocusManager.GetFocusedElement(box.XamlRoot!)?.GetType().Name}\ttext={box.Text}\tfirst={items.FirstOrDefault()}\trow={Row(box)}\tunder={Under(box)}\tchosen={(dialog is null ? Chosen(root) : Find<ChannelOwnerField>(dialog)?.Picker.Chosen?.Id)}\tdialog={(dialog is null ? 0 : 1)}\tsaid={(dialog is null ? null : Find<ChannelOwnerField>(dialog)?.Picker.Error)}";
+            var state = $"open={(box.IsSuggestionListOpen ? 1 : 0)}\titems={items.Count}\tfocus={FocusManager.GetFocusedElement(box.XamlRoot!)?.GetType().Name}\ttext={box.Text}\tfirst={items.FirstOrDefault()}\trow={Row(box)}\tunder={Under(box)}\tchosen={(dialog is null ? Chosen(root) : Find<ChannelOwnerField>(dialog)?.Picker.Chosen?.Id)}\tdialog={(dialog is null ? 0 : 1)}\tsaid={(dialog is null ? null : Find<ChannelOwnerField>(dialog)?.Picker.Error)}\tfiles={Files(root)}";
             if (state != last)
             {
                 File.AppendAllText(path, $"{clock.ElapsedMilliseconds}\t{state.ReplaceLineEndings(" ")}\n");
@@ -106,6 +106,10 @@ internal static class DemoSuggest
         var at = row.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(row.ActualWidth / 2, row.ActualHeight / 2));
         return FormattableString.Invariant($"{at.X * scale:0},{at.Y * scale:0}");
     }
+
+    /// <summary>What Approvals has and what it lists of it: "" until it has loaded.</summary>
+    private static string? Files(DependencyObject root) =>
+        (root as Frame)?.Content is Views.ApprovalWorkflowPage { ViewModel: { IsLoaded: true } waiting } ? $"{waiting.PendingApprovals.Count}/{waiting.FilteredApprovals.Count}" : null;
 
     private static string? Chosen(DependencyObject root) => (root as Frame)?.Content switch
     {

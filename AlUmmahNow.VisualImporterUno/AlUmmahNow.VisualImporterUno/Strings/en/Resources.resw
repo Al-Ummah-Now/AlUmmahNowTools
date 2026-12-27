@@ -1120,7 +1120,7 @@
     <value>Nothing is waiting</value>
   </data>
   <data name="Approve_EmptyBody.Text" xml:space="preserve">
-    <value>Videos that arrive in watched folders wait here for a yes or a no. Clear the filters if you expected some.</value>
+    <value>Videos that arrive in watched folders wait here for a yes or a no.</value>
   </data>
   <data name="Approve_RowPreview.Text" xml:space="preserve">
     <value>Preview</value>
@@ -1250,6 +1250,24 @@
   </data>
   <data name="Approve_Loading" xml:space="preserve">
     <value>Loading approvals…</value>
+  </data>
+  <data name="Approve_ProblemTitle.Text" xml:space="preserve">
+    <value>Couldn’t load approvals</value>
+  </data>
+  <data name="Approve_NoAnswer" xml:space="preserve">
+    <value>The folder scanner did not answer within a minute.</value>
+  </data>
+  <data name="Approve_NotLoaded" xml:space="preserve">
+    <value>The list has not been loaded yet.</value>
+  </data>
+  <data name="Approve_NoneMatch_Zero" xml:space="preserve">
+    <value>Nothing is waiting.</value>
+  </data>
+  <data name="Approve_NoneMatch_One" xml:space="preserve">
+    <value>1 video is waiting, but it doesn’t match the filters.</value>
+  </data>
+  <data name="Approve_NoneMatch_Other" xml:space="preserve">
+    <value>{0} videos are waiting, but none match the filters.</value>
   </data>
   <data name="Approve_LoadFailed" xml:space="preserve">
     <value>Couldn’t load approvals</value>

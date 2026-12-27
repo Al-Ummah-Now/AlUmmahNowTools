@@ -1108,7 +1108,7 @@
     <value>لا شيء بانتظار القرار</value>
   </data>
   <data name="Approve_EmptyBody.Text" xml:space="preserve">
-    <value>المرئيات التي تصل إلى المجلدات المراقبة تنتظر هنا الموافقة أو الرفض. امسح عوامل التصفية إن كنت تتوقع وجود بعضها.</value>
+    <value>المرئيات التي تصل إلى المجلدات المراقبة تنتظر هنا الموافقة أو الرفض.</value>
   </data>
   <data name="Approve_RowPreview.Text" xml:space="preserve">
     <value>معاينة</value>
@@ -1238,6 +1238,33 @@
   </data>
   <data name="Approve_Loading" xml:space="preserve">
     <value>جار تحميل الموافقات…</value>
+  </data>
+  <data name="Approve_ProblemTitle.Text" xml:space="preserve">
+    <value>تعذّر تحميل الموافقات</value>
+  </data>
+  <data name="Approve_NoAnswer" xml:space="preserve">
+    <value>لم يستجب فاحص المجلدات خلال دقيقة.</value>
+  </data>
+  <data name="Approve_NotLoaded" xml:space="preserve">
+    <value>لم تُحمَّل القائمة بعد.</value>
+  </data>
+  <data name="Approve_NoneMatch_Zero" xml:space="preserve">
+    <value>لا شيء بانتظار القرار.</value>
+  </data>
+  <data name="Approve_NoneMatch_One" xml:space="preserve">
+    <value>مرئي واحد بانتظار القرار، لكنه لا يطابق عوامل التصفية.</value>
+  </data>
+  <data name="Approve_NoneMatch_Two" xml:space="preserve">
+    <value>مرئيان بانتظار القرار، لكنهما لا يطابقان عوامل التصفية.</value>
+  </data>
+  <data name="Approve_NoneMatch_Few" xml:space="preserve">
+    <value>{0} مرئيات بانتظار القرار، لكن لا يطابق أي منها عوامل التصفية.</value>
+  </data>
+  <data name="Approve_NoneMatch_Many" xml:space="preserve">
+    <value>{0} مرئيًا بانتظار القرار، لكن لا يطابق أي منها عوامل التصفية.</value>
+  </data>
+  <data name="Approve_NoneMatch_Other" xml:space="preserve">
+    <value>{0} مرئي بانتظار القرار، لكن لا يطابق أي منها عوامل التصفية.</value>
   </data>
   <data name="Approve_LoadFailed" xml:space="preserve">
     <value>تعذّر تحميل الموافقات</value>
