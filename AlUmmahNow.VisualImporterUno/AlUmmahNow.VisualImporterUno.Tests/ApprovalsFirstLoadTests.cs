@@ -141,6 +141,7 @@ public sealed class ApprovalsFirstLoadTests
         page.HasLoadProblem.Should().BeTrue();
         page.LoadProblemText.Should().Be("The connection was closed.");
         page.StatusMessage.Should().Contain("The connection was closed.");
+        page.ListStatusText.Should().BeEmpty("the reason is said once");
         page.ActivityLog.Select(l => l.Message).Should().NotContain(Loc.Get("Approve_Started"));
         page.PendingText.Should().Be("–");
         page.NothingWaits.Should().BeFalse();
@@ -209,6 +210,7 @@ public sealed class ApprovalsFirstLoadTests
         scanner.Asked[0].SetResult([]);
         await start;
         page.NothingWaits.Should().BeTrue();
+        page.ListStatusText.Should().BeEmpty("there is nothing to choose");
         page.NoneMatch.Should().BeFalse();
     }
 

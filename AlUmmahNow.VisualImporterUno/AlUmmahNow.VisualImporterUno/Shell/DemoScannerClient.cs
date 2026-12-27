@@ -91,7 +91,7 @@ public sealed class DemoScannerClient : FileScanSignalRClient
 
     public override Task<ApprovalStatistics> GetApprovalStatisticsAsync(Guid? channelWatchId = null)
     {
-        var pending = _approvals.Where(a => a.Status == ApprovalStatus.Pending).ToList();
+        var pending = _approvals.Where(a => a.Status == ApprovalStatus.Pending && Environment.GetEnvironmentVariable("TOOLS_DEMO_APPROVALS") != "none").ToList();
         return Task.FromResult(new ApprovalStatistics
         {
             TotalPending = pending.Count,
