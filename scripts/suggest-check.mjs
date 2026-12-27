@@ -206,7 +206,8 @@ async function listChecks() {
 	picture('arrow');
 	KEYS.key('Enter');
 	await wait(2500);
-	expect('Enter chooses and closes, and it stays closed', (s) => !s.open && s.text.length > 2 && (!server || s.chosen === SEERAH));
+	// On Approvals the box is a filter: what is chosen lists fewer than the 5 waiting
+	expect('Enter chooses and closes, and it stays closed', (s) => !s.open && s.text.length > 2 && (!server || s.chosen === SEERAH) && (page !== 'ApprovalWorkflow' || (s.files !== '' && s.files !== '22/5')));
 	picture('chosen');
 	if (KEYS.click) {
 		KEYS.key('All');
