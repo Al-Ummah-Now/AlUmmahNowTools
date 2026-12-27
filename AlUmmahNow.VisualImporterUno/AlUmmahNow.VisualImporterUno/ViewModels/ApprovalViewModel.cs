@@ -156,6 +156,11 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
     /// <summary>The reason stays on the page while the list is loaded again, and says so.</summary>
     public string LoadProblemText => IsLoading ? Loc.Get("Approve_Loading") : LoadProblem ?? "";
 
+    /// <summary>Above the list. While there never was one, the reason at the top of the page says it already.</summary>
+    public string ListStatusText => HasLoadProblem && !IsLoaded ? "" : StatusMessage;
+
+    partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(ListStatusText));
+
     /// <summary>The scanner was asked, and has nothing.</summary>
     public bool NothingWaits => IsLoaded && !HasLoadProblem && FilteredApprovals.Count == 0 && WaitingCount == 0;
 
@@ -187,7 +192,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
     private void NotifyList()
     {
         if (_filling) return;
-        foreach (var name in new[] { nameof(ListTitleText), nameof(PendingSizeText), nameof(NothingWaits), nameof(NoneMatch), nameof(NoneMatchText) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(ListTitleText), nameof(PendingSizeText), nameof(NothingWaits), nameof(NoneMatch), nameof(NoneMatchText), nameof(ListStatusText) }) OnPropertyChanged(name);
     }
 
     partial void OnIsLoadedChanged(bool value)
@@ -377,7 +382,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
             {
                 if (IsLoaded && !HasLoadProblem && LoadUnderWay is null)
                 {
-                    StatusMessage = Loc.Get("Approve_Ready");
+                    StatusMessage = FilteredApprovals.Count > 0 ? Loc.Get("Approve_Ready") : "";
                     AddLog(Loc.Get("Approve_Started"), LogType.Success);
                 }
                 // Never an empty page that says nothing, whatever kept the list from being asked for
@@ -1128,7 +1133,7 @@ public partial class ApprovalViewModel : ObservableObject, IDisposable
         {
             Fill(Filter);
             // Before the list is there, the page still says that it is loading, or why it is not there
-            if (IsLoaded) StatusMessage = Loc.Format("Approve_Showing", FilteredApprovals.Count, PendingApprovals.Count);
+            if (IsLoaded) StatusMessage = Loc.Format("Approve_Showing", FilteredApprovals.Count, ShowOnlyPending ? WaitingCount : PendingApprovals.Count);
         }
         catch (Exception ex)
         {
