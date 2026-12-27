@@ -18,15 +18,15 @@ public static class AppUpdates
     public static PausedRestart? Restart { get; private set; }
 
     /// <summary>The imports are being paused for a restart, or it is about to come.</summary>
-    public static bool IsRestarting => Restart?.Working == true || Environment.GetEnvironmentVariable("TOOLS_DEMO_UPDATE") == "forced-pausing";
+    public static bool IsRestarting => Restart?.Working == true || Environment.GetEnvironmentVariable("TOOLS_DEMO_UPDATE") is "forced-pausing" or "ready-pausing";
 
-    /// <summary>An import step is running: never restart for an update then.</summary>
+    /// <summary>An import step is running: never restart for an update then. Only asking the server how far it is does not count.</summary>
     public static bool IsBusy() =>
-        Environment.GetEnvironmentVariable("TOOLS_DEMO_UPDATE") == "ready-busy" ||
+        Environment.GetEnvironmentVariable("TOOLS_DEMO_UPDATE") is "ready-busy" or "ready-pausing" ||
         ImportWorkspace.IfStarted is { } workspace && (workspace.IsDemo
             // Its steps never run, so none stops when it is paused
             ? workspace.Queue.Items.Any(i => i.CurrentStep?.Status == StepStatus.Running && !i.Paused)
-            : workspace.Queue.HasRunningSteps);
+            : workspace.Queue.HasRunningWork);
 
     /// <summary>This build's version (2026.11.22[.N]); "0.0.0" for a development build without one.</summary>
     public static string InstalledVersion =>
@@ -105,7 +105,7 @@ public static class AppUpdates
             // A build with no root key (wiki §5.5): the version, no notes, the fixed page
             "notice" => new UpdateView(UpdateStage.Available, "2026.11.23", DownloadOnly: true),
             "downloading" => new UpdateView(UpdateStage.Downloading, "2026.11.23", notesEn, notesAr, Progress: 0.42),
-            "ready" or "ready-other" or "ready-busy" => new UpdateView(UpdateStage.Ready, "2026.11.23", notesEn, notesAr),
+            "ready" or "ready-other" or "ready-busy" or "ready-pausing" => new UpdateView(UpdateStage.Ready, "2026.11.23", notesEn, notesAr),
             "required-soon" => new UpdateView(UpdateStage.RequiredSoon),
             "forced" => new UpdateView(UpdateStage.Forced, "2026.11.23", notesEn, notesAr, "Sign-in changed. This version can no longer reach the server.", "تغيّر تسجيل الدخول. لم يعد هذا الإصدار يصل إلى الخادم.", Required: true),
             // Downloaded: Restart now, or Pause all and restart while TOOLS_DEMO_IMPORT has files running; and its press

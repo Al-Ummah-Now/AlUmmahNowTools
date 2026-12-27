@@ -17,7 +17,7 @@ public enum PausedRestartResult
 }
 
 /// <summary>
-/// Restart now, and Pause all and restart, for every screen that offers them (Settings, the forced update screen). Pausing is
+/// Restart now, and Pause all and restart, for every screen that offers them (the update notice, Settings, the forced update screen). Pausing is
 /// the queue's own Pause all: running steps stop, what is done stays done, and each file keeps its step and how far its upload
 /// came. The queue is saved like that before the app quits, and stays paused after the restart until it is resumed.
 /// </summary>

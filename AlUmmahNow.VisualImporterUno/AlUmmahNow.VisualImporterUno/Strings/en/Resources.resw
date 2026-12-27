@@ -3890,7 +3890,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Update ready. It installs when you close the app.</value>
   </data>
   <data name="Update_ReadyBusy" xml:space="preserve">
-    <value>Update ready. Finish or pause your imports first.</value>
+    <value>Update ready. A restart pauses your imports. After it, press Resume all in Import, and uploads continue from where they stopped.</value>
   </data>
   <data name="Update_ReadyOtherCopy" xml:space="preserve">
     <value>Update ready. Another copy of Tools is open. Close it first.</value>

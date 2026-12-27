@@ -7,9 +7,11 @@
  *                   --from <version N> --to <version N+1> --packages <staged package folder> --package-name <its file name there>
  *                   --state <the app's updates.json> [--kind velopack-full|zip]
  *                   [--case ok|tampered|bad-signature|foreign-host|planted|swapped|yanked|second-copy|log-out|sigterm|restart-fails]
- *                   [--close quit|close-button|window-close|cmd-q|dock-quit|restart|ask-then-close|quit-confirm] [--busy true]
+ *                   [--close quit|close-button|window-close|cmd-q|dock-quit|restart|restart-busy|restart-after-work|ask-then-close|quit-confirm] [--busy true]
  *
- * `ok` must end on N+1, however the app is closed (Shell/UpdateTestClose.cs); `restart` presses Restart now, and N+1 must start by itself. Every other case must stay on N through a second start:
+ * `ok` must end on N+1, however the app is closed (Shell/UpdateTestClose.cs); `restart` presses Restart now, and N+1 must start by itself.
+ * With `--busy true`: `restart-busy` presses Pause all and restart in the update notice while a step runs, and `restart-after-work` presses
+ * Restart now there once the step that ran when the update became ready has ended. Every other case must stay on N through a second start:
  *  - tampered, bad-signature, foreign-host: the download is refused and the reason reported;
  *  - planted: a good N+1 package is already in the package folder, but this run verified none;
  *  - swapped: the staged file is replaced (same size) before the app closes;
@@ -264,9 +266,12 @@ if (kase === 'ok') {
 	await exited(first);
 	if (!lines().includes('stopped')) fail('the work was not stopped');
 	if (busy) await workEnded(true);
+	const pressed = { restart: 'Restart now', 'restart-busy': 'Pause all and restart', 'restart-after-work': 'Restart now' }[close];
+	if (close.startsWith('restart-') && !lines().includes('ready busy=True')) fail('no work was running when the update became ready');
+	if (pressed && !lines().includes(`pressed ${pressed}`)) fail(`${pressed} was not pressed`);
 	const before = lines().indexOf('stopped') + 1;
 	let started;
-	if (close === 'restart') {
+	if (close.startsWith('restart')) {
 		const again = await until('the updater starts the app', 120_000, () => lines().slice(before).some((l) => l.startsWith('started ')));
 		await sleep(5_000);
 		setGuiEnv(false);

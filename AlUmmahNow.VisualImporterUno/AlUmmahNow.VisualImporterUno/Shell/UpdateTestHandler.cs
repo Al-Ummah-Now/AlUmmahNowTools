@@ -25,9 +25,17 @@ internal sealed class UpdateTestHandler : HttpMessageHandler
     {
         Log($"started {service.InstalledVersion} self={(service.CanSelfUpdate ? "true" : "false")}");
         var last = UpdateStage.Hidden;
+        var close = Environment.GetEnvironmentVariable("TOOLS_UPDATE_TEST_CLOSE") ?? "quit";
+        // The update becomes ready while the work runs: the first check comes 30 seconds after the start
+        if (close is "restart-busy" or "restart-after-work") _ = Task.Run(async () =>
+        {
+            await Task.Delay(3000);
+            await UpdateTestStep.WaitAsync();
+        });
         service.Changed += v =>
         {
             if (v.Stage != last) Log($"{v.Stage} {v.Version}");
+            if (v.Stage != last && v.Stage == UpdateStage.Ready) Log($"ready busy={AppUpdates.IsBusy()}");
             last = v.Stage;
             // The app closing is what installs a staged update: a close the platform makes, not an exit it never would
             if (v.Stage == UpdateStage.Ready) _ = Task.Run(async () =>
@@ -39,7 +47,7 @@ internal sealed class UpdateTestHandler : HttpMessageHandler
                     Log($"rechecked {service.View.Stage}");
                 }
                 if (UpdateTestStep.On) await UpdateTestStep.WaitAsync();
-                UpdateTestClose.Run(Environment.GetEnvironmentVariable("TOOLS_UPDATE_TEST_CLOSE") ?? "quit");
+                UpdateTestClose.Run(close);
             });
         };
     }

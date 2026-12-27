@@ -10,12 +10,13 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// <summary>
 /// The update notice (wiki AUN-APP-UPDATES §12): one line under the header, the surface colour, never covering work.
 /// Text, What's new, the action, and × (only while it can be closed; closing hides that version). Announced once to
-/// screen readers. Right to left in Arabic, digits through <see cref="Loc"/>.
+/// screen readers. Right to left in Arabic, digits through <see cref="Loc"/>. While an update waits for a restart it follows
+/// the imports (<see cref="RestartWatch"/>), and <see cref="UpdateBarState"/> says what it shows.
 /// </summary>
 public sealed partial class UpdateBar : UserControl
 {
     private readonly UpdateService _service;
-    private readonly Func<bool> _busy;
+    private readonly RestartWatch _watch = RestartWatch.ForApp();
     private readonly TextBlock _text = new() { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _message = new() { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _version = new() { FlowDirection = FlowDirection.LeftToRight, VerticalAlignment = VerticalAlignment.Center };
@@ -24,11 +25,13 @@ public sealed partial class UpdateBar : UserControl
     private readonly Button _action = new() { VerticalAlignment = VerticalAlignment.Center, MinHeight = 32, Padding = new Thickness(14, 0, 14, 0), CornerRadius = new CornerRadius(8) };
     private readonly Button _close = new() { Width = 32, Height = 32, Padding = new Thickness(0), Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent), BorderThickness = new Thickness(0), Content = new FontIcon { Glyph = "", FontSize = 12 } };
     private string? _announced;
+    private PausedRestartResult? _last;
+    private bool _pauses;
+    private bool _connected;
 
-    public UpdateBar(UpdateService service, Func<bool> busy)
+    public UpdateBar(UpdateService service)
     {
         _service = service;
-        _busy = busy;
         _whatsNew.Content = Loc.Get("Update_WhatsNew");
         _action.Style = (Style)Application.Current.Resources["ToolsPrimaryButton"];
         AutomationProperties.SetName(_close, Loc.Get("Update_Close"));
@@ -73,17 +76,45 @@ public sealed partial class UpdateBar : UserControl
         var border = Themed<Border>("<Border Background=\"{ThemeResource FanousSurfaceBrush}\" BorderBrush=\"{ThemeResource FanousOutlineBrush}\" BorderThickness=\"0,0,0,1\" />");
         border.Child = row;
         Content = border;
-        _service.Changed += v => DispatcherQueue.TryEnqueue(() => Render(v));
-        Render(_service.View);
+        // The shell is built again on a language change: the bar of the old one lets go of the service and the queue
+        Loaded += (_, _) => Connect();
+        Unloaded += (_, _) => Disconnect();
+        Render();
     }
+
+    private void Connect()
+    {
+        if (_connected) return;
+        _connected = true;
+        _service.Changed += OnServiceChanged;
+        Render();
+    }
+
+    private void Disconnect()
+    {
+        if (!_connected) return;
+        _connected = false;
+        _service.Changed -= OnServiceChanged;
+        _watch.Stop();
+    }
+
+    private void OnServiceChanged(UpdateView _) => DispatcherQueue.TryEnqueue(() =>
+    {
+        _last = null;
+        Render();
+    });
 
     /// <summary>An element whose brushes are {ThemeResource}s, so they follow the app's Light/Dark theme.</summary>
     internal static T Themed<T>(string xaml) where T : class =>
         (T)Microsoft.UI.Xaml.Markup.XamlReader.Load(xaml.Replace("<" + typeof(T).Name + " ", "<" + typeof(T).Name + " xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" ", StringComparison.Ordinal));
 
     /// <summary>The forced screen is its own view; everything else shows here.</summary>
-    private void Render(UpdateView v)
+    private void Render()
     {
+        var v = _service.View;
+        // Ready is the one stage whose words and button depend on the imports
+        if (_connected && v is { Stage: UpdateStage.Ready, Required: false }) _watch.Start(DispatcherQueue, Render);
+        else _watch.Stop();
         if (v.Stage is UpdateStage.Hidden or UpdateStage.Forced)
         {
             Visibility = Visibility.Collapsed;
@@ -94,23 +125,18 @@ public sealed partial class UpdateBar : UserControl
         _message.Orientation = v.Stage == UpdateStage.Available ? Orientation.Horizontal : Orientation.Vertical;
         _version.Text = Loc.ExactVersion(v.Version);
         _version.Visibility = v.Stage == UpdateStage.Available ? Visibility.Visible : Visibility.Collapsed;
-        (_text.Text, var action) = v.Stage switch
-        {
-            UpdateStage.Available => (Loc.Get("Update_AvailableLabel"), v.DownloadOnly ? Loc.Get("Update_Download") : Loc.Get("Update_Update")),
-            UpdateStage.Downloading => (Loc.Format("Update_Downloading", Loc.Percent((v.Progress ?? 0) * 100)), null),
-            UpdateStage.Ready => (Loc.Get(_busy() ? "Update_ReadyBusy" : _service.OtherCopyRunning ? "Update_ReadyOtherCopy" : "Update_Ready"), Loc.Get("Update_RestartNow")),
-            UpdateStage.RequiredSoon => (Loc.Get("Update_RequiredSoon"), null),
-            _ => (string.Empty, null),
-        };
+        var state = UpdateBarState.From(v, _watch.Now, _last);
+        _pauses = state.Pauses;
+        _text.Text = state.Text;
         AutomationProperties.SetName(_text, v.Stage == UpdateStage.Available ? _text.Text + " " + _version.Text : _text.Text);
-        _action.Content = action;
-        _action.Visibility = action is null ? Visibility.Collapsed : Visibility.Visible;
-        _action.IsEnabled = !(v.Stage == UpdateStage.Ready && _busy());
+        _action.Content = state.Action;
+        _action.Visibility = state.Action is null ? Visibility.Collapsed : Visibility.Visible;
+        _action.IsEnabled = state.ActionEnabled;
         _progress.Visibility = v.Stage == UpdateStage.Downloading ? Visibility.Visible : Visibility.Collapsed;
         _progress.Value = (v.Progress ?? 0) * 100;
         _whatsNew.Visibility = (Loc.IsArabic ? v.NotesAr : v.NotesEn) is { Length: > 0 } && v.Stage != UpdateStage.Downloading ? Visibility.Visible : Visibility.Collapsed;
         _close.Visibility = v.CanClose ? Visibility.Visible : Visibility.Collapsed;
-        // Ready is said again when its words change (another copy is open)
+        // Ready is said again when its words change (imports run, or another copy is open)
         var key = v.Stage == UpdateStage.Ready ? $"{v.Stage}:{v.Version}:{_text.Text}" : $"{v.Stage}:{v.Version}";
         if (_announced != key)
         {
@@ -121,16 +147,33 @@ public sealed partial class UpdateBar : UserControl
 
     private async Task OnActionAsync()
     {
-        var v = _service.View;
-        if (v.Stage == UpdateStage.Ready)
+        if (_service.View.Stage == UpdateStage.Ready)
         {
-            // Refused: the bar says why (another copy is open, or work started meanwhile)
-            if (!await _service.RestartNowAsync()) Render(_service.View);
+            // As the button says, even if the last import ends or one starts just now
+            await RestartAsync(_pauses);
             return;
         }
         var url = await _service.UpdateNowAsync();
         if (url is not null && Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps)
             await Windows.System.Launcher.LaunchUriAsync(uri);
+    }
+
+    private async Task RestartAsync(bool pause)
+    {
+        if (AppUpdates.Restart is not { } restart) return;
+        _last = null;
+        var run = restart.RunAsync(pause);
+        _watch.Look();
+        Render();
+        var result = await run;
+        // Under way from another screen: that one says how it went
+        if (result is null) return;
+        // One started just before the press: nothing was paused for it, so the bar offers that now
+        _last = result == PausedRestartResult.StillRunning && !pause ? null : result;
+        _watch.Look();
+        Render();
+        // It was off meanwhile, and the keyboard had left it
+        if (result != PausedRestartResult.Restarting) _action.Focus(FocusState.Programmatic);
     }
 
     internal static async Task ShowNotesAsync(UpdateView v, XamlRoot root)
