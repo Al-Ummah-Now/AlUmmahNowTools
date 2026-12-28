@@ -19,7 +19,7 @@ Al Ummah Now Tools is the staff app for imports into Al Ummah Now. This file and
 The `Uno.UI.dll` in these packages is a changed copy of Uno Platform's desktop (Skia) runtime from the
 `Uno.WinUI` 6.5.237 package (Apache License 2.0). As section 4(b) of that licence asks, this notice says it was
 changed. The build changes it, in `AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/UnoSkiaTextFix.targets`
-in this app's source, and makes four fixes:
+in this app's source, and makes five fixes:
 
 - **Glyph vertical offsets.** Uno passed HarfBuzz's y-up glyph offsets straight to Skia's y-down canvas, so Arabic
   marks were drawn too far above or below their letters (`UnicodeText.Draw`).
@@ -30,6 +30,8 @@ in this app's source, and makes four fixes:
 - **Wrapped lines.** Uno counted the space a wrapped line ends in, so the text was wider than its place and a
   right-to-left line lost the edge of its first letter. The text now keeps to its place, and such a line starts at the
   right edge (`UnicodeText`'s constructor and `LayoutLines`).
+- **Scrolling of a text box.** A box scrolled to its caret over a second, and one that grew meanwhile stayed scrolled past
+  its text. It now scrolls at once (`TextBox.UpdateScrolling`).
 
 Nothing else in the file changes. The build refuses a `Uno.UI.dll` it doesn't know, and the package in the NuGet
 cache is left as it is.

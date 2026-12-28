@@ -79,7 +79,7 @@
             <Border Style="{StaticResource ToolsCard}" Padding="0">
                 <Expander x:Name="FiltersExpander" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent" BorderThickness="0">
                     <Expander.Header>
-                        <TextBlock x:Uid="Approve_FiltersTitle" Text="Filters and presets" Style="{StaticResource ToolsCardTitle}" />
+                        <TextBlock x:Uid="Approve_FiltersTitle" Text="Filters and presets" Style="{StaticResource ToolsCardTitle}" Margin="0,12" />
                     </Expander.Header>
                     <StackPanel Spacing="16">
                         <shell:TileGrid MinItemWidth="220" MaxColumns="3" Spacing="16">
@@ -117,11 +117,11 @@
                             </StackPanel>
                             <StackPanel Spacing="6">
                                 <TextBlock x:Uid="Approve_FromLabel" Text="Arrived from" Style="{StaticResource ToolsLabel}" />
-                                <CalendarDatePicker Date="{x:Bind ViewModel.DateFromFilter, Mode=TwoWay, Converter={StaticResource DateTimeToDate}}" HorizontalAlignment="Stretch" />
+                                <CalendarDatePicker Date="{x:Bind ViewModel.DateFromFilter, Mode=TwoWay, Converter={StaticResource DateTimeToDate}}" Padding="12,0,12,2" HorizontalAlignment="Stretch" />
                             </StackPanel>
                             <StackPanel Spacing="6">
                                 <TextBlock x:Uid="Approve_ToLabel" Text="Arrived until" Style="{StaticResource ToolsLabel}" />
-                                <CalendarDatePicker Date="{x:Bind ViewModel.DateToFilter, Mode=TwoWay, Converter={StaticResource DateTimeToDate}}" HorizontalAlignment="Stretch" />
+                                <CalendarDatePicker Date="{x:Bind ViewModel.DateToFilter, Mode=TwoWay, Converter={StaticResource DateTimeToDate}}" Padding="12,0,12,2" HorizontalAlignment="Stretch" />
                             </StackPanel>
                         </shell:TileGrid>
 
@@ -289,7 +289,7 @@
                             <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.RefreshThumbnailCommand}">
                                 <TextBlock x:Uid="Approve_ThumbAgain" Text="Make the picture again" />
                             </Button>
-                            <TextBlock Text="{x:Bind ViewModel.CurrentApproval.FileName, Mode=OneWay}" Style="{StaticResource ToolsCardTitle}" FontSize="15" TextWrapping="Wrap" />
+                            <shell:LinesText Text="{x:Bind ViewModel.CurrentApproval.FileName, Mode=OneWay}" TextStyle="{StaticResource ToolsCardTitle}" />
                             <Grid ColumnSpacing="12" RowSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>

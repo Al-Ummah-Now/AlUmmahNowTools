@@ -212,6 +212,8 @@ public static class ScreenshotRunner
         using var part = await RenderAsync(element);
         using var surface = SKSurface.Create(new SKImageInfo(part.Width, part.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
         surface.Canvas.Clear(new SKColor(ground.R, ground.G, ground.B));
+        // A part of a right-to-left page is drawn as it is before the page mirrors it
+        if (element is FrameworkElement { FlowDirection: FlowDirection.RightToLeft }) surface.Canvas.Scale(-1, 1, part.Width / 2f, 0);
         surface.Canvas.DrawImage(part, 0, 0);
         using var image = surface.Snapshot();
         using var data = image.Encode(SKEncodedImageFormat.Png, 100);

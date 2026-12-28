@@ -9,7 +9,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
 /// Measures the scroll bars for scripts/scroll-check.mjs, demo only (<c>TOOLS_DEMO_SCROLL_LOG=file</c>, with <c>TOOLS_SCREENSHOT</c>):
-/// no control and no text may lie under a bar at its widest, at the top and at the end; no two of them may lie over each other;
+/// no control and no text may lie under a bar at its widest, at the top and at the end; no two of them may lie over each other; nothing is scrolled past its end;
 /// a dialog's content is in its middle, scrolled or not, and has one scrolling area; and no text anywhere is wider than its place (Uno's Skia text knows no TextTrimming:
 /// such a text is cut in the middle of a letter, without "…"). <c>TOOLS_DEMO_SCROLL=end</c> leaves the frame at the end, with the widest bar.
 /// </summary>
@@ -34,6 +34,8 @@ internal static class DemoScroll
             {
                 foreach (var cut in CutTexts(place)) lines.Add($"FAIL\t{cut}");
                 foreach (var over in Overlaps(place)) lines.Add($"FAIL\t{over}");
+                foreach (var past in Self(place).OfType<ScrollViewer>().Where(s => AppDialogs.IsShown(s) && (s.HorizontalOffset > s.ScrollableWidth + 1 || s.VerticalOffset > s.ScrollableHeight + 1)))
+                    lines.Add(FormattableString.Invariant($"FAIL\tscrolled past its end: \"{Self(past).OfType<TextBlock>().FirstOrDefault()?.Text}\", at {past.HorizontalOffset:F0},{past.VerticalOffset:F0} of {past.ScrollableWidth:F0},{past.ScrollableHeight:F0}").ReplaceLineEndings(" "));
             }
             foreach (var area in areas)
             {
@@ -48,7 +50,7 @@ internal static class DemoScroll
             }
             await Task.Delay(300);
             // A page's picture ends at the window; what is further down is in a second one, as long as the page
-            if (dialog is null && areas.OrderByDescending(a => a.ActualWidth * a.ActualHeight).FirstOrDefault() is { Content: UIElement whole }
+            if (dialog is null && areas.Where(a => !areas.Any(outer => Within(a, outer))).OrderByDescending(a => a.ActualWidth * a.ActualHeight).FirstOrDefault() is { Content: UIElement whole }
                 && Self(root).OfType<Grid>().First(g => g.Name == "Root").Background is SolidColorBrush ground) await ScreenshotRunner.SaveAsync(whole, ground.Color, Path.ChangeExtension(path, null) + "-whole.png");
             foreach (var area in areas) Show(area, end);
             await Task.Delay(700);
