@@ -58,9 +58,10 @@ public sealed partial class ApprovalWorkflowPage : Page
 
     /// <summary>
     /// The room before a date is its text's padding, which Uno draws on the left also in a right-to-left page: an Arabic date
-    /// touched the edge of its field. As a margin the same room is where the text starts.
+    /// touched the edge of its field. As a margin the same room is where the text starts. The parts are there once the field has
+    /// a size, not when it loads: the filters are folded away then.
     /// </summary>
-    private void Date_Loaded(object sender, RoutedEventArgs e)
+    private void Date_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var picker = (CalendarDatePicker)sender;
         if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(picker) == 0 || Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(picker, 0) is not Panel parts) return;

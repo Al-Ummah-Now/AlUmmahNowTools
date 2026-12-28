@@ -34,6 +34,9 @@ internal static class DemoScroll
             {
                 foreach (var cut in CutTexts(place)) lines.Add($"FAIL\t{cut}");
                 foreach (var over in Overlaps(place)) lines.Add($"FAIL\t{over}");
+                // Uno draws a text's padding on the side it is written for, whatever the direction
+                foreach (var text in Self(place).OfType<TextBlock>().Where(t => t.FlowDirection == FlowDirection.RightToLeft && Math.Abs(t.Padding.Left - t.Padding.Right) > 1 && !string.IsNullOrWhiteSpace(t.Text) && t.ActualWidth > 0 && AppDialogs.IsShown(t)))
+                    lines.Add($"FAIL\tthe room beside a text is on the wrong side: \"{text.Text}\" {text.Name}".ReplaceLineEndings(" "));
                 foreach (var past in Self(place).OfType<ScrollViewer>().Where(s => AppDialogs.IsShown(s) && (s.HorizontalOffset > s.ScrollableWidth + 1 || s.VerticalOffset > s.ScrollableHeight + 1)))
                     lines.Add(FormattableString.Invariant($"FAIL\tscrolled past its end: \"{Self(past).OfType<TextBlock>().FirstOrDefault()?.Text}\", at {past.HorizontalOffset:F0},{past.VerticalOffset:F0} of {past.ScrollableWidth:F0},{past.ScrollableHeight:F0}").ReplaceLineEndings(" "));
             }

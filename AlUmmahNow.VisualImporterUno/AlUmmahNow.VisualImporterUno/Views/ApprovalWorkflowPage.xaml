@@ -117,11 +117,11 @@
                             </StackPanel>
                             <StackPanel Spacing="6">
                                 <TextBlock x:Uid="Approve_FromLabel" Text="Arrived from" Style="{StaticResource ToolsLabel}" />
-                                <CalendarDatePicker Date="{x:Bind ViewModel.DateFromFilter, Mode=TwoWay, Converter={StaticResource DateTimeToDate}}" HorizontalAlignment="Stretch" Loaded="Date_Loaded" />
+                                <CalendarDatePicker Date="{x:Bind ViewModel.DateFromFilter, Mode=TwoWay, Converter={StaticResource DateTimeToDate}}" HorizontalAlignment="Stretch" SizeChanged="Date_SizeChanged" />
                             </StackPanel>
                             <StackPanel Spacing="6">
                                 <TextBlock x:Uid="Approve_ToLabel" Text="Arrived until" Style="{StaticResource ToolsLabel}" />
-                                <CalendarDatePicker Date="{x:Bind ViewModel.DateToFilter, Mode=TwoWay, Converter={StaticResource DateTimeToDate}}" HorizontalAlignment="Stretch" Loaded="Date_Loaded" />
+                                <CalendarDatePicker Date="{x:Bind ViewModel.DateToFilter, Mode=TwoWay, Converter={StaticResource DateTimeToDate}}" HorizontalAlignment="Stretch" SizeChanged="Date_SizeChanged" />
                             </StackPanel>
                         </shell:TileGrid>
 
