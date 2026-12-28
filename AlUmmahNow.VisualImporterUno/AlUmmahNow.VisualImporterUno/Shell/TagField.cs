@@ -240,7 +240,7 @@ internal sealed partial class TagField : StackPanel
     /// <summary>A tag on the item, with its remove button at the end of the app's direction, whatever the tag's is.</summary>
     private Border Tag(string tag)
     {
-        var chip = Row(tag, "", new Thickness(12, 0, 0, 0));
+        var chip = Row(tag, "", new Thickness(12, 4, 0, 4));
         chip.Children.Add(End(Close(Loc.Format("Tags_Remove", tag), () => After(() => _vm.Remove(tag))), 2));
         var border = Frame(chip);
         border.Background = Brush("FanousSurfaceRaisedBrush");
@@ -290,16 +290,22 @@ internal sealed partial class TagField : StackPanel
         MinHeight = 32,
     };
 
-    /// <summary>The tag, cut with "…" where the row ends, then its language. Only the tag has its own direction.</summary>
+    /// <summary>
+    /// The tag, going on in a next line where the row is too narrow, then its language. Only the tag has its own direction.
+    /// </summary>
     private static Grid Row(string tag, string language, Thickness margin)
     {
         var row = new Grid { ColumnSpacing = 0 };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var text = new TextBlock { Text = Loc.RightToLeftLine(tag), Style = Style("ToolsBody"), Foreground = Brush("FanousTextPrimaryBrush"), TextTrimming = TextTrimming.CharacterEllipsis, TextWrapping = TextWrapping.NoWrap, VerticalAlignment = VerticalAlignment.Center };
+        // An Arabic tag with punctuation, in English, is put in order for one line only: such a tag is laid out word by word
+        var byWord = Loc.RightToLeftLine(tag) != tag;
+        FrameworkElement text = byWord
+            ? new RightToLeftText { Text = tag, TextStyle = Style("ToolsBody"), Foreground = Brush("FanousTextPrimaryBrush"), VerticalAlignment = VerticalAlignment.Center }
+            : new TextBlock { Text = tag, Style = Style("ToolsBody"), Foreground = Brush("FanousTextPrimaryBrush"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
         // The space around it is the row's: a margin on what runs the other way would change sides
-        var own = new Border { Child = text, FlowDirection = TagRules.IsRightToLeft(tag) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
+        var own = new Border { Child = text, FlowDirection = !byWord && TagRules.IsRightToLeft(tag) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight };
         row.Children.Add(new Border { Child = own, Margin = margin });
         if (language.Length > 0)
         {
