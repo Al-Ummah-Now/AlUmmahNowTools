@@ -153,7 +153,7 @@ internal sealed partial class TagField : StackPanel
         {
             // Never a line break, nor the dialog's button
             e.Handled = true;
-            _vm.Commit();
+            _vm.Enter();
         }
         else if (e.Key == Windows.System.VirtualKey.Back && _box.Text.Length == 0 && !e.KeyStatus.WasKeyDown)
         {

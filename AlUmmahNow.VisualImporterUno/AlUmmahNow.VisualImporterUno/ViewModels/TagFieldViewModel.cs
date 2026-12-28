@@ -118,7 +118,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     {
         var fits = TagRules.Take(Array.Empty<string>(), TagRules.Clean(tags));
         _tags = _setTags = fits.Tags;
-        _text = _setText = TagRules.Join(fits.Left);
+        _text = _setText = Rest(fits.Left, "");
         _counterparts = Array.Empty<TagCounterpart>();
         Raise();
     }
@@ -143,7 +143,8 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// The box's text after a key or a paste. A separator or the next hash adds what is before it; a paste of several tags
-    /// adds them all. What can't be added stays in the box, whole.
+    /// adds them all. What can't be added stays in the box, whole, with a separator after it so that the next tag never runs
+    /// into it. Making it shorter adds nothing by itself: it is still being changed.
     /// </summary>
     public void Type(string text)
     {
@@ -152,7 +153,8 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
         // A line break ends a tag, it is never part of what waits in the box
         if (_text.AsSpan().IndexOfAny('\r', '\n') >= 0)
         {
-            _text = TagRules.Join(TagRules.Split(_text));
+            var from = TagRules.UnfinishedFrom(_text);
+            _text = Rest(TagRules.Split(_text.Substring(0, from)), _text.Substring(from));
             Raise();
         }
     }
@@ -160,7 +162,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     private void TakeText(string text)
     {
         var pasted = Inserted(_text, text) is { Length: > 1 } piece && (TagRules.UnfinishedFrom(piece) > 0 || TagRules.Split(piece).Count > 1);
-        var tail = pasted ? text.Length : TagRules.UnfinishedFrom(text);
+        var tail = pasted ? text.Length : TagRules.HasEnd(Inserted(_text, text)) ? TagRules.UnfinishedFrom(text) : 0;
         var head = text.Substring(0, tail);
         var written = TagRules.Split(head);
         var add = TagRules.Take(_tags, written);
@@ -171,8 +173,21 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
         AfterEdit(add.Added);
     }
 
+    /// <summary>The Enter key: as <see cref="Commit"/>, and it ends what can't be added as a comma does.</summary>
+    public bool Enter()
+    {
+        if (Commit()) return true;
+        if (TagRules.Split(_text.Substring(TagRules.UnfinishedFrom(_text))).Count > 0)
+        {
+            _text = Rest(TagRules.Split(_text), "");
+            AfterEdit(Array.Empty<string>());
+        }
+
+        return false;
+    }
+
     /// <summary>
-    /// Enter, leaving the field or Save: what is typed becomes tags. False when something can't, and stays in the box with
+    /// Leaving the field or Save: what is typed becomes tags. False when something can't, and stays in the box with
     /// <see cref="ProblemKey"/>.
     /// </summary>
     public bool Commit()
@@ -181,7 +196,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
         var add = TagRules.Add(_tags, _text);
         if (add.Added.Count == 0 && add.Left.Count > 0 && add.Left.Count == TagRules.Split(_text).Count) return false;
         _tags = add.Tags;
-        _text = TagRules.Join(add.Left);
+        _text = Rest(add.Left, "");
         AfterEdit(add.Added);
         return add.Left.Count == 0;
     }
@@ -211,8 +226,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
         var add = TagRules.Take(_tags, new[] { suggestion.Tag });
         if (add.Added.Count == 0) return;
         // A tag waiting in the box with its message is not what was typed to find this one
-        var from = TagRules.UnfinishedFrom(_text);
-        if (Query.Length > 0) _text = Rest(TagRules.Split(_text.Substring(0, from)), "");
+        _text = Rest(TagRules.Split(Query.Length > 0 ? _text.Substring(0, TagRules.UnfinishedFrom(_text)) : _text), "");
         _tags = add.Tags;
         AfterEdit(add.Added);
     }
@@ -255,10 +269,11 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
 
     private void Raise() => OnPropertyChanged(string.Empty);
 
+    /// <summary>The box: what could not be added, ended with a separator, then what is being typed.</summary>
     private static string Rest(IReadOnlyList<string> left, string tail)
     {
         tail = tail.TrimStart();
-        return left.Count == 0 ? tail : TagRules.Join(left) + (tail.Length == 0 ? "" : (TagRules.IsRightToLeft(tail) ? "، " : ", ") + tail);
+        return left.Count == 0 ? tail : TagRules.Join(left) + (TagRules.IsRightToLeft(tail.Length == 0 ? left[^1] : tail) ? "، " : ", ") + tail;
     }
 
     /// <summary>The piece that came into the text: the part the old and the new one do not share at their ends.</summary>

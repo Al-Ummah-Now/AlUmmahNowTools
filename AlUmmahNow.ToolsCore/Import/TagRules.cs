@@ -146,6 +146,9 @@ public static class TagRules
         return pieces.Count > 1 ? pieces[pieces.Count - 1].Start : 0;
     }
 
+    /// <summary>The text has a separator or a hash in it: what ends one tag or starts the next.</summary>
+    public static bool HasEnd(string text) => text.Any(c => IsSeparator(c) || IsHash(c));
+
     /// <summary>The tags as one text that <see cref="Split(string)"/> reads back the same.</summary>
     public static string Join(IEnumerable<string> tags)
     {
