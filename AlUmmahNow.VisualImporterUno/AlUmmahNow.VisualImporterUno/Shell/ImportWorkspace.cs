@@ -447,6 +447,12 @@ internal static class DemoImport
         new("ch_demo_quran", "Quran Recitations Archive", "recitations", "archive@mail.alummahnow.net", new Dictionary<string, string> { ["en"] = "Quran Recitations Archive", ["ar"] = "أرشيف تلاوات القرآن" }),
     };
 
+    /// <summary>The demo files' tags, in both languages, one of them nearly as long as a tag can be.</summary>
+    public static readonly string[] Tags = { "Fasting", "فقه", "Lessons on worship for the whole family at home" };
+
+    /// <summary>A pasted list: spaces to trim, a hash tag, and a tag that is too long.</summary>
+    public const string PastedTags = "   Hadith  ,  Good    character ، #صلاة_الفجر ، What to do when a fast is missed because of travel or illness";
+
     /// <param name="captions">Languages named in the caption files' names; "en?" is an English file named without one, its language read from its text.</param>
     private static ScannedVideo Video(string folder, string name, long size, string? titleAr, string[] captions, bool chapters, bool thumbnail, ScanNote[]? notes = null) =>
         new(
@@ -465,6 +471,7 @@ internal static class DemoImport
                 FallbackTitle = Path.GetFileNameWithoutExtension(name),
                 TitleEn = Titles.TryGetValue(name, out var t) ? t : null,
                 TitleAr = titleAr,
+                Tags = Tags,
             },
             notes ?? Array.Empty<ScanNote>());
 
@@ -680,6 +687,12 @@ internal static class DemoImport
         if (State == "resumed") queue.Resume(items[8].Id);
         if (State is "content" or "content-changed") SettleContent(items);
         if (State == "thumbnail-shape") SettleThumbnails(items);
+        // The first file had a tag that was too long
+        if (State == "tag-shortened")
+        {
+            const string written = "What to do when a fast is missed because of travel or illness";
+            items[0].Log.Add(new LogLine(items[0].CreatedAt.AddMinutes(1), LogLevel.Warning, "A tag was shortened", "tag_shortened", new[] { written, TagRules.Shorten(written) }));
+        }
         // The first two were copied again: another file, by size and time, is in their places
         if (State == "content-changed")
         {
@@ -979,6 +992,12 @@ internal sealed class DemoImportServer : HttpMessageHandler
         else if (path == "/api/admin/import/diagnostics")
         {
             body = "{\"success\":true,\"result\":{\"ref\":\"ERR-DEMO-DIAG\",\"sizeBytes\":256,\"storedBytes\":180,\"entryCount\":5}}";
+        }
+        else if (DemoTags.Answers(path))
+        {
+            if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") == "tags-error" && request.Method == HttpMethod.Get)
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("", Encoding.UTF8, "text/plain") };
+            body = DemoTags.Answer(path, request.RequestUri.Query, request.Method, request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken));
         }
         else if (path == "/api/translate/fields")
         {

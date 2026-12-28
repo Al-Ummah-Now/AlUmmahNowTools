@@ -158,9 +158,39 @@ public sealed class UploadStep : IImportStep
 
         item.Sending?.Dispose();
         item.Sending = null;
+        await SendChangedTagsAsync(item, context, ct).ConfigureAwait(false);
         await _api.MarkUploadedAsync(item.ServerItemId!, ct).ConfigureAwait(false);
         context.Log(LogLevel.Info, "uploaded", $"Uploaded: video {item.VideoId}", item.VideoId ?? "");
         return StepResult.Done;
+    }
+
+    /// <summary>Tags changed here after the video was opened on the server, which keeps the first ones. They never stop the file.</summary>
+    private async Task SendChangedTagsAsync(QueueItem item, IStepContext context, CancellationToken ct)
+    {
+        while (item.TagsSent != item.TagsRevision)
+        {
+            var revision = item.TagsRevision;
+            try
+            {
+                await _api.UpdateVideoTagsAsync(item.VideoId!, TagRules.Fit(item.Video.Metadata.Tags).Tags, ct).ConfigureAwait(false);
+                context.Log(LogLevel.Info, "tags_updated", "The changed tags are on the video");
+            }
+            catch (ImportApiException ex) when (!ex.IsRetryable && ex.Status != 401)
+            {
+                context.Log(LogLevel.Warning, "tags_not_updated", $"The changed tags could not be saved to the video: {ex.Message}", ex.Message);
+            }
+            item.TagsSent = revision;
+            context.Save();
+        }
+    }
+
+    /// <summary>What was changed in the file's tags so that the site takes them, once per video.</summary>
+    private static void LogTags(TagFit fit, IStepContext context)
+    {
+        foreach (var (written, used) in fit.Shortened)
+            context.Log(LogLevel.Warning, "tag_shortened", $"A tag was too long, so it was shortened: \"{written}\" is now \"{used}\"", written, used);
+        foreach (var tag in fit.LeftOut)
+            context.Log(LogLevel.Warning, "tag_left_out", $"A video can have {TagRules.MaxCount} tags. Left out: {tag}", tag, TagRules.MaxCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     internal static StepFailedException VideoGone(Exception? inner = null) =>
@@ -192,6 +222,7 @@ public sealed class UploadStep : IImportStep
     /// <summary>Opens the file on admin-api (the Encode step does it first, to encode only what will be uploaded); false when the channel already has the file.</summary>
     internal static async Task<bool> OpenAsync(ImportApiClient api, Uri tusEndpoint, QueueItem item, IStepContext context, CancellationToken ct, bool recovering = false)
     {
+        var tagsRevision = item.TagsRevision;
         var v = item.Video;
         var request = new ItemUploadRequest(
             item.Sha256!,
@@ -205,6 +236,9 @@ public sealed class UploadStep : IImportStep
             var opened = await api.OpenItemAsync(item.BatchId, request, ct).ConfigureAwait(false);
             var url = string.IsNullOrEmpty(opened.Upload.TusUploadId) ? null : TusClient.ResolveUploadUrl(tusEndpoint, opened.Upload.TusUploadId).ToString();
             if (item.VideoId is { } before && before != opened.Upload.VideoId) MoveToNewVideo(item, context);
+            if (item.VideoId != opened.Upload.VideoId) LogTags(TagRules.Fit(v.Metadata.Tags), context);
+            // A video opened before keeps the tags it was opened with
+            if (!opened.Upload.Reused) item.TagsSent = tagsRevision;
             if (url == item.LeftUploadUrl) url = null;
             if (recovering && item.UploadUrl is not null && url is null)
                 RecordLostUploadRestart(item, context);
@@ -236,6 +270,9 @@ public sealed class UploadStep : IImportStep
                     context.Log(LogLevel.Info, "title_suggest_changed", "The live title changed. The accepted title was not applied.");
                 }
             }
+            // Tags changed here are for a new video: one that is on the channel keeps its own, unless it is changed from its row
+            if (tagsRevision != 0) context.Log(LogLevel.Info, "tags_kept", "The video on the channel keeps the tags it has");
+            item.TagsSent = item.TagsRevision;
             item.AlreadyImported = true;
             item.ServerItemId = already.Item.Id;
             item.VideoId = already.Item.VideoId;

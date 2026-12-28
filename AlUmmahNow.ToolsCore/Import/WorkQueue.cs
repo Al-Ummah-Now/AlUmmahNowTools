@@ -147,6 +147,11 @@ public sealed class QueueItem
     public List<StepState> Steps { get; set; } = new();
     public DateTimeOffset CreatedAt { get; set; }
 
+    /// <summary>How often a person changed the file's tags here; 0 leaves them as its files have them.</summary>
+    public int TagsRevision { get; set; }
+    /// <summary>The <see cref="TagsRevision"/> its video has</summary>
+    public int TagsSent { get; set; }
+
     public ExistingPlaceholderTitle? AcceptedTitleTarget { get; set; }
     public string? Sha256 { get; set; }
     public string? FingerprintHash { get; set; }
@@ -768,6 +773,20 @@ public sealed class ImportQueue : IDisposable
     public void Resume(string id) => Update(id, item => ResumeLocked(item));
 
     public void Recheck(string id) => Update(id, RecheckLocked);
+
+    /// <summary>
+    /// A person's tags for the file. They go up with it; for a video that is open on the server already, the upload step sends
+    /// them before it ends.
+    /// </summary>
+    /// <param name="sent">The video has them already</param>
+    public void SetTags(string id, IReadOnlyList<string> tags, bool sent = false) => Update(id, item =>
+    {
+        if (item.Video.Metadata.Tags.SequenceEqual(tags) && !sent) return false;
+        item.Video = item.Video with { Metadata = item.Video.Metadata with { Tags = tags } };
+        item.TagsRevision++;
+        if (sent) item.TagsSent = item.TagsRevision;
+        return true;
+    });
 
     /// <param name="only">These files alone; null: every file</param>
     public int RecheckAll(IReadOnlySet<string>? only = null)

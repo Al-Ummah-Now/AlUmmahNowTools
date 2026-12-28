@@ -6364,4 +6364,121 @@
   <data name="WidgetMenu_AllToScreen" xml:space="preserve">
     <value>نقل الكل إلى شاشة</value>
   </data>
+  <data name="Tags_Title" xml:space="preserve">
+    <value>الوسوم</value>
+  </data>
+  <data name="Tags_Placeholder" xml:space="preserve">
+    <value>أضف وسومًا تفصل بينها فواصل</value>
+  </data>
+  <data name="Tags_TooLong" xml:space="preserve">
+    <value>هذا الوسم أطول من اللازم. أقصى طول للوسم ٥٠ حرفًا: اختصره لتضيفه.</value>
+  </data>
+  <data name="Tags_TooMany" xml:space="preserve">
+    <value>لا مكان لوسوم أخرى: الحد ٣٠ وسمًا. أزل بعضها لتضيف ما بقي هنا.</value>
+  </data>
+  <data name="Tags_FromVideo" xml:space="preserve">
+    <value>من هذا المرئي</value>
+  </data>
+  <data name="Tags_Finding" xml:space="preserve">
+    <value>جارٍ البحث عن وسوم أخرى…</value>
+  </data>
+  <data name="Tags_Suggestions" xml:space="preserve">
+    <value>اقتراحات</value>
+  </data>
+  <data name="Tags_Offers" xml:space="preserve">
+    <value>باللغة الأخرى</value>
+  </data>
+  <data name="Tags_AddAll" xml:space="preserve">
+    <value>إضافة الكل</value>
+  </data>
+  <data name="Tags_AddAllFromVideo" xml:space="preserve">
+    <value>إضافة كل الوسوم من هذا المرئي</value>
+  </data>
+  <data name="Tags_AddAllOffers" xml:space="preserve">
+    <value>إضافة كل الوسوم باللغة الأخرى</value>
+  </data>
+  <data name="Tags_Add" xml:space="preserve">
+    <value>إضافة {0}</value>
+  </data>
+  <data name="Tags_Added" xml:space="preserve">
+    <value>أُضيف {0}</value>
+  </data>
+  <data name="Tags_Remove" xml:space="preserve">
+    <value>إزالة {0}</value>
+  </data>
+  <data name="Tags_Dismiss" xml:space="preserve">
+    <value>إخفاء {0}</value>
+  </data>
+  <data name="Tags_From_title" xml:space="preserve">
+    <value>من العنوان</value>
+  </data>
+  <data name="Tags_From_description" xml:space="preserve">
+    <value>من الوصف</value>
+  </data>
+  <data name="Tags_From_transcript" xml:space="preserve">
+    <value>من النص المفرَّغ</value>
+  </data>
+  <data name="Tags_From_translation" xml:space="preserve">
+    <value>من الترجمة</value>
+  </data>
+  <data name="Tags_From_channel" xml:space="preserve">
+    <value>من وسوم القناة</value>
+  </data>
+  <data name="Tags_From_glossary" xml:space="preserve">
+    <value>مصطلح إسلامي</value>
+  </data>
+  <data name="Tags_Count_Zero" xml:space="preserve">
+    <value>أضف وسومًا</value>
+  </data>
+  <data name="Tags_Count_One" xml:space="preserve">
+    <value>وسم واحد</value>
+  </data>
+  <data name="Tags_Count_Two" xml:space="preserve">
+    <value>وسمان</value>
+  </data>
+  <data name="Tags_Count_Few" xml:space="preserve">
+    <value>{0} وسوم</value>
+  </data>
+  <data name="Tags_Count_Many" xml:space="preserve">
+    <value>{0} وسمًا</value>
+  </data>
+  <data name="Tags_Count_Other" xml:space="preserve">
+    <value>{0} وسم</value>
+  </data>
+  <data name="Tags_Save" xml:space="preserve">
+    <value>حفظ</value>
+  </data>
+  <data name="Tags_Loading" xml:space="preserve">
+    <value>جارٍ تحميل الوسوم</value>
+  </data>
+  <data name="Tags_LoadAgain" xml:space="preserve">
+    <value>إعادة المحاولة</value>
+  </data>
+  <data name="Tags_LoadFailed" xml:space="preserve">
+    <value>تعذّر تحميل وسوم المرئي.</value>
+  </data>
+  <data name="Tags_SaveFailed" xml:space="preserve">
+    <value>تعذّر حفظ الوسوم. ما زالت هنا.</value>
+  </data>
+  <data name="Tags_VideoGone" xml:space="preserve">
+    <value>لم يعد هذا المرئي على الموقع.</value>
+  </data>
+  <data name="ImportLog_tag_shortened" xml:space="preserve">
+    <value>كان أحد الوسوم أطول من اللازم:</value>
+  </data>
+  <data name="ImportLog_tag_shortened_to" xml:space="preserve">
+    <value>اختُصر إلى:</value>
+  </data>
+  <data name="ImportLog_tag_left_out" xml:space="preserve">
+    <value>للمرئي {0} وسمًا على الأكثر. تُرك هذا الوسم:</value>
+  </data>
+  <data name="ImportLog_tags_updated" xml:space="preserve">
+    <value>الوسوم المعدَّلة على المرئي الآن.</value>
+  </data>
+  <data name="ImportLog_tags_not_updated" xml:space="preserve">
+    <value>تعذّر حفظ الوسوم المعدَّلة على المرئي.</value>
+  </data>
+  <data name="ImportLog_tags_kept" xml:space="preserve">
+    <value>هذا المرئي على القناة من قبل، ويحتفظ بوسومه هناك.</value>
+  </data>
 </root>
