@@ -23,7 +23,7 @@
             <StackPanel Spacing="16" Visibility="{x:Bind OfflineCard.IsConnected, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
 
             <!-- Actions -->
-            <StackPanel Orientation="Horizontal" Spacing="12">
+            <shell:WrapRow Spacing="12">
                 <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.OpenCreateWatchDialogCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <FontIcon Glyph="&#xE710;" FontSize="14" />
@@ -36,7 +36,7 @@
                 <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.RefreshWatchesCommand}" x:Name="RefreshButton">
                     <FontIcon Glyph="&#xE72C;" FontSize="14" />
                 </Button>
-            </StackPanel>
+            </shell:WrapRow>
             <shell:LinesText Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
 
             <!-- Numbers -->

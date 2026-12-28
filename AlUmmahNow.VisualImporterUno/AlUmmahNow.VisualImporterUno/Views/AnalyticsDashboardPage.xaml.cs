@@ -29,10 +29,13 @@ namespace AlUmmahNow.VisualImporterUno.Views
         {
             PeriodButtons.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
             PeriodActions.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            // Measured without a limit only to compare: in a narrow window the periods wrap
             var stacked = PeriodButtons.DesiredSize.Width + PeriodBar.ColumnSpacing + PeriodActions.DesiredSize.Width > e.NewSize.Width;
             Grid.SetRow(PeriodActions, stacked ? 1 : 0);
             Grid.SetColumn(PeriodActions, stacked ? 0 : 1);
             PeriodActions.HorizontalAlignment = stacked ? Microsoft.UI.Xaml.HorizontalAlignment.Left : Microsoft.UI.Xaml.HorizontalAlignment.Stretch;
+            PeriodButtons.InvalidateMeasure();
+            PeriodActions.InvalidateMeasure();
         }
 
         private BarStrip? _dailyStrip;

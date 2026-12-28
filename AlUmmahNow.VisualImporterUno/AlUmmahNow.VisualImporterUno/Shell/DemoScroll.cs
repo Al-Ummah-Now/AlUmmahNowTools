@@ -113,7 +113,7 @@ internal static class DemoScroll
         ContentControl => part is SelectorItem or ComboBox,
         Control => part is TextBox or ProgressBar or ProgressRing or ToggleSwitch,
         _ => false,
-    } && !InsideBar(part);
+    } && !InsideBar(part) && !InsideBox(part);
 
     private static bool InsideBar(DependencyObject element)
     {

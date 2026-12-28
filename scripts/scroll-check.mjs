@@ -13,7 +13,7 @@ const [exe, out, filter] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const SHORT = '900x480', NARROW = '420x620', NORMAL = '1280x800';
 const importing = (dialog, more = {}) => ({ TOOLS_DEMO_PAGE: 'import', TOOLS_DEMO_IMPORT_DIALOG: dialog, ...more });
-const asked = (dialog, page = 'dashboard') => ({ TOOLS_DEMO_PAGE: page, TOOLS_DEMO_DIALOG: dialog });
+const asked = (dialog, page = 'dashboard') => ({ TOOLS_DEMO_PAGE: page, TOOLS_DEMO_DIALOG: dialog, TOOLS_DEMO_SCANNER: '1' });
 const channel = importing('channel', { TOOLS_DEMO_IMPORT_CHANNEL: 'filled', TOOLS_DEMO_ROLE: 'super_admin' });
 
 /** name, what the app opens, the windows it opens in; `scrolls`: the windows where there must be a bar. */
@@ -22,11 +22,11 @@ const DIALOGS = [
 	['tags', importing('tags-long', { TOOLS_DEMO_IMPORT_ROW: '4' }), [SHORT, NARROW, NORMAL], [SHORT]],
 	['update-notes', asked('notes'), [SHORT, NARROW, NORMAL], [SHORT, NARROW, NORMAL]],
 	['log-history', importing('log-history'), [SHORT, NARROW, NORMAL], [SHORT]],
-	['confirm', asked('reject-all', 'ApprovalWorkflow'), ['900x320', NARROW, NORMAL], ['900x320']],
+	['confirm', asked('reject-all', 'ApprovalWorkflow'), ['900x200', NARROW, NORMAL], ['900x200']],
 	['preset', asked('preset', 'ApprovalWorkflow'), ['900x360', NORMAL], ['900x360']],
 	['notice', asked('notice'), ['900x360', NORMAL], ['900x360']],
-	['language', asked('language'), ['900x320', NORMAL], ['900x320']],
-	['quit', { TOOLS_DEMO_PAGE: 'import', TOOLS_SCREENSHOT_QUIT: '1' }, ['900x280', NORMAL], []],
+	['language', asked('language'), ['900x240', NORMAL], ['900x240']],
+	['quit', { TOOLS_DEMO_PAGE: 'import', TOOLS_SCREENSHOT_QUIT: '1' }, ['900x220', NORMAL], ['900x220']],
 ];
 const PAGES = ['Dashboard', 'Import', 'SocialSources', 'WatchManagement', 'ApprovalWorkflow', 'Analytics', 'Widgets', 'ServiceStatus', 'Settings', 'FFmpegSettings']
 	.map((page) => [`page-${page.toLowerCase()}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_SCANNER: '1', TOOLS_DEMO_ROLE: 'super_admin' }, [SHORT, NARROW], []]);
