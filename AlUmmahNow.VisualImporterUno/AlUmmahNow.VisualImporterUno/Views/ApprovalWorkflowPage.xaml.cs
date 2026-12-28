@@ -56,6 +56,19 @@ public sealed partial class ApprovalWorkflowPage : Page
         });
     }
 
+    /// <summary>
+    /// The room before a date is its text's padding, which Uno draws on the left also in a right-to-left page: an Arabic date
+    /// touched the edge of its field. As a margin the same room is where the text starts.
+    /// </summary>
+    private void Date_Loaded(object sender, RoutedEventArgs e)
+    {
+        var picker = (CalendarDatePicker)sender;
+        if (Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(picker) == 0 || Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(picker, 0) is not Panel parts) return;
+        if (parts.Children.OfType<TextBlock>().FirstOrDefault(t => t.Name == "DateText") is not { } date || date.Padding == default) return;
+        date.Margin = date.Padding;
+        date.Padding = default;
+    }
+
     private void ShowAll_Click(object sender, RoutedEventArgs e)
     {
         ViewModel.ClearFiltersCommand.Execute(null);
