@@ -90,7 +90,7 @@ public sealed partial class TagsEditor : ObservableObject, IDisposable
     }
 
     private static string Reason(string key, ImportApiException ex) =>
-        ex.Status == 404 ? Loc.Get("Tags_VideoGone") : Loc.WithDetail(Loc.Get(key), BulkImportViewModel.ErrorText(ex));
+        ex.Status == 404 ? Loc.Get("Tags_VideoGone") : Loc.WithDetail(Loc.Get(key), ex.Status >= 500 ? BulkImportViewModel.ErrorText("videos_unreachable", null) : BulkImportViewModel.ErrorText(ex));
 
     public void Dispose()
     {

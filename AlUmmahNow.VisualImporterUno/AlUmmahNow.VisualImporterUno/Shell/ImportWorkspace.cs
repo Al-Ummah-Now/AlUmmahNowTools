@@ -996,7 +996,7 @@ internal sealed class DemoImportServer : HttpMessageHandler
         else if (DemoTags.Answers(path))
         {
             if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") == "tags-error" && request.Method == HttpMethod.Get)
-                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"success\":false,\"code\":\"videos_unreachable\",\"error\":\"The videos API could not be reached\"}", Encoding.UTF8, "application/json") };
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{\"success\":false,\"code\":\"busy\",\"error\":\"The videos service timed out\"}", Encoding.UTF8, "application/json") };
             body = DemoTags.Answer(path, request.RequestUri.Query, request.Method, request.Content is null ? "" : await request.Content.ReadAsStringAsync(cancellationToken));
         }
         else if (path == "/api/translate/fields")

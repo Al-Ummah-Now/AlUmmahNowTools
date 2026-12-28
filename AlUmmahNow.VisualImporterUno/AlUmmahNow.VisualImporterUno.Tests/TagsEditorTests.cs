@@ -161,6 +161,7 @@ public sealed class TagsEditorTests : IDisposable, IAsyncLifetime
         Assert.False(editor.IsReady);
         Assert.False(await editor.SaveAsync());
         Assert.NotEmpty(editor.Error);
+        Assert.Equal(again, editor.Error.Contains(BulkImportViewModel.ErrorText("videos_unreachable", null)));
         Assert.Equal(again, editor.CanLoadAgain);
     }
 
