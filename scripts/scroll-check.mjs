@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 
 const [exe, out, filter] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
-const SHORT = '900x480', NARROW = '420x620', NORMAL = '1280x800';
+const SHORT = '900x480', NARROW = '420x620', TALL = '420x900', NORMAL = '1280x800';
 const importing = (dialog, more = {}) => ({ TOOLS_DEMO_PAGE: 'import', TOOLS_DEMO_IMPORT_DIALOG: dialog, ...more });
 const asked = (dialog, page = 'dashboard') => ({ TOOLS_DEMO_PAGE: page, TOOLS_DEMO_DIALOG: dialog, TOOLS_DEMO_SCANNER: '1' });
 const owner = (state) => importing('channel', { TOOLS_DEMO_IMPORT_CHANNEL: 'filled', TOOLS_DEMO_ROLE: 'super_admin', TOOLS_DEMO_IMPORT_OWNER: state });
@@ -21,9 +21,11 @@ const channel = importing('channel', { TOOLS_DEMO_IMPORT_CHANNEL: 'filled', TOOL
 /** name, what the app opens, the windows it opens in; `scrolls`: the windows where there must be a bar. */
 const DIALOGS = [
 	['new-channel', channel, [SHORT, NARROW, NORMAL], [SHORT, NARROW, NORMAL]],
-	['channel-owner-chosen', owner('chosen'), [NARROW, NORMAL], []],
-	['channel-owner-invited', owner('invited'), [NARROW, NORMAL], []],
-	['channel-owner-results', owner('results'), [NARROW, NORMAL], []],
+	// Tall: the owner's card is in the picture
+	['channel-owner-self', owner('self'), [TALL], []],
+	['channel-owner-chosen', owner('chosen'), [TALL, NORMAL], []],
+	['channel-owner-invited', owner('invited'), [TALL, NORMAL], []],
+	['channel-owner-results', owner('results'), [TALL, NORMAL], []],
 	['tags', importing('tags-long', { TOOLS_DEMO_IMPORT_ROW: '4' }), [SHORT, NARROW, NORMAL], [SHORT]],
 	['update-notes', asked('notes'), [SHORT, NARROW, NORMAL], [SHORT, NARROW, NORMAL]],
 	['log-history', importing('log-history'), [SHORT, NARROW, NORMAL], [SHORT]],
