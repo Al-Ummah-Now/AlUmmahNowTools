@@ -58,7 +58,7 @@
                         <DataTemplate x:DataType="vm:ShownLine">
                             <Grid>
                                 <TextBlock shell:SelectableLines.Text="{x:Bind Text}" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" TextAlignment="{x:Bind TextAlign}" IsTextSelectionEnabled="True" Visibility="{x:Bind IsText}" />
-                                <shell:PathText Path="{x:Bind Path}" Wrap="True" TextStyle="ToolsBody" Visibility="{x:Bind IsPath}" />
+                                <shell:PathText Path="{x:Bind Path}" TextStyle="ToolsBody" Visibility="{x:Bind IsPath}" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -182,8 +182,7 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <StackPanel Spacing="2" VerticalAlignment="Center">
-                                                <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
-                                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
+                                                <shell:OneLineText Text="{x:Bind FileName}" TextStyle="{StaticResource ToolsMuted}" LeftToRight="True" />
                                                 <TextBlock Text="{x:Bind Size}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
                                             </StackPanel>
                                             <HyperlinkButton Grid.Column="1" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Margin="0,0,-8,0" VerticalAlignment="Center" Tag="{x:Bind}" Click="AddUnfinished_Click" AutomationProperties.Name="{x:Bind AddName}">
@@ -297,8 +296,7 @@
                                         <StackPanel Grid.Column="2" Spacing="3">
                                             <shell:RightToLeftText Text="{x:Bind Title, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                             <shell:RightToLeftText Visibility="{x:Bind HasOtherTitle, Mode=OneWay}" Text="{x:Bind OtherTitle, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" />
-                                            <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
-                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
+                                            <shell:OneLineText Text="{x:Bind FileName}" TextStyle="{StaticResource ToolsMuted}" LeftToRight="True" />
                                             <TextBlock Text="{x:Bind Sidecars, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                                             <ItemsControl ItemsSource="{x:Bind DubChips}" ItemTemplate="{StaticResource DubChipTemplate}" />
                                             <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Margin="-8,0,0,0" HorizontalAlignment="Left" Tag="{x:Bind}" Click="Tags_Click"
@@ -312,8 +310,7 @@
                                                     <DataTemplate x:DataType="vm:CaptionChoiceRow">
                                                         <StackPanel Spacing="4" Padding="0,4">
                                                             <TextBlock x:Uid="Import_CaptionChoiceLabel" Text="Language of the caption file" Style="{StaticResource ToolsLabel}" />
-                                                            <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
-                                                                       TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
+                                                            <shell:OneLineText Text="{x:Bind FileName}" TextStyle="{StaticResource ToolsMuted}" LeftToRight="True" />
                                                             <ComboBox ItemsSource="{x:Bind Options}" SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}" MinWidth="180"
                                                                       AutomationProperties.Name="{x:Bind AccessibleName}" />
                                                             <TextBlock Text="{x:Bind Taken, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap"
@@ -399,7 +396,7 @@
                                                     <DataTemplate x:DataType="vm:ShownLine">
                                                         <Grid>
                                                             <TextBlock shell:SelectableLines.Text="{x:Bind Text}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" TextWrapping="Wrap" FlowDirection="{x:Bind Direction}" HorizontalAlignment="{x:Bind Align}" TextAlignment="{x:Bind TextAlign}" IsTextSelectionEnabled="True" Visibility="{x:Bind IsText}" />
-                                                            <shell:PathText Path="{x:Bind Path}" Wrap="True" TextStyle="ToolsMuted" Visibility="{x:Bind IsPath}" />
+                                                            <shell:PathText Path="{x:Bind Path}" TextStyle="ToolsMuted" Visibility="{x:Bind IsPath}" />
                                                         </Grid>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>

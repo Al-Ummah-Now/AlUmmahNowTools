@@ -135,7 +135,7 @@
                     <Border Width="28" Height="28" CornerRadius="14" Background="{ThemeResource FanousPrimaryBrush}">
                         <TextBlock x:Name="AccountInitials" Text="A" Foreground="#FF09151E" FontWeight="Bold" FontSize="13" HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
-                    <TextBlock x:Name="AccountName" Text="" VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                    <shell:OneLineText x:Name="AccountName" VerticalAlignment="Center" MaxWidth="180" />
                     <FontIcon Glyph="&#xE70D;" FontSize="10" />
                 </StackPanel>
                 <Button.Flyout>

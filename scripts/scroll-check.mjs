@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * No scroll bar covers anything (the owner's report 2026-12-28: the New channel dialog's bar was drawn over the form), and no
- * text in a dialog is wider than its place (the same dialog cut the owner's email in the middle of a letter). Starts the
- * app's demo mode with each dialog and page open, in a short, a narrow and a normal window, in English and Arabic. The app
- * measures itself (Shell/DemoScroll.cs) and renders a picture. Nothing is sent to any server.
- * Usage: scroll-check.mjs <exe> <pictures dir> [name filter]
+ * No scroll bar covers anything (the owner's report 2026-12-28: the New channel dialog's bar was drawn over the form), no text
+ * is wider than its place (the same dialog cut the owner's email in the middle of a letter), and nothing lies over anything
+ * else. Starts the app's demo mode with each dialog and page open, in a short, a narrow and a normal window, in English and
+ * Arabic. The app measures itself (Shell/DemoScroll.cs) and renders a picture. Nothing is sent to any server.
+ * Usage: scroll-check.mjs <exe> <pictures dir> [name filter], with CHECK_PART=2/4 only the second of four parts
  */
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -38,7 +38,18 @@ const DIALOGS = [
 	['quit', { TOOLS_DEMO_PAGE: 'import', TOOLS_SCREENSHOT_QUIT: '1' }, ['900x220', NORMAL], ['900x220']],
 ];
 const PAGES = ['Dashboard', 'Import', 'SocialSources', 'WatchManagement', 'ApprovalWorkflow', 'Analytics', 'Widgets', 'ServiceStatus', 'Settings', 'FFmpegSettings']
-	.map((page) => [`page-${page.toLowerCase()}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_SCANNER: '1', TOOLS_DEMO_ROLE: 'super_admin' }, [SHORT, NARROW], []]);
+	.map((page) => [`page-${page.toLowerCase()}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_SCANNER: '1', TOOLS_DEMO_ROLE: 'super_admin' }, [SHORT, NARROW, NORMAL], []]);
+const page = (name, page, more, sizes = [NARROW]) => PAGES.push([`page-${name}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_SCANNER: '1', TOOLS_DEMO_ROLE: 'super_admin', ...more }, sizes, []]);
+// A page's other states, and names as long as real ones can be
+for (const name of ['Dashboard', 'WatchManagement', 'ApprovalWorkflow', 'Analytics']) page(`${name.toLowerCase()}-long`, name, { TOOLS_DEMO_LONG: '1' }, [NARROW, SHORT, NORMAL]);
+for (const state of ['job', 'items', 'takeout', 'add']) page(`socialsources-${state}`, 'SocialSources', { TOOLS_DEMO_SOCIAL: state }, [NARROW, NORMAL]);
+for (const state of ['reconnecting', 'failed', 'off'])
+	for (const name of ['Dashboard', 'ServiceStatus', 'Analytics']) page(`${name.toLowerCase()}-${state}`, name, { TOOLS_DEMO_SCANNER: state });
+for (const state of ['one', 'template', 'file']) page(`watchmanagement-${state}`, 'WatchManagement', { TOOLS_DEMO_DIALOG: `watch-${state}` });
+page('approvalworkflow-preview', 'ApprovalWorkflow', { TOOLS_DEMO_DIALOG: 'preview', TOOLS_DEMO_LONG: '1' });
+page('approvalworkflow-filters', 'ApprovalWorkflow', { TOOLS_DEMO_DIALOG: 'preset-deleted' });
+page('approvalworkflow-nomatch', 'ApprovalWorkflow', { TOOLS_DEMO_DIALOG: 'none-match' });
+page('approvalworkflow-failed', 'ApprovalWorkflow', { TOOLS_DEMO_APPROVALS: 'failed' });
 PAGES.push(['page-log', importing('log', { TOOLS_DEMO_IMPORT: 'tag-shortened', TOOLS_DEMO_IMPORT_ROW: '0' }), [NORMAL], []]);
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -58,8 +69,10 @@ async function run(name, vars, size, lang, end) {
 	return existsSync(log) && existsSync(png) ? readFileSync(log, 'utf8').trim().split('\n') : ['FAIL\tno measurement or no picture'];
 }
 
+const [part, parts] = (process.env.CHECK_PART ?? '1/1').split('/').map(Number);
 let failed = 0, bars = 0;
-for (const [name, vars, sizes, scrolls] of [...DIALOGS, ...PAGES]) {
+for (const [at, [name, vars, sizes, scrolls]] of [...DIALOGS, ...PAGES].entries()) {
+	if (at % parts !== part - 1) continue;
 	if (filter && !name.includes(filter)) continue;
 	const dialog = !name.startsWith('page-');
 	for (const lang of ['en', 'ar']) {

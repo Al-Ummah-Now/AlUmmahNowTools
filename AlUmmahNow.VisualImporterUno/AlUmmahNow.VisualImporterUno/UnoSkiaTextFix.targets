@@ -1,7 +1,9 @@
 <Project>
   <!-- Three fixes to the desktop runtime copy, leaving the NuGet cache and the native WinUI target alone.
-       1. Uno 6.5.237 passes HarfBuzz's y-up offsets directly to Skia's y-down canvas.
-          Upstream source: unoplatform/uno@6.5.237, src/Uno.UI/UI/Xaml/Documents/Run.skia.cs (GetGlyphs).
+       1. Uno 6.5.237 passes HarfBuzz's y-up offsets directly to Skia's y-down canvas, so a mark that belongs lower, over a
+          low letter, flew above it instead: far with Segoe UI (Windows), a little with Geeza Pro (macOS).
+          Upstream source: unoplatform/uno@6.5.237, src/Uno.UI/UI/Xaml/Documents/UnicodeText.skia.cs (Draw); unoplatform/uno#25289.
+          Run.skia.cs (GetGlyphs) has the same mistake, but its text layout (ParsedText) is no longer used.
        2. Uno 6.5.237 lays text out by TextAlignment alone: Left (which WinUI also calls Start) draws at the
           visual left even when the text block runs right to left, so Arabic text sat at the left edge (Tools #153).
           WinUI puts Left/Start at the start edge, the right under RightToLeft, and Right/End at the left.
@@ -45,22 +47,21 @@
                 resolver.AddSearchDirectory(directory);
 
             using var assembly = AssemblyDefinition.ReadAssembly(SourcePath, new ReaderParameters { AssemblyResolver = resolver });
-            var run = assembly.MainModule.GetType("Microsoft.UI.Xaml.Documents.Run");
-            var getGlyphs = run.Methods.Single(method => method.Name.StartsWith("<GetSegments>g__GetGlyphs|", StringComparison.Ordinal));
-            var readOffset = getGlyphs.Body.Instructions.Single(instruction =>
+            // 1. line.y + YOffset * textScaleY becomes line.y - YOffset * textScaleY.
+            var draw = assembly.MainModule.GetType("Microsoft.UI.Xaml.Documents.UnicodeText").Methods.Single(method => method.Name == "Draw");
+            var readOffset = draw.Body.Instructions.Single(instruction =>
                 instruction.Operand is MethodReference method &&
                 method.DeclaringType.FullName == "HarfBuzzSharp.GlyphPosition" &&
                 method.Name == "get_YOffset");
-            // Convert the offset to float, load the Y scale, then multiply.
-            var scaleOffset = readOffset.Next.Next.Next;
-            if (scaleOffset.OpCode != OpCodes.Mul)
+            var scaleOffset = readOffset;
+            while (scaleOffset.OpCode != OpCodes.Mul && scaleOffset.OpCode != OpCodes.Newobj) scaleOffset = scaleOffset.Next;
+            var place = scaleOffset.Next;
+            if (scaleOffset.OpCode != OpCodes.Mul || place.OpCode != OpCodes.Add || !(place.Next.Operand is MethodReference point && point.DeclaringType.FullName == "SkiaSharp.SKPoint"))
             {
                 Log.LogError("Could not identify the scaled Uno Skia glyph offset.");
                 return false;
             }
-
-            var il = getGlyphs.Body.GetILProcessor();
-            il.InsertAfter(scaleOffset, il.Create(OpCodes.Neg));
+            place.OpCode = OpCodes.Sub;
 
             // 2. Mirror Left and Right for right-to-left text (WinUI: Left = Start, Right = End).
             var module = assembly.MainModule;

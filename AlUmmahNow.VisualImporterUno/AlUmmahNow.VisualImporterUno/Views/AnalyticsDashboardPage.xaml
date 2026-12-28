@@ -86,7 +86,7 @@
                 <Border Style="{StaticResource ToolsCard}">
                     <StackPanel Spacing="4">
                         <TextBlock x:Uid="Stats_Busiest" Text="Busiest channel" Style="{StaticResource ToolsLabel}" />
-                        <TextBlock Text="{x:Bind ViewModel.MostActiveChannel, Mode=OneWay}" Style="{StaticResource ToolsCardTitle}" FontSize="20" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{x:Bind ViewModel.MostActiveChannel, Mode=OneWay}" Style="{StaticResource ToolsCardTitle}" FontSize="20" />
                     </StackPanel>
                 </Border>
             </shell:TileGrid>
@@ -95,7 +95,7 @@
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="12">
                     <TextBlock x:Uid="Stats_DailyTitle" Text="Videos that arrived, by day" Style="{StaticResource ToolsCardTitle}" />
-                    <StackPanel Orientation="Horizontal" Spacing="16">
+                    <shell:WrapRow Spacing="16">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Border Width="10" Height="10" CornerRadius="2" Background="{ThemeResource FanousAccentBrush}" VerticalAlignment="Center" />
                             <TextBlock x:Uid="Stats_LegendApproved" Text="Approved" Style="{StaticResource ToolsMuted}" />
@@ -108,12 +108,12 @@
                             <Border Width="10" Height="10" CornerRadius="2" BorderThickness="1" BorderBrush="{ThemeResource FanousAccentBrush}" VerticalAlignment="Center" />
                             <TextBlock x:Uid="Stats_LegendWaiting" Text="Waiting" Style="{StaticResource ToolsMuted}" />
                         </StackPanel>
-                    </StackPanel>
+                    </shell:WrapRow>
                     <ScrollViewer x:Name="DailyScroll" HorizontalScrollMode="Auto" HorizontalScrollBarVisibility="Auto" VerticalScrollMode="Disabled" SizeChanged="DailyScroll_SizeChanged">
                         <ItemsControl ItemsSource="{x:Bind ViewModel.ApprovalTrends, Mode=OneWay}" Margin="0,0,0,20">
                             <ItemsControl.ItemsPanel>
                                 <ItemsPanelTemplate>
-                                    <shell:BarStrip Loaded="DailyStrip_Loaded" />
+                                    <shell:BarStrip MinSlotWidth="56" Loaded="DailyStrip_Loaded" />
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
@@ -152,7 +152,7 @@
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{x:Bind ChannelName}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{x:Bind ChannelName}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                             <TextBlock Grid.Column="1" Text="{x:Bind ApprovalRateText}" Style="{StaticResource ToolsBody}" />
                                         </Grid>
                                         <ProgressBar Value="{x:Bind ApprovalRate}" Maximum="100" />
@@ -223,7 +223,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                         <TextBlock Text="{x:Bind ChannelName}" Style="{StaticResource ToolsMuted}" />
                                         <TextBlock Text="{x:Bind TimeText}" Style="{StaticResource ToolsMuted}" />
                                     </StackPanel>

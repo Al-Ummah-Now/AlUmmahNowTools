@@ -3,6 +3,7 @@
     x:Class="AlUmmahNow.VisualImporterUno.Views.WidgetsPage"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell"
     Background="Transparent">
 
     <ScrollViewer x:Name="PageScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
@@ -20,11 +21,11 @@
                     </StackPanel>
                     <TextBlock x:Name="RoomNote" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
                     <Grid x:Name="Presets" ColumnSpacing="20" RowSpacing="24" />
-                    <StackPanel x:Name="Applied" Orientation="Horizontal" Spacing="14" Visibility="Collapsed">
+                    <shell:WrapRow x:Name="Applied" Spacing="14" Visibility="Collapsed">
                         <FontIcon Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource FanousSuccessTextBrush}" />
                         <TextBlock x:Name="AppliedText" Style="{StaticResource ToolsBody}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
                         <Button x:Name="UndoButton" Style="{StaticResource ToolsSecondaryButton}" Click="Undo_Click" />
-                    </StackPanel>
+                    </shell:WrapRow>
                 </StackPanel>
             </Border>
 
@@ -46,13 +47,18 @@
                         </StackPanel>
                         <HyperlinkButton x:Name="PaceLink" Grid.Column="1" VerticalAlignment="Center" Click="Pace_Click" />
                     </Grid>
-                    <Grid ColumnSpacing="16">
+                    <!-- In a narrow window the slider and its number go under the words (Opacity_SizeChanged) -->
+                    <Grid x:Name="OpacityLine" ColumnSpacing="16" SizeChanged="Opacity_SizeChanged">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="220"/>
                             <ColumnDefinition Width="52"/>
                         </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="2">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <StackPanel x:Name="OpacityWords" Spacing="2">
                             <TextBlock x:Name="OpacityLabel" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                             <TextBlock x:Name="OpacityHint" Style="{StaticResource ToolsMuted}" />
                         </StackPanel>

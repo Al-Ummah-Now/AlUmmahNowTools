@@ -58,19 +58,23 @@
                     </AutoSuggestBox>
                     <shell:LinesText Text="{x:Bind ViewModel.ChannelError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind ViewModel.ChannelError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                     <Border Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind ViewModel.HasChannel, Mode=OneWay}">
-                        <Grid ColumnSpacing="12">
+                        <Grid ColumnSpacing="12" shell:Narrow.Below="380">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <FontIcon Glyph="&#xE73E;" FontSize="16" Foreground="{ThemeResource FanousAccentBrush}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <TextBlock Text="{x:Bind ViewModel.SelectedChannel.Name, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                 <TextBlock x:Name="ChannelSummaryText" Text="{x:Bind ViewModel.ChannelSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
                                            Visibility="{x:Bind ViewModel.ChannelSummary, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
-                            <HyperlinkButton Grid.Column="2" Style="{StaticResource ToolsLinkButton}" Padding="8,4" VerticalAlignment="Center" Click="ShowAll_Click">
+                            <HyperlinkButton Grid.Column="2" shell:Narrow.Under="1" Style="{StaticResource ToolsLinkButton}" Padding="8,4" VerticalAlignment="Center" Click="ShowAll_Click">
                                 <TextBlock x:Uid="Social_ShowAllChannels" Text="Every channel" />
                             </HyperlinkButton>
                         </Grid>
@@ -133,18 +137,18 @@
                                                        Visibility="{x:Bind HasDetail, Mode=OneWay}" IsTextSelectionEnabled="True" />
                                             <TextBlock Text="{x:Bind LastSync, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind LastSyncTip, Mode=OneWay}" />
                                             <TextBlock Text="{x:Bind Counts, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasCounts, Mode=OneWay}" />
-                                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0" Visibility="{x:Bind CanChangeSchedule, Mode=OneWay}">
+                                            <shell:WrapRow Spacing="10" Margin="0,4,0,0" Visibility="{x:Bind CanChangeSchedule, Mode=OneWay}">
                                                 <TextBlock x:Uid="Social_ScheduleLabel" Text="Schedule" Style="{StaticResource ToolsLabel}" VerticalAlignment="Center" />
                                                 <ComboBox MinWidth="170" ItemsSource="{x:Bind ScheduleChoices}" SelectedIndex="{x:Bind ScheduleIndex, Mode=OneWay}"
                                                           IsEnabled="{x:Bind IsIdle, Mode=OneWay}" Tag="{x:Bind}" SelectionChanged="Schedule_Changed" />
-                                            </StackPanel>
-                                            <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,4,0,0" Visibility="{x:Bind CanChangeImportMode, Mode=OneWay}">
+                                            </shell:WrapRow>
+                                            <shell:WrapRow Spacing="10" Margin="0,4,0,0" Visibility="{x:Bind CanChangeImportMode, Mode=OneWay}">
                                                 <TextBlock x:Uid="Social_ImportModeLabel" Text="Import as" Style="{StaticResource ToolsLabel}" VerticalAlignment="Center" />
                                                 <ComboBox MinWidth="200" ItemsSource="{x:Bind ImportModeChoices}" SelectedIndex="{x:Bind ImportModeIndex, Mode=OneWay}"
                                                           IsEnabled="{x:Bind IsIdle, Mode=OneWay}" Tag="{x:Bind}" SelectionChanged="ImportMode_Changed" />
-                                            </StackPanel>
+                                            </shell:WrapRow>
                                             <shell:LinesText Text="{x:Bind ActionError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind HasActionError, Mode=OneWay}" />
-                                            <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,2,0,0">
+                                            <shell:WrapRow Spacing="4" Margin="-8,2,0,0">
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Sync_Click" Visibility="{x:Bind CanSync, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}">
                                                     <TextBlock x:Uid="Social_SyncNow" Text="Sync now" />
                                                 </HyperlinkButton>
@@ -169,7 +173,7 @@
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Remove_Click" IsEnabled="{x:Bind IsIdle, Mode=OneWay}">
                                                     <TextBlock x:Uid="Social_Remove" Text="Remove" />
                                                 </HyperlinkButton>
-                                            </StackPanel>
+                                            </shell:WrapRow>
 
                                             <!-- The sync job: state, attempts, next try, reason, log; Try again once it gave up -->
                                             <Border Style="{StaticResource ToolsInsetCard}" Tag="JobCard" Visibility="{x:Bind ShowJob, Mode=OneWay}" Margin="0,4,0,0">
@@ -181,13 +185,17 @@
                                                     <ItemsControl ItemsSource="{x:Bind JobEntries}">
                                                         <ItemsControl.ItemTemplate>
                                                             <DataTemplate x:DataType="vm:LogEntry">
-                                                                <Grid ColumnSpacing="12" Padding="0,4">
+                                                                <Grid ColumnSpacing="12" Padding="0,4" shell:Narrow.Below="380">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="150" />
                                                                         <ColumnDefinition Width="*" />
                                                                     </Grid.ColumnDefinitions>
+                                                                    <Grid.RowDefinitions>
+                                                                        <RowDefinition Height="Auto" />
+                                                                        <RowDefinition Height="Auto" />
+                                                                    </Grid.RowDefinitions>
                                                                     <TextBlock Text="{x:Bind Time}" Style="{StaticResource ToolsMuted}" ToolTipService.ToolTip="{x:Bind Utc}" />
-                                                                    <ItemsControl Grid.Column="1" ItemsSource="{x:Bind Lines}">
+                                                                    <ItemsControl Grid.Column="1" shell:Narrow.Under="0" ItemsSource="{x:Bind Lines}">
                                                                         <ItemsControl.ItemTemplate>
                                                                             <DataTemplate x:DataType="x:String">
                                                                                 <TextBlock Text="{x:Bind}" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
@@ -198,7 +206,7 @@
                                                             </DataTemplate>
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
-                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <shell:WrapRow Spacing="8">
                                                         <Button Style="{StaticResource ToolsPrimaryButton}" Tag="{x:Bind}" Click="RetryJob_Click" Visibility="{x:Bind CanRetryJob, Mode=OneWay}" IsEnabled="{x:Bind IsIdle, Mode=OneWay}">
                                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                                 <FontIcon Glyph="&#xE72C;" FontSize="14" />
@@ -218,7 +226,7 @@
                                                             </StackPanel>
                                                         </Button>
                                                         <TextBlock x:Uid="Social_Copied" Text="Copied" Style="{StaticResource ToolsMuted}" VerticalAlignment="Center" Visibility="{x:Bind JobCopied, Mode=OneWay}" />
-                                                    </StackPanel>
+                                                    </shell:WrapRow>
                                                 </StackPanel>
                                             </Border>
 
@@ -236,7 +244,7 @@
                                                                         <shell:LinesText Text="{x:Bind Note}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind HasNote}" />
                                                                         <TextBlock Text="{x:Bind When}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasWhen}" />
                                                                         <TextBlock Text="{x:Bind Original}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Stretch" TextAlignment="{x:Bind OriginalAlignment}"
-                                                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" Visibility="{x:Bind HasOriginal}" ToolTipService.ToolTip="{x:Bind Original}" />
+                                                                                   TextWrapping="Wrap" IsTextSelectionEnabled="True" Visibility="{x:Bind HasOriginal}" />
                                                                     </StackPanel>
                                                                 </Border>
                                                             </DataTemplate>
@@ -251,7 +259,7 @@
                                                 <StackPanel Spacing="10">
                                                     <TextBlock x:Uid="Takeout_Title" Text="YouTube Takeout files" Style="{StaticResource ToolsLabel}" />
                                                     <TextBlock x:Uid="Takeout_Body" Text="YouTube does not let us download videos, so each one comes from the owner’s Google Takeout export. Choose the export’s folder: the server matches each video to one waiting here, by its video id, else its title and length." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <shell:WrapRow Spacing="8">
                                                         <Button Style="{StaticResource ToolsSecondaryButton}" Tag="{x:Bind}" Click="ChooseTakeout_Click" IsEnabled="{x:Bind TakeoutIdle, Mode=OneWay}">
                                                             <StackPanel Orientation="Horizontal" Spacing="8">
                                                                 <FontIcon Glyph="&#xE8B7;" FontSize="14" />
@@ -264,21 +272,29 @@
                                                                 <TextBlock x:Uid="Takeout_Upload" Text="Upload matched files" />
                                                             </StackPanel>
                                                         </Button>
-                                                    </StackPanel>
+                                                    </shell:WrapRow>
                                                     <TextBlock Text="{x:Bind UploadTakeoutHint, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasUploadTakeoutHint, Mode=OneWay}" />
-                                                    <StackPanel Orientation="Horizontal" Spacing="8" Visibility="{x:Bind HasTakeoutMessage, Mode=OneWay}">
+                                                    <Grid ColumnSpacing="8" Visibility="{x:Bind HasTakeoutMessage, Mode=OneWay}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition Width="*" />
+                                                        </Grid.ColumnDefinitions>
                                                         <ProgressRing Width="16" Height="16" IsIndeterminate="{x:Bind SpinnerMoves}" Value="100" IsActive="{x:Bind HasTakeoutMessage, Mode=OneWay}" />
-                                                        <shell:LinesText Text="{x:Bind TakeoutMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
-                                                    </StackPanel>
+                                                        <shell:LinesText Grid.Column="1" Text="{x:Bind TakeoutMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
+                                                    </Grid>
                                                     <shell:LinesText Text="{x:Bind TakeoutError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}"
                                                                Visibility="{x:Bind HasTakeoutError, Mode=OneWay}" IsTextSelectionEnabled="True" />
-                                                    <Grid ColumnSpacing="8" Visibility="{x:Bind HasTakeoutJob, Mode=OneWay}">
+                                                    <Grid ColumnSpacing="8" Visibility="{x:Bind HasTakeoutJob, Mode=OneWay}" shell:Narrow.Below="340">
                                                         <Grid.ColumnDefinitions>
                                                             <ColumnDefinition Width="*" />
                                                             <ColumnDefinition Width="Auto" />
                                                         </Grid.ColumnDefinitions>
+                                                        <Grid.RowDefinitions>
+                                                            <RowDefinition Height="Auto" />
+                                                            <RowDefinition Height="Auto" />
+                                                        </Grid.RowDefinitions>
                                                         <shell:LinesText Text="{x:Bind TakeoutJobStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" VerticalAlignment="Center" />
-                                                        <HyperlinkButton Grid.Column="1" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="CancelTakeout_Click" Visibility="{x:Bind TakeoutJobActive, Mode=OneWay}">
+                                                        <HyperlinkButton Grid.Column="1" shell:Narrow.Under="0" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="CancelTakeout_Click" Visibility="{x:Bind TakeoutJobActive, Mode=OneWay}">
                                                             <TextBlock x:Uid="Takeout_CancelJob" Text="Cancel matching" />
                                                         </HyperlinkButton>
                                                     </Grid>
@@ -302,18 +318,22 @@
                                                                             <ItemsControl ItemsSource="{x:Bind Candidates}">
                                                                                 <ItemsControl.ItemTemplate>
                                                                                     <DataTemplate x:DataType="vm:TakeoutCandidateRow">
-                                                                                        <Grid ColumnSpacing="12" Padding="0,4">
+                                                                                        <Grid ColumnSpacing="12" Padding="0,4" shell:Narrow.Below="340">
                                                                                             <Grid.ColumnDefinitions>
                                                                                                 <ColumnDefinition Width="*" />
                                                                                                 <ColumnDefinition Width="Auto" />
                                                                                             </Grid.ColumnDefinitions>
+                                                                                            <Grid.RowDefinitions>
+                                                                                                <RowDefinition Height="Auto" />
+                                                                                                <RowDefinition Height="Auto" />
+                                                                                            </Grid.RowDefinitions>
                                                                                             <StackPanel Spacing="2">
                                                                                                 <shell:RightToLeftText Text="{x:Bind Title}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                                                                                 <TextBlock Text="{x:Bind When}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasWhen}" />
                                                                                                 <TextBlock Text="{x:Bind Original}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Stretch" TextAlignment="{x:Bind OriginalAlignment}"
-                                                                                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" IsTextSelectionEnabled="True" Visibility="{x:Bind HasOriginal}" />
+                                                                                                           TextWrapping="Wrap" IsTextSelectionEnabled="True" Visibility="{x:Bind HasOriginal}" />
                                                                                             </StackPanel>
-                                                                                            <Button Grid.Column="1" Style="{StaticResource ToolsSecondaryButton}" VerticalAlignment="Center" Tag="{x:Bind}" Click="PickCandidate_Click" IsEnabled="{x:Bind File.IsIdle, Mode=OneWay}">
+                                                                                            <Button Grid.Column="1" shell:Narrow.Under="0" Style="{StaticResource ToolsSecondaryButton}" VerticalAlignment="Center" Tag="{x:Bind}" Click="PickCandidate_Click" IsEnabled="{x:Bind File.IsIdle, Mode=OneWay}">
                                                                                                 <TextBlock x:Uid="Takeout_ThisOne" Text="This one" />
                                                                                             </Button>
                                                                                         </Grid>
@@ -390,13 +410,23 @@
                                 <TextBlock x:Uid="Social_OtherTitle" Text="Another feed or account" Style="{StaticResource ToolsLabel}" />
                                 <StackPanel Spacing="6">
                                     <TextBlock x:Name="NetworkLabel" x:Uid="Social_NetworkLabel" Text="Where" Style="{StaticResource ToolsLabel}" />
-                                    <ComboBox x:Name="NetworkBox" MinWidth="260" ItemsSource="{x:Bind ViewModel.NetworkChoices}" SelectedIndex="{x:Bind ViewModel.NetworkIndex, Mode=TwoWay}"
-                                              AutomationProperties.LabeledBy="{Binding ElementName=NetworkLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MaxWidth="260" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="NetworkBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.NetworkChoices}" SelectedIndex="{x:Bind ViewModel.NetworkIndex, Mode=TwoWay}"
+                                                  AutomationProperties.LabeledBy="{Binding ElementName=NetworkLabel}" />
+                                    </Grid>
                                 </StackPanel>
                                 <StackPanel Spacing="6" Visibility="{x:Bind ViewModel.ShowImportMode, Mode=OneWay}">
                                     <TextBlock x:Name="ImportModeNewLabel" x:Uid="Social_ImportModeNewLabel" Text="How posts are imported" Style="{StaticResource ToolsLabel}" />
-                                    <ComboBox x:Name="ImportModeBox" MinWidth="260" ItemsSource="{x:Bind ViewModel.ImportModeChoices}" SelectedIndex="{x:Bind ViewModel.ImportModeIndex, Mode=TwoWay}"
-                                              AutomationProperties.LabeledBy="{Binding ElementName=ImportModeNewLabel}" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" MaxWidth="260" />
+                                        </Grid.ColumnDefinitions>
+                                        <ComboBox x:Name="ImportModeBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.ImportModeChoices}" SelectedIndex="{x:Bind ViewModel.ImportModeIndex, Mode=TwoWay}"
+                                                  AutomationProperties.LabeledBy="{Binding ElementName=ImportModeNewLabel}" />
+                                    </Grid>
                                 </StackPanel>
                                 <TextBlock x:Uid="Social_TelegramNote" Text="A Telegram channel is added from the owner’s connection above, once they connect it in Studio: our bot reads its posts." Style="{StaticResource ToolsMuted}"
                                            Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.ShowTelegramNote, Mode=OneWay}" />

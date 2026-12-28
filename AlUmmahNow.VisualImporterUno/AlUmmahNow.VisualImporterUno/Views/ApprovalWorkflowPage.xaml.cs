@@ -37,6 +37,11 @@ public sealed partial class ApprovalWorkflowPage : Page
             DemoDialogs.OnLoaded(this, all, () => ApprovalViewModel.AskToRejectAsync(Files(int.MaxValue), typed: true));
         DemoDialogs.OnLoaded(this, "approve-all", () => ApprovalViewModel.AskToApproveAsync(Files(int.MaxValue).Length));
         DemoDialogs.OnLoaded(this, "preset", SavePresetAsync);
+        DemoDialogs.OnLoaded(this, "preview", () =>
+        {
+            ViewModel.PreviewFileCommand.Execute(Files(2).LastOrDefault());
+            return System.Threading.Tasks.Task.CompletedTask;
+        });
         DemoDialogs.OnLoaded(this, "none-match", () =>
         {
             ViewModel.ExtensionFilter = "mkv";
