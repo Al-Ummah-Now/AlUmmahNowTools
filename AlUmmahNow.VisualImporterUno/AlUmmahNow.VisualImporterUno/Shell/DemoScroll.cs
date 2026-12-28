@@ -10,7 +10,8 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// <summary>
 /// Measures the scroll bars for scripts/scroll-check.mjs, demo only (<c>TOOLS_DEMO_SCROLL_LOG=file</c>, with <c>TOOLS_SCREENSHOT</c>):
 /// no control and no text may lie under a bar at its widest, at the top and at the end; a dialog's content is in its middle,
-/// scrolled or not, and has one scrolling area. <c>TOOLS_DEMO_SCROLL=end</c> leaves the frame at the end, with the widest bar.
+/// scrolled or not, has one scrolling area, and no text in it is wider than its place (Uno's Skia text knows no TextTrimming:
+/// such a text is cut in the middle of a letter, without "…"). <c>TOOLS_DEMO_SCROLL=end</c> leaves the frame at the end, with the widest bar.
 /// </summary>
 internal static class DemoScroll
 {
@@ -28,6 +29,9 @@ internal static class DemoScroll
             var areas = Self(dialog ?? root).OfType<ScrollViewer>().Where(s => s.Visibility == Visibility.Visible && AppDialogs.IsShown(s) && Scrolls(s) && !InsideBox(s)).ToList();
             lines.Add($"shown\t{(dialog is null ? "page" : "dialog")}\t{areas.Count}");
             if (dialog is not null) Middle(dialog, areas, lines);
+            // With a dialog, also the lists and tips open over it
+            foreach (var place in dialog is null ? [root] : VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot!).Select(p => p.Child))
+                foreach (var cut in CutTexts(place)) lines.Add($"{(dialog is null ? "cut" : "FAIL")}\t{cut}");
             foreach (var area in areas)
             {
                 foreach (var atEnd in new[] { false, true })
@@ -77,6 +81,32 @@ internal static class DemoScroll
         // What scrolls lies where the content's place is, unless it is a card in it (the log history)
         if (ours.Content is FrameworkElement { ActualWidth: > 0 } inside && VisualTreeHelper.GetParent(ours) == content && Bounds(inside) is var form && (Math.Abs(form.Left - at.Left) > 1 || Math.Abs(form.Right - at.Right) > 1))
             lines.Add(FormattableString.Invariant($"FAIL\tthe form is moved: {form.Left - at.Left:F1} and {at.Right - form.Right:F1}"));
+    }
+
+    /// <summary>
+    /// The texts wider than their place. Uno gives an element that needs more than its slot all it needs, and clips it to the
+    /// slot: the text itself, or something it lies in, is then wider than its slot.
+    /// </summary>
+    private static IEnumerable<string> CutTexts(DependencyObject? place)
+    {
+        foreach (var text in Self(place).OfType<TextBlock>())
+        {
+            // An icon is a letter of its own font
+            if (string.IsNullOrWhiteSpace(text.Text) || text.Text[0] is >= '\uE000' and <= '\uF8FF' || text.ActualWidth <= 0 || !AppDialogs.IsShown(text) || InsideBox(text)) continue;
+            for (DependencyObject? up = text; up is FrameworkElement element; up = VisualTreeHelper.GetParent(up))
+            {
+                // What scrolls sideways may be as wide as it likes
+                if (element is ScrollViewer { HorizontalScrollBarVisibility: not ScrollBarVisibility.Disabled } area && area.ScrollableWidth > 0) break;
+                var slot = LayoutInformation.GetLayoutSlot(element).Width;
+                var needs = element.ActualWidth + element.Margin.Left + element.Margin.Right;
+                if (slot > 0 && needs > slot + 1)
+                {
+                    yield return FormattableString.Invariant($"a text is cut: \"{text.Text}\", {element.GetType().Name} {element.Name} needs {needs:F0} and has {slot:F0}").ReplaceLineEndings(" ");
+                    break;
+                }
+                if (up == place) break;
+            }
+        }
     }
 
     private static void Bars(ScrollViewer area, string place, List<string> lines)
