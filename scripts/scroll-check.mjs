@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * No scroll bar covers anything (the owner's report 2026-12-28: the New channel dialog's bar was drawn over the form). Starts the
+ * No scroll bar covers anything (the owner's report 2026-12-28: the New channel dialog's bar was drawn over the form), and no
+ * text in a dialog is wider than its place (the same dialog cut the owner's email in the middle of a letter). Starts the
  * app's demo mode with each dialog and page open, in a short, a narrow and a normal window, in English and Arabic. The app
  * measures itself (Shell/DemoScroll.cs) and renders a picture. Nothing is sent to any server.
  * Usage: scroll-check.mjs <exe> <pictures dir> [name filter]
@@ -14,11 +15,15 @@ mkdirSync(out, { recursive: true });
 const SHORT = '900x480', NARROW = '420x620', NORMAL = '1280x800';
 const importing = (dialog, more = {}) => ({ TOOLS_DEMO_PAGE: 'import', TOOLS_DEMO_IMPORT_DIALOG: dialog, ...more });
 const asked = (dialog, page = 'dashboard') => ({ TOOLS_DEMO_PAGE: page, TOOLS_DEMO_DIALOG: dialog, TOOLS_DEMO_SCANNER: '1' });
+const owner = (state) => importing('channel', { TOOLS_DEMO_IMPORT_CHANNEL: 'filled', TOOLS_DEMO_ROLE: 'super_admin', TOOLS_DEMO_IMPORT_OWNER: state });
 const channel = importing('channel', { TOOLS_DEMO_IMPORT_CHANNEL: 'filled', TOOLS_DEMO_ROLE: 'super_admin' });
 
 /** name, what the app opens, the windows it opens in; `scrolls`: the windows where there must be a bar. */
 const DIALOGS = [
 	['new-channel', channel, [SHORT, NARROW, NORMAL], [SHORT, NARROW, NORMAL]],
+	['channel-owner-chosen', owner('chosen'), [NARROW, NORMAL], []],
+	['channel-owner-invited', owner('invited'), [NARROW, NORMAL], []],
+	['channel-owner-results', owner('results'), [NARROW, NORMAL], []],
 	['tags', importing('tags-long', { TOOLS_DEMO_IMPORT_ROW: '4' }), [SHORT, NARROW, NORMAL], [SHORT]],
 	['update-notes', asked('notes'), [SHORT, NARROW, NORMAL], [SHORT, NARROW, NORMAL]],
 	['log-history', importing('log-history'), [SHORT, NARROW, NORMAL], [SHORT]],

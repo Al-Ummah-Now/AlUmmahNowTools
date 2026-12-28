@@ -1,5 +1,5 @@
 name: Scroll check
-# No scroll bar covers a control or a text, in every dialog and on every page: the real app in its demo mode on Windows and macOS measures itself
+# No scroll bar covers a control or a text, in every dialog and on every page, and no text in a dialog is cut: the real app in its demo mode on Windows and macOS measures itself
 # in short, narrow and normal windows, in English and Arabic (scripts/scroll-check.mjs). The pictures are the `scroll-<os>` artifacts.
 on:
   pull_request:
