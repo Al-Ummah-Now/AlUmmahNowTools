@@ -1191,6 +1191,12 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "transcribed" => Loc.WithDetail(
                 Loc.Format("ImportLog_transcribed", LanguageName(Arg(0)), Loc.Plural("ImportCount_segments", Count(Arg(1))), Loc.Plural("ImportCount_quran", Count(Arg(2)))),
                 Arg(3).Length > 0 ? Arg(3) : null),
+            // The caption version it made (AUN-940), when the server said which: its number in the line, its id under it
+            "transcript_sent" or "translation_requested" when Arg(2).Length > 0 => Loc.WithDetail(
+                Arg(1).Length > 0
+                    ? Loc.Format("ImportLog_" + line.Code + "_version", LanguageName(Arg(0)), Num(1))
+                    : Loc.Format("ImportLog_" + line.Code, LanguageName(Arg(0))),
+                Arg(2)),
             "transcript_sent" or "transcript_exists" or "translation_requested" or "translation_exists" => Loc.Format("ImportLog_" + line.Code, LanguageName(Arg(0))),
             "transcript_refused" => Loc.WithDetail(Loc.Get("ImportLog_transcript_refused"), Arg(0)),
             "transcribe_failed" => Loc.WithDetail(Loc.WithDetail(Loc.Get("ImportLog_transcribe_failed"), TranscribeErrorText(Arg(0))), Arg(1)),

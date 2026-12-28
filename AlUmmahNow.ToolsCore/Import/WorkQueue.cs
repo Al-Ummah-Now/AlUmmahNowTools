@@ -207,6 +207,8 @@ public sealed class QueueItem
     public List<string> CaptionTranslations { get; set; } = new();
     /// <summary>When the first translation of the file's own captions was asked for (the day's wait counts from it)</summary>
     public DateTimeOffset? TranslateSince { get; set; }
+    /// <summary>The one translation request of this file: sent again after a lost answer, it makes no second version (AUN-940)</summary>
+    public string? TranslateRequestId { get; set; }
     public List<LogLine> Log { get; set; } = new();
     public int EarlierLogAttempts { get; set; }
 

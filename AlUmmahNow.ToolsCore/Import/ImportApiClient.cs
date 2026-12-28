@@ -310,7 +310,14 @@ public sealed record TranslationResult(
     [property: JsonPropertyName("jobId")] string? JobId,
     [property: JsonPropertyName("status")] string? Status,
     [property: JsonPropertyName("existing")] bool? Existing,
-    [property: JsonPropertyName("error")] string? Error);
+    [property: JsonPropertyName("error")] string? Error,
+    [property: JsonPropertyName("versionId")] string? VersionId = null,
+    [property: JsonPropertyName("number")] int? Number = null);
+
+/// <summary>The caption version a transcript became (AUN-940); both null from a server without versions.</summary>
+public sealed record TranscriptReply(
+    [property: JsonPropertyName("versionId")] string? VersionId,
+    [property: JsonPropertyName("number")] int? Number);
 
 /// <summary>A refused or failed admin-api call: the status (0 when it was never answered), code and message.</summary>
 public sealed class ImportApiException : Exception
@@ -724,21 +731,30 @@ public partial class ImportApiClient
     }
 
     /// <summary>
-    /// A transcript made on this computer, Quran spans as references only (TA-7); the server's claim job drafts it.
-    /// 409 draft_exists or claim_pending when the language already has one.
+    /// A transcript made on this computer, Quran spans as references only (TA-7): always a new version of the language's
+    /// captions (AUN-940), which the server's claim job writes. The same <paramref name="requestId"/> again is the same
+    /// version. A server without versions answers 409 draft_exists or claim_pending when the language already has a draft.
     /// </summary>
-    public virtual Task PostTranscriptAsync(string itemId, TranscriptUpload transcript, string model, CancellationToken ct = default) =>
-        SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/transcript", new
+    public virtual async Task<TranscriptReply> PostTranscriptAsync(string itemId, TranscriptUpload transcript, string model, string requestId, CancellationToken ct = default)
+    {
+        var result = await SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/transcript", new
         {
             language = transcript.Language,
             segments = transcript.Segments,
             engine = new { provider = "whisper.cpp", model },
-        }, ct);
+            requestId,
+        }, ct).ConfigureAwait(false);
+        return result?.Deserialize<TranscriptReply>(Json) ?? new TranscriptReply(null, null);
+    }
 
-    /// <summary>A caption job per language from the video's source draft (TA-7, TA-20); each language answers on its own.</summary>
-    public virtual async Task<IReadOnlyList<TranslationResult>> RequestTranslationsAsync(string itemId, string sourceLanguage, IReadOnlyList<string> languages, CancellationToken ct = default)
+    /// <summary>
+    /// A caption job and a new version per language (TA-7, TA-20, AUN-940), from <paramref name="sourceVersionId"/> or, without
+    /// one, from the captions viewers see; each language answers on its own. The same <paramref name="requestId"/> again is
+    /// the same request.
+    /// </summary>
+    public virtual async Task<IReadOnlyList<TranslationResult>> RequestTranslationsAsync(string itemId, string sourceLanguage, IReadOnlyList<string> languages, string? requestId = null, string? sourceVersionId = null, CancellationToken ct = default)
     {
-        var result = await SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/translations", new { sourceLanguage, languages }, ct).ConfigureAwait(false);
+        var result = await SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/translations", new { sourceLanguage, languages, sourceVersionId, requestId }, ct).ConfigureAwait(false);
         return result?["results"]?.Deserialize<List<TranslationResult>>(Json) ?? throw Unreadable();
     }
 
