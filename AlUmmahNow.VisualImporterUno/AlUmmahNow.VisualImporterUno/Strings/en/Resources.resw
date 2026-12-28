@@ -2068,7 +2068,7 @@ Try again.</value>
     <value>Make me the owner</value>
   </data>
   <data name="Import_OwnerBox.PlaceholderText" xml:space="preserve">
-    <value>Another owner: name, @handle or email</value>
+    <value>New owner: name, @handle or email</value>
   </data>
   <data name="Import_OwnerSearchName" xml:space="preserve">
     <value>Find another owner by name, @handle or email</value>

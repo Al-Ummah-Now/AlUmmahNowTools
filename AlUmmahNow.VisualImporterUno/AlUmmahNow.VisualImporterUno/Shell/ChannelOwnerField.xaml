@@ -48,7 +48,7 @@
             </Grid>
         </Border>
 
-        <AutoSuggestBox x:Name="Box" x:Uid="Import_OwnerBox" PlaceholderText="Another owner: name, @handle or email"
+        <AutoSuggestBox x:Name="Box" x:Uid="Import_OwnerBox" PlaceholderText="New owner: name, @handle or email"
                         ItemsSource="{x:Bind Picker.Search.Rows, Mode=OneWay}" TextChanged="Box_TextChanged" QueryIcon="Find">
             <AutoSuggestBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:OwnerSuggestion">

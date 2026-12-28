@@ -91,8 +91,8 @@ internal static class DemoScroll
     {
         foreach (var text in Self(place).OfType<TextBlock>())
         {
-            // An icon is a letter of its own font
-            if (string.IsNullOrWhiteSpace(text.Text) || text.Text[0] is >= '\uE000' and <= '\uF8FF' || text.ActualWidth <= 0 || text.Opacity == 0 || !AppDialogs.IsShown(text) || InsideBox(text)) continue;
+            // An icon is a letter of its own font. What is typed in a box scrolls there; the hint of an empty box does not
+            if (string.IsNullOrWhiteSpace(text.Text) || text.Text[0] is >= '\uE000' and <= '\uF8FF' || text.ActualWidth <= 0 || text.Opacity == 0 || !AppDialogs.IsShown(text) || (InsideBox(text) && text.Name != "PlaceholderTextContentPresenter")) continue;
             for (DependencyObject? up = text; up is FrameworkElement element; up = VisualTreeHelper.GetParent(up))
             {
                 // What scrolls sideways may be as wide as it likes
