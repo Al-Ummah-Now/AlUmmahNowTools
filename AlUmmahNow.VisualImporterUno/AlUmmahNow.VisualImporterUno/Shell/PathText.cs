@@ -4,7 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// A folder or file path that reads left to right on English and Arabic pages alike.
+/// A folder or file path that reads left to right on English and Arabic pages alike. A long one goes on under itself, and can be selected.
 /// </summary>
 /// <remarks>
 /// Uno's Skia text takes a line's direction from the page, not from the TextBlock, so on an Arabic page the "/" that
@@ -17,7 +17,7 @@ public sealed partial class PathText : Grid
         DependencyProperty.Register(nameof(Path), typeof(string), typeof(PathText), new PropertyMetadata(null, (d, _) => ((PathText)d).Update()));
 
     private readonly TextBlock _lead = new();
-    private readonly TextBlock _rest = new() { TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly TextBlock _rest = new();
 
     public PathText()
     {
@@ -30,21 +30,17 @@ public sealed partial class PathText : Grid
             _lead.Style = muted;
             _rest.Style = muted;
         }
+        Wrap();
         SetColumn(_rest, 1);
         Children.Add(_lead);
         Children.Add(_rest);
     }
 
-    /// <summary>A long path goes on under itself instead of ending in dots, and can be selected.</summary>
-    public bool Wrap
+    /// <summary>Set again after each style, whose own wrapping must not undo it.</summary>
+    private void Wrap()
     {
-        get => _rest.TextWrapping != TextWrapping.NoWrap;
-        set
-        {
-            _rest.TextWrapping = value ? TextWrapping.Wrap : TextWrapping.NoWrap;
-            _rest.TextTrimming = value ? TextTrimming.None : TextTrimming.CharacterEllipsis;
-            _rest.IsTextSelectionEnabled = value;
-        }
+        _rest.TextWrapping = TextWrapping.Wrap;
+        _rest.IsTextSelectionEnabled = true;
     }
 
     /// <summary>The text's style, by its key; <c>ToolsMuted</c> unless given.</summary>
@@ -55,11 +51,9 @@ public sealed partial class PathText : Grid
         {
             _textStyle = value;
             if (!Application.Current.Resources.TryGetValue(value, out var style) || style is not Style given) return;
-            // The style's own wrapping must not undo Wrap
-            var wrap = Wrap;
             _lead.Style = given;
             _rest.Style = given;
-            Wrap = wrap;
+            Wrap();
         }
     }
 

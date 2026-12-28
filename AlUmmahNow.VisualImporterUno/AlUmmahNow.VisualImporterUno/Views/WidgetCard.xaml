@@ -2,7 +2,8 @@
 <UserControl
     x:Class="AlUmmahNow.VisualImporterUno.Views.WidgetCard"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell">
 
     <Border Style="{StaticResource ToolsCard}" Padding="16">
         <Grid RowSpacing="12">
@@ -29,19 +30,19 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="SizeLabel" Style="{StaticResource ToolsLabel}" VerticalAlignment="Center" />
-                <StackPanel x:Name="Sizes" Grid.Column="1" Orientation="Horizontal" />
-                <TextBlock x:Name="PeriodLabel" Grid.Row="1" Style="{StaticResource ToolsLabel}" VerticalAlignment="Center" />
-                <StackPanel x:Name="Periods" Grid.Row="1" Grid.Column="1" Orientation="Horizontal" />
+                <TextBlock x:Name="SizeLabel" Style="{StaticResource ToolsLabel}" VerticalAlignment="Top" Margin="0,6,0,0" />
+                <shell:WrapRow x:Name="Sizes" Grid.Column="1" Spacing="0" />
+                <TextBlock x:Name="PeriodLabel" Grid.Row="1" Style="{StaticResource ToolsLabel}" VerticalAlignment="Top" Margin="0,6,0,0" />
+                <shell:WrapRow x:Name="Periods" Grid.Row="1" Grid.Column="1" Spacing="0" />
             </Grid>
-            <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="14" VerticalAlignment="Bottom">
+            <shell:WrapRow Grid.Row="3" Spacing="14" VerticalAlignment="Bottom">
                 <Button x:Name="AddButton" Style="{StaticResource ToolsPrimaryButton}" Click="Add_Click" />
                 <Button x:Name="RemoveButton" Style="{StaticResource ToolsSecondaryButton}" Click="Remove_Click" />
                 <StackPanel x:Name="OnNote" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <FontIcon x:Name="OnMark" Glyph="&#xE73E;" FontSize="14" Foreground="{ThemeResource FanousSuccessTextBrush}" />
                     <TextBlock x:Name="OnText" Style="{StaticResource ToolsBody}" />
                 </StackPanel>
-            </StackPanel>
+            </shell:WrapRow>
         </Grid>
     </Border>
 </UserControl>

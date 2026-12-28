@@ -2,7 +2,8 @@
 <UserControl
     x:Class="AlUmmahNow.VisualImporterUno.Shell.WorkspaceView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell">
 
     <Grid x:Name="RootGrid">
         <Grid.RowDefinitions>
@@ -73,7 +74,7 @@
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="200"/>
                 </Grid.ColumnDefinitions>
-                <TextBlock x:Name="ProgressText" Style="{StaticResource ToolsBody}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                <shell:OneLineText x:Name="ProgressText" TextStyle="{StaticResource ToolsBody}" VerticalAlignment="Center" />
                 <ProgressBar x:Name="ProgressValue" Grid.Column="1" Maximum="100" VerticalAlignment="Center" />
             </Grid>
         </Border>

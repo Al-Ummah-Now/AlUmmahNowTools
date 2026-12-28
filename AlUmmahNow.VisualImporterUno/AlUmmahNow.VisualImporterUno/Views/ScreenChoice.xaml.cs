@@ -32,6 +32,7 @@ internal sealed partial class ScreenChoice : UserControl
             Grid.SetColumn(Words, beside ? 1 : 0);
             Grid.SetRow(Words, beside ? 0 : 1);
             Grid.SetColumnSpan(Words, beside ? 1 : 2);
+            Grid.SetColumnSpan(PictureFrame, beside ? 1 : 2);
             Parts.RowSpacing = beside ? 0 : 14;
         };
         ActualThemeChanged += (_, _) => _drawn = null;

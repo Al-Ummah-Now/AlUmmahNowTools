@@ -5,7 +5,7 @@ using Windows.Foundation;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// A row of buttons, each as wide as its words, that goes on in a next row where the width ends. Hidden ones take no place.
+/// A row of buttons or short texts, each as wide as its words, that goes on in a next row where the width ends. Hidden ones take no place.
 /// Right-to-left mirrors the order through the usual FlowDirection.
 /// </summary>
 public sealed partial class WrapRow : Panel
@@ -19,6 +19,12 @@ public sealed partial class WrapRow : Panel
         get => (double)GetValue(SpacingProperty);
         set => SetValue(SpacingProperty, value);
     }
+
+    /// <summary>A mark between two others (·), which is not shown where a row starts or ends.</summary>
+    public static readonly DependencyProperty IsBetweenProperty = DependencyProperty.RegisterAttached("IsBetween", typeof(bool), typeof(WrapRow), new PropertyMetadata(false));
+
+    public static bool GetIsBetween(DependencyObject element) => (bool)element.GetValue(IsBetweenProperty);
+    public static void SetIsBetween(DependencyObject element, bool value) => element.SetValue(IsBetweenProperty, value);
 
     private const double LeastRest = 160;
 
@@ -39,24 +45,58 @@ public sealed partial class WrapRow : Panel
 
     private Size Place(double width, bool arrange)
     {
-        double x = 0, y = 0, row = 0, widest = 0;
+        double y = 0, widest = 0;
+        foreach (var row in Rows(width))
+        {
+            double x = 0;
+            var height = row.Max(c => c.DesiredSize.Height);
+            foreach (var child in row)
+            {
+                var size = SizeOf(child, width);
+                // A label beside a taller box stands in the middle of the row
+                var top = child is FrameworkElement { VerticalAlignment: VerticalAlignment.Center } ? (height - size.Height) / 2 : 0;
+                if (arrange) child.Arrange(new Rect(x, y + top, child == Rest ? Math.Max(0, width - x) : size.Width, size.Height));
+                widest = Math.Max(widest, x + size.Width);
+                x += size.Width + Spacing;
+            }
+            y += height + Spacing;
+        }
+        return new Size(widest, Math.Max(0, y - Spacing));
+    }
+
+    private Size SizeOf(UIElement child, double width) =>
+        child == Rest ? new Size(Math.Min(width, Math.Max(LeastRest, child.DesiredSize.Width)), child.DesiredSize.Height) : child.DesiredSize;
+
+    private List<List<UIElement>> Rows(double width)
+    {
+        var rows = new List<List<UIElement>>();
+        double x = 0;
         foreach (var child in Children)
         {
             if (child.Visibility == Visibility.Collapsed) continue;
-            var size = child.DesiredSize;
-            if (child == Rest) size.Width = Math.Min(width, Math.Max(LeastRest, size.Width));
+            var needs = SizeOf(child, width).Width;
             // Half a pixel of rounding never breaks a row that fits
-            if (x > 0 && x + size.Width > width + 0.5)
+            if (rows.Count == 0 || (x > 0 && x + needs > width + 0.5))
             {
+                rows.Add([]);
                 x = 0;
-                y += row + Spacing;
-                row = 0;
             }
-            if (arrange) child.Arrange(new Rect(x, y, child == Rest ? Math.Max(0, width - x) : size.Width, size.Height));
-            widest = Math.Max(widest, x + size.Width);
-            row = Math.Max(row, size.Height);
-            x += size.Width + Spacing;
+            rows[^1].Add(child);
+            x += needs + Spacing;
         }
-        return new Size(widest, y + row);
+        // A dot between two texts goes when they are not in one row
+        foreach (var row in rows)
+        {
+            while (row.Count > 1 && GetIsBetween(row[0])) Hide(row, 0);
+            while (row.Count > 1 && GetIsBetween(row[^1])) Hide(row, row.Count - 1);
+            foreach (var child in row) if (GetIsBetween(child)) child.Opacity = 1;
+        }
+        return rows;
+
+        static void Hide(List<UIElement> row, int at)
+        {
+            row[at].Opacity = 0;
+            row.RemoveAt(at);
+        }
     }
 }

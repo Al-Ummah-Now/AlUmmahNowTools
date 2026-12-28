@@ -10,7 +10,16 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// </summary>
 public sealed class DemoScannerClient : FileScanSignalRClient
 {
-    private static readonly (string Channel, string Folder)[] Channels =
+    /// <summary>TOOLS_DEMO_LONG=1: names as long as real ones can be, for the check that none is cut (scripts/scroll-check.mjs).</summary>
+    internal static bool LongNames => Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1" && Environment.GetEnvironmentVariable("TOOLS_DEMO_LONG") == "1";
+
+    private static readonly (string Channel, string Folder)[] Channels = LongNames ?
+    [
+        ("سلسلة السيرة النبوية ودروس الفقه مع الشيخ أحمد الأزهري", "/Volumes/Media/Seerah/2026/Weekly lessons and answers/al-Azhar Mosque"),
+        ("Friday Khutbah and Weekly Reminders from the Central Mosque", "/Volumes/Media/Khutbah/2026/Recordings-from-the-main-hall-camera-two"),
+        ("Quran Recitation", "/Volumes/Media/Recitation"),
+        ("Youth Circle", "/Volumes/Media/Youth"),
+    ] : new[]
     {
         ("Seerah Series", "/Volumes/Media/Seerah"),
         ("Friday Khutbah", "/Volumes/Media/Khutbah"),
@@ -157,7 +166,7 @@ public sealed class DemoScannerClient : FileScanSignalRClient
             {
                 Id = new Guid(100 + i, 0, 0, new byte[8]),
                 ChannelName = Channels[r.Channel].Channel,
-                FileName = r.File,
+                FileName = LongNames ? "2026-12-18_recorded-in-the-main-hall_" + r.File : r.File,
                 FilePath = Path.Combine(Channels[r.Channel].Folder, r.File),
                 FileSize = r.Mb * 1024L * 1024L,
                 Extension = ".mp4",

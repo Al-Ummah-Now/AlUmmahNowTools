@@ -138,7 +138,7 @@
                                   SelectedItem="{x:Bind ViewModel.SelectedPreset, Mode=TwoWay}" DisplayMemberPath="Name" HorizontalAlignment="Stretch" MaxWidth="460" />
                         <TextBlock Text="{x:Bind ViewModel.SelectedPreset.Description, Mode=OneWay}" Style="{StaticResource ToolsMuted}"
                                    Visibility="{x:Bind ViewModel.SelectedPreset, Mode=OneWay, Converter={StaticResource NullToVisibility}}" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <shell:WrapRow Spacing="8">
                             <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.LoadPresetCommand}" CommandParameter="{x:Bind ViewModel.SelectedPreset, Mode=OneWay}">
                                 <TextBlock x:Uid="Approve_PresetUse" Text="Use" />
                             </Button>
@@ -153,27 +153,27 @@
                                     Visibility="{x:Bind ViewModel.SelectedPreset, Mode=OneWay, Converter={StaticResource NullToVisibility}}">
                                 <TextBlock x:Uid="Approve_PresetDelete" Text="Delete" />
                             </Button>
-                        </StackPanel>
+                        </shell:WrapRow>
 
-                        <StackPanel Orientation="Horizontal" Spacing="12" Visibility="{x:Bind ViewModel.HasDeletedPreset, Mode=OneWay}">
+                        <shell:WrapRow Spacing="12" Visibility="{x:Bind ViewModel.HasDeletedPreset, Mode=OneWay}">
                             <shell:LinesText Text="{x:Bind ViewModel.DeletedPresetText, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" VerticalAlignment="Center"
                                        AutomationProperties.LiveSetting="Polite" />
                             <HyperlinkButton x:Name="UndoPreset" Style="{StaticResource ToolsLinkButton}" Command="{x:Bind ViewModel.UndoDeletePresetCommand}">
                                 <TextBlock x:Uid="Approve_PresetUndo" Text="Undo" />
                             </HyperlinkButton>
-                        </StackPanel>
+                        </shell:WrapRow>
 
                         <Border Height="1" Background="{ThemeResource FanousDividerBrush}" />
 
                         <TextBlock x:Uid="Approve_AllTitle" Text="Everything that matches the filters" Style="{StaticResource ToolsLabel}" />
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <shell:WrapRow Spacing="8">
                             <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.BulkApproveCommand}">
                                 <TextBlock x:Uid="Approve_AllApprove" Text="Approve all" />
                             </Button>
                             <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.BulkRejectCommand}">
                                 <TextBlock x:Uid="Approve_AllReject" Text="Reject all" />
                             </Button>
-                        </StackPanel>
+                        </shell:WrapRow>
                     </StackPanel>
                 </Expander>
             </Border>
@@ -212,14 +212,14 @@
                             </ToggleButton>
                         </Grid>
 
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <shell:WrapRow Spacing="8">
                             <Button Style="{StaticResource ToolsSecondaryButton}" Click="SelectAll_Click">
                                 <TextBlock x:Uid="Approve_SelectAll" Text="Select all" />
                             </Button>
                             <Button Style="{StaticResource ToolsSecondaryButton}" Click="SelectNone_Click">
                                 <TextBlock x:Uid="Approve_SelectNone" Text="Select none" />
                             </Button>
-                        </StackPanel>
+                        </shell:WrapRow>
 
                         <ProgressBar IsIndeterminate="True" Visibility="{x:Bind ViewModel.IsLoading, Mode=OneWay}" />
 
@@ -240,14 +240,13 @@
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="models:PendingApprovalDto">
                                     <StackPanel Spacing="2" Padding="0,8">
-                                        <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
-                                                   TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxLines="1" ToolTipService.ToolTip="{x:Bind FileName}" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock Text="{x:Bind ChannelName}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" MaxWidth="220" />
-                                            <TextBlock Text="·" Style="{StaticResource ToolsMuted}" />
+                                        <shell:OneLineText Text="{x:Bind FileName}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" LeftToRight="True" />
+                                        <shell:WrapRow Spacing="8">
+                                            <TextBlock Text="{x:Bind ChannelName}" Style="{StaticResource ToolsMuted}" />
+                                            <TextBlock Text="·" Style="{StaticResource ToolsMuted}" shell:WrapRow.IsBetween="True" />
                                             <TextBlock Text="{x:Bind FileSize, Converter={StaticResource LocFormat}, ConverterParameter=Bytes}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" Spacing="4" Margin="-8,2,0,0">
+                                        </shell:WrapRow>
+                                        <shell:WrapRow Spacing="4" Margin="-8,2,0,0">
                                             <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Preview_Click">
                                                 <TextBlock x:Uid="Approve_RowPreview" Text="Preview" />
                                             </HyperlinkButton>
@@ -257,20 +256,20 @@
                                             <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="RejectOne_Click">
                                                 <TextBlock x:Uid="Approve_RowReject" Text="Reject" />
                                             </HyperlinkButton>
-                                        </StackPanel>
+                                        </shell:WrapRow>
                                     </StackPanel>
                                 </DataTemplate>
                             </ListView.ItemTemplate>
                         </ListView>
 
-                        <StackPanel Orientation="Horizontal" Spacing="8">
+                        <shell:WrapRow Spacing="8">
                             <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.ApproveSelectedCommand}">
                                 <TextBlock Text="{x:Bind ViewModel.ApproveSelectedText, Mode=OneWay}" />
                             </Button>
                             <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.RejectSelectedCommand}">
                                 <TextBlock Text="{x:Bind ViewModel.RejectSelectedText, Mode=OneWay}" />
                             </Button>
-                        </StackPanel>
+                        </shell:WrapRow>
                     </StackPanel>
                 </Border>
 
@@ -320,14 +319,14 @@
                                 <TextBlock Grid.Row="6" x:Uid="Approve_DBitrate" Text="Bit rate" Style="{StaticResource ToolsMuted}" />
                                 <TextBlock Grid.Row="6" Grid.Column="1" Text="{x:Bind ViewModel.BitRateText, Mode=OneWay}" Style="{StaticResource ToolsBody}" />
                             </Grid>
-                            <StackPanel Orientation="Horizontal" Spacing="8">
+                            <shell:WrapRow Spacing="8">
                                 <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.ApproveOneCommand}" CommandParameter="{x:Bind ViewModel.CurrentApproval, Mode=OneWay}">
                                     <TextBlock x:Uid="Approve_PApprove" Text="Approve" />
                                 </Button>
                                 <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.RejectOneCommand}" CommandParameter="{x:Bind ViewModel.CurrentApproval, Mode=OneWay}">
                                     <TextBlock x:Uid="Approve_PReject" Text="Reject" />
                                 </Button>
-                            </StackPanel>
+                            </shell:WrapRow>
                         </StackPanel>
                     </StackPanel>
                 </Border>

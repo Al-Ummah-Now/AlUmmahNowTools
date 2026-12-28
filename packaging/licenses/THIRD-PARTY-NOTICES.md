@@ -22,7 +22,7 @@ changed. The build changes it, in `AlUmmahNow.VisualImporterUno/AlUmmahNow.Visua
 in this app's source, and makes two fixes:
 
 - **Glyph vertical offsets.** Uno passed HarfBuzz's y-up glyph offsets straight to Skia's y-down canvas, so Arabic
-  marks were drawn on the wrong side of their letters (`Run.GetGlyphs`).
+  marks were drawn too far above or below their letters (`UnicodeText.Draw`).
 - **Right-to-left text alignment.** Uno placed text by its alignment alone, so text that runs right to left started at
   the left edge. Left and Right are now swapped for right-to-left text, as WinUI does (`UnicodeText`'s constructor).
 

@@ -149,6 +149,17 @@ public sealed partial class WidgetsPage : Page
 
     private void Pace_Click(object sender, RoutedEventArgs e) => _widgets.OpenPage(widgets: false);
 
+    private void Opacity_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var beside = e.NewSize.Width >= 420;
+        OpacityLine.ColumnDefinitions[1].Width = new GridLength(beside ? 220 : 0);
+        Grid.SetColumnSpan(OpacityWords, beside ? 1 : 3);
+        Grid.SetColumn(PanelOpacity, beside ? 1 : 0);
+        Grid.SetColumnSpan(PanelOpacity, beside ? 1 : 2);
+        Grid.SetRow(PanelOpacity, beside ? 0 : 1);
+        Grid.SetRow(OpacityValue, beside ? 0 : 1);
+    }
+
     private void Opacity_ValueChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
         if (!_showing && _widgets is not null) _widgets.SetOpacity((int)e.NewValue);

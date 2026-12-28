@@ -108,7 +108,7 @@
                         <TextBox Text="{x:Bind ViewModel.SelectedExtensions, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" FlowDirection="LeftToRight" TextWrapping="Wrap" />
                     </StackPanel>
                     <shell:LinesText Text="{x:Bind ViewModel.CreateWatchError, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind ViewModel.CreateWatchError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
-                    <StackPanel Orientation="Horizontal" Spacing="12">
+                    <shell:WrapRow Spacing="12">
                         <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.CreateWatchCommand}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsCreatingWatch, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsCreatingWatch, Mode=OneWay}" />
@@ -118,7 +118,7 @@
                         <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.CloseCreateWatchDialogCommand}">
                             <TextBlock x:Uid="Watch_Cancel" Text="Cancel" />
                         </Button>
-                    </StackPanel>
+                    </shell:WrapRow>
                 </StackPanel>
             </Border>
 
@@ -126,12 +126,12 @@
             <Border Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.IsBatchCreateDialogOpen, Mode=OneWay}">
                 <StackPanel Spacing="14">
                     <TextBlock x:Uid="Watch_ManyTitle" Text="Watch several folders" Style="{StaticResource ToolsCardTitle}" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
+                    <shell:WrapRow Spacing="8">
                         <ToggleButton x:Uid="Watch_TabTemplate" Content="From a template" IsChecked="{x:Bind ViewModel.IsTemplateTab, Mode=OneWay}"
                                       Command="{x:Bind ViewModel.ShowBatchTabCommand}" CommandParameter="template" />
                         <ToggleButton x:Uid="Watch_TabFile" Content="From a file" IsChecked="{x:Bind ViewModel.IsFileTab, Mode=OneWay}"
                                       Command="{x:Bind ViewModel.ShowBatchTabCommand}" CommandParameter="file" />
-                    </StackPanel>
+                    </shell:WrapRow>
 
                     <!-- From a template -->
                     <StackPanel Spacing="14" Visibility="{x:Bind ViewModel.IsTemplateTab, Mode=OneWay}">
@@ -218,7 +218,11 @@
                     <ItemsControl ItemsSource="{x:Bind ViewModel.ActiveWatches, Mode=OneWay}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="models:WatchStatusDto">
-                                <Grid ColumnSpacing="12" Padding="0,12" BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,0,0,1">
+                                <Grid ColumnSpacing="12" Padding="0,12" BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,0,0,1" shell:Narrow.Below="380">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="Auto"/>
                                         <ColumnDefinition Width="*"/>
@@ -236,10 +240,10 @@
                                         <TextBlock Text="{x:Bind TotalFilesDetected, Converter={StaticResource LocFormat}, ConverterParameter=Watch_RowVideos}" Style="{StaticResource ToolsMuted}" />
                                         <TextBlock Text="{x:Bind PendingApprovals, Converter={StaticResource LocFormat}, ConverterParameter=Watch_RowWaiting}" Style="{StaticResource ToolsMuted}" />
                                     </StackPanel>
-                                    <Button Grid.Column="2" Style="{StaticResource ToolsSecondaryButton}" VerticalAlignment="Center" Tag="{x:Bind}" Click="StopWatch_Click" Visibility="{x:Bind IsActive}">
+                                    <Button Grid.Column="2" shell:Narrow.Under="1" Style="{StaticResource ToolsSecondaryButton}" VerticalAlignment="Center" Tag="{x:Bind}" Click="StopWatch_Click" Visibility="{x:Bind IsActive}">
                                         <TextBlock x:Uid="Watch_Stop" Text="Stop watching" />
                                     </Button>
-                                    <Button Grid.Column="2" Style="{StaticResource ToolsSecondaryButton}" VerticalAlignment="Center" Tag="{x:Bind}" Click="ResumeWatch_Click"
+                                    <Button Grid.Column="2" shell:Narrow.Under="1" Style="{StaticResource ToolsSecondaryButton}" VerticalAlignment="Center" Tag="{x:Bind}" Click="ResumeWatch_Click"
                                             Visibility="{x:Bind IsActive, Converter={StaticResource InverseBoolToVisibility}}">
                                         <TextBlock x:Uid="Watch_Resume" Text="Watch again" />
                                     </Button>

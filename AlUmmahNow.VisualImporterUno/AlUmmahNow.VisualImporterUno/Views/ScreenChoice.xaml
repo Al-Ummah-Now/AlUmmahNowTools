@@ -20,8 +20,10 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
                 <!-- Not mirrored: the monitors themselves are not. For the pointer only; the choices beside it say the same in words -->
-                <Border CornerRadius="12" Padding="14" Background="{ThemeResource FanousBackgroundBrush}" FlowDirection="LeftToRight" VerticalAlignment="Top" HorizontalAlignment="Left">
-                    <Canvas x:Name="Picture" Width="320" Height="170" AutomationProperties.AccessibilityView="Raw" />
+                <Border x:Name="PictureFrame" CornerRadius="12" Padding="14" Background="{ThemeResource FanousBackgroundBrush}" FlowDirection="LeftToRight" VerticalAlignment="Top" HorizontalAlignment="Left">
+                    <Viewbox StretchDirection="DownOnly">
+                        <Canvas x:Name="Picture" Width="320" Height="170" AutomationProperties.AccessibilityView="Raw" />
+                    </Viewbox>
                 </Border>
                 <StackPanel x:Name="Words" Grid.Column="1" Spacing="12">
                     <StackPanel x:Name="Choices" Spacing="2" />

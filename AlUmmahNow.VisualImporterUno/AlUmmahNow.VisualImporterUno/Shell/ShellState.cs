@@ -305,7 +305,7 @@ public sealed class ShellDemo
             _account = signedIn ? _person : null;
         }
 
-        private static readonly ToolsAccount Staff = new("usr_demo", "mariam.haddad@mail.alummahnow.net", "Mariam Haddad");
+        private static readonly ToolsAccount Staff = new("usr_demo", "mariam.haddad@mail.alummahnow.net", DemoScannerClient.LongNames ? "Mariam bint Abdurrahman al-Haddad al-Azhari" : "Mariam Haddad");
         private static readonly ToolsAccount Visitor = new("usr_visitor", "yusuf.rahman@mail.alummahnow.net", "Yusuf Rahman");
 
         public string BeginLogin(string redirectUri) => "https://auth.example/authorize?redirect_uri=" + Uri.EscapeDataString(redirectUri);

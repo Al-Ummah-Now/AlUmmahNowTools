@@ -9,8 +9,8 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
 /// Measures the scroll bars for scripts/scroll-check.mjs, demo only (<c>TOOLS_DEMO_SCROLL_LOG=file</c>, with <c>TOOLS_SCREENSHOT</c>):
-/// no control and no text may lie under a bar at its widest, at the top and at the end; a dialog's content is in its middle,
-/// scrolled or not, has one scrolling area, and no text in it is wider than its place (Uno's Skia text knows no TextTrimming:
+/// no control and no text may lie under a bar at its widest, at the top and at the end; no two of them may lie over each other;
+/// a dialog's content is in its middle, scrolled or not, and has one scrolling area; and no text anywhere is wider than its place (Uno's Skia text knows no TextTrimming:
 /// such a text is cut in the middle of a letter, without "…"). <c>TOOLS_DEMO_SCROLL=end</c> leaves the frame at the end, with the widest bar.
 /// </summary>
 internal static class DemoScroll
@@ -31,7 +31,10 @@ internal static class DemoScroll
             if (dialog is not null) Middle(dialog, areas, lines);
             // With a dialog, also the lists and tips open over it
             foreach (var place in dialog is null ? [root] : VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot!).Select(p => p.Child))
-                foreach (var cut in CutTexts(place)) lines.Add($"{(dialog is null ? "cut" : "FAIL")}\t{cut}");
+            {
+                foreach (var cut in CutTexts(place)) lines.Add($"FAIL\t{cut}");
+                foreach (var over in Overlaps(place)) lines.Add($"FAIL\t{over}");
+            }
             foreach (var area in areas)
             {
                 foreach (var atEnd in new[] { false, true })
@@ -85,7 +88,7 @@ internal static class DemoScroll
 
     /// <summary>
     /// The texts wider than their place. Uno gives an element that needs more than its slot all it needs, and clips it to the
-    /// slot: the text itself, or something it lies in, is then wider than its slot. In a dialog that fails; on a page it is noted.
+    /// slot: the text itself, or something it lies in, is then wider than its slot.
     /// </summary>
     private static IEnumerable<string> CutTexts(DependencyObject? place)
     {
@@ -111,6 +114,39 @@ internal static class DemoScroll
                 if (up == place) break;
             }
         }
+    }
+
+    /// <summary>
+    /// Texts and controls that lie over each other. What scrolls is compared with what scrolls along: the rest of the page may
+    /// be behind the header.
+    /// </summary>
+    private static IEnumerable<string> Overlaps(DependencyObject? place)
+    {
+        // Two boxes may touch: a text's box has room above and below its letters
+        const double touch = 3;
+        var shown = Self(place).OfType<FrameworkElement>()
+            .Where(e => e is TextBlock { Opacity: > 0 } text && !string.IsNullOrWhiteSpace(text.Text) || e is ButtonBase or ComboBox or TextBox or ToggleSwitch or Slider)
+            .Where(e => e.ActualWidth > 0 && e.ActualHeight > 0 && AppDialogs.IsShown(e) && !InsideBar(e))
+            .Select(e => (Part: e, Area: Owner(e), At: Bounds(e))).ToList();
+        for (var i = 0; i < shown.Count; i++)
+            for (var j = i + 1; j < shown.Count; j++)
+            {
+                var (one, other) = (shown[i], shown[j]);
+                if (one.Area != other.Area) continue;
+                var both = one.At;
+                both.Intersect(other.At);
+                if (both.IsEmpty || both.Width <= touch || both.Height <= touch || Within(one.Part, other.Part) || Within(other.Part, one.Part)) continue;
+                yield return $"over each other: {Named(one.Part)} and {Named(other.Part)}, {both.Width:F0}x{both.Height:F0}".ReplaceLineEndings(" ");
+            }
+
+        static string Named(FrameworkElement part) => part is TextBlock text ? $"\"{text.Text}\"" : $"{part.GetType().Name} {part.Name} \"{Self(part).OfType<TextBlock>().FirstOrDefault(t => t.Text.Length > 0)?.Text}\"";
+    }
+
+    private static bool Within(DependencyObject element, DependencyObject outer)
+    {
+        for (var up = VisualTreeHelper.GetParent(element); up is not null; up = VisualTreeHelper.GetParent(up))
+            if (up == outer) return true;
+        return false;
     }
 
     private static void Bars(ScrollViewer area, string place, List<string> lines)

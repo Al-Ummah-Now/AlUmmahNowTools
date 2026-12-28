@@ -20,6 +20,15 @@ public sealed partial class WatchManagementPage : Page
         InitializeComponent();
         DataContext = ViewModel;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(RefreshButton, Shell.Loc.Get("Watch_Refresh"));
+        // Its cards open, for the check that nothing is cut (scripts/scroll-check.mjs)
+        Shell.DemoDialogs.OnLoaded(this, "watch-one", () => { ViewModel.IsCreateDialogOpen = true; return System.Threading.Tasks.Task.CompletedTask; });
+        foreach (var tab in new[] { "template", "file" })
+            Shell.DemoDialogs.OnLoaded(this, "watch-" + tab, () =>
+            {
+                ViewModel.IsBatchCreateDialogOpen = true;
+                ViewModel.ShowBatchTabCommand.Execute(tab);
+                return System.Threading.Tasks.Task.CompletedTask;
+            });
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
