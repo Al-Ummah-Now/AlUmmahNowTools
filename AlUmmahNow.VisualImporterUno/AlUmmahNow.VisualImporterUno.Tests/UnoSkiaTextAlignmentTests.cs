@@ -80,9 +80,8 @@ public sealed class UnoSkiaTextAlignmentTests
     [Theory]
     [InlineData(FlowDirection.RightToLeft, "سلسلة السيرة النبوية ودروس الفقه مع الشيخ أحمد الأزهري")]
     [InlineData(FlowDirection.LeftToRight, "Weekly lessons on the jurisprudence of worship with the shaykh")]
-    public void A_wrapped_line_starts_at_its_edge_at_every_width(FlowDirection flow, string words)
+    public void A_wrapped_line_starts_at_its_edge_at_every_width(FlowDirection flow, string words) => OnUiThread(() =>
     {
-        using var app = new HeadlessText();
         var pushed = 0;
         for (var width = 80; width <= 260; width++)
         {
@@ -97,7 +96,7 @@ public sealed class UnoSkiaTextAlignmentTests
         }
         // The widths where the space has no room, which is what this is about
         pushed.Should().BeGreaterThan(0);
-    }
+    });
 
     private static (double Needs, List<(float Start, float Length)> Lines) LayOut(FlowDirection flow, string words, double width)
     {
@@ -118,20 +117,30 @@ public sealed class UnoSkiaTextAlignmentTests
     private static object Font(float size) => Uno.GetType("Microsoft.UI.Xaml.Documents.TextFormatting.FontDetails", throwOnError: true)!
         .GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static, [typeof(SKTypeface), typeof(float)])!.Invoke(null, [SKTypeface.Default, size])!;
 
-    /// <summary>What an app gives Uno when it starts, for as long as a test lays out words: a UI thread, and the library that knows letters.</summary>
-    private sealed class HeadlessText : IDisposable
+    /// <summary>
+    /// Lays out words with what an app gives Uno when it starts: a UI thread, and the library that knows letters. The thread is
+    /// the test's own and ends with it: Uno remembers on it that it is the UI's, and a later test there would wait for one.
+    /// </summary>
+    private static void OnUiThread(Action test)
     {
-        private static readonly FieldInfo UiThread = Type.GetType("Uno.UI.Dispatching.NativeDispatcher, Uno.UI.Dispatching", throwOnError: true)!
+        var uiThread = Type.GetType("Uno.UI.Dispatching.NativeDispatcher, Uno.UI.Dispatching", throwOnError: true)!
             .GetField("HasThreadAccessOverride", BindingFlags.NonPublic | BindingFlags.Static)!;
-        private readonly object? _before = UiThread.GetValue(null);
-
-        public HeadlessText()
+        var before = uiThread.GetValue(null);
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? failed = null;
+        var thread = new Thread(() =>
         {
-            var here = Environment.CurrentManagedThreadId;
-            UiThread.SetValue(null, () => Environment.CurrentManagedThreadId == here);
-            Text.GetNestedType("ICU", BindingFlags.NonPublic)!.GetMethod("SetDataAssembly", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [typeof(App).Assembly]);
-        }
-
-        public void Dispose() => UiThread.SetValue(null, _before);
+            try
+            {
+                var here = Environment.CurrentManagedThreadId;
+                uiThread.SetValue(null, () => Environment.CurrentManagedThreadId == here);
+                Text.GetNestedType("ICU", BindingFlags.NonPublic)!.GetMethod("SetDataAssembly", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [typeof(App).Assembly]);
+                test();
+            }
+            catch (Exception e) { failed = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(e); }
+        });
+        thread.Start();
+        thread.Join();
+        uiThread.SetValue(null, before);
+        failed?.Throw();
     }
 }
