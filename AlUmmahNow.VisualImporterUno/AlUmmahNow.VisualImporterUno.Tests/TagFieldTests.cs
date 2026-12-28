@@ -19,6 +19,7 @@ public class TagFieldTests
         public List<(string Body, int Tags)> Videos { get; } = new();
         public List<string> Asked { get; } = new();
         public Exception? Fails { get; set; }
+        public HashSet<string> Terms { get; } = new();
         public Dictionary<string, string[]> Found { get; } = new() { [""] = new[] { "fiqh", "صلاة", "Friday sermon" } };
         public Queue<VideoTags> OfVideo { get; } = new();
         public Dictionary<string, string> Other { get; } = new() { ["Prayer"] = "صلاة", ["Fasting"] = "صيام", ["زكاة"] = "Zakat" };
@@ -27,7 +28,7 @@ public class TagFieldTests
         {
             Queries.Add(channelId + ":" + query);
             if (Fails != null) throw Fails;
-            return Task.FromResult<IReadOnlyList<TagSuggestion>>(Found.TryGetValue(query, out var f) ? f.Select(t => new TagSuggestion(t, null, "channel")).ToList() : new List<TagSuggestion>());
+            return Task.FromResult<IReadOnlyList<TagSuggestion>>(Found.TryGetValue(query, out var f) ? f.Select(t => new TagSuggestion(t, null, Terms.Contains(t) ? "glossary" : "channel")).ToList() : new List<TagSuggestion>());
         }
 
         public Task<VideoTags> VideoTagsAsync(string channelId, VideoTagText video, IReadOnlyList<string> tags, CancellationToken ct = default)
@@ -215,6 +216,20 @@ public class TagFieldTests
     }
 
     // The channel's tags and Islamic terms
+
+    [Fact]
+    public void WithNothingTypedOnlyTheChannelsOwnTagsAreOffered()
+    {
+        var field = Field(new FakeTags { Terms = { "صلاة", "Friday sermon" }, Found = { ["Fri"] = new[] { "Friday sermon" } } });
+        field.Show();
+        Assert.False(field.IsTyping);
+        Assert.Equal("Tags_Channel", field.SuggestionsKey);
+        Assert.Equal(new[] { "fiqh" }, field.Suggestions.Select(s => s.Tag));
+        Key(field, "Fri");
+        Assert.True(field.IsTyping);
+        Assert.Equal("Tags_Suggestions", field.SuggestionsKey);
+        Assert.Equal(new[] { "Friday sermon" }, field.Suggestions.Select(s => s.Tag));
+    }
 
     [Fact]
     public void SuggestionsAreThereBeforeTypingAndFilterWhileTyping()
