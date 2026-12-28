@@ -253,6 +253,7 @@ public sealed partial class ReviewRow
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(OtherTitle));
         OnPropertyChanged(nameof(HasOtherTitle));
+        OnPropertyChanged(nameof(TagsName));
     }
 
     partial void OnSuggestedTitleArChanged(string value) => TitleEdited();
@@ -333,13 +334,16 @@ public sealed partial class ReviewRow
 
     private string OpenStatus => TitleTarget is null ? "ImportTitle_Ready" : "ImportTitle_Update";
 
-    /// <summary>The video as it goes to the queue: the accepted title, and the caption languages chosen here.</summary>
+    /// <summary>The video under the title it goes up with: the accepted one, as long as it is used.</summary>
+    internal ScannedVideo VideoShown => TitleAccepted ? CaptionTitles.Apply(Video, new(SuggestedTitleAr, SuggestedTitleEn)) : Video;
+
+    /// <summary>The video as it goes to the queue: the accepted title, and the tags and caption languages chosen here.</summary>
     internal (ScannedVideo Video, ExistingPlaceholderTitle? Target) ForQueue(string channelId)
     {
         var chosen = ChosenLanguages();
-        if (TitleChannelId is not null && TitleChannelId != channelId) return (CaptionChoices.Apply(Video, chosen), null);
-        var video = TitleAccepted ? CaptionTitles.Apply(Video, new(SuggestedTitleAr, SuggestedTitleEn)) : Video;
-        return (CaptionChoices.Apply(video, chosen), video == Video ? null : TitleTarget);
+        if (TitleChannelId is not null && TitleChannelId != channelId) return (CaptionChoices.Apply(WithTags(Video), chosen), null);
+        var video = VideoShown;
+        return (CaptionChoices.Apply(WithTags(video), chosen), video == Video ? null : TitleTarget);
     }
 
     private bool TitlesUsable => CaptionTitles.CanAccept(new(SuggestedTitleAr, SuggestedTitleEn));

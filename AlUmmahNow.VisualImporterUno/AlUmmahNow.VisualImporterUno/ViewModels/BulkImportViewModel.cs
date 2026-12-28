@@ -445,13 +445,17 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         AddStatus = AddedToQueue = AddError = TitlesAccepted = "";
         // An active entry already has this file. A finished entry can stay in the queue while the file is added again.
         var queued = _workspace.Queue.Items.Where(i => i.Phase != ItemPhase.Done).Select(i => i.Video.Path).ToHashSet(StringComparer.Ordinal);
-        // Languages chosen before a rescan stay chosen for the files still unplaced
+        // Languages and tags chosen before a rescan stay chosen for the files still unplaced
         var chosen = ReviewRow.ChosenByPath(ReviewRows);
+        var tags = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var row in ReviewRows)
+            if (row.EditedTags is { } edited) tags[row.Video.Path] = edited;
         foreach (var row in ReviewRows) row.LeftReview = true;
         ReviewRows.Replace(result.Videos.Where(video => !queued.Contains(video.Path)).Select(video =>
         {
             var row = CreateReviewRow(video);
             row.RestoreChoices(chosen);
+            if (tags.TryGetValue(video.Path, out var edited)) row.EditedTags = edited;
             return row;
         }));
         StartTitleSuggestions();
@@ -543,6 +547,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             {
                 var item = QueueItem.For(row.Video, batch.Id, channel.Id, now.AddMilliseconds(index), serverEncodes, transcribe, translate);
                 item.AcceptedTitleTarget = row.Target;
+                // Also for a video the server has open from an earlier run, with the tags of its files
+                if (chosen[index].EditedTags is not null) item.TagsRevision = 1;
                 return item;
             })));
             var added = chosen.ToHashSet();
@@ -1190,6 +1196,11 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "transcribe_failed" => Loc.WithDetail(Loc.WithDetail(Loc.Get("ImportLog_transcribe_failed"), TranscribeErrorText(Arg(0))), Arg(1)),
             "translation_refused" => Loc.Format("ImportLog_translation_refused", LanguageName(Arg(0)), TranslationErrorText(Arg(1))),
             "translate_gave_up" => Loc.Get("ImportLog_translate_gave_up"),
+            // A tag is in either language: always on its own line
+            "tag_shortened" => Loc.WithDetail(Loc.WithDetail(Loc.Get("ImportLog_tag_shortened"), Arg(0)), Loc.WithDetail(Loc.Get("ImportLog_tag_shortened_to"), Arg(1))),
+            "tag_left_out" => Loc.WithDetail(Loc.Format("ImportLog_tag_left_out", Num(1)), Arg(0)),
+            "tags_updated" or "tags_kept" => Loc.Get("ImportLog_" + line.Code),
+            "tags_not_updated" => Loc.WithDetail(Loc.Get("ImportLog_tags_not_updated"), Arg(0)),
             _ => line.Text,
         };
     }
@@ -1608,7 +1619,7 @@ public sealed partial class ReviewRow : ObservableObject
     public string Title => BulkImportViewModel.TitleFor(Metadata);
 
     /// <summary>What the video goes up with: the accepted title's, as long as it is used.</summary>
-    private ImportMetadata Metadata => (TitleAccepted ? CaptionTitles.Apply(Video, new(SuggestedTitleAr, SuggestedTitleEn)) : Video).Metadata;
+    private ImportMetadata Metadata => VideoShown.Metadata;
 
     public string OtherTitle => Metadata.Title is var main && main != Title ? main
         : new[] { Metadata.TitleAr, Metadata.TitleEn }.FirstOrDefault(t => t is { Length: > 0 } && t != Title) ?? "";
@@ -1917,6 +1928,7 @@ public sealed partial class QueueRow : ObservableObject
     internal void Update(QueueItem item, string? channel, IReadOnlyList<LogLine>? recentLog = null)
     {
         Channel = channel ?? "";
+        ShowTags(item);
         var step = item.CurrentStep;
         var phase = item.Phase;
         var kind = step?.Kind;

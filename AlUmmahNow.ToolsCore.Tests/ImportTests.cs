@@ -504,12 +504,14 @@ internal sealed class FakeServer : HttpMessageHandler
     public int SidecarFailures;
     public Func<string, (HttpStatusCode Status, string Outcome)>? ExistingSidecar;
     public JsonNode? LastItemBody;
+    /// <summary>The answer to a video's changed tags</summary>
+    public HttpStatusCode TagsStatus = HttpStatusCode.OK;
     public JsonNode? LastSidecars;
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
         var path = request.RequestUri!.AbsolutePath;
-        var body = request.Content is null ? "" : request.Method == HttpMethod.Patch ? "" : await request.Content.ReadAsStringAsync(ct);
+        var body = request.Content is null ? "" : request.Method == HttpMethod.Patch && !path.StartsWith("/api/content/") ? "" : await request.Content.ReadAsStringAsync(ct);
         Calls.Enqueue((request.Method.Method, path, body, request.Headers.Authorization?.Parameter));
         HttpResponseMessage Json(HttpStatusCode status, string json) => FakeHandler.Json(status, json);
 
@@ -530,6 +532,7 @@ internal sealed class FakeServer : HttpMessageHandler
         }
         if (path == "/api/content/videos/vid-1")
         {
+            if (request.Method == HttpMethod.Patch) return Json(TagsStatus, TagsStatus == HttpStatusCode.OK ? "{\"success\":true,\"result\":{}}" : "{\"success\":false,\"code\":\"refused\",\"error\":\"Refused\"}");
             var status = _failed ? "failed" : Uploads.Values.Any(up => up.Data.Length == up.Length) ? "processing" : "uploading";
             return Json(HttpStatusCode.OK, $$$"""{"success":true,"result":{"status":"{{{status}}}","isDeleted":false}}""");
         }

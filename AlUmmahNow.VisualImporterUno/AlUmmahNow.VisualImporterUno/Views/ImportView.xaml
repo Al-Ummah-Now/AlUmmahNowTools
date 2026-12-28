@@ -301,6 +301,10 @@
                                                        TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTipService.ToolTip="{x:Bind FileName}" />
                                             <TextBlock Text="{x:Bind Sidecars, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                                             <ItemsControl ItemsSource="{x:Bind DubChips}" ItemTemplate="{StaticResource DubChipTemplate}" />
+                                            <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Margin="-8,0,0,0" HorizontalAlignment="Left" Tag="{x:Bind}" Click="Tags_Click"
+                                                             AutomationProperties.Name="{x:Bind TagsName, Mode=OneWay}">
+                                                <TextBlock Text="{x:Bind TagsLabel, Mode=OneWay}" />
+                                            </HyperlinkButton>
                                             <shell:LinesText Text="{x:Bind Notes}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind HasNotes}" />
                                             <!-- Caption files whose language neither the name, the metadata nor the text told: the person chooses -->
                                             <ItemsRepeater ItemsSource="{x:Bind LanguageChoices}" Visibility="{x:Bind HasLanguageChoices}" Margin="0,4,0,0">
@@ -430,6 +434,10 @@
                                                         <TextBlock x:Uid="Import_CopyError" Text="Copy error" Visibility="{x:Bind ErrorCopied, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
                                                         <TextBlock x:Uid="Import_ErrorCopied" Text="Copied" Visibility="{x:Bind ErrorCopied, Mode=OneWay}" />
                                                     </Grid>
+                                                </HyperlinkButton>
+                                                <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Tags_Click" Visibility="{x:Bind HasTags, Mode=OneWay}"
+                                                                 AutomationProperties.Name="{x:Bind TagsName, Mode=OneWay}">
+                                                    <TextBlock Text="{x:Bind TagsLabel, Mode=OneWay}" />
                                                 </HyperlinkButton>
                                                 <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Log_Click">
                                                     <TextBlock x:Uid="Import_RowLog" Text="Log" />

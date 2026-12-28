@@ -37,7 +37,7 @@ internal sealed record YtDlpInfo(ImportMetadata Metadata, string? Chapters)
             TitleAr = title.Ar,
             DescriptionEn = description.En,
             DescriptionAr = description.Ar,
-            Tags = (info.Tags ?? []).Select(ImportMetadata.Text).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+            Tags = TagRules.Split(info.Tags ?? []),
             Language = language,
             PublishAt = DateOnly.TryParseExact(info.UploadDate, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T00:00:00.000Z"

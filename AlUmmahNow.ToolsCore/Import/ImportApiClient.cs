@@ -1080,7 +1080,8 @@ public sealed record ItemUploadRequest(
         if (titles is not null) body["titleLocalized"] = titles;
         var descriptions = Localized(m.DescriptionEn, m.DescriptionAr);
         if (descriptions is not null) body["descriptionLocalized"] = descriptions;
-        if (m.Tags.Count > 0) body["tags"] = string.Join(",", m.Tags);
+        // A tag that is too long is shortened: it never stops a file (UploadStep.OpenAsync says so in the item's log)
+        if (TagRules.Fit(m.Tags).Tags is { Count: > 0 } tags) body["tags"] = string.Join(",", tags);
         if (!string.IsNullOrWhiteSpace(m.Category)) body["category"] = m.Category;
         if (m.Visibility is not null) body["visibility"] = m.Visibility;
         return body;

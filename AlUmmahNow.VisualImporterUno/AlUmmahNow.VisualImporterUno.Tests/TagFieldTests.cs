@@ -1,0 +1,420 @@
+using Xunit;
+using System.Text.Json;
+using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.VisualImporterUno.ViewModels;
+
+namespace AlUmmahNow.VisualImporterUno.Tests;
+
+public class TagFieldTests
+{
+    private static readonly string Sixty = new('x', 60);
+    private static readonly VideoTagText OnSite = new("v1", "Fiqh", "", "", "");
+
+    private static ImportApiException Error(int status, string code) => new(status, code, code);
+
+    /// <summary>Answers what a test sets, and counts what was asked.</summary>
+    private sealed class FakeTags : ITagsApi
+    {
+        public List<string> Queries { get; } = new();
+        public List<(string Body, int Tags)> Videos { get; } = new();
+        public List<string> Asked { get; } = new();
+        public Exception? Fails { get; set; }
+        public Dictionary<string, string[]> Found { get; } = new() { [""] = new[] { "fiqh", "صلاة", "Friday sermon" } };
+        public Queue<VideoTags> OfVideo { get; } = new();
+        public Dictionary<string, string> Other { get; } = new() { ["Prayer"] = "صلاة", ["Fasting"] = "صيام", ["زكاة"] = "Zakat" };
+
+        public Task<IReadOnlyList<TagSuggestion>> TagSuggestionsAsync(string channelId, string query, int limit, CancellationToken ct = default)
+        {
+            Queries.Add(channelId + ":" + query);
+            if (Fails != null) throw Fails;
+            return Task.FromResult<IReadOnlyList<TagSuggestion>>(Found.TryGetValue(query, out var f) ? f.Select(t => new TagSuggestion(t, null, "channel")).ToList() : new List<TagSuggestion>());
+        }
+
+        public Task<VideoTags> VideoTagsAsync(string channelId, VideoTagText video, IReadOnlyList<string> tags, CancellationToken ct = default)
+        {
+            Videos.Add((JsonSerializer.Serialize(video) + string.Join("|", tags), tags.Count));
+            if (Fails != null) throw Fails;
+            return Task.FromResult(OfVideo.Count > 1 ? OfVideo.Dequeue() : OfVideo.Count == 1 ? OfVideo.Peek() : new VideoTags(Array.Empty<TagSuggestion>(), false));
+        }
+
+        public Task<IReadOnlyList<TagCounterpart>> TagCounterpartsAsync(string channelId, IReadOnlyList<string> tags, CancellationToken ct = default)
+        {
+            Asked.Add(string.Join("|", tags));
+            if (Fails != null) throw Fails;
+            return Task.FromResult<IReadOnlyList<TagCounterpart>>(tags.Where(Other.ContainsKey).Select(t => new TagCounterpart(t, Other[t], TagRules.IsRightToLeft(Other[t]) ? "ar" : "en")).ToList());
+        }
+    }
+
+    /// <summary>Pauses that end when the test says so.</summary>
+    private sealed class Pauses
+    {
+        private readonly List<(TimeSpan For, TaskCompletionSource Done)> _waiting = new();
+        public List<TimeSpan> Asked { get; } = new();
+
+        public Task Wait(TimeSpan time, CancellationToken cancel)
+        {
+            Asked.Add(time);
+            var done = new TaskCompletionSource();
+            cancel.Register(() => done.TrySetCanceled(cancel));
+            _waiting.Add((time, done));
+            return done.Task;
+        }
+
+        public void End(TimeSpan time)
+        {
+            // What it wakes may wait again
+            var ended = _waiting.Where(w => w.For == time).ToList();
+            _waiting.RemoveAll(w => w.For == time);
+            foreach (var (_, done) in ended) done.TrySetResult();
+        }
+    }
+
+    private static TagFieldViewModel Field(ITagsApi? api = null, Pauses? pauses = null, params string[] tags) => Field(api, pauses, null, tags);
+
+    private static TagFieldViewModel Field(ITagsApi? api, Pauses? pauses, VideoTagText? video, params string[] tags)
+    {
+        var field = new TagFieldViewModel(api, "c1", video, pauses == null ? (_, _) => Task.CompletedTask : pauses.Wait);
+        field.Set(tags);
+        return field;
+    }
+
+    private static VideoTags Of(bool pending, params (string Tag, string Source)[] tags) => new(tags.Select(t => new TagSuggestion(t.Tag, null, t.Source)).ToList(), pending);
+
+    /// <summary>One key at a time, as a person does.</summary>
+    private static void Key(TagFieldViewModel field, string keys)
+    {
+        foreach (var k in keys) field.Type(field.Text + k);
+    }
+
+    // Typing
+
+    [Fact]
+    public void ASeparatorAddsWhatIsBeforeIt()
+    {
+        var field = Field();
+        Key(field, "fiqh, Friday sermon؛صلا");
+        Assert.Equal(new[] { "fiqh", "Friday sermon" }, field.Tags);
+        Assert.Equal("صلا", field.Text);
+        Assert.True(field.Commit());
+        Assert.Equal(new[] { "fiqh", "Friday sermon", "صلا" }, field.Tags);
+        Assert.Equal("", field.Text);
+    }
+
+    [Fact]
+    public void TheNextHashAddsTheTagBeforeIt()
+    {
+        var field = Field();
+        Key(field, "#صلاة_الفجر #fi");
+        Assert.Equal(new[] { "صلاة الفجر" }, field.Tags);
+        Assert.Equal("#fi", field.Text);
+        field.Commit();
+        Assert.Equal(new[] { "صلاة الفجر", "fi" }, field.Tags);
+    }
+
+    [Fact]
+    public void AHashInsideAWordStays()
+    {
+        var field = Field();
+        Key(field, "C#,");
+        Assert.Equal(new[] { "C#" }, field.Tags);
+    }
+
+    [Fact]
+    public void APasteOfSeveralAddsThemAll()
+    {
+        var field = Field();
+        field.Type("#fiqh #salah, prayer");
+        Assert.Equal(new[] { "fiqh", "salah", "prayer" }, field.Tags);
+        Assert.Equal("", field.Text);
+        field.Type("a\r\nb\rc");
+        Assert.Equal(new[] { "fiqh", "salah", "prayer", "a", "b", "c" }, field.Tags);
+    }
+
+    [Fact]
+    public void APastedWordWaitsForTheRest()
+    {
+        var field = Field();
+        field.Type("Friday sermon");
+        Assert.Empty(field.Tags);
+        Assert.Equal("Friday sermon", field.Text);
+    }
+
+    [Fact]
+    public void ALongTagStaysInTheBoxWithItsMessage()
+    {
+        var field = Field();
+        field.Type($"fiqh, {Sixty}, salah");
+        Assert.Equal(new[] { "fiqh", "salah" }, field.Tags);
+        Assert.Equal(Sixty, field.Text);
+        Assert.Equal("Tags_TooLong", field.ProblemKey);
+        Assert.False(field.Commit());
+        Assert.Equal(Sixty, field.Text);
+
+        // More is typed after it: the new tag goes in, the long one stays, and what is being typed is not touched
+        Key(field, ", pra");
+        Assert.Equal(Sixty + ", pra", field.Text);
+        Key(field, "yer,");
+        Assert.Equal(new[] { "fiqh", "salah", "prayer" }, field.Tags);
+        Assert.Equal(Sixty, field.Text);
+
+        field.Type(Sixty.Substring(0, 50));
+        Assert.Null(field.ProblemKey);
+        Assert.True(field.Commit());
+        Assert.Equal(4, field.Tags.Count);
+    }
+
+    [Fact]
+    public void WhatHasNoRoomStaysInTheBoxWithItsMessage()
+    {
+        var field = Field();
+        field.Type(string.Join("\n", Enumerable.Range(1, 32).Select(i => "t" + i)));
+        Assert.Equal(30, field.Tags.Count);
+        Assert.Equal("t31, t32", field.Text);
+        Assert.Equal("Tags_TooMany", field.ProblemKey);
+        field.Remove("t1");
+        Assert.False(field.Commit());
+        Assert.Equal("t32", field.Text);
+        field.Remove("t2");
+        Assert.True(field.Commit());
+        Assert.Equal(30, field.Tags.Count);
+    }
+
+    [Fact]
+    public void BackspaceInAnEmptyBoxRemovesTheLast()
+    {
+        var field = Field(null, null, "a", "b");
+        field.Type("x");
+        field.RemoveLast();
+        Assert.Equal(2, field.Tags.Count);
+        field.Type("");
+        field.RemoveLast();
+        Assert.Equal(new[] { "a" }, field.Tags);
+    }
+
+    [Fact]
+    public void AStoredTagThatIsTooLongIsNotLostAndDoesNotStopAnUntouchedForm()
+    {
+        var field = Field(null, null, "a", Sixty);
+        Assert.Equal(new[] { "a" }, field.Tags);
+        Assert.Equal(Sixty, field.Text);
+        Assert.False(field.IsChanged);
+        Assert.True(field.CommitForSave());
+        field.Remove("a");
+        Assert.True(field.IsChanged);
+        Assert.False(field.CommitForSave());
+    }
+
+    [Fact]
+    public void TextInTheBoxIsAChange()
+    {
+        var field = Field(null, null, "a");
+        field.Type("b");
+        Assert.True(field.IsChanged);
+        field.Type("");
+        Assert.False(field.IsChanged);
+    }
+
+    // The channel's tags and Islamic terms
+
+    [Fact]
+    public void SuggestionsAreThereBeforeTypingAndFilterWhileTyping()
+    {
+        var api = new FakeTags { Found = { ["pra"] = new[] { "prayer", "Friday prayer" } } };
+        var pauses = new Pauses();
+        var field = Field(api, pauses, "fiqh");
+        Assert.Empty(api.Queries);
+        field.Show();
+        Assert.Equal(new[] { "c1:" }, api.Queries);
+        Assert.Equal(new[] { "صلاة", "Friday sermon" }, field.Suggestions.Select(s => s.Tag));
+
+        // What is known already, until the server answers for the last of the keys
+        Key(field, "صَلا");
+        Assert.Equal(new[] { "صلاة" }, field.Suggestions.Select(s => s.Tag));
+        field.Type("");
+        Key(field, "pra");
+        Assert.Empty(field.Suggestions);
+        pauses.End(TagFieldViewModel.SearchAfter);
+        Assert.Equal(new[] { "c1:", "c1:pra" }, api.Queries);
+        Assert.Equal(new[] { "prayer", "Friday prayer" }, field.Suggestions.Select(s => s.Tag));
+
+        field.Add(field.Suggestions[0]);
+        Assert.Equal(new[] { "fiqh", "prayer" }, field.Tags);
+        Assert.Equal("", field.Text);
+    }
+
+    [Fact]
+    public void PickingOneLeavesTheTagThatWaitsInTheBox()
+    {
+        var api = new FakeTags { Found = { ["Fri"] = new[] { "Friday sermon" } } };
+        var field = Field(api);
+        field.Show();
+        field.Type(Sixty);
+        field.Add(field.Suggestions[0]);
+        Assert.Equal(Sixty, field.Text);
+        Key(field, ", Fri");
+        field.Add(field.Suggestions.Single(s => s.Tag == "Friday sermon"));
+        Assert.Equal(Sixty, field.Text);
+        Assert.Equal(new[] { "fiqh", "Friday sermon" }, field.Tags);
+    }
+
+    [Fact]
+    public void AServerWithoutSuggestionsIsAskedOnceAndTheFieldWorks()
+    {
+        var api = new FakeTags { Fails = Error(404, "not_found") };
+        var field = Field(api, null, OnSite);
+        field.Show();
+        field.Type("a,");
+        field.Type("b,");
+        Assert.Equal(new[] { "a", "b" }, field.Tags);
+        Assert.Single(api.Queries);
+        Assert.Single(api.Videos);
+        Assert.Single(api.Asked);
+        Assert.False(field.IsFinding);
+
+        // Another failure is quiet too, and asked again
+        api.Fails = Error(503, "down");
+        var again = Field(api);
+        again.Show();
+        again.Type("c");
+        Assert.Equal(3, api.Queries.Count);
+        Assert.Empty(again.Suggestions);
+    }
+
+    // From this video
+
+    [Fact]
+    public void TagsOfTheVideoAreAskedForUntilTheServerIsDone()
+    {
+        var api = new FakeTags();
+        api.OfVideo.Enqueue(Of(true, ("fiqh", "title")));
+        api.OfVideo.Enqueue(Of(true, ("fiqh", "title")));
+        api.OfVideo.Enqueue(Of(false, ("fiqh", "title"), ("wudu", "transcript"), ("الوضوء", "translation")));
+        var pauses = new Pauses();
+        var field = Field(api, pauses, OnSite, "a");
+        Assert.Empty(api.Videos);
+        field.Show();
+        Assert.True(field.IsFinding);
+        Assert.Equal(new[] { "fiqh" }, field.FromVideo.Select(s => s.Tag));
+        // In one group only
+        Assert.DoesNotContain("fiqh", field.Suggestions.Select(s => s.Tag));
+
+        field.Type("b,");
+        pauses.End(TagFieldViewModel.VideoPoll);
+        pauses.End(TagFieldViewModel.VideoPoll);
+        Assert.False(field.IsFinding);
+        Assert.Equal(3, api.Videos.Count);
+        Assert.Single(api.Videos.Select(v => v.Body).Distinct());
+        Assert.Equal(new[] { "fiqh", "wudu", "الوضوء" }, field.FromVideo.Select(s => s.Tag));
+
+        field.Dismiss("wudu");
+        field.AddAllFromVideo();
+        Assert.Equal(new[] { "a", "b", "fiqh", "الوضوء" }, field.Tags);
+        Assert.Empty(field.FromVideo);
+    }
+
+    [Fact]
+    public void TheSearchStopsQuietlyAfterAMinute()
+    {
+        var api = new FakeTags();
+        api.OfVideo.Enqueue(Of(true, ("fiqh", "title")));
+        var field = Field(api, null, OnSite);
+        field.Show();
+        Assert.Equal(TagFieldViewModel.VideoMaxPolls + 1, api.Videos.Count);
+        Assert.False(field.IsFinding);
+        Assert.Single(field.FromVideo);
+    }
+
+    // The other language
+
+    [Fact]
+    public void AnAddedTagOffersItsCounterpart()
+    {
+        var api = new FakeTags();
+        var field = Field(api, null, "Fasting");
+        field.Show();
+        Assert.Empty(api.Asked);
+        field.Type("Prayer,");
+        var offer = Assert.Single(field.Offers);
+        Assert.Equal("صلاة", offer.Counterpart);
+        // Never by itself
+        Assert.Equal(new[] { "Fasting", "Prayer" }, field.Tags);
+        field.Add(offer);
+        Assert.Equal(new[] { "Fasting", "Prayer", "صلاة" }, field.Tags);
+        Assert.Empty(field.Offers);
+        Assert.Equal(new[] { "Prayer" }, api.Asked);
+    }
+
+    [Fact]
+    public void SeveralAtOnceOfferEachAndAll()
+    {
+        var api = new FakeTags();
+        var field = Field(api);
+        field.Show();
+        field.Type("Prayer, Fasting, زكاة, other");
+        Assert.Equal(new[] { "صلاة", "صيام", "Zakat" }, field.Offers.Select(o => o.Counterpart));
+        field.Dismiss("صيام");
+        // Its tag is gone, so is the offer
+        field.Remove("زكاة");
+        field.AddAllOffers();
+        Assert.Equal(new[] { "Prayer", "Fasting", "other", "صلاة" }, field.Tags);
+        Assert.Empty(field.Offers);
+        field.Type("صلاة,");
+        Assert.Equal(4, field.Tags.Count);
+    }
+
+    [Fact]
+    public void AllIsAsManyAsThereIsRoomFor()
+    {
+        var api = new FakeTags();
+        api.OfVideo.Enqueue(Of(false, ("x1", "title"), ("x2", "title"), ("x3", "title")));
+        var field = Field(api, null, OnSite, Enumerable.Range(1, 28).Select(i => "t" + i).ToArray());
+        field.Show();
+        field.AddAllFromVideo();
+        Assert.Equal(30, field.Tags.Count);
+        Assert.Equal("", field.Text);
+        Assert.Empty(field.FromVideo);
+        Assert.Empty(field.Suggestions);
+    }
+
+    [Fact]
+    public void DismissedStaysAwayUntilTheFormIsNew()
+    {
+        var api = new FakeTags();
+        var field = Field(api);
+        field.Show();
+        field.Dismiss("صَلاة");
+        Assert.Equal(new[] { "fiqh", "Friday sermon" }, field.Suggestions.Select(s => s.Tag));
+        field.Type("Prayer,");
+        Assert.Empty(field.Offers);
+        var next = Field(api);
+        next.Show();
+        Assert.Contains("صلاة", next.Suggestions.Select(s => s.Tag));
+    }
+
+    [Fact]
+    public void AFileWithoutAChannelOrWordsAsksForNothingItCannotGet()
+    {
+        var api = new FakeTags();
+        var noChannel = new TagFieldViewModel(api, null, OnSite);
+        noChannel.Show();
+        noChannel.Type("Prayer,");
+        var noWords = Field(api, null, new VideoTagText(null, "", "", "", ""));
+        noWords.Show();
+        Assert.Empty(api.Videos);
+        Assert.Empty(api.Asked);
+        Assert.Single(api.Queries);
+    }
+
+    [Fact]
+    public void AClosedDialogAsksNothingMore()
+    {
+        var api = new FakeTags();
+        api.OfVideo.Enqueue(Of(true, ("fiqh", "title")));
+        var pauses = new Pauses();
+        var field = Field(api, pauses, OnSite);
+        field.Show();
+        field.Dispose();
+        pauses.End(TagFieldViewModel.VideoPoll);
+        Assert.Single(api.Videos);
+    }
+}
