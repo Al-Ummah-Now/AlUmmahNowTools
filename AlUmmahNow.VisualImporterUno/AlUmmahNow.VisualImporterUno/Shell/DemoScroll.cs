@@ -92,16 +92,18 @@ internal static class DemoScroll
         foreach (var text in Self(place).OfType<TextBlock>())
         {
             // An icon is a letter of its own font
-            if (string.IsNullOrWhiteSpace(text.Text) || text.Text[0] is >= '\uE000' and <= '\uF8FF' || text.ActualWidth <= 0 || !AppDialogs.IsShown(text) || InsideBox(text)) continue;
+            if (string.IsNullOrWhiteSpace(text.Text) || text.Text[0] is >= '\uE000' and <= '\uF8FF' || text.ActualWidth <= 0 || text.Opacity == 0 || !AppDialogs.IsShown(text) || InsideBox(text)) continue;
             for (DependencyObject? up = text; up is FrameworkElement element; up = VisualTreeHelper.GetParent(up))
             {
                 // What scrolls sideways may be as wide as it likes
                 if (element is ScrollViewer { HorizontalScrollBarVisibility: not ScrollBarVisibility.Disabled } area && area.ScrollableWidth > 0) break;
+                // Not ActualWidth: a TextBlock's is what it was given, not what it needs
+                var needs = element.RenderSize.Width;
                 var slot = LayoutInformation.GetLayoutSlot(element).Width;
-                var needs = element.ActualWidth + element.Margin.Left + element.Margin.Right;
-                if (slot > 0 && needs > slot + 1)
+                var has = Math.Min(slot - element.Margin.Left - element.Margin.Right, element.MaxWidth);
+                if (slot > 0 && needs > has + 1)
                 {
-                    yield return FormattableString.Invariant($"a text is cut: \"{text.Text}\", {element.GetType().Name} {element.Name} needs {needs:F0} and has {slot:F0}").ReplaceLineEndings(" ");
+                    yield return FormattableString.Invariant($"a text is cut: \"{text.Text}\", {element.GetType().Name} {element.Name} needs {needs:F0} and has {has:F0}").ReplaceLineEndings(" ");
                     break;
                 }
                 if (up == place) break;
