@@ -16,20 +16,25 @@
 
         <!-- Who will own the channel, so it is never in doubt before it is made -->
         <Border Style="{StaticResource ToolsInsetCard}">
-            <Grid ColumnSpacing="12">
+            <Grid ColumnSpacing="12" SizeChanged="Person_SizeChanged">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
                 <PersonPicture Width="40" Height="40" DisplayName="{x:Bind Picker.Initials, Mode=OneWay}" ProfilePicture="{x:Bind Picker.Picture, Mode=OneWay}"
                                AutomationProperties.AccessibilityView="Raw" VerticalAlignment="Center" />
                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                     <!-- Speaks for the whole card -->
                     <TextBlock x:Name="Will" x:Uid="Import_OwnerWillText" Text="Will own this channel" AutomationProperties.LiveSetting="Polite" Style="{StaticResource ToolsMuted}" />
-                    <TextBlock Text="{x:Bind Picker.Name, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" FontWeight="SemiBold" AutomationProperties.AccessibilityView="Raw" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
-                    <TextBlock Text="{x:Bind Picker.Contact, Mode=OneWay}" Style="{StaticResource ToolsMuted}" FlowDirection="{x:Bind shell:ChannelOwnerField.ContactFlow(Picker.Contact), Mode=OneWay}" HorizontalAlignment="Left" AutomationProperties.AccessibilityView="Raw"
-                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Visibility="{x:Bind Picker.Contact, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    <TextBlock Text="{x:Bind Picker.Name, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" FontWeight="SemiBold" AutomationProperties.AccessibilityView="Raw" />
+                    <!-- Wrapped where the card is narrow: Uno's Skia text knows no TextTrimming, and cut a long email in the middle of a letter -->
+                    <shell:LinesText Text="{x:Bind Picker.Contact, Mode=OneWay}" InPopup="True" TextStyle="{StaticResource ToolsMuted}" AutomationProperties.AccessibilityView="Raw"
+                               Visibility="{x:Bind Picker.Contact, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                     <Border Style="{StaticResource ToolsPill}" BorderBrush="{ThemeResource FanousDividerBrush}" Margin="0,4,0,0" Visibility="{x:Bind Picker.AwaitsSignIn, Mode=OneWay}">
                         <ToolTipService.ToolTip>
                             <ToolTip x:Uid="Import_OwnerInvitedTip" Content="The channel is theirs already. They see it once they sign in." />
@@ -47,12 +52,16 @@
                         ItemsSource="{x:Bind Picker.Search.Rows, Mode=OneWay}" TextChanged="Box_TextChanged" QueryIcon="Find">
             <AutoSuggestBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:OwnerSuggestion">
-                    <Grid Padding="0,6" ColumnSpacing="10">
+                    <Grid Padding="0,6" ColumnSpacing="10" SizeChanged="Person_SizeChanged">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
                         <PersonPicture Width="32" Height="32" DisplayName="{x:Bind Title}" ProfilePicture="{x:Bind Picture}" Visibility="{x:Bind PersonShown}" AutomationProperties.AccessibilityView="Raw" />
                         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                             <TextBlock Text="{x:Bind Name}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />

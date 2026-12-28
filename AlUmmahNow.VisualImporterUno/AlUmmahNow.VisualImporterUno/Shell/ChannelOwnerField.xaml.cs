@@ -69,6 +69,19 @@ public sealed partial class ChannelOwnerField : UserControl
         if (Loc.IsArabic && Inner() is { } typed) BoxAlignment.Set(typed, TextAlignment.Start);
     }
 
+    /// <summary>
+    /// Where it is narrow, what stands beside a person (the button of the card, the mark of a row) goes under them: a name or
+    /// an email would have no room left.
+    /// </summary>
+    private void Person_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        if (((Grid)sender).Children[^1] is not FrameworkElement beside) return;
+        var under = e.NewSize.Width < 380;
+        Grid.SetRow(beside, under ? 1 : 0);
+        Grid.SetColumn(beside, under ? 1 : 2);
+        beside.Margin = new Thickness(0, under ? 6 : 0, 0, 0);
+    }
+
     private void Self_Click(object sender, RoutedEventArgs e)
     {
         Box.Text = "";
