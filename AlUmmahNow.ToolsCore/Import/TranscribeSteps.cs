@@ -16,6 +16,10 @@ public sealed class TranscriptState
     public string Model { get; set; } = "";
     /// <summary>Where whisper ran, as the log shows it ("Apple M2 (Metal)")</summary>
     public string Device { get; set; } = "";
+    /// <summary>This transcript's own request: sent again after a lost answer, it makes no second version (AUN-940)</summary>
+    public string? RequestId { get; set; }
+    /// <summary>The caption version it became; null from a server without versions</summary>
+    public string? VersionId { get; set; }
     public bool Sent { get; set; }
     public DateTimeOffset? SentAt { get; set; }
     /// <summary>Languages a translation was asked for, or given up on</summary>
@@ -69,8 +73,8 @@ public sealed class QuranIndexSource
 /// <summary>
 /// Speech to text on this computer (wiki TOOLS-ADMIN TA-13), after the file is on the server so its upload never
 /// waits for it: whisper.cpp in aun-core on the GPU when there is one, the CPU otherwise. Quran spans become verse-key
-/// references before anything is saved or sent (QF terms 2026-11-21); the transcript goes up as the language's caption
-/// draft. A file with sidecar captions keeps them instead. A local failure is not the file's failure: the step logs
+/// references before anything is saved or sent (QF terms 2026-11-21); the transcript goes up as a new version of the
+/// language's captions, also when the video has captions (AUN-940). A file with sidecar captions keeps them instead. A local failure is not the file's failure: the step logs
 /// why, reports it, and the file finishes without a transcript.
 /// </summary>
 public sealed class TranscribeStep : IImportStep
@@ -248,13 +252,23 @@ public sealed class TranscribeStep : IImportStep
     {
         var transcript = JsonSerializer.Deserialize<TranscriptUpload>(await File.ReadAllTextAsync(state.Path, ct).ConfigureAwait(false), ImportApiClient.Json)
             ?? throw new IOException("The saved transcript is empty");
+        if (state.RequestId is null)
+        {
+            // Saved before it is sent, so the same transcript after a restart is the same request
+            state.RequestId = Guid.NewGuid().ToString();
+            context.Save();
+        }
         try
         {
-            await _api.PostTranscriptAsync(item.ServerItemId!, transcript, state.Model, ct).ConfigureAwait(false);
-            context.Log(LogLevel.Info, "transcript_sent", "The transcript is with the server: it becomes this language's caption draft", state.Language);
+            var made = await _api.PostTranscriptAsync(item.ServerItemId!, transcript, state.Model, state.RequestId, ct).ConfigureAwait(false);
+            state.VersionId = made.VersionId;
+            context.Log(LogLevel.Info, "transcript_sent",
+                made.VersionId is null ? "The transcript is with the server" : $"The transcript is with the server: version {made.Number} of the captions in {state.Language} ({made.VersionId})",
+                CaptionVersionArgs.Of(state.Language, made.Number, made.VersionId));
         }
         catch (ImportApiException ex) when (ex.Code is "draft_exists" or "claim_pending")
         {
+            // Only a server without versions
             context.Log(LogLevel.Info, "transcript_exists", "This video already has a caption draft in this language: it was kept", state.Language);
         }
         catch (ImportApiException ex) when (ex.Code == "invalid_transcript")
@@ -277,10 +291,17 @@ public sealed class TranscribeStep : IImportStep
     private static string Num(int n) => n.ToString(CultureInfo.InvariantCulture);
 }
 
+/// <summary>The arguments of a log line about a caption version: the language, its number and its id (each empty when not known).</summary>
+internal static class CaptionVersionArgs
+{
+    public static string[] Of(string language, int? number, string? versionId) =>
+        versionId is null ? [language] : [language, number?.ToString(CultureInfo.InvariantCulture) ?? "", versionId];
+}
+
 /// <summary>
 /// Asks the server to translate a file's captions into the other site language (TA-13, TA-20): from the transcript made
-/// here (its draft, written by the server's claim job), or from the file's own caption files, which the server keeps
-/// published and translates from (TA-20). Each language becomes a machine-translated draft a person publishes. A
+/// here (its own version, written by the server's claim job), or from the file's own caption files, which the server keeps
+/// published and translates from (TA-20). Each language becomes a new version a person publishes (AUN-940). A
 /// translation needs the processed video and its source, so until both exist the step waits on the server. Only when
 /// the batch chose it.
 /// </summary>
@@ -290,8 +311,11 @@ public sealed class TranslateStep : IImportStep
     public static readonly IReadOnlyList<string> SiteLanguages = ["ar", "en"];
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromHours(24);
 
-    /// <summary>Answers that mean "not yet": the draft or the video is still being made</summary>
-    private static readonly HashSet<string> NotYet = ["source_missing", "video_not_ready", "try_again", "queue_unavailable"];
+    /// <summary>
+    /// Answers that mean "not yet": the source version or the video is still being made (the server finds a source
+    /// version only once it has its text)
+    /// </summary>
+    private static readonly HashSet<string> NotYet = ["source_missing", "version_not_found", "version_not_ready", "video_not_ready", "try_again", "queue_unavailable"];
 
     private readonly ImportApiClient _api;
     private readonly TimeProvider _time;
@@ -334,7 +358,13 @@ public sealed class TranslateStep : IImportStep
         var wanted = SiteLanguages.Where(l => l != ImportMetadata.BaseLanguage(source) && !present.Contains(l) && !done.Contains(l)).ToList();
         if (wanted.Count == 0) return done.Count > 0 ? StepResult.Done : StepResult.Skipped;
 
-        var results = await _api.RequestTranslationsAsync(item.ServerItemId, source, wanted, ct).ConfigureAwait(false);
+        if (item.TranslateRequestId is null)
+        {
+            item.TranslateRequestId = Guid.NewGuid().ToString();
+            context.Save();
+        }
+        var sourceVersion = item.Transcript is { Sent: true } sent ? sent.VersionId : null;
+        var results = await _api.RequestTranslationsAsync(item.ServerItemId, source, wanted, item.TranslateRequestId, sourceVersion, ct).ConfigureAwait(false);
         var waiting = new List<string>();
         foreach (var language in wanted)
         {
@@ -345,7 +375,8 @@ public sealed class TranslateStep : IImportStep
                 continue;
             }
             done.Add(language);
-            if (r.JobId is not null) context.Log(LogLevel.Info, "translation_requested", $"Translation into {language} requested: it becomes a caption draft for a person to publish", language);
+            if (r.JobId is not null) context.Log(LogLevel.Info, "translation_requested", r.VersionId is null ? $"Translation into {language} requested" : $"Translation into {language} requested: caption version {r.Number} ({r.VersionId})",
+                CaptionVersionArgs.Of(language, r.Number, r.VersionId));
             else if (r.Error == "draft_exists") context.Log(LogLevel.Info, "translation_exists", $"This video already has a caption draft in {language}: it was kept", language);
             else context.Log(LogLevel.Warning, "translation_refused", $"The server did not translate into {language}: {r.Error}", language, r.Error ?? "");
         }

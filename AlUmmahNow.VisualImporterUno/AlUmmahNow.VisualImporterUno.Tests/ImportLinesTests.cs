@@ -463,6 +463,25 @@ public sealed class ImportLinesTests
         BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UtcNow, LogLevel.Info, "x", "thumbnail_bars_cut")).Should().Be(cut);
     });
 
+    /// <summary>The importer says which caption version it made: the number in the line, the id on its own under it (AUN-940).</summary>
+    [Theory]
+    [InlineData("en-US", "transcript_sent", "12", "The transcript is with the server as version 12 of the Arabic captions, for a person to check:")]
+    [InlineData("en-US", "transcript_sent", "", "The transcript is with the server. It becomes Arabic captions for a person to check.")]
+    [InlineData("en-US", "translation_requested", "3", "Translation into Arabic requested. It becomes version 3, for a person to check:")]
+    [InlineData("en-US", "translation_requested", "", "Translation into Arabic requested. It becomes captions for a person to check.")]
+    [InlineData("ar", "transcript_sent", "12", "التفريغ عند الخادم، وهو النسخة ١٢ من الترجمة باللغة العربية، يراجعها شخص:")]
+    [InlineData("ar", "transcript_sent", "", "التفريغ عند الخادم، ويصير ترجمةً باللغة العربية يراجعها شخص.")]
+    [InlineData("ar", "translation_requested", "3", "طُلبت الترجمة إلى العربية، وهي النسخة ٣، يراجعها شخص حين تجهز:")]
+    [InlineData("ar", "translation_requested", "", "طُلبت الترجمة إلى العربية، ويراجعها شخص حين تجهز.")]
+    public void Log_lines_name_the_caption_version(string culture, string code, string number, string text) => WithCulture(culture, () =>
+    {
+        const string id = "cv_01JGCAPT10NSV3RS10N0000003";
+        LogLine L(params string[] args) => new(DateTimeOffset.UtcNow, LogLevel.Info, "fallback", code, args);
+        BulkImportViewModel.LogText(L("ar", number, id)).Should().Be(text + "\n" + id);
+        // A log from before versions has the language alone
+        if (number.Length == 0) BulkImportViewModel.LogText(L("ar")).Should().Be(text);
+    });
+
     [Fact]
     public void Existing_sidecar_log_lines_show_language_size_and_outcomes_in_English_and_Arabic()
     {
@@ -487,7 +506,7 @@ public sealed class ImportLinesTests
             BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "unchanged")).Should().Be("Captions (English) already match the existing video");
             BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "differs")).Should().Be("Existing captions (English) were kept; the local file differs");
             BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "kept")).Should().Be("Existing captions (English) were kept");
-            BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "added_beside")).Should().Be("Captions (English) added as the creator’s captions; the automatic ones stay available");
+            BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "added_beside")).Should().Be("Captions (English) added; the automatic ones stay");
             BulkImportViewModel.LogText(L("sidecar_caption_outcome", "en", "pending")).Should().Be("Captions (English) differ from the creator’s; the creator chooses in Studio which to keep");
             BulkImportViewModel.ErrorText("invalid_caption", "The caption file is empty")
                 .Should().Be("The caption file couldn’t be used.\nThe caption file is empty");

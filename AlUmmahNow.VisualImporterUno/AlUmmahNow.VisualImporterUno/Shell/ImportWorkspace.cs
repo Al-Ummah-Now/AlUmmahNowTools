@@ -917,8 +917,22 @@ internal static class DemoImport
             new LogLine(t, LogLevel.Info, "Transcribe: started", "started", new[] { "Transcribe" }),
             new LogLine(t.AddSeconds(1), LogLevel.Info, "Downloading the speech model", "model_download", new[] { CoreTranscriber.DefaultModel }),
             new LogLine(t.AddMinutes(27), LogLevel.Info, "Transcribed", "transcribed", new[] { "ar", "412", "3", DemoTranscriber.DeviceName, CoreTranscriber.DefaultModel }),
-            new LogLine(t.AddMinutes(27), LogLevel.Info, "The transcript is with the server", "transcript_sent", new[] { "ar" }),
+            new LogLine(t.AddMinutes(27), LogLevel.Info, "The transcript is with the server", "transcript_sent", new[] { "ar", "3", "cv_01JGCAPT10NSV3RS10N0000003" }),
             new LogLine(t.AddMinutes(27), LogLevel.Info, "Transcribe: done", "done", new[] { "Transcribe" }),
+        });
+
+        // A finished file whose video had captions already: a new version of each, named in its log (AUN-940)
+        items[0].Transcript = new TranscriptState { Language = "ar", Segments = 268, QuranSpans = 2, Model = CoreTranscriber.DefaultModel, Device = DemoTranscriber.DeviceName, Sent = true, SentAt = items[0].CreatedAt.AddMinutes(3), VersionId = "cv_01JGCAPT10NSV3RS10N0000001" };
+        var made = items[0].CreatedAt.AddMinutes(1);
+        items[0].Log.AddRange(new[]
+        {
+            new LogLine(made, LogLevel.Info, "Transcribe: started", "started", new[] { "Transcribe" }),
+            new LogLine(made.AddMinutes(2), LogLevel.Info, "Transcribed", "transcribed", new[] { "ar", "268", "2", DemoTranscriber.DeviceName, CoreTranscriber.DefaultModel }),
+            new LogLine(made.AddMinutes(2), LogLevel.Info, "The transcript is with the server", "transcript_sent", new[] { "ar", "4", "cv_01JGCAPT10NSV3RS10N0000001" }),
+            new LogLine(made.AddMinutes(2), LogLevel.Info, "Transcribe: done", "done", new[] { "Transcribe" }),
+            new LogLine(made.AddMinutes(3), LogLevel.Info, "Translate: started", "started", new[] { "Translate" }),
+            new LogLine(made.AddMinutes(3), LogLevel.Info, "Translation requested", "translation_requested", new[] { "en", "2", "cv_01JGCAPT10NSV3RS10N0000002" }),
+            new LogLine(made.AddMinutes(3), LogLevel.Info, "Translate: done", "done", new[] { "Translate" }),
         });
     }
 }

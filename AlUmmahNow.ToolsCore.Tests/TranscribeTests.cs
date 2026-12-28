@@ -24,6 +24,18 @@ internal sealed class TranscribeServer : HttpMessageHandler
     public DateTimeOffset IndexExpiresAt = DateTimeOffset.UtcNow.AddHours(1);
     public JsonNode? Transcript;
     public string? TranscriptRefusal;
+    /// <summary>A server from before caption versions (AUN-940) names none</summary>
+    public bool OldServer;
+    /// <summary>One version per request, as the server's: the same request again is the same version</summary>
+    public readonly List<string> Requests = new();
+
+    private int VersionOf(string? requestId)
+    {
+        if (requestId is null || !Requests.Contains(requestId)) Requests.Add(requestId ?? "");
+        return requestId is null ? Requests.Count : Requests.IndexOf(requestId) + 1;
+    }
+    /// <summary>The server takes the transcript, and the app never hears</summary>
+    public bool LoseAnswer;
     public JsonNode? TranslationBody;
     /// <summary>Per language, the answers in turn (null: a job); the last one repeats</summary>
     public Dictionary<string, Queue<string?>> Translations = new();
@@ -48,7 +60,10 @@ internal sealed class TranscribeServer : HttpMessageHandler
         {
             Transcript = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct));
             if (TranscriptRefusal is not null) return Refuse(TranscriptRefusal == "invalid_transcript" ? HttpStatusCode.BadRequest : HttpStatusCode.Conflict, TranscriptRefusal);
-            return Ok("{\"status\":\"queued\",\"segments\":3}", HttpStatusCode.Accepted);
+            if (OldServer) return Ok("{\"status\":\"queued\",\"segments\":3}", HttpStatusCode.Accepted);
+            var number = VersionOf(Transcript!["requestId"]?.GetValue<string>());
+            if (LoseAnswer) throw new HttpRequestException("the connection was lost");
+            return Ok($"{{\"status\":\"queued\",\"segments\":3,\"versionId\":\"cv_{number}\",\"number\":{number}}}", HttpStatusCode.Accepted);
         }
         if (path.EndsWith("/translations", StringComparison.Ordinal))
         {
@@ -58,7 +73,9 @@ internal sealed class TranscribeServer : HttpMessageHandler
             {
                 string? error = null;
                 if (Translations.TryGetValue(l, out var answers)) error = answers.Count > 1 ? answers.Dequeue() : answers.Peek();
-                results.Add(error is null ? new JsonObject { ["language"] = l, ["jobId"] = "job-" + l, ["status"] = "queued", ["existing"] = false } : new JsonObject { ["language"] = l, ["error"] = error });
+                var made = new JsonObject { ["language"] = l, ["jobId"] = "job-" + l, ["status"] = "queued", ["existing"] = false };
+                if (!OldServer) made["versionId"] = "cv_" + l;
+                results.Add(error is null ? made : new JsonObject { ["language"] = l, ["error"] = error });
             }
             return Ok(new JsonObject { ["results"] = results }.ToJsonString());
         }
@@ -227,8 +244,38 @@ public class TranscribeStepTests
         Assert.Equal("Apple M2 (Metal)", state.Device);
         Assert.Empty(Directory.GetFiles(work));
         Assert.Contains(context.Lines, l => l.Code == "transcribed" && l.Text.Contains("Apple M2 (Metal)"));
-        Assert.Contains(context.Lines, l => l.Code == "transcript_sent");
+        // The version it made is in the log, and kept for the translation to start from
+        Assert.True(Guid.TryParse(body["requestId"]!.GetValue<string>(), out _));
+        Assert.Equal("cv_1", state.VersionId);
+        Assert.Equal(["ar", "1", "cv_1"], Assert.Single(context.Entries, l => l.Code == "transcript_sent").Args);
         Assert.Equal(1, context.LastProgress, 3);
+    }
+
+    [Fact]
+    public async Task A_transcript_sent_again_after_a_lost_answer_is_the_same_version_and_the_next_file_makes_its_own()
+    {
+        var (item, server, api, work) = Setup();
+        server.LoseAnswer = true;
+        var whisper = new FakeTranscriber { Words = Lesson };
+        await Assert.ThrowsAsync<ImportApiException>(() => Step(api, work, whisper).RunAsync(item, new RecordingContext(), default));
+        var request = item.Transcript!.RequestId;
+        Assert.NotNull(request);
+
+        // The queue file keeps the request over a restart
+        var reopened = JsonSerializer.Deserialize<TranscriptState>(JsonSerializer.Serialize(item.Transcript))!;
+        Assert.Equal(request, reopened.RequestId);
+        item.Transcript = reopened;
+
+        server.LoseAnswer = false;
+        Assert.Equal(StepResult.Done, await Step(api, work, whisper).RunAsync(item, new RecordingContext(), default));
+        Assert.Equal(request, server.Transcript!["requestId"]!.GetValue<string>());
+        Assert.Equal([request!], server.Requests);
+        Assert.Equal("cv_1", item.Transcript.VersionId);
+
+        var (second, _, _, work2) = Setup();
+        Assert.Equal(StepResult.Done, await Step(api, work2, whisper).RunAsync(second, new RecordingContext(), default));
+        Assert.Equal(2, server.Requests.Count);
+        Assert.Equal("cv_2", second.Transcript!.VersionId);
     }
 
     [Fact]
@@ -376,8 +423,15 @@ public class TranscribeStepTests
     }
 
     [Fact]
-    public async Task An_existing_draft_is_kept_and_a_refused_transcript_does_not_fail_the_file()
+    public async Task A_server_without_versions_keeps_its_draft_and_a_refused_transcript_does_not_fail_the_file()
     {
+        var (sent, old, oldApi, oldWork) = Setup();
+        old.OldServer = true;
+        var before = new RecordingContext();
+        Assert.Equal(StepResult.Done, await Step(oldApi, oldWork, new FakeTranscriber { Words = Lesson }).RunAsync(sent, before, default));
+        Assert.Null(sent.Transcript!.VersionId);
+        Assert.Equal(["ar"], Assert.Single(before.Entries, l => l.Code == "transcript_sent").Args);
+
         var (item, server, api, work) = Setup();
         server.TranscriptRefusal = "draft_exists";
         var context = new RecordingContext();
@@ -416,11 +470,31 @@ public class TranslateStepTests
         return (item, server, new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("tok"), server), time);
     }
 
+    [Theory]
+    [InlineData("source_missing")]
+    [InlineData("version_not_found")]
+    [InlineData("version_not_ready")]
+    [InlineData("video_not_ready")]
+    public async Task A_source_still_being_made_is_asked_for_again(string notYet)
+    {
+        var (item, server, api, time) = Setup();
+        item.Transcript!.VersionId = "cv_7";
+        server.Translations["en"] = new Queue<string?>([notYet, null]);
+        var step = new TranslateStep(api, time);
+
+        var context = new RecordingContext();
+        Assert.Equal(StepResult.Later, await step.RunAsync(item, context, default));
+        Assert.DoesNotContain(context.Entries, l => l.Code == "translation_refused");
+        Assert.Equal(StepResult.Done, await step.RunAsync(item, context, default));
+        Assert.Single(context.Entries, l => l.Code == "translation_requested");
+    }
+
     [Fact]
     public async Task Waits_for_the_draft_then_asks_for_the_other_site_language()
     {
         var (item, server, api, time) = Setup();
-        server.Translations["en"] = new Queue<string?>(["source_missing", "video_not_ready", null]);
+        item.Transcript!.VersionId = "cv_7";
+        server.Translations["en"] = new Queue<string?>(["version_not_found", "video_not_ready", null]);
         var step = new TranslateStep(api, time);
 
         var context = new RecordingContext();
@@ -428,6 +502,10 @@ public class TranslateStepTests
         Assert.Equal(TimeSpan.FromSeconds(30), context.LaterDelay);
         Assert.Equal("ar", server.TranslationBody!["sourceLanguage"]!.GetValue<string>());
         Assert.Equal(["en"], server.TranslationBody["languages"]!.AsArray().Select(n => n!.GetValue<string>()));
+        // From the version made here, whatever else the video has; every ask of this file is the same request
+        Assert.Equal("cv_7", server.TranslationBody["sourceVersionId"]!.GetValue<string>());
+        var request = server.TranslationBody["requestId"]!.GetValue<string>();
+        Assert.True(Guid.TryParse(request, out _));
 
         time.Now = time.Now.AddMinutes(15);
         context = new RecordingContext();
@@ -437,11 +515,12 @@ public class TranslateStepTests
         context = new RecordingContext();
         Assert.Equal(StepResult.Done, await step.RunAsync(item, context, default));
         Assert.Equal(["en"], item.Transcript!.Translations);
-        Assert.Contains(context.Lines, l => l.Code == "translation_requested");
+        Assert.Equal(request, server.TranslationBody!["requestId"]!.GetValue<string>());
+        Assert.Equal(["en", "", "cv_en"], Assert.Single(context.Entries, l => l.Code == "translation_requested").Args);
     }
 
     [Fact]
-    public async Task An_english_transcript_is_translated_into_arabic_and_an_existing_draft_is_kept()
+    public async Task An_english_transcript_is_translated_into_arabic_and_a_server_without_versions_keeps_its_draft()
     {
         var (item, server, api, time) = Setup("en");
         server.Translations["ar"] = new Queue<string?>(["draft_exists"]);
@@ -493,6 +572,8 @@ public class TranslateStepTests
         context = new RecordingContext();
         Assert.Equal(StepResult.Done, await step.RunAsync(item, context, default));
         Assert.Equal(["en"], item.CaptionTranslations);
+        // The file's own captions: the server takes the ones viewers see
+        Assert.Null(server.TranslationBody!["sourceVersionId"]);
         Assert.Contains(context.Lines, l => l.Code == "translation_requested");
     }
 

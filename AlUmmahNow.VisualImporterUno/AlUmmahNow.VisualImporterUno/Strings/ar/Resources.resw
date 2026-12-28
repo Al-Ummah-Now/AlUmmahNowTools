@@ -2905,7 +2905,7 @@
     <value>أضيفت الترجمات ({0}) إلى المرئي الموجود</value>
   </data>
   <data name="ImportLog_sidecar_caption_added_beside" xml:space="preserve">
-    <value>أضيفت الترجمات ({0}) على أنها ترجمات صاحب القناة، وبقيت الترجمات الآلية متاحة</value>
+    <value>أضيفت الترجمات ({0})، وبقيت الترجمات الآلية</value>
   </data>
   <data name="ImportLog_sidecar_caption_pending" xml:space="preserve">
     <value>الترجمات ({0}) تختلف عن ترجمات صاحب القناة، ويختار صاحب القناة في الاستوديو أيهما يبقى</value>
@@ -2923,7 +2923,7 @@
     <value>أضيفت الترجمات إلى المرئي الموجود</value>
   </data>
   <data name="ImportLog_sidecar_caption_raw_added_beside" xml:space="preserve">
-    <value>أضيفت الترجمات على أنها ترجمات صاحب القناة، وبقيت الترجمات الآلية متاحة</value>
+    <value>أضيفت الترجمات، وبقيت الترجمات الآلية</value>
   </data>
   <data name="ImportLog_sidecar_caption_raw_pending" xml:space="preserve">
     <value>الترجمات تختلف عن ترجمات صاحب القناة، ويختار صاحب القناة في الاستوديو أيهما يبقى</value>
@@ -3376,7 +3376,7 @@
     <value>تفريغ الكلام والترجمة</value>
   </data>
   <data name="Import_TranscribeBody.Text" xml:space="preserve">
-    <value>لكل مرئي بلا ملفات ترجمة خاصة به، تكتب الأدوات ما يُقال فيه على هذا الجهاز، وترسله إلى الخادم مسودةً للترجمة يراجعها شخص. وتُرسل تلاوة القرآن مواضعَ آيات فقط، لا نصًا أبدًا.</value>
+    <value>لكل مرئي بلا ملفات ترجمة خاصة به، تكتب الأدوات ما يُقال فيه على هذا الجهاز، وترسله إلى الخادم نسخةً جديدة من الترجمة يراجعها شخص. وتُرسل تلاوة القرآن مواضعَ آيات فقط، لا نصًا أبدًا.</value>
   </data>
   <data name="Import_TranscribeHere.Content" xml:space="preserve">
     <value>فرّغ كلام المرئيات التي ليس لها ترجمة</value>
@@ -3448,7 +3448,7 @@
     <value>في انتظار فهرس القرآن من الخادم</value>
   </data>
   <data name="ImportPhase_WaitingDraft" xml:space="preserve">
-    <value>في انتظار أن يكتب الخادم مسودة التفريغ</value>
+    <value>في انتظار أن يكتب الخادم التفريغ</value>
   </data>
   <data name="ImportRow_TranscriptSent" xml:space="preserve">
     <value>أُرسل التفريغ باللغة {0}</value>
@@ -3514,7 +3514,10 @@
     <value>لا مواضع قرآنية</value>
   </data>
   <data name="ImportLog_transcript_sent" xml:space="preserve">
-    <value>التفريغ عند الخادم، ويصير مسودة الترجمة باللغة {0}.</value>
+    <value>التفريغ عند الخادم، ويصير ترجمةً باللغة {0} يراجعها شخص.</value>
+  </data>
+  <data name="ImportLog_transcript_sent_version" xml:space="preserve">
+    <value>التفريغ عند الخادم، وهو النسخة {1} من الترجمة باللغة {0}، يراجعها شخص:</value>
   </data>
   <data name="ImportLog_transcript_exists" xml:space="preserve">
     <value>لهذا المرئي مسودة ترجمة باللغة {0} من قبل، فأُبقيت.</value>
@@ -3526,7 +3529,10 @@
     <value>تعذّر تفريغ الكلام هنا، فيُستورد الملف بلا تفريغ. تعرضه صفحة الأخطاء.</value>
   </data>
   <data name="ImportLog_translation_requested" xml:space="preserve">
-    <value>طُلبت الترجمة إلى {0}، وتصير مسودة ترجمة يراجعها شخص.</value>
+    <value>طُلبت الترجمة إلى {0}، ويراجعها شخص حين تجهز.</value>
+  </data>
+  <data name="ImportLog_translation_requested_version" xml:space="preserve">
+    <value>طُلبت الترجمة إلى {0}، وهي النسخة {1}، يراجعها شخص حين تجهز:</value>
   </data>
   <data name="ImportLog_translation_exists" xml:space="preserve">
     <value>لهذا المرئي مسودة ترجمة باللغة {0} من قبل، فأُبقيت.</value>
@@ -3571,7 +3577,7 @@
     <value>اطلب من الخادم ترجمة النصوص إلى لغة الموقع الأخرى</value>
   </data>
   <data name="Import_TranslateNote.Text" xml:space="preserve">
-    <value>كل ترجمة آلية مسودةٌ يراجعها شخص وينشرها. والمرئي الذي له ملفات ترجمة خاصة به يُترجم منها، وتبقى كما هي.</value>
+    <value>كل ترجمة آلية نسخةٌ جديدة يراجعها شخص وينشرها. والمرئي الذي له ملفات ترجمة خاصة به يُترجم منها، وتبقى كما هي.</value>
   </data>
   <data name="Nav_SocialSources.Content" xml:space="preserve">
     <value>المصادر الاجتماعية</value>

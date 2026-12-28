@@ -29,6 +29,8 @@ const DIALOGS = [
 	['tags', importing('tags-long', { TOOLS_DEMO_IMPORT_ROW: '4' }), [SHORT, NARROW, NORMAL], [SHORT]],
 	['update-notes', asked('notes'), [SHORT, NARROW, NORMAL], [SHORT, NARROW, NORMAL]],
 	['log-history', importing('log-history'), [SHORT, NARROW, NORMAL], [SHORT]],
+	// The file whose log names the caption versions it made, each with its long ID
+	['log-captions', importing('log-history', { TOOLS_DEMO_IMPORT_FILTER: 'Finished', TOOLS_DEMO_IMPORT_ROW: '0' }), [SHORT, NARROW, NORMAL], [SHORT]],
 	['confirm', asked('reject-all', 'ApprovalWorkflow'), ['900x200', NARROW, NORMAL], ['900x200']],
 	['preset', asked('preset', 'ApprovalWorkflow'), ['900x360', NORMAL], ['900x360']],
 	['notice', asked('notice'), ['900x360', NORMAL], ['900x360']],

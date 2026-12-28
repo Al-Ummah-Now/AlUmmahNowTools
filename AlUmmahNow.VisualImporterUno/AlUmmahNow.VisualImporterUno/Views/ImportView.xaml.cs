@@ -393,17 +393,19 @@ public sealed partial class ImportView : Page
         }
         // Frames of the switch turned off (TOOLS_DEMO_ENCODE=off), with what it changed in the queue
         if (Environment.GetEnvironmentVariable("TOOLS_DEMO_ENCODE") == "off") ViewModel.ChooseEncode(false);
-        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") is "encode" or "parallel" or "row5" or "review")
+        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") is "encode" or "speech" or "log" or "parallel" or "row5" or "review")
         {
             FrameworkElement part = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") switch
             {
                 "parallel" => ParallelGrid,
-                "row5" => QueueCard,
+                "row5" or "log" => QueueCard,
                 "review" => ReviewCard,
+                "speech" => SpeechCard,
                 _ => EncodeCard,
             };
             // The fifth row, the one that is encoded, whatever the rows above it wrap to
-            var down = part == QueueCard ? 620 : part == ParallelGrid ? -120 : 0;
+            // (log: the first row, for its opened log)
+            var down = part == QueueCard ? (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") == "log" ? 260 : 620) : part == ParallelGrid ? -120 : 0;
             PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 PageScroll.ChangeView(null, Math.Max(0, part.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y - 8 + down), null, true));

@@ -2569,7 +2569,7 @@ Try again.</value>
     <value>Captions ({0}) added to the existing video</value>
   </data>
   <data name="ImportLog_sidecar_caption_added_beside" xml:space="preserve">
-    <value>Captions ({0}) added as the creator’s captions; the automatic ones stay available</value>
+    <value>Captions ({0}) added; the automatic ones stay</value>
   </data>
   <data name="ImportLog_sidecar_caption_pending" xml:space="preserve">
     <value>Captions ({0}) differ from the creator’s; the creator chooses in Studio which to keep</value>
@@ -2587,7 +2587,7 @@ Try again.</value>
     <value>Captions added to the existing video</value>
   </data>
   <data name="ImportLog_sidecar_caption_raw_added_beside" xml:space="preserve">
-    <value>Captions added as the creator’s captions; the automatic ones stay available</value>
+    <value>Captions added; the automatic ones stay</value>
   </data>
   <data name="ImportLog_sidecar_caption_raw_pending" xml:space="preserve">
     <value>Captions differ from the creator’s; the creator chooses in Studio which to keep</value>
@@ -2971,7 +2971,7 @@ Try again.</value>
     <value>Speech to text and translation</value>
   </data>
   <data name="Import_TranscribeBody.Text" xml:space="preserve">
-    <value>For each video without caption files of its own, Tools writes down what is said, on this computer, and sends it to the server as a caption draft for a person to check. Quran recitation is sent only as verse references, never as text.</value>
+    <value>For each video without caption files of its own, Tools writes down what is said, on this computer, and sends it to the server as a new version of the captions for a person to check. Quran recitation is sent only as verse references, never as text.</value>
   </data>
   <data name="Import_TranscribeHere.Content" xml:space="preserve">
     <value>Transcribe the videos that have no captions</value>
@@ -3043,7 +3043,7 @@ Try again.</value>
     <value>Waiting for the server’s Quran index</value>
   </data>
   <data name="ImportPhase_WaitingDraft" xml:space="preserve">
-    <value>Waiting for the server to draft the transcript</value>
+    <value>Waiting for the server to write the transcript</value>
   </data>
   <data name="ImportRow_TranscriptSent" xml:space="preserve">
     <value>Transcript sent, in {0}</value>
@@ -3088,7 +3088,10 @@ Try again.</value>
     <value>no Quran references</value>
   </data>
   <data name="ImportLog_transcript_sent" xml:space="preserve">
-    <value>The transcript is with the server. It becomes the {0} caption draft.</value>
+    <value>The transcript is with the server. It becomes {0} captions for a person to check.</value>
+  </data>
+  <data name="ImportLog_transcript_sent_version" xml:space="preserve">
+    <value>The transcript is with the server as version {1} of the {0} captions, for a person to check:</value>
   </data>
   <data name="ImportLog_transcript_exists" xml:space="preserve">
     <value>This video already has a {0} caption draft, so it was kept.</value>
@@ -3100,7 +3103,10 @@ Try again.</value>
     <value>Couldn’t transcribe here, so the file is imported without a transcript. The Errors page shows it.</value>
   </data>
   <data name="ImportLog_translation_requested" xml:space="preserve">
-    <value>Translation into {0} requested. It becomes a caption draft for a person to check.</value>
+    <value>Translation into {0} requested. It becomes captions for a person to check.</value>
+  </data>
+  <data name="ImportLog_translation_requested_version" xml:space="preserve">
+    <value>Translation into {0} requested. It becomes version {1}, for a person to check:</value>
   </data>
   <data name="ImportLog_translation_exists" xml:space="preserve">
     <value>This video already has a {0} caption draft, so it was kept.</value>
@@ -3145,7 +3151,7 @@ Try again.</value>
     <value>Ask the server to translate the captions into the site’s other language</value>
   </data>
   <data name="Import_TranslateNote.Text" xml:space="preserve">
-    <value>Each translation is a machine-made draft that a person checks and publishes. A video with its own caption files is translated from them, and they stay as they are.</value>
+    <value>Each translation is a new, machine-made version that a person checks and publishes. A video with its own caption files is translated from them, and they stay as they are.</value>
   </data>
   <data name="Nav_SocialSources.Content" xml:space="preserve">
     <value>Social sources</value>

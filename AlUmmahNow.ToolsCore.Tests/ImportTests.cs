@@ -1410,7 +1410,7 @@ public class UploadStepTests
     }
 
     [Theory]
-    [InlineData("""{"outcome":"added","machineTrackKept":true}""", "added_beside", "Captions (en) added as the creator's captions; the automatic ones stay available")]
+    [InlineData("""{"outcome":"added","machineTrackKept":true}""", "added_beside", "Captions (en) added; the automatic ones stay")]
     [InlineData("""{"outcome":"differs","pending":true}""", "pending", "Captions (en) differ from the creator's; the creator chooses in Studio which to keep")]
     [InlineData("""{"outcome":"differs","pending":false}""", "differs", "Existing captions (en) were kept; the local file differs")]
     public async Task Existing_caption_outcomes_say_what_happened_to_the_other_track(string result, string outcome, string text)
