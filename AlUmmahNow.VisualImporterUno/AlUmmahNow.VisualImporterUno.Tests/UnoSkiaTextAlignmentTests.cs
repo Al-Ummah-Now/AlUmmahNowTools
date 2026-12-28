@@ -3,6 +3,7 @@ using FluentAssertions;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Documents;
+using Microsoft.UI.Xaml.Media;
 using SkiaSharp;
 using Xunit;
 
@@ -11,8 +12,10 @@ namespace AlUmmahNow.VisualImporterUno.Tests;
 /// <summary>
 /// The desktop runtime's text alignment fix (UnoSkiaTextFix.targets, Tools #153): under RightToLeft, Uno lays text out
 /// with Left and Right swapped, so Left (Start) is the right edge as in WinUI. These tests build Uno's text layout
-/// (UnicodeText) through its patched constructor, with no UI running, and read the alignment it keeps.
+/// (UnicodeText) through its patched constructor, with no UI running, and read the alignment and the lines it keeps.
 /// </summary>
+[Collection(nameof(UnoSkiaTextAlignmentTests))]
+[CollectionDefinition(nameof(UnoSkiaTextAlignmentTests), DisableParallelization = true)]
 public sealed class UnoSkiaTextAlignmentTests
 {
     private static readonly Assembly Uno = typeof(TextBlock).Assembly;
@@ -27,13 +30,10 @@ public sealed class UnoSkiaTextAlignmentTests
     /// <summary>Empty text laid out 200 wide.</summary>
     private static object Empty(FlowDirection flow, TextAlignment given)
     {
-        var fontDetails = Uno.GetType("Microsoft.UI.Xaml.Documents.TextFormatting.FontDetails", throwOnError: true)!;
-        var font = fontDetails.GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static, [typeof(SKTypeface), typeof(float)])!
-            .Invoke(null, [SKTypeface.Default, 14f]);
         var constructor = Text.GetConstructors(Hidden).Single(c => c.GetParameters().Any(p => p.Name == "textAlignment"));
         object?[] args =
         [
-            new Windows.Foundation.Size(200, 100), Array.Empty<Inline>(), font, 0, 0f, LineStackingStrategy.MaxHeight,
+            new Windows.Foundation.Size(200, 100), Array.Empty<Inline>(), Font(14), 0, 0f, LineStackingStrategy.MaxHeight,
             flow, (TextAlignment?)given, TextWrapping.Wrap, null,
         ];
         return constructor.Invoke(args);
@@ -71,5 +71,67 @@ public sealed class UnoSkiaTextAlignmentTests
     public void Left_to_right_text_keeps_its_alignment(TextAlignment given)
     {
         LaidOut(FlowDirection.LeftToRight, given).Should().Be(given);
+    }
+
+    /// <summary>
+    /// A wrapped line ends in a space, which has no place of its own. Uno counted it: the text was wider than its place, and
+    /// an Arabic line was pushed out at the right, where it starts, so its first letter was cut.
+    /// </summary>
+    [Theory]
+    [InlineData(FlowDirection.RightToLeft, "سلسلة السيرة النبوية ودروس الفقه مع الشيخ أحمد الأزهري")]
+    [InlineData(FlowDirection.LeftToRight, "Weekly lessons on the jurisprudence of worship with the shaykh")]
+    public void A_wrapped_line_starts_at_its_edge_at_every_width(FlowDirection flow, string words)
+    {
+        using var app = new HeadlessText();
+        var pushed = 0;
+        for (var width = 80; width <= 260; width++)
+        {
+            var (needs, lines) = LayOut(flow, words, width);
+            needs.Should().BeLessThanOrEqualTo(width);
+            foreach (var (start, length) in lines)
+            {
+                if (flow == FlowDirection.RightToLeft) (start + length).Should().BeApproximately(width, 0.01f);
+                else start.Should().Be(0);
+                if (length > width) pushed++;
+            }
+        }
+        // The widths where the space has no room, which is what this is about
+        pushed.Should().BeGreaterThan(0);
+    }
+
+    private static (double Needs, List<(float Start, float Length)> Lines) LayOut(FlowDirection flow, string words, double width)
+    {
+        object?[] args =
+        [
+            new Windows.Foundation.Size(width, 1000), new Inline[] { new Run { Text = words, FontSize = 20, FlowDirection = flow, FontFamily = new FontFamily(OperatingSystem.IsLinux() ? "DejaVu Sans" : "Arial") } }, Font(20), 0, 0f, LineStackingStrategy.MaxHeight,
+            flow, (TextAlignment?)TextAlignment.Left, TextWrapping.Wrap, null,
+        ];
+        var laidOut = Text.GetConstructors(Hidden).Single(c => c.GetParameters().Any(p => p.Name == "textAlignment")).Invoke(args);
+        var lines = ((System.Collections.IEnumerable)Text.GetField("_lines", Hidden)!.GetValue(laidOut)!).Cast<object>()
+            .Select(line => ((float)Of(line, "xAlignmentOffset"), ((System.Collections.IEnumerable)Of(line, "runs")).Cast<object>().Sum(run => (float)Of(run, "width"))))
+            .ToList();
+        return (((Windows.Foundation.Size)args[^1]!).Width, lines);
+
+        static object Of(object part, string name) => part.GetType().GetProperty(name, Hidden | BindingFlags.Public)!.GetValue(part)!;
+    }
+
+    private static object Font(float size) => Uno.GetType("Microsoft.UI.Xaml.Documents.TextFormatting.FontDetails", throwOnError: true)!
+        .GetMethod("Create", BindingFlags.NonPublic | BindingFlags.Static, [typeof(SKTypeface), typeof(float)])!.Invoke(null, [SKTypeface.Default, size])!;
+
+    /// <summary>What an app gives Uno when it starts, for as long as a test lays out words: a UI thread, and the library that knows letters.</summary>
+    private sealed class HeadlessText : IDisposable
+    {
+        private static readonly FieldInfo UiThread = Type.GetType("Uno.UI.Dispatching.NativeDispatcher, Uno.UI.Dispatching", throwOnError: true)!
+            .GetField("HasThreadAccessOverride", BindingFlags.NonPublic | BindingFlags.Static)!;
+        private readonly object? _before = UiThread.GetValue(null);
+
+        public HeadlessText()
+        {
+            var here = Environment.CurrentManagedThreadId;
+            UiThread.SetValue(null, () => Environment.CurrentManagedThreadId == here);
+            Text.GetNestedType("ICU", BindingFlags.NonPublic)!.GetMethod("SetDataAssembly", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [typeof(App).Assembly]);
+        }
+
+        public void Dispose() => UiThread.SetValue(null, _before);
     }
 }

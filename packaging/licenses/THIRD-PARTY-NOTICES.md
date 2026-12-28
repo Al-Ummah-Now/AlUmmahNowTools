@@ -25,6 +25,11 @@ in this app's source, and makes two fixes:
   marks were drawn too far above or below their letters (`UnicodeText.Draw`).
 - **Right-to-left text alignment.** Uno placed text by its alignment alone, so text that runs right to left started at
   the left edge. Left and Right are now swapped for right-to-left text, as WinUI does (`UnicodeText`'s constructor).
+- **Caret of an empty box.** In an empty box whose text starts at the right, the caret was drawn at the left. It is drawn
+  where the text will start (`UnicodeText.GetCaretRectForIndex`).
+- **Wrapped lines.** Uno counted the space a wrapped line ends in, so the text was wider than its place and a
+  right-to-left line lost the edge of its first letter. The text now keeps to its place, and such a line starts at the
+  right edge (`UnicodeText`'s constructor and `LayoutLines`).
 
 Nothing else in the file changes. The build refuses a `Uno.UI.dll` it doesn't know, and the package in the NuGet
 cache is left as it is.

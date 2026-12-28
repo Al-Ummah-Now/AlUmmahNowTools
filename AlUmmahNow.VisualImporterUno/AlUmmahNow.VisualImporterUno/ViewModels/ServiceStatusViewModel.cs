@@ -31,6 +31,8 @@ public partial class ServiceStatusViewModel : ObservableObject, IDisposable
 {
     private const int ActivityLimit = 200;
 
+    public bool SpinnerMovesHere => BulkImportViewModel.SpinnersMove;
+
     private readonly FileScanSignalRClient _signalRClient;
     private readonly FileScanServiceManager _serviceManager;
     private readonly ILogger<ServiceStatusViewModel>? _logger;

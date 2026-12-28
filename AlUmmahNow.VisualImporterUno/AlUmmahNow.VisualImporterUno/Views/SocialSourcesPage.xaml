@@ -74,7 +74,7 @@
                                 <TextBlock x:Name="ChannelSummaryText" Text="{x:Bind ViewModel.ChannelSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left"
                                            Visibility="{x:Bind ViewModel.ChannelSummary, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                             </StackPanel>
-                            <HyperlinkButton Grid.Column="2" shell:Narrow.Under="1" Style="{StaticResource ToolsLinkButton}" Padding="8,4" VerticalAlignment="Center" Click="ShowAll_Click">
+                            <HyperlinkButton Grid.Column="2" shell:Narrow.Under="1" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Margin="-8,0,0,0" VerticalAlignment="Center" Click="ShowAll_Click">
                                 <TextBlock x:Uid="Social_ShowAllChannels" Text="Every channel" />
                             </HyperlinkButton>
                         </Grid>
@@ -261,16 +261,24 @@
                                                     <TextBlock x:Uid="Takeout_Body" Text="YouTube does not let us download videos, so each one comes from the owner’s Google Takeout export. Choose the export’s folder: the server matches each video to one waiting here, by its video id, else its title and length." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                                                     <shell:WrapRow Spacing="8">
                                                         <Button Style="{StaticResource ToolsSecondaryButton}" Tag="{x:Bind}" Click="ChooseTakeout_Click" IsEnabled="{x:Bind TakeoutIdle, Mode=OneWay}">
-                                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <Grid ColumnSpacing="8">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
                                                                 <FontIcon Glyph="&#xE8B7;" FontSize="14" />
-                                                                <TextBlock x:Uid="Takeout_Choose" Text="Choose Takeout folder" />
-                                                            </StackPanel>
+                                                                <TextBlock Grid.Column="1" x:Uid="Takeout_Choose" Text="Choose Takeout folder" TextWrapping="Wrap" />
+                                                            </Grid>
                                                         </Button>
                                                         <Button Style="{StaticResource ToolsPrimaryButton}" Tag="{x:Bind}" Click="UploadTakeout_Click" Visibility="{x:Bind CanUploadTakeout, Mode=OneWay}">
-                                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                            <Grid ColumnSpacing="8">
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="Auto" />
+                                                                    <ColumnDefinition Width="*" />
+                                                                </Grid.ColumnDefinitions>
                                                                 <FontIcon Glyph="&#xE898;" FontSize="14" />
-                                                                <TextBlock x:Uid="Takeout_Upload" Text="Upload matched files" />
-                                                            </StackPanel>
+                                                                <TextBlock Grid.Column="1" x:Uid="Takeout_Upload" Text="Upload matched files" TextWrapping="Wrap" />
+                                                            </Grid>
                                                         </Button>
                                                     </shell:WrapRow>
                                                     <TextBlock Text="{x:Bind UploadTakeoutHint, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasUploadTakeoutHint, Mode=OneWay}" />
@@ -294,7 +302,7 @@
                                                             <RowDefinition Height="Auto" />
                                                         </Grid.RowDefinitions>
                                                         <shell:LinesText Text="{x:Bind TakeoutJobStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" VerticalAlignment="Center" />
-                                                        <HyperlinkButton Grid.Column="1" shell:Narrow.Under="0" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="CancelTakeout_Click" Visibility="{x:Bind TakeoutJobActive, Mode=OneWay}">
+                                                        <HyperlinkButton Grid.Column="1" shell:Narrow.Under="0" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Margin="-8,0,0,0" Tag="{x:Bind}" Click="CancelTakeout_Click" Visibility="{x:Bind TakeoutJobActive, Mode=OneWay}">
                                                             <TextBlock x:Uid="Takeout_CancelJob" Text="Cancel matching" />
                                                         </HyperlinkButton>
                                                     </Grid>
@@ -453,7 +461,7 @@
                                 <shell:LinesText Text="{x:Bind ViewModel.FormError, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind ViewModel.HasFormError, Mode=OneWay}" />
                                 <Button x:Name="AddButton" Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.AddCommand}" Visibility="{x:Bind ViewModel.ShowAddressBox, Mode=OneWay}">
                                     <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <ProgressRing Width="16" Height="16" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsAdding, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay}" />
+                                        <ProgressRing Width="16" Height="16" Foreground="{ThemeResource FanousOnPrimaryBrush}" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsAdding, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay}" />
                                         <FontIcon Glyph="&#xE710;" FontSize="14" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
                                         <TextBlock x:Uid="Social_AddButton" Text="Add source" />
                                     </StackPanel>

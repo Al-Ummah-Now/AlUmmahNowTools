@@ -206,6 +206,19 @@ public static class ScreenshotRunner
         return best;
     }
 
+    /// <summary>A part by itself, on this ground.</summary>
+    internal static async Task SaveAsync(UIElement element, Windows.UI.Color ground, string path)
+    {
+        using var part = await RenderAsync(element);
+        using var surface = SKSurface.Create(new SKImageInfo(part.Width, part.Height, SKColorType.Bgra8888, SKAlphaType.Premul));
+        surface.Canvas.Clear(new SKColor(ground.R, ground.G, ground.B));
+        surface.Canvas.DrawImage(part, 0, 0);
+        using var image = surface.Snapshot();
+        using var data = image.Encode(SKEncodedImageFormat.Png, 100);
+        await using var file = File.Create(path);
+        data.SaveTo(file);
+    }
+
     private static async Task<SKImage> RenderAsync(UIElement element)
     {
         var bitmap = new RenderTargetBitmap();
