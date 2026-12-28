@@ -355,6 +355,19 @@ public class TagFieldTests
     // From this video
 
     [Fact]
+    public void LaterFindsGoAfterTheOnesThatAreShown()
+    {
+        var api = new FakeTags();
+        api.OfVideo.Enqueue(Of(true, ("fiqh", "title"), ("wudu", "title")));
+        api.OfVideo.Enqueue(Of(false, ("salah", "transcript"), ("Wudu", "transcript"), ("hajj", "translation")));
+        var pauses = new Pauses();
+        var field = Field(api, pauses, OnSite);
+        field.Show();
+        pauses.End(TagFieldViewModel.VideoPoll);
+        Assert.Equal(new[] { "fiqh", "wudu", "salah", "hajj" }, field.FromVideo.Select(s => s.Tag));
+    }
+
+    [Fact]
     public void TenTagsOfTheVideoAreShownAndTheNextFollow()
     {
         var api = new FakeTags();
