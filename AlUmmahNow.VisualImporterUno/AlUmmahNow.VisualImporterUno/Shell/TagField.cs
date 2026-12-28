@@ -214,8 +214,24 @@ internal sealed partial class TagField : StackPanel
         FrameworkElementAutomationPeer.FromElement(line)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
     /// <summary>Over its chip also when the keyboard brought it, wherever the pointer is.</summary>
-    private static void Tip(FrameworkElement over, string text) =>
-        ToolTipService.SetToolTip(over, new ToolTip { Content = new LinesText { Text = text, TextStyle = Style("ToolsMuted"), Foreground = Brush("FanousTextPrimaryBrush"), InPopup = true }, Placement = Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top, PlacementTarget = over });
+    private static void Tip(FrameworkElement over, string text)
+    {
+        var tip = new ToolTip
+        {
+            Content = new LinesText { Text = text, TextStyle = Style("ToolsMuted"), Foreground = Brush("FanousTextPrimaryBrush"), InPopup = true },
+            Placement = Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top,
+            PlacementTarget = over,
+            HorizontalOffset = 0,
+            VerticalOffset = 6,
+        };
+        // Uno places a tip at the last pointer position, also when the keyboard opened it.
+        // It reads PlacementRect as window coordinates, so the chip's own place is given at each opening.
+        tip.Opened += (_, _) =>
+        {
+            if (over.IsLoaded) tip.PlacementRect = over.TransformToVisual(null).TransformBounds(new Windows.Foundation.Rect(0, 0, over.ActualWidth, over.ActualHeight));
+        };
+        ToolTipService.SetToolTip(over, tip);
+    }
 
     private static Style Style(string key) => (Style)Application.Current.Resources[key];
 
