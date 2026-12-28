@@ -163,6 +163,10 @@ internal sealed partial class TagField : StackPanel
     private static void Say(FrameworkElement line) =>
         FrameworkElementAutomationPeer.FromElement(line)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
 
+    /// <summary>Over its chip also when the keyboard brought it, wherever the pointer is.</summary>
+    private static void Tip(FrameworkElement over, string text) =>
+        ToolTipService.SetToolTip(over, new ToolTip { Content = text, Placement = Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top, PlacementTarget = over });
+
     private static Style Style(string key) => (Style)Application.Current.Resources[key];
 
     private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
@@ -175,7 +179,7 @@ internal sealed partial class TagField : StackPanel
         chip.Children.Add(End(Close(Loc.Format("Tags_Remove", tag), () => After(() => _vm.Remove(tag))), 2));
         var border = Frame(chip, tag);
         border.Background = Brush("FanousSurfaceRaisedBrush");
-        ToolTipService.SetToolTip(border, Loc.RightToLeftLine(tag));
+        Tip(border, Loc.RightToLeftLine(tag));
         return border;
     }
 
@@ -199,7 +203,7 @@ internal sealed partial class TagField : StackPanel
             HorizontalContentAlignment = HorizontalAlignment.Stretch,
         };
         AutomationProperties.SetName(button, name);
-        ToolTipService.SetToolTip(button, tip);
+        Tip(button, tip);
         button.Click += (_, _) => After(add);
         var chip = new Grid();
         chip.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -261,7 +265,7 @@ internal sealed partial class TagField : StackPanel
             CornerRadius = new CornerRadius(15),
         };
         AutomationProperties.SetName(button, name);
-        ToolTipService.SetToolTip(button, name);
+        Tip(button, name);
         button.Click += (_, _) => click();
         return button;
     }
@@ -291,7 +295,7 @@ internal sealed partial class TagField : StackPanel
             Box.Children.Add(_chips);
         }
 
-        public StackPanel Box { get; } = new() { Spacing = 6 };
+        public StackPanel Box { get; } = new() { Spacing = 6, Margin = new Thickness(0, 4, 0, 0) };
 
         public void Draw(IReadOnlyList<string> keys, bool isFinding, Func<IEnumerable<UIElement>> chips)
         {
