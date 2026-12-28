@@ -7,9 +7,10 @@ using Xunit;
 namespace AlUmmahNow.VisualImporterUno.Tests;
 
 /// <summary>
-/// The desktop runtime's fix for marks (UnoSkiaTextFix.targets). A font says how far above its place a mark stands, and the
-/// canvas counts downwards, so the distance has to be taken away. Uno added it, and a shadda over a low letter flew above it.
-/// Scroll check takes the pictures of it; this looks at the Uno this app is built with.
+/// Two of the desktop runtime's fixes (UnoSkiaTextFix.targets), read from the Uno this app is built with; Scroll check
+/// takes the pictures of them. A font says how far above its place a mark stands, and the canvas counts downwards, so the
+/// distance has to be taken away: Uno added it, and a shadda over a low letter flew above it. And a text box has to scroll
+/// to its caret at once: over a second, a box that grew meanwhile stayed scrolled past its text.
 /// </summary>
 public sealed class UnoSkiaTextMarksTests
 {
@@ -30,9 +31,25 @@ public sealed class UnoSkiaTextMarksTests
         il[onto].Should().Be((byte)OpCodes.Sub.Value);
     }
 
-    private static string? Calls(MethodInfo from, byte[] il, int at)
+    [Fact]
+    public void A_text_box_scrolls_to_its_caret_at_once()
     {
-        try { return from.Module.ResolveMethod(BitConverter.ToInt32(il, at + 1))?.Name; }
+        var scroll = typeof(TextBox).GetMethod("UpdateScrolling", BindingFlags.NonPublic | BindingFlags.Instance, [typeof(bool)])!;
+        var il = scroll.GetMethodBody()!.GetILAsByteArray()!;
+
+        var changes = Enumerable.Range(1, il.Length - 6)
+            .Where(at => (il[at] == OpCodes.Call.Value || il[at] == OpCodes.Callvirt.Value) && Called(scroll, il, at)?.Name == "ChangeView")
+            .ToList();
+        changes.Should().ContainSingle();
+        Called(scroll, il, changes[0])!.GetParameters().Last().Name.Should().Be("disableAnimation");
+        il[changes[0] - 1].Should().Be((byte)OpCodes.Ldc_I4_1.Value);
+    }
+
+    private static string? Calls(MethodInfo from, byte[] il, int at) => Called(from, il, at)?.Name;
+
+    private static MethodBase? Called(MethodInfo from, byte[] il, int at)
+    {
+        try { return from.Module.ResolveMethod(BitConverter.ToInt32(il, at + 1)); }
         catch (Exception e) when (e is ArgumentException or BadImageFormatException or TypeLoadException or FileNotFoundException) { return null; }
     }
 }

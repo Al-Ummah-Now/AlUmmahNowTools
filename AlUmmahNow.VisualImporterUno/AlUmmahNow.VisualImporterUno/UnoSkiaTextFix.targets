@@ -1,5 +1,5 @@
 <Project>
-  <!-- Four fixes to the desktop runtime copy, leaving the NuGet cache and the native WinUI target alone.
+  <!-- Five fixes to the desktop runtime copy, leaving the NuGet cache and the native WinUI target alone.
        1. Uno 6.5.237 passes HarfBuzz's y-up offsets directly to Skia's y-down canvas, so a mark that belongs lower, over a
           low letter, flew above it instead: far with Segoe UI (Windows), a little with Geeza Pro (macOS).
           Upstream source: unoplatform/uno@6.5.237, src/Uno.UI/UI/Xaml/Documents/UnicodeText.skia.cs (Draw); unoplatform/uno#25289.
@@ -16,7 +16,11 @@
        4. A wrapped line ends in a space nobody sees, and Uno counts it: the text was wider than its place by it. Uno then
           drops the line's alignment and clips the text at the right, where an Arabic line starts, so its first letter was cut.
           A wrapped text is now as wide as its place at most, and a right-to-left line that is wider starts at the right edge.
-          Upstream source: UnicodeText.skia.cs (the constructor's desiredWidth, and alignmentOffset in LayoutLines). -->
+          Upstream source: UnicodeText.skia.cs (the constructor's desiredWidth, and alignmentOffset in LayoutLines).
+       5. A box scrolled to its caret over a second. A box that grew in that second (a page opening in a narrow window) kept
+          the scrolling it no longer needed, since Uno trims by where the scrolling has got to: «الشيخ أحمد الأزهري» showed
+          only its last letters. The box now scrolls at once, as WinUI's does, and growing brings the text back.
+          Upstream source: src/Uno.UI/UI/Xaml/Controls/TextBox/TextBox.skia.cs (UpdateScrolling). -->
   <UsingTask TaskName="FixUnoSkiaTextOffsets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
     <ParameterGroup>
       <SourcePath ParameterType="System.String" Required="true" />
@@ -205,6 +209,19 @@
                 l.InsertAfter(before, instruction);
                 before = instruction;
             }
+
+            // 5. sv.ChangeView(x, y, null) becomes sv.ChangeView(x, y, null, disableAnimation: true).
+            var scrollViewer = module.GetType("Microsoft.UI.Xaml.Controls.ScrollViewer");
+            var atOnce = scrollViewer.Methods.SingleOrDefault(method => method.Name == "ChangeView" && method.Parameters.Count == 4 && method.Parameters[3].Name == "disableAnimation");
+            var scrolls = module.GetType("Microsoft.UI.Xaml.Controls.TextBox").Methods.Single(method => method.Name == "UpdateScrolling" && method.Parameters.Count == 1);
+            var changes = scrolls.Body.Instructions.Where(instruction => instruction.Operand is MethodReference called && called.Name == "ChangeView").ToArray();
+            if (atOnce == null || changes.Length != 1 || ((MethodReference)changes[0].Operand).Parameters.Count != 3)
+            {
+                Log.LogError("Could not identify how an Uno Skia text box scrolls to its caret.");
+                return false;
+            }
+            scrolls.Body.GetILProcessor().InsertBefore(changes[0], Instruction.Create(OpCodes.Ldc_I4_1));
+            changes[0].Operand = atOnce;
 
             Directory.CreateDirectory(Path.GetDirectoryName(PatchedPath));
             using var output = new MemoryStream();

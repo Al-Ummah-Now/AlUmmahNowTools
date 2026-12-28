@@ -223,7 +223,7 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <StackPanel Spacing="2">
-                                        <TextBlock Text="{x:Bind FileName}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                                        <shell:LinesText Text="{x:Bind FileName}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                         <TextBlock Text="{x:Bind ChannelName}" Style="{StaticResource ToolsMuted}" />
                                         <TextBlock Text="{x:Bind TimeText}" Style="{StaticResource ToolsMuted}" />
                                     </StackPanel>
