@@ -2847,6 +2847,9 @@ Try again.</value>
   <data name="ImportEncodeError_colour_tags" xml:space="preserve">
     <value>the encoder wrote the wrong colors</value>
   </data>
+  <data name="ImportEncodeError_source_damaged" xml:space="preserve">
+    <value>the file’s video is damaged</value>
+  </data>
   <data name="ImportEncodeError_too_short" xml:space="preserve">
     <value>the encoded video is shorter than the file</value>
   </data>
@@ -2888,6 +2891,9 @@ Try again.</value>
   </data>
   <data name="ImportLog_encode_plan" xml:space="preserve">
     <value>Encoding here at {0}, with {1}</value>
+  </data>
+  <data name="ImportLog_decode_again" xml:space="preserve">
+    <value>Part of this video is damaged. The encoding tool stopped there, so it’s encoding again without the damaged part</value>
   </data>
   <data name="ImportLog_encode_hdr" xml:space="preserve">
     <value>HDR video, converted to standard colors:</value>

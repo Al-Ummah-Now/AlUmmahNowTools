@@ -63,13 +63,41 @@ public sealed class LocalEncodeException : Exception
 {
     public LocalEncodeException(string code, string message, Exception? inner = null) : base(message, inner) => Code = code;
 
-    /// <summary>source_read (the file stopped being readable), ffmpeg_missing, probe_failed, no_video (sound alone), no_media (neither), no_dimensions (a video whose size could not be told), no_audio, disk_space, ffmpeg_failed, too_short (the encoded video), copy_differs, took_too_long, package_failed, too_large, settings_invalid, colour_unsupported (no conversion shows it right), hdr_settings (the server's HDR tables are others) or colour_tags (the encoder wrote other colours)</summary>
+    /// <summary>source_read (the file stopped being readable), ffmpeg_missing, probe_failed, no_video (sound alone), no_media (neither), no_dimensions (a video whose size could not be told), no_audio, disk_space, ffmpeg_failed, too_short (the encoded video), copy_differs, took_too_long, package_failed, too_large, settings_invalid, colour_unsupported (no conversion shows it right), hdr_settings (the server's HDR tables are others), colour_tags (the encoder wrote other colours) or source_damaged (its video cannot be decoded)</summary>
     public string Code { get; }
 
     /// <summary>What ffmpeg or ffprobe ended with</summary>
     public int? ExitCode { get; init; }
     internal bool TimedOut { get; init; }
+
+    /// <summary>ffmpeg's decoder stopped at a damaged picture, where it should have gone on (<see cref="SourceDecoding"/>)</summary>
+    internal bool DecoderStopped { get; init; }
+
+    /// <summary>This ffmpeg has no such option, or no such decoder</summary>
+    internal bool NotOffered { get; init; }
+
+    /// <summary>For the error report: which ffmpeg, what it decoded and encoded with what, its last words. No names, no paths</summary>
+    internal IReadOnlyDictionary<string, string> Details { get; init; } = new Dictionary<string, string>();
 }
+
+/// <summary>
+/// How a source's video is decoded, always in software. A VP9 packet may hold several frames; when one of them is damaged,
+/// ffmpeg 6.1 to 7.1 sends the next packet too early and ends the whole encode with "Internal bug, should not have happened"
+/// (-558323010; FFmpeg ticket 11553, fixed in 8.0).
+/// </summary>
+public enum SourceDecoding
+{
+    /// <summary>As ffmpeg does by itself</summary>
+    Default,
+    /// <summary>Each frame in a packet of its own, so that a damaged one is left out as in later versions (an option of ffmpeg 7.0 and later)</summary>
+    SplitFrames,
+    /// <summary>With libvpx, which takes such a packet whole</summary>
+    Libvpx,
+}
+
+/// <summary>What ffprobe says of a video track.</summary>
+/// <param name="Index">Its number among all the file's tracks</param>
+public sealed record VideoTrack(int Index, string Codec, string Profile, string PixelFormat);
 
 /// <summary>A source as ffprobe sees it.</summary>
 /// <param name="DurationSeconds">How long the container says it is</param>
@@ -79,6 +107,12 @@ public sealed record SourceInfo(int Width, int Height, int Rotation, double Fps,
 {
     /// <summary>The picture's colours; null when nothing was read of them.</summary>
     public SourceColour? Colour { get; init; }
+
+    /// <summary>The picture's track; null when nothing was read of it.</summary>
+    public VideoTrack? Video { get; init; }
+
+    /// <summary>How its video is to be decoded.</summary>
+    public SourceDecoding Decoding { get; init; }
 
     /// <summary>How long what is encoded of it is: a container is as long as its longest track, which may be a subtitle.</summary>
     public double Seconds
@@ -654,8 +688,14 @@ public sealed class FfmpegMediaTools : IMediaTools
             sound is not null,
             duration,
             Length(video),
-            sound is null ? 0 : Length(sound)) { Colour = SourceColour.Of(video) };
+            sound is null ? 0 : Length(sound))
+        {
+            Colour = SourceColour.Of(video),
+            Video = Text(video["codec_name"]) is { Length: > 0 } codec ? new VideoTrack((int)Number(video["index"]), codec, Text(video["profile"]), Text(video["pix_fmt"])) : null,
+        };
     }
+
+    private static string Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : "";
 
     /// <summary>A stream's own length; Matroska keeps where it ends in a tag ("00:00:10.023000000").</summary>
     private static double Length(JsonNode stream)
@@ -1104,7 +1144,97 @@ public sealed class FfmpegMediaTools : IMediaTools
         if (StoppedLine(source, error, network) is { } line && (code != 0 || !await IsWholeAsync(info, rungs, outputs, ct).ConfigureAwait(false))) throw Stopped(line, source, code);
         // A GPU that has no session free now (NVENC's limit): another encoder here, and this one again in a while
         var busy = code != 0 && H264Encoders.IsHardware(encoder) && H264Encoders.IsRefusedSession(error);
-        if (code != 0) throw new LocalEncodeException(busy ? "gpu_busy" : "ffmpeg_failed", $"ffmpeg stopped ({encoder}, {code.ToString(CultureInfo.InvariantCulture)}): " + Why(error, source)) { ExitCode = code };
+        if (code == 0) return;
+        var details = await DetailsAsync(ffmpeg, source, info, encoder, error).ConfigureAwait(false);
+        // By its own measure: more of the pictures failed than not
+        if (Lines(error).LastOrDefault(l => l.Contains("Decode error rate", StringComparison.Ordinal) && IsError(l)) is { } most)
+        {
+            throw Damaged(Shown(most, source), code, details);
+        }
+        throw new LocalEncodeException(busy ? "gpu_busy" : "ffmpeg_failed", $"ffmpeg stopped ({encoder}, {code.ToString(CultureInfo.InvariantCulture)}): " + Why(error, source))
+        {
+            ExitCode = code,
+            DecoderStopped = DecoderBug.IsMatch(error),
+            NotOffered = info.Decoding != SourceDecoding.Default && NoSuchDecoding.IsMatch(error),
+            Details = details,
+        };
+    }
+
+    internal static LocalEncodeException Damaged(string why, int? code, IReadOnlyDictionary<string, string> details, Exception? inner = null) =>
+        new("source_damaged", "The file's video is damaged and could not be decoded here: " + why, inner) { ExitCode = code, Details = details };
+
+    /// <summary>ffmpeg's decoder thread ending with AVERROR_BUG. The exit code is no sign of it: outside Windows it is cut to a byte.</summary>
+    private static readonly Regex DecoderBug = new(@"A decoder returned an unexpected error code|\[dec:[^\]\n]*\][^\n]*-558323010", RegexOptions.CultureInvariant);
+
+    private static readonly Regex NoSuchDecoding = new("(cannot be applied to input|Unknown decoder)", RegexOptions.CultureInvariant);
+
+    private static readonly Regex Address = new(" @ (0x)?[0-9a-fA-F]+", RegexOptions.CultureInvariant);
+
+    /// <summary>What every failure ends with, whatever it was.</summary>
+    private static readonly Regex Closing = new("(Task finished with error code|Terminating thread with return code|Conversion failed)", RegexOptions.CultureInvariant);
+
+    /// <summary>The Errors page keeps this much of a value, and 12 values</summary>
+    private const int DetailLength = 200;
+    private const int LogDetails = 3;
+
+    private static async Task<IReadOnlyDictionary<string, string>> DetailsAsync(string ffmpeg, string source, SourceInfo info, string encoder, string error)
+    {
+        var details = new Dictionary<string, string>();
+        void Add(string key, string value)
+        {
+            if (value.Length > 0) details[key] = value.Length > DetailLength ? value[..DetailLength] : value;
+        }
+        Add("ffmpeg", await VersionAsync(ffmpeg).ConfigureAwait(false));
+        var size = string.Create(CultureInfo.InvariantCulture, $"{info.Width}x{info.Height}");
+        Add("source", string.Join(", ", new[] { info.Video?.Codec, info.Video?.Profile, info.Video?.PixelFormat, size }.Where(s => !string.IsNullOrEmpty(s))));
+        // No hardware decoding is ever asked for (Arguments)
+        Add("decoder", info.Decoding switch
+        {
+            SourceDecoding.SplitFrames => $"{info.Video?.Codec}, frames split",
+            SourceDecoding.Libvpx => "libvpx-vp9",
+            _ => info.Video?.Codec is { Length: > 0 } codec ? codec : "default",
+        } + "; hardware decoding off");
+        Add("encoder", encoder);
+        var log = LogTail(error, source);
+        for (var i = 0; i < log.Count; i++) Add("log" + (i + 1).ToString(CultureInfo.InvariantCulture), log[i]);
+        return details;
+    }
+
+    /// <summary>ffmpeg's last lines, each once, in as many values as the report has room for: without addresses, names and paths.</summary>
+    private static IReadOnlyList<string> LogTail(string error, string source)
+    {
+        var name = Path.GetFileName(source);
+        var lines = Lines(error).Where(l => !Closing.IsMatch(l))
+            .Select(l => Address.Replace(Level.Replace(l, "", 1), "").Replace(source, "file", StringComparison.Ordinal).Replace(name, "file", StringComparison.Ordinal))
+            .Reverse().Distinct().Take(20)
+            .Select(l => LocalPaths.Clean(l, "…"));
+        // From the last one back, whole lines while they fit
+        var parts = new List<string>();
+        foreach (var line in lines)
+        {
+            var shown = line.Length > DetailLength ? line[..DetailLength] : line;
+            if (parts.Count > 0 && shown.Length + 3 + parts[^1].Length <= DetailLength) parts[^1] = shown + " | " + parts[^1];
+            else if (parts.Count < LogDetails) parts.Add(shown);
+            else break;
+        }
+        parts.Reverse();
+        return parts;
+    }
+
+    private static async Task<string> VersionAsync(string ffmpeg)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        try
+        {
+            var (_, output, _) = await RunAsync(ffmpeg, new[] { "-version" }, null, limit.Token).ConfigureAwait(false);
+            var said = Regex.Match(output, @"^ffmpeg version (\S+)", RegexOptions.CultureInvariant);
+            return said.Success ? said.Groups[1].Value : "";
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or LocalEncodeException)
+        {
+            // The report goes without it
+            return "";
+        }
     }
 
     /// <summary>Nothing is missing of any rung.</summary>
@@ -1145,6 +1275,11 @@ public sealed class FfmpegMediaTools : IMediaTools
         // Its warnings and errors, each with its level: the encoders' closing figures are no reason for anything
         var args = new List<string> { "-hide_banner", "-loglevel", "level+warning", "-nostdin", "-y" };
         if (encoder == "h264_vaapi") args.AddRange(new[] { "-vaapi_device", vaapiDevice ?? H264Encoders.VaapiDevice });
+        if (info is { Decoding: not SourceDecoding.Default, Video: { } track })
+        {
+            var stream = track.Index.ToString(CultureInfo.InvariantCulture);
+            args.AddRange(info.Decoding == SourceDecoding.SplitFrames ? new[] { "-bsf:" + stream, "vp9_superframe_split" } : new[] { "-c:" + stream, "libvpx-vp9" });
+        }
         args.AddRange(new[] { "-i", source, "-filter_complex", string.Join(";", new[] { split }.Concat(scales)) });
         var fps = EncodeLadder.CappedFps(info, settings);
         var outFps = fps ?? (info.Fps > 0 ? info.Fps : 30);
@@ -1705,6 +1840,21 @@ public sealed class EncodeStep : IImportStep
         }
     }
 
+    /// <summary>What the report of an encode that failed here says beside its message (the Errors page keeps 12 values).</summary>
+    public static Dictionary<string, object?> FailureExtra(Exception error, QueueItem item)
+    {
+        var extra = new Dictionary<string, object?>
+        {
+            ["step"] = nameof(ImportStepKind.Encode),
+            ["code"] = (error as LocalEncodeException)?.Code ?? "disk",
+            ["itemId"] = item.ServerItemId,
+            ["videoId"] = item.VideoId,
+            ["fileSize"] = item.Video.Size,
+        };
+        foreach (var (key, value) in (error as LocalEncodeException)?.Details ?? new Dictionary<string, string>()) extra[key] = value;
+        return extra;
+    }
+
     /// <summary>How the file's video is encoded; null when the channel has the file by now. A video gone since it was opened is opened again, once.</summary>
     private async Task<DeliveryState?> DeliveryAsync(QueueItem item, IStepContext context, CancellationToken ct)
     {
@@ -1825,11 +1975,39 @@ public sealed class EncodeStep : IImportStep
             if (SdrPlan.For(info.Colour) is { IsHdr: true } hdr) HdrCubes.For(hdr, settings.Ladder);
             return new Plan(info, rungs, rungs.Select(r => Path.Combine(directory, r.Name + ".mp4")).ToList(), encoder);
         }
+        // ffmpeg's decoder stopped at a damaged picture, and the file was decoded in another way
+        LocalEncodeException? again = null;
+        // 90% for the encode, 10% for packaging
+        Task Decode(string path, Plan made, SourceDecoding decoding) =>
+            _media.EncodeAsync(path, made.Info with { Decoding = decoding }, made.Rungs, made.Outputs, made.Encoder, settings.Ladder, new DirectProgress(p => context.Progress(p * 0.9)), time);
         async Task<bool> EncodeAsync(string path, Plan made)
         {
-            // 90% for the encode, 10% for packaging
-            await _media.EncodeAsync(path, made.Info, made.Rungs, made.Outputs, made.Encoder, settings.Ladder, new DirectProgress(p => context.Progress(p * 0.9)), time).ConfigureAwait(false);
-            return true;
+            try
+            {
+                await Decode(path, made, SourceDecoding.Default).ConfigureAwait(false);
+                return true;
+            }
+            catch (LocalEncodeException stopped) when (stopped.DecoderStopped && made.Info.Video?.Codec == "vp9")
+            {
+                again = stopped;
+            }
+            context.Log(LogLevel.Warning, "decode_again", "Part of this video is damaged, and ffmpeg stopped there. Decoding it another way, without the damaged part");
+            try
+            {
+                try
+                {
+                    await Decode(path, made, SourceDecoding.SplitFrames).ConfigureAwait(false);
+                }
+                catch (LocalEncodeException older) when (older.NotOffered)
+                {
+                    await Decode(path, made, SourceDecoding.Libvpx).ConfigureAwait(false);
+                }
+                return true;
+            }
+            catch (LocalEncodeException failed) when (failed.DecoderStopped || failed.NotOffered)
+            {
+                throw FfmpegMediaTools.Damaged(failed.Message, failed.ExitCode, failed.Details, failed);
+            }
         }
         void Start(Plan made)
         {
@@ -1881,10 +2059,15 @@ public sealed class EncodeStep : IImportStep
                 }
                 catch (LocalEncodeException unreadable)
                 {
+                    // Of a source whose damaged part was left out, nothing was left
+                    if (again is not null) throw FfmpegMediaTools.Damaged(unreadable.Message, again.ExitCode, again.Details, again);
                     // That is what was made, not the file
                     throw new LocalEncodeException("ffmpeg_failed", "The encoded video cannot be read: " + unreadable.Message, unreadable) { ExitCode = unreadable.ExitCode };
                 }
-                if (plan.Info.Missing(made, plan.Rungs[i].Audio > 0) is { } missing) throw new LocalEncodeException("too_short", missing);
+                if (plan.Info.Missing(made, plan.Rungs[i].Audio > 0) is { } missing)
+                {
+                    throw again is null ? new LocalEncodeException("too_short", missing) : FfmpegMediaTools.Damaged(missing, again.ExitCode, again.Details, again);
+                }
                 if (made.Colour is { } colours && SdrPlan.For(plan.Info.Colour).Wrong(colours) is { } wrong) throw new LocalEncodeException("colour_tags", wrong);
             }
             return (plan.Rungs, plan.Outputs);

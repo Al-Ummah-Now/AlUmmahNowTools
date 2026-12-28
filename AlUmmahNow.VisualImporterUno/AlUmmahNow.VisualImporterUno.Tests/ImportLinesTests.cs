@@ -474,6 +474,8 @@ public sealed class ImportLinesTests
             BulkImportViewModel.LogText(L("done", "ExistingCaption:ar")).Should().Be("Finished captions (Arabic)");
             BulkImportViewModel.LogText(L("failed", "ExistingCaption:en", "1", "server", "ERR-83WB-2TDV", "The caption file could not be read (422 invalid_caption)"))
                 .Should().StartWith("Stopped captions (English) after 1 attempt\nThe server refused the request.\nThe caption file could not be read (422 invalid_caption)\nReference ERR-83WB-2TDV");
+            BulkImportViewModel.LogText(L("decode_again")).Should().Be("Part of this video is damaged. The encoding tool stopped there, so it’s encoding again without the damaged part");
+            BulkImportViewModel.LogText(L("encode_failed", "source_damaged", "x")).Should().Contain("the file’s video is damaged");
             BulkImportViewModel.LogText(L("sidecar_sending_thumbnail", "131072")).Should().Be("Sending thumbnail (128 KiB)");
             BulkImportViewModel.LogText(L("sidecar_sending_thumbnail", "6000000")).Should().Be("Sending thumbnail (5.7 MiB)");
             BulkImportViewModel.LogText(L("sidecar_sending_caption", "en", "43008")).Should().Be("Sending captions (English, 42 KiB)");
@@ -515,6 +517,7 @@ public sealed class ImportLinesTests
                 BulkImportViewModel.LogText(L("sidecar_caption_outcome", "ar", "pending")),
                 BulkImportViewModel.ErrorText("invalid_caption", null),
                 BulkImportViewModel.ErrorText("thumbnail_unreadable", null),
+                BulkImportViewModel.LogText(L("decode_again")),
             };
             foreach (var text in arabicLines)
             {

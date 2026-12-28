@@ -38,6 +38,7 @@ Check each download against `SHA256SUMS.txt`. Signed builds follow once the proj
 
 Encoding on the computer and speech to text need `ffmpeg` and `ffprobe` (Windows: `winget install Gyan.FFmpeg.Essentials`;
 macOS: `brew install ffmpeg`; Linux: `sudo apt install ffmpeg`). Without them the server encodes and transcription is off.
+ffmpeg 8.0 or later is best: 6.1 to 7.1 stop at a damaged picture in a VP9 file, and the app then has to decode it a second time.
 The speech model downloads once, on first use. Third-party licences: `AlUmmahNow-Tools-<version>-licenses.zip`, also in each
 package's `licenses` folder.
 
