@@ -841,10 +841,12 @@ public sealed partial class ImportView : Page
         dialog.Resources["ContentDialogMaxWidth"] = 660.0;
         if (Loc.IsArabic && ShellState.TextFontFor("ar") is { } font) dialog.FontFamily = font;
         DialogLook.Apply(dialog);
+        // Not before the dialog is open: it would put the keyboard on the first chip, whose tooltip then opens by itself
+        var isOpen = false;
         void Show()
         {
             loading.Visibility = editor is { IsBusy: true, IsReady: false } ? Visibility.Visible : Visibility.Collapsed;
-            field.Visibility = editor.IsReady ? Visibility.Visible : Visibility.Collapsed;
+            field.Visibility = isOpen && editor.IsReady ? Visibility.Visible : Visibility.Collapsed;
             error.Text = editor.Error;
             error.Visibility = editor.Error.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             again.Visibility = editor.CanLoadAgain ? Visibility.Visible : Visibility.Collapsed;
@@ -869,6 +871,8 @@ public sealed partial class ImportView : Page
         };
         dialog.Opened += async (_, _) =>
         {
+            isOpen = true;
+            Show();
             await editor.LoadAsync();
             if (!editor.IsReady) return;
             if (!ImportWorkspace.Current.IsDemo) field.FocusBox();
