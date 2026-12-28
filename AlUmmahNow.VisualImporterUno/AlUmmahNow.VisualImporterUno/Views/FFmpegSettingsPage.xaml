@@ -18,12 +18,16 @@
             <!-- State -->
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="12">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <FontIcon Glyph="&#xE9F5;" FontSize="18" />
-                        <TextBlock Text="{x:Bind ViewModel.StatusTitle, Mode=OneWay}" Style="{StaticResource ToolsCardTitle}" FontSize="18" />
-                    </StackPanel>
+                    <Grid ColumnSpacing="10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <FontIcon Glyph="&#xE9F5;" FontSize="18" VerticalAlignment="Top" Margin="0,3,0,0" />
+                        <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.StatusTitle, Mode=OneWay}" Style="{StaticResource ToolsCardTitle}" FontSize="18" TextWrapping="Wrap" />
+                    </Grid>
                     <shell:LinesText Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" />
-                    <StackPanel Orientation="Horizontal" Spacing="12">
+                    <shell:WrapRow Spacing="12">
                         <!-- Once the programs work, finding them again isn't the next step; checking is still offered -->
                         <Button Style="{StaticResource ToolsPrimaryButton}" Click="AutoDetectButton_Click"
                                 Visibility="{x:Bind ViewModel.IsInstalled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}"
@@ -40,7 +44,7 @@
                                 <TextBlock x:Uid="Video_Verify" Text="Check again" />
                             </StackPanel>
                         </Button>
-                    </StackPanel>
+                    </shell:WrapRow>
                 </StackPanel>
             </Border>
 

@@ -178,10 +178,14 @@
                         </StackPanel>
                     </Grid>
 
-                    <StackPanel Orientation="Horizontal" Spacing="10" Visibility="{x:Bind ViewModel.HasProblems, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <Grid ColumnSpacing="10" Visibility="{x:Bind ViewModel.HasProblems, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
                         <FontIcon Glyph="&#xE73E;" FontSize="16" Foreground="{ThemeResource FanousSuccessTextBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                        <TextBlock x:Uid="Dashboard_NoProblems" Text="No problems. If a scan or an import goes wrong, it shows here with a way to try again." Style="{StaticResource ToolsBody}" />
-                    </StackPanel>
+                        <TextBlock x:Uid="Dashboard_NoProblems" Grid.Column="1" Text="No problems. If a scan or an import goes wrong, it shows here with a way to try again." Style="{StaticResource ToolsBody}" TextWrapping="Wrap" />
+                    </Grid>
 
                     <ItemsControl ItemsSource="{x:Bind ViewModel.Problems}">
                         <ItemsControl.ItemTemplate>

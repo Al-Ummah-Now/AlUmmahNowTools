@@ -10,8 +10,8 @@ internal static class DemoDialogs
 
     /// <summary>Notes longer than the dialog shows at once.</summary>
     public static AlUmmahNow.ToolsCore.Updates.UpdateView LongNotes => new(AlUmmahNow.ToolsCore.Updates.UpdateStage.Ready, "2026.11.23",
-        string.Join('\n', Enumerable.Repeat("Imports resume faster after a restart, and a file that was being sent goes on from where it stopped.\nThe folder list shows each file's size.", 8)),
-        string.Join('\n', Enumerable.Repeat("تُستأنف عمليات الاستيراد أسرع بعد إعادة التشغيل، ويُكمل الملف الذي كان يُرفع من حيث توقف.\nتعرض قائمة المجلدات حجم كل ملف.", 8)));
+        string.Join('\n', Enumerable.Repeat("Imports resume faster after a restart, and a file that was being sent goes on from where it stopped.\nThe folder list shows each file's size.", 14)),
+        string.Join('\n', Enumerable.Repeat("تُستأنف عمليات الاستيراد أسرع بعد إعادة التشغيل، ويُكمل الملف الذي كان يُرفع من حيث توقف.\nتعرض قائمة المجلدات حجم كل ملف.", 14)));
 
     public static string NoticeTitle => Loc.IsArabic ? "تعذّر حفظ التقرير" : "The report was not saved";
 
