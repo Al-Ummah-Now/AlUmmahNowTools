@@ -85,7 +85,7 @@ internal static class DemoScroll
 
     /// <summary>
     /// The texts wider than their place. Uno gives an element that needs more than its slot all it needs, and clips it to the
-    /// slot: the text itself, or something it lies in, is then wider than its slot.
+    /// slot: the text itself, or something it lies in, is then wider than its slot. In a dialog that fails; on a page it is noted.
     /// </summary>
     private static IEnumerable<string> CutTexts(DependencyObject? place)
     {
@@ -101,7 +101,9 @@ internal static class DemoScroll
                 var needs = element.RenderSize.Width;
                 var slot = LayoutInformation.GetLayoutSlot(element).Width;
                 var has = Math.Min(slot - element.Margin.Left - element.Margin.Right, element.MaxWidth);
-                if (slot > 0 && needs > has + 1)
+                // A wrapped line counts the space it ends with, which nobody sees; a word that is too long goes on in the next line
+                var spare = element == text && text.TextWrapping != TextWrapping.NoWrap ? Math.Max(1, text.FontSize * 0.4) : 1;
+                if (slot > 0 && needs > has + spare)
                 {
                     yield return FormattableString.Invariant($"a text is cut: \"{text.Text}\", {element.GetType().Name} {element.Name} needs {needs:F0} and has {has:F0}").ReplaceLineEndings(" ");
                     break;
