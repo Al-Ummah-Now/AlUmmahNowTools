@@ -1,0 +1,91 @@
+name: Scroll check
+# No scroll bar covers a control or a text, in every dialog and on every page: the real app in its demo mode on Windows and macOS measures itself
+# in short, narrow and normal windows, in English and Arabic (scripts/scroll-check.mjs). The pictures are the `scroll-<os>` artifacts.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/scroll-check.yml
+      - scripts/scroll-check.mjs
+      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/**
+      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Views/**
+      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Themes/**
+      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Services/NotificationService.cs
+      - AlUmmahNow.VisualImporterUno/Directory.Packages.props
+      - AlUmmahNow.VisualImporterUno/global.json
+      - global.json
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: scroll-check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  APP: AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno.csproj
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+jobs:
+  scroll:
+    name: Scroll bars on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 9.0.x
+      - run: scripts/fetch-core.sh
+      - name: Build the app
+        run: dotnet build "$APP" -f net9.0-desktop -c Release
+      # The runner's screen is lower than a normal window
+      - name: Use a larger screen
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Runtime.InteropServices;
+          public static class Screen
+          {
+              [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+              public struct Mode
+              {
+                  [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device;
+                  public short SpecVersion, DriverVersion, Size, DriverExtra;
+                  public int Fields, X, Y, Orientation, FixedOutput;
+                  public short Color, Duplex, YResolution, TTOption, Collate;
+                  [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Form;
+                  public short LogPixels;
+                  public int Bits, Width, Height, Flags, Frequency, IcmMethod, IcmIntent, Media, Dither, R1, R2, PanWidth, PanHeight;
+              }
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool EnumDisplaySettingsW(string device, int index, ref Mode mode);
+              [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int ChangeDisplaySettingsW(ref Mode mode, int flags);
+              public static int Set(int width, int height)
+              {
+                  var mode = new Mode { Size = (short)Marshal.SizeOf<Mode>() };
+                  if (!EnumDisplaySettingsW(null, -1, ref mode)) return -100;
+                  mode.Width = width; mode.Height = height; mode.Fields = 0x180000;
+                  return ChangeDisplaySettingsW(ref mode, 0);
+              }
+          }
+          '@
+          $result = [Screen]::Set(1920, 1080)
+          if ($result -ne 0) { throw "The screen did not change ($result)" }
+      - name: Measure the bars
+        run: |
+          exe="$PWD/AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/bin/Release/net9.0-desktop/AlUmmahNow.VisualImporterUno"
+          [ "$RUNNER_OS" = Windows ] && exe="$(cygpath -w "$exe.exe")"
+          node scripts/scroll-check.mjs "$exe" pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: scroll-${{ matrix.os }}
+          path: pictures
+          retention-days: 14
+          if-no-files-found: ignore

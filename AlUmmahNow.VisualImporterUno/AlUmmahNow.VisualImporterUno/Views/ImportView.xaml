@@ -453,7 +453,7 @@
                                                     <Grid Style="{StaticResource LogViewportStyle}" Margin="0,4,0,0">
                                                         <ScrollViewer MaxHeight="224" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
                                                                       VerticalScrollBarVisibility="Auto" IsTabStop="True" Tag="{x:Bind}" Loaded="LogScroll_Loaded">
-                                                            <ItemsControl ItemsSource="{x:Bind LogEntries}" ItemTemplate="{StaticResource QueueLogEntryTemplate}" />
+                                                            <ItemsControl ItemsSource="{x:Bind LogEntries}" ItemTemplate="{StaticResource QueueLogEntryTemplate}" Margin="0,0,24,0" />
                                                         </ScrollViewer>
                                                     </Grid>
                                                     <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="0,4" Tag="{x:Bind}" Click="EarlierAttempts_Click"

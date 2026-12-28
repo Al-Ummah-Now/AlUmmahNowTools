@@ -180,12 +180,14 @@ public sealed partial class UpdateBar : UserControl
     {
         ContentDialog Build(XamlRoot dialogRoot)
         {
+            // A TextBlock per line (LinesText), each line put in order for the popup
+            var notes = DialogScroll.Of(new LinesText { Text = (Loc.IsArabic ? v.NotesAr : v.NotesEn) ?? string.Empty, InPopup = true });
+            notes.MaxHeight = 360;
             var dialog = new ContentDialog
             {
                 XamlRoot = dialogRoot,
                 Title = Loc.Get("Update_WhatsNew"),
-                // A TextBlock per line (LinesText), each line put in order for the popup
-                Content = new ScrollViewer { MaxHeight = 360, Content = new LinesText { Text = (Loc.IsArabic ? v.NotesAr : v.NotesEn) ?? string.Empty, InPopup = true } },
+                Content = notes,
                 CloseButtonText = Loc.Get("Update_NotesClose"),
                 FlowDirection = Loc.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
             };

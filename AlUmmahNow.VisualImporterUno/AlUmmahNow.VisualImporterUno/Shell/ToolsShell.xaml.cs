@@ -37,6 +37,8 @@ public sealed partial class ToolsShell : UserControl
         DemoDialogs.OnLoaded(this, "language", ChooseLanguageAsync);
         DemoDialogs.OnLoaded(this, "sign-out", () => AskToLeaveAsync(false));
         DemoDialogs.OnLoaded(this, "switch", () => AskToLeaveAsync(true));
+        DemoDialogs.OnLoaded(this, "notes", () => UpdateBar.ShowNotesAsync(DemoDialogs.LongNotes, XamlRoot));
+        DemoDialogs.OnLoaded(this, "notice", () => App.GetService<Services.INotificationService>().ShowErrorAsync(DemoDialogs.NoticeTitle, DemoDialogs.NoticeLines));
         if (AppUpdates.Service is { } updates)
         {
             UpdateBarHost.Content = new UpdateBar(updates);
@@ -330,6 +332,7 @@ public sealed partial class ToolsShell : UserControl
             option.Click += (_, _) => { selected = code; dialog.Hide(); };
             panel.Children.Add(option);
         }
+        DialogScroll.Put(dialog);
         await dialog.ShowAsync();
         if (selected != null) _state.SetLanguage(selected);
     }

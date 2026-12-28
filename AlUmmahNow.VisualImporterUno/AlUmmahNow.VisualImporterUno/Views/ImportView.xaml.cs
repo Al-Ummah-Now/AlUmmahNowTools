@@ -697,14 +697,8 @@ public sealed partial class ImportView : Page
         panel.Children.Add(handle);
         panel.Children.Add(descriptionPair.Element);
         panel.Children.Add(error);
-        var scroller = new ScrollViewer
-        {
-            Content = panel,
-            MaxHeight = 560,
-            HorizontalScrollMode = ScrollMode.Disabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
+        var scroller = DialogScroll.Of(panel);
+        scroller.MaxHeight = 560;
         var dialog = new ContentDialog
         {
             Title = Loc.PopupLine(Loc.Get("Import_NewChannelTitle")),
@@ -823,13 +817,7 @@ public sealed partial class ImportView : Page
         again.Click += async (_, _) => await editor.LoadAsync();
         var panel = new StackPanel { Spacing = 12 };
         foreach (var part in new UIElement[] { title, loading, field, error, again }) panel.Children.Add(part);
-        var scroller = new ScrollViewer
-        {
-            Content = panel,
-            HorizontalScrollMode = ScrollMode.Disabled,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-        };
+        var scroller = DialogScroll.Of(panel);
         var root = XamlRoot;
         void Fit()
         {
@@ -1192,6 +1180,8 @@ public sealed partial class ImportView : Page
         {
             ItemsSource = history,
             ItemTemplate = (DataTemplate)Resources["QueueLogEntryTemplate"],
+            // The bar is beside the lines, inside the card
+            Margin = new Thickness(0, 0, DialogScroll.Room, 0),
         };
         var file = new TextBlock
         {
@@ -1213,7 +1203,7 @@ public sealed partial class ImportView : Page
         var viewport = new Grid
         {
             Style = (Style)Resources["LogViewportStyle"],
-            Padding = new Thickness(8, 0, 4, 0),
+            Padding = new Thickness(8, 0, 0, 0),
             CornerRadius = new CornerRadius(4),
         };
         viewport.Children.Add(scroll);
@@ -1248,7 +1238,7 @@ public sealed partial class ImportView : Page
                 };
                 dialog.Resources["ContentDialogMaxWidth"] = 680.0;
                 if (Loc.IsArabic && ShellState.TextFontFor("ar") is { } font) dialog.FontFamily = font;
-                DialogLook.Apply(dialog);
+                DialogLook.Apply(dialog, scrolls: true);
                 return dialog;
             }, AlUmmahNow.ToolsCore.DialogKind.Question, root);
         }
