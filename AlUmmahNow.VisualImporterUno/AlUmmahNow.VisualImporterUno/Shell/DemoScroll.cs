@@ -48,7 +48,7 @@ internal static class DemoScroll
             }
             await Task.Delay(300);
             // A page's picture ends at the window; what is further down is in a second one, as long as the page
-            if (dialog is null && areas.MaxBy(a => a.ActualWidth * a.ActualHeight) is { Content: UIElement whole }
+            if (dialog is null && areas.OrderByDescending(a => a.ActualWidth * a.ActualHeight).FirstOrDefault() is { Content: UIElement whole }
                 && Self(root).OfType<Grid>().First(g => g.Name == "Root").Background is SolidColorBrush ground) await ScreenshotRunner.SaveAsync(whole, ground.Color, Path.ChangeExtension(path, null) + "-whole.png");
             foreach (var area in areas) Show(area, end);
             await Task.Delay(700);
