@@ -187,9 +187,9 @@ internal static class TagFieldText
     public static string Language(TagCounterpart offer) => LanguageName(offer) is { } name ? (Loc.IsArabic ? "" : "· ") + name : "";
 
     /// <summary>A suggestion's tooltip: the whole tag, and where it comes from under it.</summary>
-    public static string About(TagSuggestion suggestion) => Loc.WithDetail(Loc.RightToLeftLine(suggestion.Tag), Source(suggestion));
+    public static string About(TagSuggestion suggestion) => Loc.WithDetail(suggestion.Tag, Source(suggestion));
 
-    public static string About(TagCounterpart offer) => Loc.WithDetail(Loc.RightToLeftLine(offer.Counterpart), LanguageName(offer));
+    public static string About(TagCounterpart offer) => Loc.WithDetail(offer.Counterpart, LanguageName(offer));
 
     /// <summary>What a screen reader calls the button that adds it.</summary>
     public static string AddName(TagSuggestion suggestion) => Joined(Loc.Format("Tags_Add", suggestion.Tag), Source(suggestion));
