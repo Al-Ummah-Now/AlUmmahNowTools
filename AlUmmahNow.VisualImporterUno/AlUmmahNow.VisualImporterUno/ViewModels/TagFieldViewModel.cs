@@ -24,7 +24,8 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
     /// <summary>The tags of the video at once; the next follow as these are added or dismissed, as on the website.</summary>
     public const int MaxFromVideo = 10;
 
-    private const int AskedFor = 20;
+    /// <summary>More than are shown: the tags the item has already are left out here.</summary>
+    private const int AskedFor = 50;
 
     private readonly ITagsApi? _api;
     private readonly string? _channelId;
@@ -328,7 +329,7 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
             {
                 var answer = await api.VideoTagsAsync(channel, video, tags, cancel);
                 if (cancel.IsCancellationRequested) return;
-                _ofVideo = answer.Suggestions;
+                _ofVideo = polls == 0 ? answer.Suggestions : After(_ofVideo, answer.Suggestions);
                 if (!answer.IsPending || polls >= VideoMaxPolls) break;
                 Raise();
                 await _delay(VideoPoll, cancel);
@@ -343,6 +344,13 @@ public sealed class TagFieldViewModel : ObservableObject, IDisposable
             _finding = false;
             if (!cancel.IsCancellationRequested) Raise();
         }
+    }
+
+    /// <summary>Later finds go after the ones that are there: nothing moves under the pointer.</summary>
+    private static IReadOnlyList<TagSuggestion> After(IReadOnlyList<TagSuggestion> shown, IReadOnlyList<TagSuggestion> found)
+    {
+        var known = shown.Select(s => TagRules.Key(s.Tag)).ToHashSet(StringComparer.Ordinal);
+        return shown.Concat(found.Where(s => known.Add(TagRules.Key(s.Tag)))).ToList();
     }
 
     private async Task AskCounterpartsAsync(IReadOnlyList<string> added)

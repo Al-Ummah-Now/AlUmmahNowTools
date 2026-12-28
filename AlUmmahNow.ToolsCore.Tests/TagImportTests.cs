@@ -38,9 +38,10 @@ public class TagImportTests
     {
         var dir = Temp.Folder();
         Temp.Bytes(dir, "lesson.mp4", 10);
-        var info = JsonNode.Parse(File.ReadAllText(Temp.YtDlpInfo(dir)))!;
+        var path = Temp.YtDlpInfo(dir);
+        var info = JsonNode.Parse(File.ReadAllText(path))!;
         info["tags"] = new JsonArray("  Geometry ", "#proof  ", "geometry", "Euclid   of Alexandria", "a, b");
-        Temp.Write(dir, "lesson.info.json", info.ToJsonString());
+        File.WriteAllText(path, info.ToJsonString());
         Assert.Equal(new[] { "Geometry", "proof", "Euclid of Alexandria", "a", "b" }, Assert.Single(FolderScanner.Scan(dir, false, null).Videos).Metadata.Tags);
     }
 
