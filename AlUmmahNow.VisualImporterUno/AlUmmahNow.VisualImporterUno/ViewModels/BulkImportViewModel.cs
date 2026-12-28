@@ -1153,7 +1153,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "sent_check" => Loc.Format("ImportLog_sent_check", Bytes(Arg(0))),
             "share_tool" => Loc.WithDetail(Loc.Get("ImportLog_share_tool"), Arg(0)),
             "encode_copy" => Loc.WithDetail(Loc.Get("ImportLog_encode_copy"), Arg(0)),
-            "cloud_download" => Loc.Get("ImportLog_cloud_download"),
+            "cloud_download" or "decode_again" => Loc.Get("ImportLog_" + line.Code),
             "read_failed" => Loc.WithDetail(Loc.WithDetail(ErrorText(Arg(0), null), ReadText(Arg(1), Arg(2), Arg(3), Arg(4))), Arg(5)),
             "sent" => Loc.Format("ImportLog_sent", Loc.Groups(a.Skip(1).Select(Part))),
             "sidecar_sending_thumbnail" => Loc.Format("ImportLog_sidecar_sending_thumbnail", SidecarBytes(Arg(0))),

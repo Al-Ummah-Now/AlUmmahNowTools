@@ -3252,6 +3252,9 @@
   <data name="ImportEncodeError_colour_tags" xml:space="preserve">
     <value>كتبت أداة الترميز ألوانًا غير صحيحة</value>
   </data>
+  <data name="ImportEncodeError_source_damaged" xml:space="preserve">
+    <value>مرئي الملف تالف</value>
+  </data>
   <data name="ImportEncodeError_too_short" xml:space="preserve">
     <value>المرئي المرمّز أقصر من الملف</value>
   </data>
@@ -3293,6 +3296,9 @@
   </data>
   <data name="ImportLog_encode_plan" xml:space="preserve">
     <value>يُرمَّز هنا بالدقات {0}، باستخدام {1}</value>
+  </data>
+  <data name="ImportLog_decode_again" xml:space="preserve">
+    <value>جزء من هذا المرئي تالف، فتوقفت عنده أداة الترميز، ويعاد الترميز بدون الجزء التالف</value>
   </data>
   <data name="ImportLog_encode_hdr" xml:space="preserve">
     <value>مرئي عالي المدى (HDR)، حُوِّل إلى الألوان العادية:</value>

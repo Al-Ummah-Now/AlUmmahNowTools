@@ -708,6 +708,7 @@ public sealed class ErrorReporter : IDisposable
             "probe_failed" or "no_media" => "ffprobe could not read the file",
             "source_read" => "The file could not be read to its end",
             "ffmpeg_failed" => "ffmpeg stopped",
+            "source_damaged" => "The file's video is damaged",
             "ffmpeg_missing" => "ffmpeg could not be started",
             _ => error is LocalEncodeException ? "The file could not be encoded here" : "It failed",
         };

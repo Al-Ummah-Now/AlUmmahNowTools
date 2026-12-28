@@ -179,14 +179,7 @@ public sealed class ImportWorkspace : IDisposable
 
     /// <summary>A local encode that failed goes to the Errors page; the file itself carries on, encoded by the server.</summary>
     private void ReportEncodeFailure(Exception error, QueueItem item) =>
-        Reporter.Report("caught", error, "Import Encode on this computer failed; the server encodes the file: " + ImportQueue.Describe(error), "/import/encode", new Dictionary<string, object?>
-        {
-            ["step"] = nameof(ImportStepKind.Encode),
-            ["code"] = (error as LocalEncodeException)?.Code ?? "disk",
-            ["itemId"] = item.ServerItemId,
-            ["videoId"] = item.VideoId,
-            ["fileSize"] = item.Video.Size,
-        }, files: AlUmmahNow.ToolsCore.LocalPaths.Of(item.Video));
+        Reporter.Report("caught", error, "Import Encode on this computer failed; the server encodes the file: " + ImportQueue.Describe(error), "/import/encode", EncodeStep.FailureExtra(error, item), files: AlUmmahNow.ToolsCore.LocalPaths.Of(item.Video));
 
     /// <summary>A local transcription that failed goes to the Errors page; the file itself carries on without a transcript.</summary>
     private void ReportTranscribeFailure(Exception error, QueueItem item) =>
