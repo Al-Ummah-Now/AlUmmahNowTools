@@ -159,7 +159,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.ScanCommand}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
-                                <ProgressRing Width="16" Height="16" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsScanning, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay}" />
+                                <ProgressRing Width="16" Height="16" Foreground="{ThemeResource FanousOnPrimaryBrush}" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsScanning, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay}" />
                                 <FontIcon Glyph="&#xE721;" FontSize="14" Visibility="{x:Bind ViewModel.IsScanning, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
                                 <TextBlock x:Uid="Import_Scan" Text="Find videos" />
                             </StackPanel>
@@ -553,7 +553,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <ProgressRing Width="16" Height="16" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsAdding, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay}" />
+                            <ProgressRing Width="16" Height="16" Foreground="{ThemeResource FanousOnPrimaryBrush}" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsAdding, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay}" />
                             <FontIcon Glyph="&#xE898;" FontSize="14" Visibility="{x:Bind ViewModel.IsAdding, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
                             <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.AddButtonText, Mode=OneWay}" TextWrapping="Wrap" />
                         </Grid>

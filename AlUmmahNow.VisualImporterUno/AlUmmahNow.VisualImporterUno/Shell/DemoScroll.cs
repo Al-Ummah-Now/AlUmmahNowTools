@@ -47,6 +47,9 @@ internal static class DemoScroll
                 if (!end) area.ChangeView(0, 0, null, true);
             }
             await Task.Delay(300);
+            // A page's picture ends at the window; what is further down is in a second one, as long as the page
+            if (dialog is null && areas.MaxBy(a => a.ActualWidth * a.ActualHeight) is { Content: UIElement whole }
+                && Self(root).OfType<Grid>().First(g => g.Name == "Root").Background is SolidColorBrush ground) await ScreenshotRunner.SaveAsync(whole, ground.Color, Path.ChangeExtension(path, null) + "-whole.png");
             foreach (var area in areas) Show(area, end);
             await Task.Delay(700);
         }
@@ -104,9 +107,7 @@ internal static class DemoScroll
                 var needs = element.RenderSize.Width;
                 var slot = LayoutInformation.GetLayoutSlot(element).Width;
                 var has = Math.Min(slot - element.Margin.Left - element.Margin.Right, element.MaxWidth);
-                // A wrapped line counts the space it ends with, which nobody sees; a word that is too long goes on in the next line
-                var spare = element == text && text.TextWrapping != TextWrapping.NoWrap ? Math.Max(1, text.FontSize * 0.4) : 1;
-                if (slot > 0 && needs > has + spare)
+                if (slot > 0 && needs > has + 1)
                 {
                     yield return FormattableString.Invariant($"a text is cut: \"{text.Text}\", {element.GetType().Name} {element.Name} needs {needs:F0} and has {has:F0}").ReplaceLineEndings(" ");
                     break;
@@ -125,9 +126,9 @@ internal static class DemoScroll
         // Two boxes may touch: a text's box has room above and below its letters
         const double touch = 3;
         var shown = Self(place).OfType<FrameworkElement>()
-            .Where(e => e is TextBlock { Opacity: > 0 } text && !string.IsNullOrWhiteSpace(text.Text) || e is ButtonBase or ComboBox or TextBox or ToggleSwitch or Slider)
-            .Where(e => e.ActualWidth > 0 && e.ActualHeight > 0 && AppDialogs.IsShown(e) && !InsideBar(e))
-            .Select(e => (Part: e, Area: Owner(e), At: Bounds(e))).ToList();
+            .Where(e => e is TextBlock { Opacity: > 0 } text && !string.IsNullOrWhiteSpace(text.Text) || e is ButtonBase or ComboBox or TextBox or ToggleSwitch or Slider or NumberBox)
+            .Where(e => e.ActualWidth > 0 && e.ActualHeight > 0 && AppDialogs.IsShown(e) && !InsideBar(e) && !PartOfOne(e))
+            .Select(e => (Part: e, Area: Owner(e), At: Without(e))).ToList();
         for (var i = 0; i < shown.Count; i++)
             for (var j = i + 1; j < shown.Count; j++)
             {
@@ -140,6 +141,23 @@ internal static class DemoScroll
             }
 
         static string Named(FrameworkElement part) => part is TextBlock text ? $"\"{text.Text}\"" : $"{part.GetType().Name} {part.Name} \"{Self(part).OfType<TextBlock>().FirstOrDefault(t => t.Text.Length > 0)?.Text}\"";
+    }
+
+    /// <summary>"On" and "Off" of a switch, the arrows in a number's box: made to share one place, and counted as the one control.</summary>
+    private static bool PartOfOne(DependencyObject element)
+    {
+        for (var up = VisualTreeHelper.GetParent(element); up is not null; up = VisualTreeHelper.GetParent(up))
+            if (up is ToggleSwitch or NumberBox) return true;
+        return false;
+    }
+
+    /// <summary>Where it lies without its margin, which Uno counts in a text's height.</summary>
+    private static Rect Without(FrameworkElement element)
+    {
+        var at = Bounds(element);
+        var own = LayoutInformation.GetLayoutSlot(element).Height - element.Margin.Top - element.Margin.Bottom;
+        if (element is TextBlock && own > 0 && own < at.Height) at.Height = own;
+        return at;
     }
 
     private static bool Within(DependencyObject element, DependencyObject outer)
