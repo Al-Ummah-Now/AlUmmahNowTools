@@ -89,6 +89,12 @@ internal sealed partial class TagField : StackPanel
     /// <summary>For a frame of the dialog: the text as it would be typed or pasted.</summary>
     internal void Enter(string text) => _vm.Type(text);
 
+    /// <summary>For a frame: the first offered tag's tooltip.</summary>
+    internal void ShowTip()
+    {
+        if (_fromVideo.FirstTip is { } tip) tip.IsOpen = true;
+    }
+
     public void FocusBox() => _box.Focus(FocusState.Programmatic);
 
     private void ShowText()
@@ -165,7 +171,7 @@ internal sealed partial class TagField : StackPanel
 
     /// <summary>Over its chip also when the keyboard brought it, wherever the pointer is.</summary>
     private static void Tip(FrameworkElement over, string text) =>
-        ToolTipService.SetToolTip(over, new ToolTip { Content = text, Placement = Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top, PlacementTarget = over });
+        ToolTipService.SetToolTip(over, new ToolTip { Content = new LinesText { Text = text, TextStyle = Style("ToolsMuted"), Foreground = Brush("FanousTextPrimaryBrush"), InPopup = true }, Placement = Microsoft.UI.Xaml.Controls.Primitives.PlacementMode.Top, PlacementTarget = over });
 
     private static Style Style(string key) => (Style)Application.Current.Resources[key];
 
@@ -179,7 +185,7 @@ internal sealed partial class TagField : StackPanel
         chip.Children.Add(End(Close(Loc.Format("Tags_Remove", tag), () => After(() => _vm.Remove(tag))), 2));
         var border = Frame(chip, tag);
         border.Background = Brush("FanousSurfaceRaisedBrush");
-        Tip(border, Loc.RightToLeftLine(tag));
+        Tip(border, tag);
         return border;
     }
 
@@ -294,6 +300,8 @@ internal sealed partial class TagField : StackPanel
             Box.Children.Add(head);
             Box.Children.Add(_chips);
         }
+
+        public ToolTip? FirstTip => (_chips.Children.FirstOrDefault() as Border)?.Child is Grid { Children: [Button add, ..] } ? ToolTipService.GetToolTip(add) as ToolTip : null;
 
         public StackPanel Box { get; } = new() { Spacing = 6, Margin = new Thickness(0, 4, 0, 0) };
 
