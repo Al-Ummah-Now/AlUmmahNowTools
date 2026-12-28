@@ -111,8 +111,8 @@
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:Uid="Approve_MinBox" PlaceholderText="From" Text="{x:Bind ViewModel.MinSizeFilter, Mode=TwoWay, Converter={StaticResource StringToLong}}" />
-                                    <TextBox Grid.Column="1" x:Uid="Approve_MaxBox" PlaceholderText="To" Text="{x:Bind ViewModel.MaxSizeFilter, Mode=TwoWay, Converter={StaticResource StringToLong}}" />
+                                    <TextBox x:Uid="Approve_MinBox" Padding="10,5,10,6" PlaceholderText="From" Text="{x:Bind ViewModel.MinSizeFilter, Mode=TwoWay, Converter={StaticResource StringToLong}}" />
+                                    <TextBox Grid.Column="1" x:Uid="Approve_MaxBox" Padding="10,5,10,6" PlaceholderText="To" Text="{x:Bind ViewModel.MaxSizeFilter, Mode=TwoWay, Converter={StaticResource StringToLong}}" />
                                 </Grid>
                             </StackPanel>
                             <StackPanel Spacing="6">
