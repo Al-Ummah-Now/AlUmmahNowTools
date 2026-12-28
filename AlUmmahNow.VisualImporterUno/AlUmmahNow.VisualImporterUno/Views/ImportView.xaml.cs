@@ -355,7 +355,7 @@ public sealed partial class ImportView : Page
     }
 
     /// <summary>
-    /// Screenshots of the dialogs and the channel suggestions (<c>TOOLS_DEMO_IMPORT_DIALOG=log|log-history|remove|remove-all|channel|tags|tags-tip|tags-long|tags-review|tags-error|suggest|suggest-searching|suggest-none</c>)
+    /// Screenshots of the dialogs and the channel suggestions (<c>TOOLS_DEMO_IMPORT_DIALOG=log|log-history|remove|remove-all|channel|tags|tags-tip|tags-typing|tags-long|tags-review|tags-error|suggest|suggest-searching|suggest-none</c>)
     /// and of the queue (<c>TOOLS_DEMO_IMPORT_SCROLL=end</c>: the queue card at the top, so no line is cut under the
     /// header), demo only.
     /// </summary>
@@ -439,7 +439,7 @@ public sealed partial class ImportView : Page
             case "remove-all": await ConfirmQueueRemovalAsync(selectedOnly: false); break;
             case "channel": NewChannel_Click(this, new RoutedEventArgs()); break;
             // A file's tags: in the queue, in the list of videos found, a pasted list with a tag that is too long, and tags that could not be read
-            case "tags" or "tags-tip" or "tags-long" or "tags-error" when row is not null: await ShowTagsAsync(ViewModel.EditTags(row)); break;
+            case "tags" or "tags-tip" or "tags-typing" or "tags-long" or "tags-error" when row is not null: await ShowTagsAsync(ViewModel.EditTags(row)); break;
             case "tags-review" when ViewModel.ReviewRows.FirstOrDefault() is { } found: await ShowTagsAsync(ViewModel.EditTags(found)); break;
             // With TOOLS_DEMO_IMPORT=empty: the row while searching (TOOLS_DEMO_CHANNELS_MS=60000), and the one when nothing is found
             case "suggest-searching" or "suggest-none":
@@ -888,6 +888,8 @@ public sealed partial class ImportView : Page
             if (!editor.IsReady) return;
             if (!ImportWorkspace.Current.IsDemo) field.FocusBox();
             else if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") == "tags-long") field.Enter(DemoImport.PastedTags);
+            // A tag of the other language, beside the last one
+            else if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") == "tags-typing") field.Enter(Loc.IsArabic ? "Fa" : "ال");
             else if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") == "tags-tip")
             {
                 await System.Threading.Tasks.Task.Delay(800);

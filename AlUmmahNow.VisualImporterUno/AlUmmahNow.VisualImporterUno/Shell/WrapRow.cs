@@ -20,6 +20,11 @@ public sealed partial class WrapRow : Panel
         set => SetValue(SpacingProperty, value);
     }
 
+    private const double LeastRest = 160;
+
+    /// <summary>The last control, which takes what its row has left, or a row of its own when that is too little.</summary>
+    public UIElement? Rest { get; set; }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         foreach (var child in Children) child.Measure(new Size(availableSize.Width, double.PositiveInfinity));
@@ -39,6 +44,7 @@ public sealed partial class WrapRow : Panel
         {
             if (child.Visibility == Visibility.Collapsed) continue;
             var size = child.DesiredSize;
+            if (child == Rest) size.Width = Math.Min(width, Math.Max(LeastRest, size.Width));
             // Half a pixel of rounding never breaks a row that fits
             if (x > 0 && x + size.Width > width + 0.5)
             {
@@ -46,7 +52,7 @@ public sealed partial class WrapRow : Panel
                 y += row + Spacing;
                 row = 0;
             }
-            if (arrange) child.Arrange(new Rect(x, y, size.Width, size.Height));
+            if (arrange) child.Arrange(new Rect(x, y, child == Rest ? Math.Max(0, width - x) : size.Width, size.Height));
             widest = Math.Max(widest, x + size.Width);
             row = Math.Max(row, size.Height);
             x += size.Width + Spacing;

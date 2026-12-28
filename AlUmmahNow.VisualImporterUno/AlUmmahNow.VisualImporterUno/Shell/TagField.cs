@@ -25,7 +25,8 @@ internal sealed partial class TagField : StackPanel
     private readonly TagFieldViewModel _vm;
     // More than one line, so that a pasted list keeps its line breaks until it is taken apart: a one-line box drops them
     private readonly TextBox _box = new() { AcceptsReturn = true, TextWrapping = TextWrapping.NoWrap, Tag = DialogLook.EnterDoesNothing };
-    private readonly WrapRow _tags = new();
+    private readonly WrapRow _tags;
+    private readonly Border _frame;
     private readonly LinesText _problem = new() { TextStyle = Style("ToolsMuted"), Foreground = Brush("FanousErrorTextBrush"), Visibility = Visibility.Collapsed, InPopup = true };
     // Heard, not seen: which tags were added
     private readonly TextBlock _said = new() { Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false, Margin = new Thickness(0, -9, 0, 0) };
@@ -40,7 +41,6 @@ internal sealed partial class TagField : StackPanel
     {
         _vm = vm;
         Spacing = 8;
-        _box.PlaceholderText = Loc.PopupLine(Loc.Get("Tags_Placeholder"));
         _box.Text = vm.Text;
         AutomationProperties.SetName(_box, Loc.Get("Tags_Title"));
         AutomationProperties.SetAutomationId(_box, "TagBox");
@@ -48,8 +48,20 @@ internal sealed partial class TagField : StackPanel
         AutomationProperties.SetLiveSetting(_said, AutomationLiveSetting.Polite);
         _offers = new Group("Tags_Offers", "Tags_AddAllOffers", () => After(vm.AddAllOffers));
         _fromVideo = new Group("Tags_FromVideo", "Tags_AddAllFromVideo", () => After(vm.AddAllFromVideo));
-        _suggestions = new Group("Tags_Suggestions", null, null);
-        foreach (var part in new FrameworkElement[] { _tags, _box, _problem, _said, _offers.Box, _fromVideo.Box, _suggestions.Box }) Children.Add(part);
+        _suggestions = new Group(vm.SuggestionsKey, null, null);
+        Bare(_box);
+        _tags = new WrapRow { Rest = _box };
+        _tags.Children.Add(_box);
+        _frame = new Border { Child = _tags, CornerRadius = new CornerRadius(8), Background = Brush("TextControlBackground") };
+        ShowFocus(false);
+        _box.GotFocus += (_, _) => ShowFocus(true);
+        _box.LostFocus += (_, _) => ShowFocus(false);
+        // Anywhere in the frame is the box, as in any text field
+        _frame.Tapped += (_, e) =>
+        {
+            if (e.OriginalSource == _frame || e.OriginalSource == _tags) _box.Focus(FocusState.Pointer);
+        };
+        foreach (var part in new FrameworkElement[] { _frame, _problem, _said, _fromVideo.Box, _offers.Box, _suggestions.Box }) Children.Add(part);
 
         _box.TextChanged += (_, _) =>
         {
@@ -106,6 +118,35 @@ internal sealed partial class TagField : StackPanel
 
     private void OnChanged(object? sender, PropertyChangedEventArgs e) => Draw(quiet: false);
 
+    /// <summary>No look of its own: the frame around the chips is the field.</summary>
+    private static void Bare(TextBox box)
+    {
+        var clear = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        foreach (var state in new[] { "", "PointerOver", "Focused" })
+        {
+            box.Resources["TextControlBackground" + state] = clear;
+            box.Resources["TextControlBorderBrush" + state] = clear;
+        }
+
+        box.Resources["TextControlBorderThemeThickness"] = new Thickness(0);
+        box.Resources["TextControlBorderThemeThicknessFocused"] = new Thickness(0);
+        box.Background = clear;
+        box.BorderThickness = new Thickness(0);
+        box.MinWidth = 0;
+        box.MinHeight = 32;
+        box.Padding = new Thickness(6, 6, 4, 4);
+        // It starts beside the last chip in the page's direction, whatever language is typed
+        box.TextReadingOrder = TextReadingOrder.UseFlowDirection;
+        box.TextAlignment = TextAlignment.Start;
+    }
+
+    private void ShowFocus(bool isFocused)
+    {
+        _frame.BorderBrush = Brush(isFocused ? "FanousLinkBrush" : "FanousOutlineBrush");
+        _frame.BorderThickness = new Thickness(isFocused ? 2 : 1);
+        _frame.Padding = new Thickness(isFocused ? 5 : 6);
+    }
+
     private void OnKey(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Enter)
@@ -147,13 +188,16 @@ internal sealed partial class TagField : StackPanel
         }
 
         var added = _vm.Tags.Except(_drawn).ToList();
-        if (_tags.Children.Count == 0 || !_vm.Tags.SequenceEqual(_drawn))
+        if (!_vm.Tags.SequenceEqual(_drawn))
         {
             _drawn = _vm.Tags;
-            _tags.Children.Clear();
-            foreach (var tag in _drawn) _tags.Children.Add(Tag(tag));
-            _tags.Visibility = _drawn.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // The box stays where it is, last: it keeps the keyboard and what is typed in it
+            while (_tags.Children.Count > 1) _tags.Children.RemoveAt(0);
+            for (var i = 0; i < _drawn.Count; i++) _tags.Children.Insert(i, Tag(_drawn[i]));
         }
+
+        _box.PlaceholderText = _drawn.Count > 0 ? "" : Loc.PopupLine(Loc.Get("Tags_Placeholder"));
+        _suggestions.Name(Loc.PopupLine(Loc.Get(_vm.SuggestionsKey)));
 
         _offers.Draw(_vm.Offers.Select(o => o.Counterpart).ToList(), false, () => _vm.Offers.Select(o => Offered(o.Counterpart, TagFieldText.Language(o),
             TagFieldText.About(o), TagFieldText.AddName(o), () => _vm.Add(o), canDismiss: true)));
@@ -281,13 +325,15 @@ internal sealed partial class TagField : StackPanel
     {
         private readonly WrapRow _chips = new();
         private readonly TextBlock _finding = new() { Text = Loc.PopupLine(Loc.Get("Tags_Finding")), Style = Style("ToolsMuted"), VerticalAlignment = VerticalAlignment.Center };
+        private readonly TextBlock _title;
         private readonly HyperlinkButton? _all;
         private IReadOnlyList<string>? _drawn;
 
         public Group(string title, string? allName, Action? addAll)
         {
             var head = new WrapRow { Spacing = 10 };
-            head.Children.Add(new TextBlock { Text = Loc.PopupLine(Loc.Get(title)), Style = Style("ToolsLabel") });
+            _title = new TextBlock { Text = Loc.PopupLine(Loc.Get(title)), Style = Style("ToolsLabel") };
+            head.Children.Add(_title);
             if (addAll is not null)
             {
                 _all = new HyperlinkButton { Content = Loc.PopupLine(Loc.Get("Tags_AddAll")), Style = Style("ToolsLinkButton"), FontSize = 13 };
@@ -302,6 +348,8 @@ internal sealed partial class TagField : StackPanel
         }
 
         public ToolTip? FirstTip => (_chips.Children.FirstOrDefault() as Border)?.Child is Grid { Children: [Button add, ..] } ? ToolTipService.GetToolTip(add) as ToolTip : null;
+
+        public void Name(string title) => _title.Text = title;
 
         public StackPanel Box { get; } = new() { Spacing = 6, Margin = new Thickness(0, 4, 0, 0) };
 

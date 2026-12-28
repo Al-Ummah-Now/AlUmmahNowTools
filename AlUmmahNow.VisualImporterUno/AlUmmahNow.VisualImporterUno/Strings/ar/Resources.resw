@@ -6385,6 +6385,9 @@
   <data name="Tags_Suggestions" xml:space="preserve">
     <value>اقتراحات</value>
   </data>
+  <data name="Tags_Channel" xml:space="preserve">
+    <value>وسوم القناة</value>
+  </data>
   <data name="Tags_Offers" xml:space="preserve">
     <value>باللغة الأخرى</value>
   </data>

@@ -5786,6 +5786,9 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Tags_Suggestions" xml:space="preserve">
     <value>Suggestions</value>
   </data>
+  <data name="Tags_Channel" xml:space="preserve">
+    <value>The channel's tags</value>
+  </data>
   <data name="Tags_Offers" xml:space="preserve">
     <value>In the other language</value>
   </data>
