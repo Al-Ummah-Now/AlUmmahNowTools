@@ -32,6 +32,7 @@ public static class ScreenshotRunner
             ShowFilledButtons(root, state);
             await Task.Delay(500);
         }
+        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_SCROLL_LOG") is { Length: > 0 } scrollLog && Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1") await DemoScroll.CheckAsync(window, scrollLog);
         using var full = await RenderAsync(root);
         // An open popup (suggestions, a dialog) stays whole: the frame ends at an edge below it
         var popupBottom = 0.0;

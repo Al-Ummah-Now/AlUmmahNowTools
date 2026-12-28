@@ -1,0 +1,153 @@
+#if !WINDOWS
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
+using Windows.Foundation;
+
+namespace AlUmmahNow.VisualImporterUno.Shell;
+
+/// <summary>
+/// Measures the scroll bars for scripts/scroll-check.mjs, demo only (<c>TOOLS_DEMO_SCROLL_LOG=file</c>, with <c>TOOLS_SCREENSHOT</c>):
+/// no control and no text may lie under a bar at its widest, at the top and at the end; a dialog's content is in its middle,
+/// scrolled or not, and has one scrolling area. <c>TOOLS_DEMO_SCROLL=end</c> leaves the frame at the end, with the widest bar.
+/// </summary>
+internal static class DemoScroll
+{
+    /// <summary>The outline of a control that has the keyboard, drawn around it.</summary>
+    private const double Outline = 3;
+
+    public static async Task CheckAsync(Window window, string path)
+    {
+        var lines = new List<string>();
+        try
+        {
+            var root = (UIElement)window.Content!;
+            var dialog = VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot!).Select(p => Self(p.Child).FirstOrDefault(e => e is FrameworkElement { Name: "BackgroundElement", ActualHeight: > 0 })).OfType<FrameworkElement>().FirstOrDefault();
+            var end = Environment.GetEnvironmentVariable("TOOLS_DEMO_SCROLL") == "end";
+            var areas = Self(dialog ?? root).OfType<ScrollViewer>().Where(s => s.Visibility == Visibility.Visible && AppDialogs.IsShown(s) && Scrolls(s) && !InsideBox(s)).ToList();
+            lines.Add($"shown\t{(dialog is null ? "page" : "dialog")}\t{areas.Count}");
+            if (dialog is not null) Middle(dialog, areas, lines);
+            foreach (var area in areas)
+            {
+                foreach (var atEnd in new[] { false, true })
+                {
+                    area.ChangeView(atEnd ? area.ScrollableWidth : 0, atEnd ? area.ScrollableHeight : 0, null, true);
+                    await Task.Delay(300);
+                    area.UpdateLayout();
+                    Bars(area, atEnd ? "end" : "top", lines);
+                }
+                if (!end) area.ChangeView(0, 0, null, true);
+            }
+            await Task.Delay(300);
+            foreach (var area in areas) Show(area, end);
+            await Task.Delay(700);
+        }
+        catch (Exception ex)
+        {
+            lines.Add("FAIL\t" + ex.ToString().ReplaceLineEndings(" "));
+        }
+        await File.WriteAllLinesAsync(path, lines);
+    }
+
+    private static bool Scrolls(ScrollViewer area) =>
+        (area.ScrollableHeight > 0.5 && area.VerticalScrollBarVisibility is not ScrollBarVisibility.Disabled and not ScrollBarVisibility.Hidden)
+        || (area.ScrollableWidth > 0.5 && area.HorizontalScrollBarVisibility is not ScrollBarVisibility.Disabled and not ScrollBarVisibility.Hidden);
+
+    /// <summary>A text box scrolls its own text.</summary>
+    private static bool InsideBox(DependencyObject element)
+    {
+        for (var up = VisualTreeHelper.GetParent(element); up is not null; up = VisualTreeHelper.GetParent(up))
+            if (up is TextBox) return true;
+        return false;
+    }
+
+    private static void Middle(FrameworkElement dialog, List<ScrollViewer> areas, List<string> lines)
+    {
+        foreach (var inner in areas)
+            for (var up = VisualTreeHelper.GetParent(inner); up is not null; up = VisualTreeHelper.GetParent(up))
+                if (up is ScrollViewer outer && areas.Contains(outer)) lines.Add("FAIL\ttwo scrolling areas inside each other");
+        // The dialog's own area holds the title too: its first inner one is ours, whether it has something to scroll or not
+        var content = Self(dialog).OfType<ContentPresenter>().FirstOrDefault(c => c.Name == "Content");
+        var ours = content is null ? null : Self(content).OfType<ScrollViewer>().FirstOrDefault(s => !InsideBox(s));
+        if (content is null || ours is null) { lines.Add("FAIL\tthe content cannot scroll"); return; }
+        var (box, at) = (Bounds(dialog), Bounds(content));
+        lines.Add(FormattableString.Invariant($"middle\t{at.Left - box.Left:F1}\t{box.Right - at.Right:F1}"));
+        if (Math.Abs(at.Left - box.Left - (box.Right - at.Right)) > 1) lines.Add("FAIL\tthe content is not in the middle");
+        // What scrolls lies where the content's place is, unless it is a card in it (the log history)
+        if (ours.Content is FrameworkElement { ActualWidth: > 0 } inside && VisualTreeHelper.GetParent(ours) == content && Bounds(inside) is var form && (Math.Abs(form.Left - at.Left) > 1 || Math.Abs(form.Right - at.Right) > 1))
+            lines.Add(FormattableString.Invariant($"FAIL\tthe form is moved: {form.Left - at.Left:F1} and {at.Right - form.Right:F1}"));
+    }
+
+    private static void Bars(ScrollViewer area, string place, List<string> lines)
+    {
+        foreach (var bar in Self(area).OfType<ScrollBar>().Where(b => b.Visibility == Visibility.Visible && b.ActualWidth > 0 && b.ActualHeight > 0 && Owner(b) == area))
+        {
+            var upright = bar.Orientation == Orientation.Vertical;
+            if (upright ? area.ScrollableHeight <= 0.5 : area.ScrollableWidth <= 0.5) continue;
+            var taken = Bounds(bar);
+            if (upright && Loc.IsArabic != taken.Left < Bounds(area).Left + area.ActualWidth / 2) lines.Add("FAIL\tthe bar is on the wrong side");
+            var view = Bounds(area);
+            var under = new List<string>();
+            foreach (var part in Self(area.Content as DependencyObject).OfType<FrameworkElement>().Where(Counts))
+            {
+                if (!AppDialogs.IsShown(part)) continue;
+                var there = Bounds(part);
+                if (part is Control) there = new Rect(there.X - Outline, there.Y - Outline, there.Width + 2 * Outline, there.Height + 2 * Outline);
+                there.Intersect(view);
+                if (there.IsEmpty) continue;
+                there.Intersect(taken);
+                if (!there.IsEmpty && there.Width > 0.5 && there.Height > 0.5) under.Add($"{part.GetType().Name} {part.Name} {(part as TextBlock)?.Text}".ReplaceLineEndings(" "));
+            }
+            lines.Add(FormattableString.Invariant($"bar\t{place}\t{bar.Orientation}\t{taken.X:F0},{taken.Y:F0} {taken.Width:F0}x{taken.Height:F0}"));
+            if (under.Count > 0) lines.Add($"FAIL\tunder the bar at the {place}: {string.Join("; ", under.Distinct().Take(8))}");
+        }
+    }
+
+    private static bool Counts(FrameworkElement part) => part is { ActualWidth: > 0, ActualHeight: > 0 } && part switch
+    {
+        ScrollBar or ScrollViewer or ItemsControl => false,
+        TextBlock or Image or IconElement => true,
+        Border border => border.BorderThickness != default || border.Background is SolidColorBrush { Color.A: > 0 },
+        ButtonBase => !InsideBar(part),
+        ContentControl => part is SelectorItem or ComboBox,
+        Control => part is TextBox or ProgressBar or ProgressRing or ToggleSwitch,
+        _ => false,
+    } && !InsideBar(part);
+
+    private static bool InsideBar(DependencyObject element)
+    {
+        for (var up = VisualTreeHelper.GetParent(element); up is not null; up = VisualTreeHelper.GetParent(up))
+            if (up is ScrollBar) return true;
+        return false;
+    }
+
+    private static ScrollViewer? Owner(DependencyObject element)
+    {
+        for (var up = VisualTreeHelper.GetParent(element); up is not null; up = VisualTreeHelper.GetParent(up))
+            if (up is ScrollViewer owner) return owner;
+        return null;
+    }
+
+    /// <summary>The bar as the pointer shows it: thin when it is near, wide when it is over the bar.</summary>
+    private static void Show(ScrollViewer area, bool wide)
+    {
+        foreach (var bar in Self(area).OfType<ScrollBar>().Where(b => Owner(b) == area))
+        {
+            bar.IndicatorMode = ScrollingIndicatorMode.MouseIndicator;
+            VisualStateManager.GoToState(bar, "MouseIndicator", false);
+            if (wide) VisualStateManager.GoToState(bar, "Expanded", false);
+        }
+    }
+
+    private static Rect Bounds(FrameworkElement element) => element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+    private static IEnumerable<DependencyObject> Self(DependencyObject? element)
+    {
+        if (element is null) yield break;
+        yield return element;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+            foreach (var below in Self(VisualTreeHelper.GetChild(element, i))) yield return below;
+    }
+}
+#endif

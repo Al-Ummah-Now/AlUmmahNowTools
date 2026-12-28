@@ -19,8 +19,10 @@ internal static class DialogLook
     internal const string EnterDoesNothing = "EnterDoesNothing";
 
     /// <param name="danger">The primary button loses something: in the danger colour</param>
-    public static void Apply(ContentDialog dialog, bool danger = false)
+    /// <param name="scrolls">A part of the content scrolls by itself: the dialog does not scroll around it</param>
+    public static void Apply(ContentDialog dialog, bool danger = false, bool scrolls = false)
     {
+        if (!scrolls) DialogScroll.Put(dialog);
         var resources = Application.Current.Resources;
         var chosen = dialog.DefaultButton;
         Style For(ContentDialogButton button) => (Style)resources[chosen == button ? "ToolsDialogDefaultButton" : "ToolsDialogButton"];

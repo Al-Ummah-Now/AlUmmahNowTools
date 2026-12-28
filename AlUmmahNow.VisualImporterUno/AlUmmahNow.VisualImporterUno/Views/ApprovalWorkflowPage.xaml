@@ -236,7 +236,7 @@
                         </StackPanel>
 
                         <ListView x:Name="ApprovalsList" SelectionMode="Multiple" ItemsSource="{x:Bind ViewModel.FilteredApprovals, Mode=OneWay}"
-                                  SelectionChanged="ApprovalsList_SelectionChanged" MaxHeight="640" Padding="0">
+                                  SelectionChanged="ApprovalsList_SelectionChanged" MaxHeight="640" Padding="0,0,24,0">
                             <ListView.ItemTemplate>
                                 <DataTemplate x:DataType="models:PendingApprovalDto">
                                     <StackPanel Spacing="2" Padding="0,8">

@@ -36,6 +36,7 @@ public sealed partial class ApprovalWorkflowPage : Page
         foreach (var all in new[] { "reject-all", "reject-all-typed" })
             DemoDialogs.OnLoaded(this, all, () => ApprovalViewModel.AskToRejectAsync(Files(int.MaxValue), typed: true));
         DemoDialogs.OnLoaded(this, "approve-all", () => ApprovalViewModel.AskToApproveAsync(Files(int.MaxValue).Length));
+        DemoDialogs.OnLoaded(this, "preset", SavePresetAsync);
         DemoDialogs.OnLoaded(this, "none-match", () =>
         {
             ViewModel.ExtensionFilter = "mkv";
@@ -75,7 +76,9 @@ public sealed partial class ApprovalWorkflowPage : Page
         AppDialogs.KeepFocus(RefreshButton);
     }
 
-    private async void OnSavePresetClick(object sender, RoutedEventArgs e)
+    private async void OnSavePresetClick(object sender, RoutedEventArgs e) => await SavePresetAsync();
+
+    private async Task SavePresetAsync()
     {
         var nameBox = new TextBox { Header = Loc.Get("Approve_PresetName"), Text = ViewModel.NewPresetName };
         var descriptionBox = new TextBox
