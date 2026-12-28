@@ -332,6 +332,8 @@ async function until(what, wanted, ms = 6000) {
 async function startAt(name) {
 	writeFileSync(`${log}.name`, name);
 	renameSync(`${log}.name`, `${log}.focus`);
+	// Taken by the app first: where the keyboard was there already, a key sent before that would be undone by it
+	for (let t = 0; t < 6000 && existsSync(`${log}.focus`); t += 50) await wait(50);
 	await until(`the keyboard starts at ${name}`, name);
 }
 /** Tab after Tab, the controls in this order. */
