@@ -24,6 +24,8 @@ public enum ScanNoteCode
     DubWithoutVideo,
     DubLanguageTwice,
     DubMatchesOriginal,
+    /// <summary>A publish date or visibility is given and cannot be understood; the detail is what is written there</summary>
+    ValueUnclear,
 }
 
 public sealed record ScanNote(ScanNoteCode Code, string Detail)
@@ -63,6 +65,13 @@ public sealed record ScannedVideo(
 
     /// <summary>Chapter lines from yt-dlp metadata, used when the video has no chapter sidecar.</summary>
     public string? InfoChapters { get; init; }
+
+    /// <summary>
+    /// Why what its info files say is not known, so it is not to be uploaded: info_unreadable, table_unreadable or value_unclear.
+    /// Without them a video with a date to come, or a private one, would be public at once. Null: it is known.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? Unread { get; init; }
 }
 
 public sealed record ScanResult(IReadOnlyList<ScannedVideo> Videos, IReadOnlyList<ScanNote> Notes)
@@ -466,6 +475,12 @@ public static class FolderScanner
                 }
             }
 
+            foreach (var unclear in new[] { metadata.UnclearDate, metadata.UnclearVisibility }.OfType<string>())
+                own.Add(new ScanNote(ScanNoteCode.ValueUnclear, unclear));
+            var unread = own.Any(n => n.Code == ScanNoteCode.MetadataUnreadable) ? "info_unreadable"
+                : csvPath is not null && csv is null ? "table_unreadable"
+                : own.Any(n => n.Code == ScanNoteCode.ValueUnclear) ? "value_unclear" : null;
+
             metadataPath ??= infoPath ?? descriptionPath;
             (isDownload ? unfinished : videos).Add(new ScannedVideo(
                 show(video),
@@ -481,6 +496,7 @@ public static class FolderScanner
             {
                 Dubs = selectedDubs,
                 UnlabelledCaptionPaths = resolved.Where(caption => caption.Language is null).Select(caption => show(caption.Path)).ToArray(),
+                Unread = unread,
                 InfoChapters = chaptersPath is null ? fromInfo?.Chapters : null,
             });
         }

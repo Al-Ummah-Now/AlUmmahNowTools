@@ -117,7 +117,7 @@ public sealed partial class FolderPairs : IDisposable
 
     private FolderPairView View(Live live, IEnumerable<QueueItem> queue)
     {
-        int files = 0, uploaded = 0, waiting = 0, decide = 0, left = 0, failed = 0;
+        int files = 0, uploaded = 0, waiting = 0, held = 0, decide = 0, left = 0, failed = 0;
         var uploading = false;
         var failedIds = new HashSet<string>();
         foreach (var item in queue)
@@ -131,12 +131,13 @@ public sealed partial class FolderPairs : IDisposable
             if (file.State is FolderFileState.OnChannel or FolderFileState.Changing) uploaded++;
             if (file.Gone) continue;
             files++;
+            if (file.IsHeld) held++;
             if (file.State is FolderFileState.Arriving or FolderFileState.New or FolderFileState.Queueing
                 || (file.State == FolderFileState.Queued && !failedIds.Contains(file.QueueId ?? ""))) waiting++;
             else if (file.NeedsDecision) decide++;
             else if (file.State == FolderFileState.LeftOut) left++;
         }
-        return new FolderPairView(live.Pair, live.Problem, live.Work, live.WorkIsFull, live.Done, live.Total, NextOf(live), files, uploaded, waiting, failed, decide, left, uploading, _run is not null);
+        return new FolderPairView(live.Pair, live.Problem, live.Work, live.WorkIsFull, live.Done, live.Total, NextOf(live), files, uploaded, waiting, failed, decide, left, uploading, _run is not null) { Held = held };
     }
 
     /// <summary>The pair's files a filter wants, by path.</summary>

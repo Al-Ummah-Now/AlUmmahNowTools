@@ -5,7 +5,7 @@ using AlUmmahNow.VisualImporterUno.ViewModels;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|recheck|result|dates|decide|failed|away|stopped|paused|many|before</c>):
+/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|recheck|result|dates|held|decide|failed|away|stopped|paused|many|before</c>):
 /// no folder is read and nothing is uploaded.
 /// </summary>
 internal static class DemoFolders
@@ -60,6 +60,13 @@ internal static class DemoFolders
         File("Questions/Combining prayers while travelling.mp4", 640, FolderFileState.TakenOut),
     ];
 
+    private static readonly FolderFile[] Held =
+    [
+        File("Seerah/The night journey.mp4", 1_420, FolderFileState.New, reason: "info_unreadable"),
+        File("Questions/The treaty of Hudaybiyyah.mp4", 1_365, FolderFileState.New, reason: "table_unreadable"),
+        File("Seerah/The farewell sermon.mp4", 1_510, FolderFileState.New, reason: "value_unclear"),
+    ];
+
     private static readonly FolderFile[] Listed =
     [
         File("Fiqh of Prayer/Prostration of forgetfulness.mp4", 1_580, FolderFileState.Queued, FolderFound.New),
@@ -97,6 +104,7 @@ internal static class DemoFolders
             "recheck" => [View(Lessons(FirstResult), uploaded: 1_171, waiting: 3, work: FolderWork.Listing, full: true, done: 860), View(Circles(), uploaded: 212)],
             "result" => [View(Lessons(FirstResult), uploaded: 1_026, waiting: 148, uploading: true), View(Circles(), uploaded: 212)],
             "dates" => [View(Lessons(FullResult with { Deleted = FolderCount.None, Changed = FolderCount.None }), uploaded: 1_171, waiting: 2, uploading: true), View(Circles(), uploaded: 212)],
+            "held" => [View(Circles(), uploaded: 212, waiting: 3) with { Held = 3 }, View(Lessons(), uploaded: 1_174)],
             "decide" => [View(Lessons(FullResult), uploaded: 1_171, waiting: 2, decide: 4, leftOut: 1, uploading: true), View(Circles(), uploaded: 212)],
             "failed" => [View(Circles(), uploaded: 207, failed: 5), View(Lessons(), uploaded: 1_174)],
             "away" => [View(Recitations(), uploaded: 640, waiting: 8, problem: FolderProblem.DriveGone), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ShareAway), View(Circles(), uploaded: 212, problem: FolderProblem.FolderEmpty)],
@@ -117,7 +125,7 @@ internal static class DemoFolders
             view.LeftOut > 0 && open.Contains(view.Pair.Id) ? [File("Questions/Rehearsal.mp4", 210, FolderFileState.LeftOut)] : [],
             open.Contains(view.Pair.Id) ? Listed : null,
             view.Failed > 0 ? FailedVideos : [],
-            view.Waiting + view.Failed > 0)).ToList();
+            view.Waiting + view.Failed > view.Held) { Held = view.Held > 0 ? Held : [] }).ToList();
     }
 
     /// <summary>For the filter of the queue; none unless a scene is asked for.</summary>

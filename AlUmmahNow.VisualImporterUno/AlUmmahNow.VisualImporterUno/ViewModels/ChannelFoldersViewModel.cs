@@ -19,7 +19,11 @@ public sealed record FailedVideo(string QueueId, string Name, string Reason, boo
 /// <param name="Decide">Waits for a person's answer</param>
 /// <param name="Listed">The files of the last result, once its list is open</param>
 /// <param name="InQueue">The queue has files of it, finished ones too</param>
-internal sealed record FolderSnapshot(FolderPairView View, IReadOnlyList<FolderFile> Decide, IReadOnlyList<FolderFile> LeftOut, IReadOnlyList<FolderFile>? Listed, IReadOnlyList<FailedVideo> Failed, bool InQueue);
+internal sealed record FolderSnapshot(FolderPairView View, IReadOnlyList<FolderFile> Decide, IReadOnlyList<FolderFile> LeftOut, IReadOnlyList<FolderFile>? Listed, IReadOnlyList<FailedVideo> Failed, bool InQueue)
+{
+    /// <summary>Not uploaded until their info files can be read</summary>
+    public IReadOnlyList<FolderFile> Held { get; init; } = [];
+}
 
 /// <summary>
 /// The Channel folders page (wiki TOOLS-FOLDERS): folders whose videos go to a channel by themselves, how each stands, and what
@@ -99,7 +103,7 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject
             view.ToDecide == 0 ? [] : folders.Files(view.Pair.Id, f => f.NeedsDecision),
             view.LeftOut == 0 || !open.Contains(view.Pair.Id) ? [] : folders.Files(view.Pair.Id, f => !f.Gone && f.State == FolderFileState.LeftOut),
             open.Contains(view.Pair.Id) ? folders.Files(view.Pair.Id, f => f.Found != FolderFound.None || f.SideFound || f.InfoFound) : null,
-            queued[view.Pair.Id].Where(i => i.Phase == ItemPhase.Failed).Select(FailedOf).ToList(), queued.Contains(view.Pair.Id))).ToList();
+            queued[view.Pair.Id].Where(i => i.Phase == ItemPhase.Failed).Select(FailedOf).ToList(), queued.Contains(view.Pair.Id)) { Held = view.Held == 0 ? [] : folders.Files(view.Pair.Id, f => f.IsHeld) }).ToList();
     }
 
     internal static FailedVideo FailedOf(QueueItem item) =>
@@ -301,6 +305,9 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
     public ObservableCollection<FolderFileGroup> Decisions { get; } = new();
     [ObservableProperty] private bool _hasDecisions;
 
+    public ObservableCollection<FolderFileGroup> Held { get; } = new();
+    [ObservableProperty] private bool _hasHeld;
+
     [ObservableProperty] private string _resultTitle = "";
     [ObservableProperty] private string _result = "";
     [ObservableProperty] private bool _hasResult;
@@ -361,6 +368,8 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
             .Where(g => g.Files.Count > 0)
             .Select(g => new FolderFileGroup(this, Loc.Format($"Folders_{g.Kind}Title", g.Files.Count), Loc.Get($"Folders_{g.Kind}Body"), g.Files, g.Kind)).ToList());
         HasDecisions = Decisions.Count > 0;
+        Replace(Held, shown.Held.Count == 0 ? [] : [new FolderFileGroup(this, Loc.Format("Folders_HeldTitle", shown.Held.Count), Loc.Get("Folders_HeldBody"), shown.Held)]);
+        HasHeld = Held.Count > 0;
 
         var result = view.Pair.Result;
         HasResult = result is not null;

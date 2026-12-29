@@ -1246,10 +1246,10 @@
     <value>تعذّرت مقارنة ملف الترجمة</value>
   </data>
   <data name="ImportNote_MetadataUnreadable" xml:space="preserve">
-    <value>تعذّرت قراءة ملف بيانات فتُرك:</value>
+    <value>تعذّرت قراءة ملف بيانات:</value>
   </data>
   <data name="ImportNote_CsvUnreadable" xml:space="preserve">
-    <value>تعذّرت قراءة جدول البيانات فتُرك:</value>
+    <value>تعذّرت قراءة جدول البيانات:</value>
   </data>
   <data name="ImportPart_captions" xml:space="preserve">
     <value>ترجمات: {0}</value>
@@ -5313,6 +5313,27 @@
   </data>
   <data name="Folders_Reason_file_denied" xml:space="preserve">
     <value>لا يسمح هذا الجهاز للأدوات بفتح الملف</value>
+  </data>
+  <data name="Folders_HeldTitle" xml:space="preserve">
+    <value>لم تُرفع بعد: {0}</value>
+  </data>
+  <data name="Folders_HeldBody" xml:space="preserve">
+    <value>تعذّرت قراءة ملفات بياناتها، وقد يضيع بذلك تاريخ نشر أو إعداد ظهور. تُعاد المحاولة عند كل فحص. وإذا ظلت القراءة متعذّرة فصحّح الملف أو أخرجه من المجلد.</value>
+  </data>
+  <data name="Folders_Reason_info_unreadable" xml:space="preserve">
+    <value>تعذّرت قراءة ملف بياناته</value>
+  </data>
+  <data name="Folders_Reason_table_unreadable" xml:space="preserve">
+    <value>تعذّرت قراءة جدول بيانات المجلد</value>
+  </data>
+  <data name="ImportNote_ValueUnclear" xml:space="preserve">
+    <value>تعذّر فهم التاريخ أو الظهور في ملف بياناته:</value>
+  </data>
+  <data name="Import_RowHeld" xml:space="preserve">
+    <value>لا يمكن إضافته بعد، فقد يضيع تاريخ نشره أو إعداد ظهوره. صحّح الملف أو أخرجه من المجلد، ثم ابحث عن المرئيات من جديد.</value>
+  </data>
+  <data name="Folders_Reason_value_unclear" xml:space="preserve">
+    <value>تعذّر فهم التاريخ أو الظهور في ملف بياناته</value>
   </data>
   <data name="Folders_AddTitle" xml:space="preserve">
     <value>إضافة مجلد</value>

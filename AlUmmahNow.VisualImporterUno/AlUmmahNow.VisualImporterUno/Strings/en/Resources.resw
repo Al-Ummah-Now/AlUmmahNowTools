@@ -1195,10 +1195,10 @@
     <value>Couldn’t compare caption file</value>
   </data>
   <data name="ImportNote_MetadataUnreadable" xml:space="preserve">
-    <value>A metadata file couldn’t be read and is left out:</value>
+    <value>A metadata file couldn’t be read:</value>
   </data>
   <data name="ImportNote_CsvUnreadable" xml:space="preserve">
-    <value>The metadata sheet couldn’t be read and is left out:</value>
+    <value>The metadata sheet couldn’t be read:</value>
   </data>
   <data name="ImportPart_captions" xml:space="preserve">
     <value>captions: {0}</value>
@@ -4978,6 +4978,27 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Folders_Reason_file_denied" xml:space="preserve">
     <value>This computer doesn’t let Tools open the file</value>
+  </data>
+  <data name="Folders_HeldTitle" xml:space="preserve">
+    <value>Not uploaded yet: {0}</value>
+  </data>
+  <data name="Folders_HeldBody" xml:space="preserve">
+    <value>Their info files can’t be read, so a publishing date or visibility could be lost. Every check tries again. If a file stays unreadable, correct it or take it out of the folder.</value>
+  </data>
+  <data name="Folders_Reason_info_unreadable" xml:space="preserve">
+    <value>Its info file can’t be read</value>
+  </data>
+  <data name="Folders_Reason_table_unreadable" xml:space="preserve">
+    <value>The folder’s info table can’t be read</value>
+  </data>
+  <data name="ImportNote_ValueUnclear" xml:space="preserve">
+    <value>The date or visibility in its info file can’t be understood:</value>
+  </data>
+  <data name="Import_RowHeld" xml:space="preserve">
+    <value>It can’t be added yet, as a publishing date or visibility could be lost. Correct the file or take it out of the folder, then find the videos again.</value>
+  </data>
+  <data name="Folders_Reason_value_unclear" xml:space="preserve">
+    <value>The date or visibility in its info file can’t be understood</value>
   </data>
   <data name="Folders_AddTitle" xml:space="preserve">
     <value>Add a folder</value>

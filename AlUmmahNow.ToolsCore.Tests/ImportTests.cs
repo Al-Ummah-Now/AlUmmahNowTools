@@ -363,6 +363,29 @@ public class FolderScannerTests
         Assert.Equal(ScanNoteCode.MetadataUnreadable, Assert.Single(all.Videos[0].Notes).Code);
         Assert.Equal(ScanNoteCode.CsvUnreadable, Assert.Single(all.Notes).Code);
         Assert.Equal("ep1", all.Videos[1].Metadata.Title);
+        // Their dates are not known: neither is to be uploaded
+        Assert.Equal(["info_unreadable", "table_unreadable"], all.Videos.Select(v => v.Unread));
+    }
+
+    [Theory]
+    [InlineData("""{"publishAt":"31/02/2099"}""", null, "31/02/2099")]
+    [InlineData("""{"publishAt":"next Friday"}""", null, "next Friday")]
+    [InlineData("""{"visibility":"hidden"}""", null, "hidden")]
+    [InlineData(null, "next Friday,", "next Friday")]
+    [InlineData(null, ",hidden", "hidden")]
+    [InlineData("""{"publishAt":"2099-01-01"}""", "next Friday,", null)]
+    [InlineData("""{"visibility":"private"}""", ",hidden", null)]
+    [InlineData("""{"publishAt":"next Friday"}""", "2099-01-01,private", "next Friday")]
+    [InlineData("""{"publishAt":"","visibility":""}""", ",", null)]
+    public void A_date_or_visibility_that_cannot_be_understood_is_said_and_not_left_out(string? json, string? row, string? unclear)
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "lesson.mp4", 10);
+        if (json is not null) Temp.Write(dir, "lesson.json", json);
+        if (row is not null) Temp.Write(dir, "metadata.csv", $"file,publish_at,visibility\nlesson,{row}\n");
+        var video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+        Assert.Equal(unclear is null ? null : "value_unclear", video.Unread);
+        Assert.Equal(unclear is null ? [] : new[] { new ScanNote(ScanNoteCode.ValueUnclear, unclear) }, video.Notes);
     }
 }
 

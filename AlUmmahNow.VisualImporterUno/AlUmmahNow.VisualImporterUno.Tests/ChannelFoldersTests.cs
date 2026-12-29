@@ -367,6 +367,28 @@ public sealed class ChannelFoldersTests : IDisposable
         Assert.True(view.ShowsEverything);
     }
 
+    [Theory]
+    [InlineData("en", "Not uploaded yet: 3", "Its info file can’t be read", "The folder’s info table can’t be read", "The date or visibility in its info file can’t be understood")]
+    [InlineData("ar", "لم تُرفع بعد: ٣", "تعذّرت قراءة ملف بياناته", "تعذّرت قراءة جدول بيانات المجلد", "تعذّر فهم التاريخ أو الظهور في ملف بياناته")]
+    public void Videos_that_wait_for_their_info_file_are_listed_with_the_reason(string language, string title, string info, string table, string unclear)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        static string Plain(string text) => text.Replace('\u00A0', ' ');
+        var files = new[] { ("a.mp4", "info_unreadable"), ("b.mp4", "table_unreadable"), ("c.mp4", "value_unclear") }
+            .Select(f => new FolderFile { Path = f.Item1, Size = 5, State = FolderFileState.New, Reason = f.Item2 }).ToArray();
+        var row = new FolderPairRow("pair");
+        var snapshot = new FolderSnapshot(View(uploaded: 9, waiting: 3) with { Held = 3 }, [], [], null, [], false) { Held = files };
+        row.Show(snapshot);
+        Assert.True(row.HasHeld);
+        var group = Assert.Single(row.Held);
+        Assert.Equal((title, true, false), (Plain(group.Title), group.HasBody, group.HasAll));
+        Assert.Equal([info, table, unclear], group.Files.Select(f => Plain(f.Detail.Split('\n')[^1])));
+        Assert.All(group.Files, f => Assert.False(f.HasYes || f.HasNo));
+
+        row.Show(snapshot with { Held = [] });
+        Assert.False(row.HasHeld);
+    }
+
     private QueueItem Item(string name, string? pair = null, StepStatus status = StepStatus.Pending) => new()
     {
         Id = name,

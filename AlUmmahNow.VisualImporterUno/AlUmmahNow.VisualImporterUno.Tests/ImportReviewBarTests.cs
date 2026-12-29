@@ -69,6 +69,39 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
         return rows;
     }
 
+    [Theory]
+    [InlineData("en", "The folder’s info table can’t be read", "It can’t be added yet")]
+    [InlineData("ar", "تعذّرت قراءة جدول بيانات المجلد", "لا يمكن إضافته بعد")]
+    public async Task A_video_whose_info_file_cannot_be_read_is_not_added_and_says_why(string language, string table, string held)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        void Write(string name, string text) => File.WriteAllText(Path.Combine(_folder.FullName, name), text);
+        void Find() => _view.ShowScan(FolderScanner.Scan(_folder.FullName, true, null));
+        Directory.CreateDirectory(Path.Combine(_folder.FullName, "series"));
+        foreach (var name in new[] { "broken.mp4", "fine.mp4", "unclear.mp4", "series/one.mp4" }) Write(name, "video");
+        Write("broken.json", "{\"publishAt\":\"20");
+        Write("unclear.json", "{\"publishAt\":\"31/02/2099\"}");
+        Write("series/metadata.csv", "no file column\n");
+        Find();
+        ReviewRow Row(string name) => _view.ReviewRows.Single(r => r.FileName == name);
+        Assert.Equal(1, _view.SelectedCount);
+        _view.SelectAllCommand.Execute(null);
+        Assert.Equal((1, true, false), (_view.SelectedCount, Row("fine.mp4").IsSelected, Row("broken.mp4").IsSelected));
+        foreach (var name in new[] { "broken.mp4", "unclear.mp4", "one.mp4" }) Assert.Contains(held, Row(name).Notes.Replace('\u00A0', ' '));
+        Assert.Contains("broken.json", Row("broken.mp4").Notes);
+        Assert.Contains("31/02/2099", Row("unclear.mp4").Notes);
+        Assert.Contains(table, Row("one.mp4").Notes.Replace('\u00A0', ' '));
+
+        await _view.AddToQueueCommand.ExecuteAsync(null);
+        Assert.Equal(["fine.mp4"], _workspace.Queue.Items.Select(i => i.Video.FileName));
+        // Corrected, and found again
+        Write("broken.json", "{\"publishAt\":\"2099-01-01\"}");
+        Find();
+        Assert.True(Row("broken.mp4").IsSelected);
+        await _view.AddToQueueCommand.ExecuteAsync(null);
+        Assert.StartsWith("2099-01-01", _workspace.Queue.Items.Single(i => i.Video.FileName == "broken.mp4").Video.Metadata.PublishAt);
+    }
+
     // ---------------------------------------------------------------- Use all N suggested titles
 
     [Fact]
