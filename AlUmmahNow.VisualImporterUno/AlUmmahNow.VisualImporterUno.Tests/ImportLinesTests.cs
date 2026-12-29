@@ -48,6 +48,27 @@ public sealed class ImportLinesTests
     });
 
     [Theory]
+    [InlineData("en-US", "The existing video kept its date: it has another original date, or someone chose its date")]
+    [InlineData("ar", "بقي تاريخ المرئي الموجود كما هو: له تاريخ أصلي آخر، أو اختار شخص تاريخه")]
+    public void A_video_that_kept_its_date_says_so_in_its_row_and_its_log(string culture, string kept) => WithCulture(culture, () =>
+    {
+        var video = new ScannedVideo("/videos/lesson.mp4", 100, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = "lesson" }, []);
+        var step = new StepState { Kind = ImportStepKind.ExistingDate, Status = StepStatus.Done, SidecarOutcome = "kept" };
+        var item = new QueueItem { AlreadyImported = true, Video = video, Steps = [step] };
+        var row = new QueueRow(item.Id, video.FileName, "Lesson");
+        row.Update(item, null);
+        Assert.Equal((true, kept), (row.ShowNote, row.Note.Replace('\u00A0', ' ')));
+        Assert.Equal(Loc.Get("ImportPhase_AlreadyImported"), row.Status);
+        Assert.DoesNotContain(Loc.Get("ImportPart_original_date"), row.Status);
+        Assert.Equal(kept, BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UnixEpoch, LogLevel.Info, "", "sidecar_date_outcome", ["kept"])).Replace('\u00A0', ' '));
+
+        step.SidecarOutcome = "added";
+        row.Update(item, null);
+        Assert.False(row.ShowNote);
+        Assert.Contains(Loc.Get("ImportPart_original_date"), row.Status);
+    });
+
+    [Theory]
     [InlineData("en-US", "27 Nov 2026", "28 Nov 2026")]
     [InlineData("ar", "27 نوفمبر 2026", "28 نوفمبر 2026")]
     public void The_open_and_copied_log_include_local_dates_when_the_lines_span_days(string culture, string previous, string today)

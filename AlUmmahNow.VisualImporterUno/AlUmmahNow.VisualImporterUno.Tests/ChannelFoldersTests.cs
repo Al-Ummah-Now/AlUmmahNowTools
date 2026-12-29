@@ -225,13 +225,14 @@ public sealed class ChannelFoldersTests : IDisposable
         var none = FolderCount.None;
         var result = new FolderResult(DateTimeOffset.UtcNow, true, none, new(1_026, 9), none, none, none, none, none);
         Assert.DoesNotContain("original date", Row(View(Pair(result: result))).Result);
-        result = result with { Dates = 1_019, DatesFailed = 2 };
+        result = result with { Dates = 1_019, DatesKept = 5, DatesFailed = 2 };
         // The last words of a line stay together
-        string[] Lines() => Row(View(Pair(result: result))).Result.Replace('\u00A0', ' ').Split('\n')[^2..];
-        Assert.Equal(["Videos already on the channel whose original date was sent: 1,019", "Original dates that couldn’t be sent: 2. A full recheck tries them again."], Lines());
+        string[] Lines() => Row(View(Pair(result: result))).Result.Replace('\u00A0', ' ').Split('\n')[^3..];
+        Assert.Equal(["Videos already on the channel whose original date was sent: 1,019", "Videos that kept the date they already had on the channel: 5", "Original dates that couldn’t be sent: 2. A full recheck tries them again."], Lines());
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
         Assert.Contains("١٠١٩", Lines()[0]);
-        Assert.Contains("٢", Lines()[1]);
+        Assert.Contains("٥", Lines()[1]);
+        Assert.Contains("٢", Lines()[2]);
     }
 
     [Fact]

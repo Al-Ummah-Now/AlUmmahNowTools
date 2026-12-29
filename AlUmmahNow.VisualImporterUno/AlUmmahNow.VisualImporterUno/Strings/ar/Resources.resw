@@ -5275,6 +5275,9 @@
   <data name="Folders_ResultDates" xml:space="preserve">
     <value>مرئيات على القناة من قبل أُرسل تاريخها الأصلي: {0}</value>
   </data>
+  <data name="Folders_ResultDatesKept" xml:space="preserve">
+    <value>مرئيات بقي تاريخها على القناة كما هو: {0}</value>
+  </data>
   <data name="Folders_ResultDatesFailed" xml:space="preserve">
     <value>تواريخ أصلية تعذّر إرسالها: {0}. يُحاول إرسالها من جديد عند إعادة الفحص الكاملة.</value>
   </data>

@@ -2077,6 +2077,7 @@ public sealed partial class QueueRow : ObservableObject
         {
             var notes = item.Steps.Where(s => s.CaptionLanguage is not null && s.SidecarOutcome is "differs" or "pending")
                 .Select(s => BulkImportViewModel.ExistingCaptionNote(s.CaptionLanguage!, s.SidecarOutcome!));
+            if (item.Steps.Exists(s => s is { Kind: ImportStepKind.ExistingDate, SidecarOutcome: "kept" })) notes = notes.Prepend(Loc.Get("ImportLog_sidecar_date_kept"));
             if (otherShape.Length > 0) notes = notes.Prepend(otherShape);
             Note = string.Join("\n", notes.Select(Loc.KeepLastWords));
             ShowProblemNote = otherShape.Length > 0;

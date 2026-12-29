@@ -1945,7 +1945,7 @@ public class ImportQueueTests
         Assert.Equal(1, upload.MostAtOnce);
     }
 
-    private sealed class ManualImportTime : TimeProvider
+    internal sealed class ManualImportTime : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = new(2026, 11, 28, 18, 0, 0, TimeSpan.Zero);
         public override DateTimeOffset GetUtcNow() => Now;

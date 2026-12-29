@@ -4940,6 +4940,9 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Folders_ResultDates" xml:space="preserve">
     <value>Videos already on the channel whose original date was sent: {0}</value>
   </data>
+  <data name="Folders_ResultDatesKept" xml:space="preserve">
+    <value>Videos that kept the date they already had on the channel: {0}</value>
+  </data>
   <data name="Folders_ResultDatesFailed" xml:space="preserve">
     <value>Original dates that couldn’t be sent: {0}. A full recheck tries them again.</value>
   </data>

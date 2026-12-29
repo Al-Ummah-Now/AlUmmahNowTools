@@ -377,6 +377,8 @@ public sealed partial class FolderPairs
                 file.InfoFound = file.Info is not null && file.Info != info;
                 file.Info = info;
                 (file.DateWanted, file.DateTries) = (file.ItemId is not null && info.Length > 0 && info != file.DateInfo, 0);
+                // One that waits in the queue reads the info files again when it is sent
+                if (file.DateWanted && _queue.Find(file.QueueId ?? "")?.DateToSend is not null) file.DateWanted = false;
             }
             _store.SaveFiles(pair.Id, changed, []);
             FolderCount Count(Func<FolderFile, bool> which)
@@ -501,6 +503,28 @@ public sealed partial class FolderPairs
         var at = folder.Length == 0 ? pair.Folder : FullPath(pair, folder);
         try { return FolderScanner.ScanFiles(_source, at, names, ct); }
         catch (SourceReadException ex) when (folder.Length > 0 && ex.Failure.Code is "file_missing" or "file_denied") { return []; }
+    }
+
+    /// <summary>What the info files of a queued video say now is what is sent, and written down as sent.</summary>
+    private (bool Known, string? Date) DateNow(QueueItem item, CancellationToken ct)
+    {
+        FolderPair pair;
+        string path;
+        lock (_gate)
+        {
+            if (Find(item.PairId) is not { } live || !live.ByQueue.TryGetValue(item.Id, out var file) || file.Gone) return default;
+            (pair, path) = (live.Pair, file.Path);
+        }
+        if (Scan(pair, FolderOf(path), new HashSet<string> { NameOf(path) }, ct) is not [var video]) return default;
+        lock (_gate)
+        {
+            if (Find(item.PairId) is { } live && live.ByQueue.TryGetValue(item.Id, out var file) && file.Path == path && file.DateSent != OriginalDate(video))
+            {
+                file.DateSent = OriginalDate(video);
+                _store.SaveFiles(pair.Id, [file], []);
+            }
+        }
+        return (true, video.Metadata.PublishAt);
     }
 
     private async Task<string> BatchAsync(Live live, CancellationToken ct)
@@ -640,7 +664,7 @@ public sealed partial class FolderPairs
                 ct.ThrowIfCancellationRequested();
                 Show(live, FolderWork.Dates, done, wanted.Count);
                 done += part.Length;
-                var (sent, refused) = (0, 0);
+                var (sent, kept, refused) = (0, 0, 0);
                 Exception? stop = null;
                 try
                 {
@@ -651,11 +675,12 @@ public sealed partial class FolderPairs
                         try
                         {
                             var isNew = date is not null && date != file.DateSent;
-                            if (isNew) await _api.AttachExistingDateAsync(file.ItemId!, Guid.NewGuid().ToString("N"), date!, token).ConfigureAwait(false);
+                            var outcome = isNew ? await _api.AttachExistingDateAsync(file.ItemId!, Guid.NewGuid().ToString("N"), date!, token).ConfigureAwait(false) : null;
                             lock (_gate)
                             {
                                 (file.DateInfo, file.DateSent, file.DateWanted, file.DateTries) = (InfoOf(pair, listing, listing.Videos[file.Path], tables), date ?? file.DateSent, false, 0);
-                                if (isNew) sent++;
+                                if (outcome == "kept") kept++;
+                                else if (isNew) sent++;
                             }
                         }
                         catch (ImportApiException ex)
@@ -682,9 +707,9 @@ public sealed partial class FolderPairs
                         if (!live.Removed)
                         {
                             _store.SaveFiles(pair.Id, part, []);
-                            if (sent + refused > 0 && live.Pair.Result is { } result)
+                            if (sent + kept + refused > 0 && live.Pair.Result is { } result)
                             {
-                                live.Pair = live.Pair with { Result = result with { Dates = result.Dates + sent, DatesFailed = result.DatesFailed + refused } };
+                                live.Pair = live.Pair with { Result = result with { Dates = result.Dates + sent, DatesKept = result.DatesKept + kept, DatesFailed = result.DatesFailed + refused } };
                                 _store.SavePair(live.Pair);
                             }
                         }
