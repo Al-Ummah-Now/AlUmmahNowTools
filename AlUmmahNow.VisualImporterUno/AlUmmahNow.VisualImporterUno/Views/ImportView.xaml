@@ -146,7 +146,7 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <!-- Paths read left to right in both languages; the empty field's placeholder follows the language (FolderBox_TextChanged) -->
-                        <TextBox x:Name="FolderBox" x:Uid="Import_FolderBox" PlaceholderText="No folder chosen yet" FlowDirection="LeftToRight" TextChanged="FolderBox_TextChanged" Loaded="FolderBox_TextChanged"
+                        <TextBox x:Name="FolderBox" x:Uid="Import_FolderBox" Padding="10,5,10,6" PlaceholderText="No folder chosen yet" FlowDirection="LeftToRight" TextChanged="FolderBox_TextChanged" Loaded="FolderBox_TextChanged"
                                  Text="{x:Bind ViewModel.FolderPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                         <Button x:Name="BrowseButton" Grid.Column="1" Style="{StaticResource ToolsSecondaryButton}" Click="BrowseFolder_Click">
                             <StackPanel Orientation="Horizontal" Spacing="8">
