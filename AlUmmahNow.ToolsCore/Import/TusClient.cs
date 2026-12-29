@@ -110,6 +110,12 @@ public static class FileHasher
 
         if (state.Offset != length) throw Sources.SourceAccess.Changed(read: true);
 
+        return (Convert.ToHexString(state.Hash.GetHashAndReset()).ToLowerInvariant(), await EdgesAsync(stream, length, ct).ConfigureAwait(false));
+    }
+
+    /// <summary>The fingerprint hash alone: reads at most 2 MiB, whatever the file's size.</summary>
+    internal static async Task<string> EdgesAsync(Stream stream, long length, CancellationToken ct)
+    {
         // The whole file when it is at most 2 MiB, else the first MiB then the last
         using var edges = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         if (length <= 2L * FingerprintEdgeBytes)
@@ -129,7 +135,7 @@ public static class FileHasher
             await stream.ReadExactlyAsync(edge, ct).ConfigureAwait(false);
             edges.AppendData(edge);
         }
-        return (Convert.ToHexString(state.Hash.GetHashAndReset()).ToLowerInvariant(), Convert.ToHexString(edges.GetHashAndReset()).ToLowerInvariant());
+        return Convert.ToHexString(edges.GetHashAndReset()).ToLowerInvariant();
     }
 }
 

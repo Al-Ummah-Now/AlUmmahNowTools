@@ -140,6 +140,8 @@ public sealed class UploadStep : IImportStep
             }
             catch (ImportApiException gone) when (gone.IsVideoGone)
             {
+                // Somebody removed it while a folder was being uploaded by itself: a person says whether it comes back
+                if (item.RefuseDeleted) throw VideoDeleted(gone);
                 if (replaced) throw VideoGone(gone);
                 recovering = false;
             }
@@ -193,6 +195,9 @@ public sealed class UploadStep : IImportStep
             context.Log(LogLevel.Warning, "tag_left_out", $"A video can have {TagRules.MaxCount} tags. Left out: {tag}", tag, TagRules.MaxCount.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    internal static StepFailedException VideoDeleted(Exception inner) =>
+        new("video_deleted", "The video of this file was deleted from the channel", retryable: false, inner);
+
     internal static StepFailedException VideoGone(Exception? inner = null) =>
         new("video_gone", "The video this file was being sent to is gone from the server again", retryable: false, inner);
 
@@ -230,7 +235,7 @@ public sealed class UploadStep : IImportStep
             v.Size,
             v.MimeType,
             new UploadFingerprint(v.FileName, v.Size, v.LastModifiedMs, item.FingerprintHash!),
-            v.Metadata);
+            v.Metadata) { RefuseDeleted = item.RefuseDeleted };
         try
         {
             var opened = await api.OpenItemAsync(item.BatchId, request, ct).ConfigureAwait(false);
@@ -254,6 +259,10 @@ public sealed class UploadStep : IImportStep
             if (opened.Upload.Reused) context.Log(LogLevel.Info, "upload_reopened", $"Upload opened again: video {item.VideoId}", item.VideoId);
             else context.Log(LogLevel.Info, "upload_opened", $"Upload opened: video {item.VideoId}", item.VideoId);
             return true;
+        }
+        catch (VideoDeletedException deleted)
+        {
+            throw VideoDeleted(deleted);
         }
         catch (AlreadyImportedException already)
         {
