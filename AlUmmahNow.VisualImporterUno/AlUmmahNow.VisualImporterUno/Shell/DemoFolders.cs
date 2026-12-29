@@ -46,7 +46,7 @@ internal static class DemoFolders
 
     private static FolderCount Count(int files, long mb) => new(files, mb * Mb);
 
-    private static readonly FolderResult FirstResult = new(Now.AddMinutes(-34), true, Count(148, 214_300), Count(1_026, 1_502_000), Count(3, 910), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None);
+    private static readonly FolderResult FirstResult = new(Now.AddMinutes(-34), true, Count(148, 214_300), Count(1_026, 1_502_000), Count(3, 910), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None) { Dates = 1_019 };
     private static readonly FolderResult FullResult = new(Now.AddMinutes(-12), false, Count(2, 3_120), Count(1_171, 1_713_000), Count(3, 910), Count(2, 2_460), Count(1, 1_310), Count(4, 0), Count(2, 0));
 
     private static FolderFile File(string path, int mb, FolderFileState state, FolderFound found = FolderFound.None, string? reason = null, bool side = false, bool info = false) =>

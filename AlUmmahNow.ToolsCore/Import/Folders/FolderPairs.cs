@@ -211,6 +211,7 @@ public sealed partial class FolderPairs : IDisposable
                         if (file.QueueId is { } queued) Unlink(live, file, queued);
                         if (file.State != FolderFileState.Unusable) Restart(file, _time.GetUtcNow());
                         (file.ItemId, file.VideoId, file.Side, file.SideSend, file.Info, file.AllowDeleted, file.Found, file.LeftFrom) = (null, null, null, SideSend.None, null, false, FolderFound.None, null);
+                        (file.DateInfo, file.DateSent, file.DateWanted, file.DateTries) = (null, null, false, 0);
                         changed.Add(file);
                     }
                 }
@@ -734,10 +735,12 @@ public sealed partial class FolderPairs : IDisposable
         foreach (var id in told) Changed?.Invoke(id);
     }
 
-    private static void Unlink(Live live, FolderFile file, string id)
+    private void Unlink(Live live, FolderFile file, string id)
     {
         live.ByQueue.Remove(id);
         file.QueueId = null;
+        // The original date it was to bring is still to be sent
+        if (!(_queue.Find(id) is { } item && DateIsThere(item))) (file.DateInfo, file.DateSent) = (null, null);
     }
 
     private bool Follow(Live live, FolderFile file, string id, List<string> leave)
@@ -777,6 +780,11 @@ public sealed partial class FolderPairs : IDisposable
         if (IsFileFailure(failure) && file.State == FolderFileState.Queued && file.Tries < FileTries) live.Wanted = true;
         return before != (file.State, file.QueueId, file.Sha256);
     }
+
+    /// <summary>It was sent, by itself or with the upload's other parts; or there is none to send.</summary>
+    private static bool DateIsThere(QueueItem item) => item.Steps.Find(s => s.Kind == (item.AlreadyImported ? ImportStepKind.ExistingDate : ImportStepKind.Attach)) is { Status: StepStatus.Done or StepStatus.Skipped };
+
+    private static string? OriginalDate(ScannedVideo video) => video.Metadata.HasOriginalDate ? video.Metadata.PublishAt : null;
 
     private static bool IsUp(QueueItem item) => item.AlreadyImported || item.Steps.Find(s => s.Kind == ImportStepKind.Upload) is { Status: StepStatus.Done };
 

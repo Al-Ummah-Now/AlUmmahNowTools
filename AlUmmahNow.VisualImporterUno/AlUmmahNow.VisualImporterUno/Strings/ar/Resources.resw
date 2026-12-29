@@ -5269,6 +5269,15 @@
   <data name="Folders_ResultInfo" xml:space="preserve">
     <value>مرئيات تغيّر ملف بياناتها: {0}. تبقى عناوينها ونصوصها على الموقع كما هي.</value>
   </data>
+  <data name="Folders_WorkDates" xml:space="preserve">
+    <value>{0}: يجري إرسال التواريخ الأصلية، {1} من {2}</value>
+  </data>
+  <data name="Folders_ResultDates" xml:space="preserve">
+    <value>مرئيات على القناة من قبل أُرسل تاريخها الأصلي: {0}</value>
+  </data>
+  <data name="Folders_ResultDatesFailed" xml:space="preserve">
+    <value>تواريخ أصلية تعذّر إرسالها: {0}. يُحاول إرسالها من جديد عند إعادة الفحص الكاملة.</value>
+  </data>
   <data name="Folders_ResultWithSize" xml:space="preserve">
     <value>{0} ({1})</value>
   </data>

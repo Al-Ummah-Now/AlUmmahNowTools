@@ -35,7 +35,12 @@ public sealed record FolderCount(int Files, long Bytes)
 
 /// <param name="First">The pair's first check; false: a full recheck</param>
 public sealed record FolderResult(DateTimeOffset At, bool First, FolderCount New, FolderCount There, FolderCount Unusable,
-    FolderCount Deleted, FolderCount Changed, FolderCount SideFiles, FolderCount InfoFiles);
+    FolderCount Deleted, FolderCount Changed, FolderCount SideFiles, FolderCount InfoFiles)
+{
+    /// <summary>Videos that were on the channel already and got their original date sent since, and those that could not</summary>
+    public int Dates { get; init; }
+    public int DatesFailed { get; init; }
+}
 
 /// <summary>What a full check found a file to be.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
@@ -95,6 +100,13 @@ public sealed class FolderFile
     public string? SideSeen { get; set; }
     /// <summary>The info files next to it when it was uploaded</summary>
     public string? Info { get; set; }
+    /// <summary>The info files whose original date is settled with the channel (sent, or they have none), and that date</summary>
+    public string? DateInfo { get; set; }
+    public string? DateSent { get; set; }
+    /// <summary>A full check found an original date to send; it stays until that was done or refused</summary>
+    public bool DateWanted { get; set; }
+    /// <summary>How often the site failed on that date</summary>
+    public int DateTries { get; set; }
     /// <summary>Unusable: type, empty, unfinished, no_video, not_video or file_denied</summary>
     public string? Reason { get; set; }
     /// <summary>It has looked the same since (Unix ms)</summary>
@@ -148,6 +160,8 @@ public enum FolderWork
     ReadingChannel,
     Comparing,
     Adding,
+    /// <summary>Original dates of videos that are on the channel already</summary>
+    Dates,
 }
 
 /// <summary>A pair as the page shows it.</summary>
