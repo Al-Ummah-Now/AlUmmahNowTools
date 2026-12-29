@@ -404,6 +404,7 @@ internal static class FolderWords
             FolderWork.Listing => view.Done > 0 ? Loc.Format("Folders_WorkListing", kind, view.Done) : Loc.Format("Folders_WorkListingStart", kind),
             FolderWork.ReadingChannel => Loc.Format("Folders_WorkReadingChannel", kind),
             FolderWork.Comparing => view.Total > 0 ? Loc.Format("Folders_WorkComparing", kind, view.Done, view.Total) : Loc.Format("Folders_WorkComparingStart", kind),
+            FolderWork.Dates => Loc.Format("Folders_WorkDates", kind, view.Done, view.Total),
             _ => Loc.Format("Folders_WorkAdding", kind),
         };
     }
@@ -425,6 +426,8 @@ internal static class FolderWords
         if (result.Changed.Files > 0) lines.Add(Line("Changed", result.Changed));
         if (result.SideFiles.Files > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultSide", result.SideFiles.Files)));
         if (result.InfoFiles.Files > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultInfo", result.InfoFiles.Files)));
+        if (result.Dates > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultDates", result.Dates)));
+        if (result.DatesFailed > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultDatesFailed", result.DatesFailed)));
         return string.Join("\n", lines);
 
         static string Line(string what, FolderCount count) => Loc.Format("Folders_Result" + what,

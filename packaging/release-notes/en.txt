@@ -1,4 +1,4 @@
 New: Channel folders. Link a folder on your computer to a channel, and its videos upload by themselves. The first check goes through everything in the folder and shows what it found. After that, only new videos are uploaded, while the app is open. A video that is already on the channel is never uploaded twice.
 Full recheck compares a folder with its channel again and lists videos that changed, or that were deleted on the site, so you can choose what to do.
 Channel folders replaces Watched folders and Approvals. The folders you watched before are offered on the new page.
-Videos keep their original date: the upload date in a video's .info.json file becomes its publish date, so the channel lists them in their original order. Import the same folder again to give the date to videos you uploaded before. They are not uploaded again.
+Videos keep their original date: the upload date in a video's .info.json file becomes its publish date, so the channel lists them in their original order. Videos that are on the channel already get their date too, from a channel folder’s first check or full recheck, or when you import the same folder again. They are not uploaded again.

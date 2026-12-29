@@ -40,6 +40,10 @@ public class FolderPairsTests
         public HashSet<string> GoneChannels = new();
         public bool RefuseCaptions;
         public int Sides => Calls.Count(c => c.Path.EndsWith("/existing-sidecar", StringComparison.Ordinal));
+        /// <summary>How the site answers an original date; null: it takes it</summary>
+        public Func<string, HttpStatusCode?>? DateAnswer;
+        public List<(string Item, string Date)> Dates => Calls.Where(c => c.Path.EndsWith("/existing-sidecar", StringComparison.Ordinal) && c.Body.Contains("publishAt"))
+            .Select(c => (c.Path.Split('/')[5], JsonNode.Parse(c.Body)!["publishAt"]!.GetValue<string>())).ToList();
 
         public Item Has(string channel, string file, string video = "there", string? sha = null)
         {
@@ -119,7 +123,12 @@ public class FolderPairsTests
                 item.State = "uploaded";
                 return Ok(new { item = View(item) });
             }
-            if (path.EndsWith("/existing-sidecar", StringComparison.Ordinal)) return RefuseCaptions && System.Text.Encoding.UTF8.GetString(body).Contains("caption", StringComparison.OrdinalIgnoreCase) ? No(HttpStatusCode.UnprocessableEntity, "caption_refused") : Ok(new { outcome = "added" });
+            if (path.EndsWith("/existing-sidecar", StringComparison.Ordinal))
+            {
+                var sent = JsonNode.Parse(body)!;
+                if (sent["publishAt"] is not null && DateAnswer?.Invoke(parts[5]) is { } refused) return No(refused, "refused");
+                return RefuseCaptions && sent["captions"] is not null ? No(HttpStatusCode.UnprocessableEntity, "caption_refused") : Ok(new { outcome = "added" });
+            }
             if (path.StartsWith("/api/content/videos/", StringComparison.Ordinal))
                 return Ok(new { status = _uploads.Values.Any(u => u.Video == parts[^1] && u.Data.Length == u.Length) ? "processing" : "uploading", isDeleted = false });
             if (path == "/api/videos/tus")
@@ -430,8 +439,178 @@ public class FolderPairsTests
         Assert.Equal(3, rig.Queue.Items.Count);
         Assert.All(rig.Queue.Items, i => Assert.Equal((date, true, ItemPhase.Done), (i.Video.Metadata.PublishAt, i.Video.Metadata.HasOriginalDate, i.Phase)));
         // The video that was there gets it with its captions, once
-        var sent = rig.Site.Calls.Where(c => c.Path.EndsWith("/existing-sidecar", StringComparison.Ordinal) && c.Body.Contains("publishAt")).ToList();
-        Assert.Equal(date, JsonNode.Parse(Assert.Single(sent).Body)!["publishAt"]!.GetValue<string>());
+        Assert.Equal([(rig.File("there.mp4").ItemId!, date)], rig.Site.Dates);
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Single(rig.Site.Dates);
+    }
+
+    private const string March = "2019-03-04T00:00:00.000Z";
+
+    /// <summary>A video the channel has, with only an info file next to it.</summary>
+    private static string OnlyInfo(Rig rig, string name, int seed, string day = "20190304")
+    {
+        var item = rig.Site.Has(Channel, rig.Bytes(name + ".mp4", 3_000 + seed, seed));
+        Temp.Write(rig.Root, name + ".info.json", $$"""{"id":"abc","title":"Lesson","upload_date":"{{day}}"}""");
+        return item.Id;
+    }
+
+    [Fact]
+    public async Task A_video_with_only_an_info_file_gets_its_original_date_once()
+    {
+        using var rig = new Rig();
+        var id = OnlyInfo(rig, "lesson", 1);
+        rig.Site.Has(Channel, rig.Bytes("plain.mp4", 5_000, 2));
+        rig.Site.Has(Channel, rig.Bytes("text.mp4", 6_000, 3));
+        Temp.Write(rig.Root, "text.info.json", """{"title":"No date"}""");
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal([(id, March)], rig.Site.Dates);
+        Assert.Equal((1, 0), (rig.View.Pair.Result!.Dates, rig.View.Pair.Result.DatesFailed));
+        // Nothing of it is in the queue or in the page's counts
+        Assert.Empty(rig.Queue.Items);
+        Assert.Equal((3, 0, 0, 0), (rig.View.Uploaded, rig.View.Waiting, rig.View.Failed, rig.View.ToDecide));
+
+        for (var i = 0; i < 3; i++) await rig.RegularAsync();
+        for (var i = 0; i < 2; i++)
+        {
+            rig.Folders.FullRecheck();
+            await rig.RunAsync();
+        }
+        rig.Close();
+        rig.Open();
+        await rig.RegularAsync();
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Single(rig.Site.Dates);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_date_that_goes_with_captions_is_sent_once_across_a_crash(bool before)
+    {
+        using var rig = new Rig();
+        var id = OnlyInfo(rig, "lesson", 1);
+        Temp.Write(rig.Root, "lesson.en.srt", "1\n00:00:01,000 --> 00:00:02,000\nPeace\n");
+        rig.Close();
+        rig.Open(beforeAdding: before ? () => throw new InvalidOperationException("The app ends here") : null);
+        if (!before) rig.Folders.AfterAdding = () => throw new InvalidOperationException("The app ends here");
+        rig.Pair();
+        await rig.Folders.TickAsync();
+        rig.Unexpected.Clear();
+        rig.Close();
+        rig.Open();
+        for (var i = 0; i < 2; i++) await rig.SettleAsync();
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal([(id, March)], rig.Site.Dates);
+        Assert.Equal(2, rig.Site.Sides);
+    }
+
+    [Fact]
+    public async Task A_date_that_was_sent_is_not_sent_again_when_its_captions_failed_and_the_folder_moved()
+    {
+        using var rig = new Rig();
+        var id = OnlyInfo(rig, "captions", 1);
+        var alone = OnlyInfo(rig, "alone", 2);
+        Temp.Write(rig.Root, "captions.en.srt", "1\n00:00:01,000 --> 00:00:02,000\nPeace\n");
+        rig.Site.RefuseCaptions = true;
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(1, rig.View.Failed);
+        Assert.Equal([alone, id], rig.Site.Dates.Select(d => d.Item).OrderBy(i => i == id));
+
+        rig.Site.RefuseCaptions = false;
+        var moved = rig.Root + " moved";
+        Directory.Move(rig.Root, moved);
+        try
+        {
+            var pair = rig.View.Pair;
+            await rig.Folders.EditAsync(pair.Id, pair.Channel!, moved, pair.Subfolders, pair.Choices);
+            await rig.SettleAsync();
+            Assert.Equal(0, rig.View.Failed);
+            Assert.Equal(2, rig.Site.Dates.Count);
+        }
+        finally { Directory.Move(moved, rig.Root); }
+    }
+
+    [Fact]
+    public async Task Another_date_in_the_info_file_is_sent_by_a_full_recheck_alone()
+    {
+        using var rig = new Rig();
+        var id = OnlyInfo(rig, "lesson", 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        // Other words and the same date: nothing to send
+        Temp.Write(rig.Root, "lesson.info.json", """{"id":"abc","title":"Another title","upload_date":"20190304"}""");
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Single(rig.Site.Dates);
+
+        Temp.Write(rig.Root, "lesson.info.json", """{"id":"abc","title":"The right day","upload_date":"20190305"}""");
+        await rig.RegularAsync();
+        Assert.Single(rig.Site.Dates);
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        await rig.RegularAsync();
+        Assert.Equal([(id, March), (id, "2019-03-05T00:00:00.000Z")], rig.Site.Dates);
+        Assert.Equal(1, rig.View.Pair.Result!.Dates);
+    }
+
+    [Fact]
+    public async Task A_refused_date_waits_for_the_next_full_recheck()
+    {
+        using var rig = new Rig();
+        var bad = OnlyInfo(rig, "bad", 1);
+        OnlyInfo(rig, "good", 2);
+        rig.Site.DateAnswer = id => id == bad ? HttpStatusCode.UnprocessableEntity : null;
+        rig.Pair();
+        await rig.SettleAsync();
+        for (var i = 0; i < 3; i++) await rig.RegularAsync();
+        Assert.Equal(2, rig.Site.Dates.Count);
+        Assert.Equal((1, 1, FolderProblem.None), (rig.View.Pair.Result!.Dates, rig.View.Pair.Result.DatesFailed, rig.View.Problem));
+
+        rig.Site.DateAnswer = null;
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal([bad, bad], rig.Site.Dates.Select(d => d.Item).Where(i => i == bad));
+        Assert.Equal((3, 1, 0), (rig.Site.Dates.Count, rig.View.Pair.Result!.Dates, rig.View.Pair.Result.DatesFailed));
+    }
+
+    [Fact]
+    public async Task A_site_that_fails_on_dates_is_asked_again_a_few_times_and_across_a_restart()
+    {
+        using var rig = new Rig();
+        var broken = OnlyInfo(rig, "broken", 1);
+        var fine = OnlyInfo(rig, "fine", 2);
+        rig.Site.DateAnswer = _ => HttpStatusCode.BadGateway;
+        rig.Pair();
+        await rig.RunAsync();
+        Assert.Equal(FolderProblem.SiteUnreachable, rig.View.Problem);
+        rig.Close();
+        rig.Open();
+        rig.Site.DateAnswer = id => id == broken ? HttpStatusCode.InternalServerError : null;
+        for (var i = 0; i < 6; i++) await rig.PassAsync(TimeSpan.FromSeconds(61));
+        for (var i = 0; i < 3; i++) await rig.RegularAsync();
+        Assert.Equal(FolderProblem.None, rig.View.Problem);
+        Assert.Equal((1, 1), (rig.View.Pair.Result!.Dates, rig.View.Pair.Result.DatesFailed));
+        Assert.InRange(rig.Site.Dates.Count(d => d.Item == broken), 3, 4);
+        Assert.InRange(rig.Site.Dates.Count(d => d.Item == fine), 1, 2);
+    }
+
+    [Fact]
+    public async Task Thousands_of_dates_go_past_the_queue()
+    {
+        using var rig = new Rig();
+        for (var i = 0; i < 2_000; i++) OnlyInfo(rig, $"part {i % 4}/lesson {i}", i + 1);
+        rig.Pair();
+        await rig.Folders.TickAsync();
+        await rig.Folders.TickAsync();
+        Assert.Empty(rig.Unexpected);
+        Assert.Empty(rig.Queue.Items);
+        Assert.Equal(2_000, rig.Site.Dates.Select(d => d.Item).Distinct().Count());
+        Assert.Equal((2_000, 2_000), (rig.Site.Dates.Count, rig.View.Pair.Result!.Dates));
     }
 
     [Fact]

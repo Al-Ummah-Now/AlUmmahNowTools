@@ -4934,6 +4934,15 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Folders_ResultInfo" xml:space="preserve">
     <value>Videos whose info file changed: {0}. Their titles and texts on the site stay as they are.</value>
   </data>
+  <data name="Folders_WorkDates" xml:space="preserve">
+    <value>{0}: sending original dates, {1} of {2}</value>
+  </data>
+  <data name="Folders_ResultDates" xml:space="preserve">
+    <value>Videos already on the channel whose original date was sent: {0}</value>
+  </data>
+  <data name="Folders_ResultDatesFailed" xml:space="preserve">
+    <value>Original dates that couldn’t be sent: {0}. A full recheck tries them again.</value>
+  </data>
   <data name="Folders_ResultWithSize" xml:space="preserve">
     <value>{0} ({1})</value>
   </data>

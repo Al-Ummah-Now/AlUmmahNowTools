@@ -53,6 +53,7 @@ public sealed partial class FolderPairs
             if (full) await FullAsync(live, listing, ct).ConfigureAwait(false);
             else await ChangedFilesAsync(live, null, ct).ConfigureAwait(false);
             await QueueAsync(live, listing, ct).ConfigureAwait(false);
+            await DatesAsync(live, listing, ct).ConfigureAwait(false);
             finished = true;
         }
         finally
@@ -330,8 +331,8 @@ public sealed partial class FolderPairs
             {
                 if (file.Gone)
                 {
-                    if (file.Found != FolderFound.None || file.SideFound || file.InfoFound || file.SideSend != SideSend.None) changed.Add(file);
-                    (file.Found, file.SideFound, file.InfoFound, file.SideSend) = (FolderFound.None, false, false, SideSend.None);
+                    if (file.Found != FolderFound.None || file.SideFound || file.InfoFound || file.SideSend != SideSend.None || file.DateWanted) changed.Add(file);
+                    (file.Found, file.SideFound, file.InfoFound, file.SideSend, file.DateWanted) = (FolderFound.None, false, false, SideSend.None, false);
                     continue;
                 }
                 changed.Add(file);
@@ -350,7 +351,9 @@ public sealed partial class FolderPairs
                         break;
                     case FolderFileState.OnChannel or FolderFileState.Arriving or FolderFileState.New or FolderFileState.Deleted or FolderFileState.TakenOut when onChannel:
                     case FolderFileState.LeftOut when onChannel && file.LeftFrom != FolderFileState.Changed:
-                        (file.State, file.LeftFrom, file.ItemId, file.VideoId) = (FolderFileState.OnChannel, null, known!.ItemId, known.VideoId);
+                        // Another video than the one that got its date
+                        if ((file.ItemId, file.VideoId) != (known!.ItemId, known.VideoId)) (file.DateInfo, file.DateSent) = (null, null);
+                        (file.State, file.LeftFrom, file.ItemId, file.VideoId) = (FolderFileState.OnChannel, null, known.ItemId, known.VideoId);
                         break;
                     case FolderFileState.Queued when _queue.Find(file.QueueId ?? "") is { Phase: ItemPhase.Failed } failed:
                         file.Tries = 0;
@@ -366,13 +369,14 @@ public sealed partial class FolderPairs
                     FolderFileState.LeftOut or FolderFileState.TakenOut => FolderFound.None,
                     _ => FolderFound.New,
                 };
-                (file.SideFound, file.InfoFound, file.SideSend) = (false, false, SideSend.None);
+                (file.SideFound, file.InfoFound, file.SideSend, file.DateWanted) = (false, false, SideSend.None, false);
                 if (file.State != FolderFileState.OnChannel || !listing.Videos.TryGetValue(file.Path, out var video)) continue;
                 if (video.Side == "") file.Side = "";
                 else if (file.Side != video.Side) (file.SideFound, file.SideSend) = (true, SideSend.Wanted);
                 var info = InfoOf(pair, listing, video, edited);
                 file.InfoFound = file.Info is not null && file.Info != info;
                 file.Info = info;
+                (file.DateWanted, file.DateTries) = (file.ItemId is not null && info.Length > 0 && info != file.DateInfo, 0);
             }
             _store.SaveFiles(pair.Id, changed, []);
             FolderCount Count(Func<FolderFile, bool> which)
@@ -559,7 +563,10 @@ public sealed partial class FolderPairs
                         (side.PairId, side.RefuseDeleted, side.AlreadyImported) = (pair.Id, true, true);
                         (side.Sha256, side.FingerprintHash, side.ServerItemId, side.VideoId) = (file.Sha256, file.Edges, file.ItemId, file.VideoId);
                         side.AttachToExisting();
+                        var date = OriginalDate(video);
+                        if (date is not null && date == file.DateSent) side.Steps.Single(s => s.Kind == ImportStepKind.ExistingDate).Status = StepStatus.Skipped;
                         (file.Side, file.SideSend, file.QueueId) = (listed.Side, SideSend.Queueing, side.Id);
+                        (file.DateInfo, file.DateSent, file.DateWanted) = (InfoOf(pair, listing, listed, tables), date, false);
                         items.Add(side);
                         continue;
                     }
@@ -573,6 +580,7 @@ public sealed partial class FolderPairs
                     (item.PairId, item.RefuseDeleted) = (pair.Id, !file.AllowDeleted);
                     (file.State, file.QueueId, file.Reason) = (FolderFileState.Queueing, item.Id, null);
                     (file.Side, file.SideSend, file.Info) = (listed.Side, SideSend.None, InfoOf(pair, listing, listed, tables));
+                    (file.DateInfo, file.DateSent, file.DateWanted) = (file.Info, OriginalDate(video), false);
                     items.Add(item);
                 }
                 foreach (var file in changed)
@@ -593,6 +601,97 @@ public sealed partial class FolderPairs
             }
             // Some may have ended before they were marked
             QueueChanged(null);
+        }
+    }
+
+    private const int DatesAtOnce = 4;
+    private const int DateTriesMost = 3;
+
+    /// <summary>
+    /// The original dates a full check found next to videos that are on the channel already. Not through the queue: there can be
+    /// thousands, and each is one small request. What is sent is written down, so it is sent once; what a check that ended early
+    /// left is sent by the next one. The site keeps a date that a person chose there.
+    /// </summary>
+    private async Task DatesAsync(Live live, FolderListing listing, CancellationToken ct)
+    {
+        var pair = live.Pair;
+        List<FolderFile> wanted;
+        // One the site failed on goes last, so it does not stand in the way of the others
+        lock (_gate) wanted = live.Files.Values.Where(f => f is { Gone: false, DateWanted: true, State: FolderFileState.OnChannel, ItemId: not null } && listing.Videos.ContainsKey(f.Path))
+            .OrderBy(f => f.DateTries).ThenBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        var tables = new Dictionary<string, MetadataCsv?>();
+        var done = 0;
+        foreach (var chunk in wanted.Chunk(AddAtOnce))
+        {
+            var dates = new Dictionary<string, string?>();
+            foreach (var folder in chunk.GroupBy(f => FolderOf(f.Path)))
+            {
+                foreach (var video in Scan(pair, folder.Key, folder.Select(f => NameOf(f.Path)).ToHashSet(), ct))
+                    dates[folder.Key.Length == 0 ? video.FileName : folder.Key + "/" + video.FileName] = OriginalDate(video);
+            }
+            lock (_gate)
+            {
+                var gone = chunk.Where(f => !dates.ContainsKey(f.Path)).ToList();
+                foreach (var file in gone) file.DateWanted = false;
+                _store.SaveFiles(pair.Id, gone, []);
+            }
+            foreach (var part in chunk.Where(f => dates.ContainsKey(f.Path)).Chunk(5 * DatesAtOnce))
+            {
+                ct.ThrowIfCancellationRequested();
+                Show(live, FolderWork.Dates, done, wanted.Count);
+                done += part.Length;
+                var (sent, refused) = (0, 0);
+                Exception? stop = null;
+                try
+                {
+                    await Parallel.ForEachAsync(part, new ParallelOptions { MaxDegreeOfParallelism = DatesAtOnce, CancellationToken = ct }, async (file, token) =>
+                    {
+                        lock (_gate) if (stop is not null) return;
+                        var date = dates[file.Path];
+                        try
+                        {
+                            var isNew = date is not null && date != file.DateSent;
+                            if (isNew) await _api.AttachExistingDateAsync(file.ItemId!, Guid.NewGuid().ToString("N"), date!, token).ConfigureAwait(false);
+                            lock (_gate)
+                            {
+                                (file.DateInfo, file.DateSent, file.DateWanted, file.DateTries) = (InfoOf(pair, listing, listing.Videos[file.Path], tables), date ?? file.DateSent, false, 0);
+                                if (isNew) sent++;
+                            }
+                        }
+                        catch (ImportApiException ex)
+                        {
+                            var isPair = await ProblemOfAsync(pair, ex, token).ConfigureAwait(false) is not null;
+                            lock (_gate)
+                            {
+                                // No answer says nothing about this video; an error on it alone does, after some tries
+                                if (isPair && (ex.Status < 500 || ++file.DateTries < DateTriesMost)) stop ??= ex;
+                                else
+                                {
+                                    // The next full recheck asks again
+                                    file.DateWanted = false;
+                                    refused++;
+                                }
+                            }
+                        }
+                    }).ConfigureAwait(false);
+                }
+                finally
+                {
+                    lock (_gate)
+                    {
+                        if (!live.Removed)
+                        {
+                            _store.SaveFiles(pair.Id, part, []);
+                            if (sent + refused > 0 && live.Pair.Result is { } result)
+                            {
+                                live.Pair = live.Pair with { Result = result with { Dates = result.Dates + sent, DatesFailed = result.DatesFailed + refused } };
+                                _store.SavePair(live.Pair);
+                            }
+                        }
+                    }
+                }
+                if (stop is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(stop);
+            }
         }
     }
 
