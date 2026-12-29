@@ -45,6 +45,7 @@ for (const name of ['Dashboard', 'WatchManagement', 'ApprovalWorkflow', 'Analyti
 for (const state of ['job', 'items', 'takeout', 'add']) page(`socialsources-${state}`, 'SocialSources', { TOOLS_DEMO_SOCIAL: state }, [NARROW, NORMAL]);
 for (const state of ['reconnecting', 'failed', 'off'])
 	for (const name of ['Dashboard', 'ServiceStatus', 'Analytics']) page(`${name.toLowerCase()}-${state}`, name, { TOOLS_DEMO_SCANNER: state });
+page('settings-path', 'Settings', { TOOLS_DEMO_SETTINGS: 'path' });
 for (const state of ['one', 'template', 'file']) page(`watchmanagement-${state}`, 'WatchManagement', { TOOLS_DEMO_DIALOG: `watch-${state}` });
 page('approvalworkflow-preview', 'ApprovalWorkflow', { TOOLS_DEMO_DIALOG: 'preview', TOOLS_DEMO_LONG: '1' });
 page('approvalworkflow-filters', 'ApprovalWorkflow', { TOOLS_DEMO_DIALOG: 'preset-deleted' });
