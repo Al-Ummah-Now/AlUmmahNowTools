@@ -1,1 +1,1 @@
-Text is no longer cut off or on top of other text in narrow windows: buttons and long names move to the next line. Arabic marks now sit on their letters on Windows, and Arabic lines keep their first letter.
+In Arabic, the hint in an empty folder or program box now stands at the right, where Arabic text starts. Paths still read from left to right.
