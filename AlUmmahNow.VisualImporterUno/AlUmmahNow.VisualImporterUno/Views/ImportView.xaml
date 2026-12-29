@@ -290,7 +290,7 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" MinWidth="0" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}" />
+                                        <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" IsEnabled="{x:Bind CanAdd}" MinWidth="0" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}" />
                                         <Image Grid.Column="1" Width="72" Height="44" Stretch="UniformToFill"
                                                VerticalAlignment="Top" Visibility="Collapsed" />
                                         <StackPanel Grid.Column="2" Spacing="3">

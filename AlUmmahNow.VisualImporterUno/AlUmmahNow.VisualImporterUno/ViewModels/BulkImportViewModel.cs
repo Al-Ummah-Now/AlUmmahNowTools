@@ -512,13 +512,13 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         _updatingSelection = true;
         try
         {
-            foreach (var row in ReviewRows) row.IsSelected = selected;
+            foreach (var row in ReviewRows) row.IsSelected = selected && row.CanAdd;
         }
         finally
         {
             _updatingSelection = false;
         }
-        SetSelectedCount(selected ? ReviewRows.Count : 0);
+        CountSelected();
         CountTitles();
     }
 
@@ -529,7 +529,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private async Task AddToQueueAsync()
     {
         var channel = SelectedChannel!;
-        var chosen = ReviewRows.Where(r => r.IsSelected).ToList();
+        var chosen = ReviewRows.Where(r => r.IsSelected && r.CanAdd).ToList();
         var reviewed = chosen.Select(row => row.ForQueue(channel.Id)).ToArray();
         IsAdding = true;
         AddStatus = AddedToQueue = AddError = "";
@@ -1600,11 +1600,24 @@ public sealed partial class ReviewRow : ObservableObject
     public ReviewRow(ScannedVideo video)
     {
         Video = video;
-        _isSelected = true;
+        _isSelected = CanAdd;
         LanguageChoices = video.UnlabelledCaptionPaths.Select(path => new CaptionChoiceRow(path, ChoiceChanged)).ToList();
         _sidecars = SidecarsText();
-        Notes = Loc.KeepLastWords(string.Join("\n", video.Notes.Select(BulkImportViewModel.NoteText)));
+        Notes = Loc.KeepLastWords(string.Join("\n", video.Notes.Select(BulkImportViewModel.NoteText).Concat(HeldText(video))));
         CheckChoices();
+    }
+
+    /// <summary>
+    /// What its info files say is known. Added without it, a video that is meant for later or for few would be public at once, so it
+    /// is not added until the file was corrected or taken away.
+    /// </summary>
+    public bool CanAdd => Video.Unread is null;
+
+    private static IEnumerable<string> HeldText(ScannedVideo video)
+    {
+        if (video.Unread is null) yield break;
+        if (video.Unread == "table_unreadable") yield return Loc.Get("Folders_Reason_table_unreadable");
+        yield return Loc.Get("Import_RowHeld");
     }
 
     /// <summary>Caption files the scan could not place: the person chooses Arabic, English, or leaves each out.</summary>

@@ -98,7 +98,7 @@ public sealed class FolderFile
     public string? VideoId { get; set; }
     /// <summary>The captions, thumbnail and dubs next to it when they were last sent</summary>
     public string? Side { get; set; }
-    /// <summary>The same as last seen</summary>
+    /// <summary>These, its info files and the folder's table as last seen: while they change, a video that waits is not taken yet</summary>
     public string? SideSeen { get; set; }
     /// <summary>The info files next to it when it was uploaded</summary>
     public string? Info { get; set; }
@@ -109,7 +109,10 @@ public sealed class FolderFile
     public bool DateWanted { get; set; }
     /// <summary>How often the site failed on that date</summary>
     public int DateTries { get; set; }
-    /// <summary>Unusable: type, empty, unfinished, no_video, not_video or file_denied</summary>
+    /// <summary>
+    /// Unusable: type, empty, unfinished, no_video, not_video or file_denied. New: why it is held back (<see cref="ScannedVideo.Unread"/>);
+    /// every check tries again
+    /// </summary>
     public string? Reason { get; set; }
     /// <summary>It has looked the same since (Unix ms)</summary>
     public long Since { get; set; }
@@ -127,6 +130,11 @@ public sealed class FolderFile
     /// <summary>The last full check found other side files, or other info files, than before: for the page, until the next full check</summary>
     public bool SideFound { get; set; }
     public bool InfoFound { get; set; }
+
+    /// <summary>
+    /// What its info files say is not known: uploaded without it, a video with a date to come would be public at once
+    /// </summary>
+    [JsonIgnore] public bool IsHeld => !Gone && State == FolderFileState.New && Reason is not null;
 
     [JsonIgnore] public bool NeedsDecision => !Gone && State is (FolderFileState.Deleted or FolderFileState.Changed or FolderFileState.TakenOut);
 
@@ -172,5 +180,7 @@ public enum FolderWork
 public sealed record FolderPairView(FolderPair Pair, FolderProblem Problem, FolderWork Work, bool WorkIsFull, long Done, long Total,
     DateTimeOffset? NextCheckAt, int Files, int Uploaded, int Waiting, int Failed, int ToDecide, int LeftOut, bool Uploading, bool Started)
 {
+    /// <summary>Of the waiting ones: held back, as their info files cannot be read</summary>
+    public int Held { get; init; }
     public bool IsChecking => Work != FolderWork.None;
 }

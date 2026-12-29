@@ -166,7 +166,7 @@ public sealed partial class FolderPairs
             {
                 if (!live.Files.TryGetValue(video.Path, out var file))
                 {
-                    live.Files[video.Path] = file = new FolderFile { Path = video.Path, Size = video.Size, ModifiedMs = video.ModifiedMs, SideSeen = video.Side };
+                    live.Files[video.Path] = file = new FolderFile { Path = video.Path, Size = video.Size, ModifiedMs = video.ModifiedMs, SideSeen = video.Near };
                     if (video.Unusable is null) Restart(file, now);
                     else (file.State, file.Reason) = (FolderFileState.Unusable, video.Unusable);
                     edits.Changed.Add(file);
@@ -178,7 +178,9 @@ public sealed partial class FolderPairs
         if (edits.LeaveQueue.Count > 0) _queue.RemoveAll(edits.LeaveQueue);
         foreach (var (file, id) in relocated)
         {
-            if (Scan(live.Pair, FolderOf(file.Path), new HashSet<string> { NameOf(file.Path) }, ct).FirstOrDefault() is { } video) _queue.Relocate(id, video);
+            if (Scan(live.Pair, FolderOf(file.Path), new HashSet<string> { NameOf(file.Path) }, ct) is not [var video]) continue;
+            // What was read before the move holds, a date to come with it
+            _queue.Relocate(id, video.Unread is not null && _queue.Find(id) is { } item ? video with { Metadata = item.Video.Metadata } : video);
         }
         Changed?.Invoke(live.Pair.Id);
     }
@@ -201,9 +203,16 @@ public sealed partial class FolderPairs
         if (same && file.State is (FolderFileState.Arriving or FolderFileState.Changing))
         {
             // Complete once it stands still, which the next part of the check looks at
-            if (file.SideSeen == video.Side) return back;
-            // A side file came: there may be more
-            (file.SideSeen, file.Since) = (video.Side, ms);
+            if (file.SideSeen == video.Near) return back;
+            // A side or info file came, or is being written: there may be more
+            (file.SideSeen, file.Since) = (video.Near, ms);
+            return true;
+        }
+        if (same && file.IsHeld && file.SideSeen != video.Near)
+        {
+            // Its info file is another one now, and may still be on its way
+            file.SideSeen = video.Near;
+            Restart(file, now);
             return true;
         }
         var from = file.State == FolderFileState.LeftOut ? file.LeftFrom ?? FolderFileState.TakenOut : file.State;
@@ -226,26 +235,26 @@ public sealed partial class FolderPairs
             case FolderFileState.OnChannel or FolderFileState.Changing or FolderFileState.Changed when !same:
                 // What was uploaded stays known, until the two were compared
                 (file.State, file.LeftFrom, file.Since) = (FolderFileState.Changing, null, ms);
-                (file.Size, file.ModifiedMs, file.SideSeen) = (video.Size, video.ModifiedMs, video.Side);
+                (file.Size, file.ModifiedMs, file.SideSeen) = (video.Size, video.ModifiedMs, video.Near);
                 return true;
             case FolderFileState.Deleted or FolderFileState.TakenOut when !same:
                 // Another file than the one that was left out: it is asked about again
                 (file.State, file.LeftFrom, file.Sha256, file.Edges) = (from, null, null, null);
-                (file.Size, file.ModifiedMs, file.SideSeen) = (video.Size, video.ModifiedMs, video.Side);
+                (file.Size, file.ModifiedMs, file.SideSeen) = (video.Size, video.ModifiedMs, video.Near);
                 return true;
             case FolderFileState.Unusable when !same || file.Reason is "empty" or "unfinished" or "type":
             case FolderFileState.Arriving or FolderFileState.New when !same:
                 Take(video);
                 return true;
         }
-        if (file.SideSeen == video.Side) return back;
-        file.SideSeen = video.Side;
+        if (file.SideSeen == video.Near) return back;
+        file.SideSeen = video.Near;
         return true;
 
         void Take(ListedVideo v)
         {
             if (!same) (file.Sha256, file.Edges) = (null, null);
-            (file.Size, file.ModifiedMs, file.SideSeen) = (v.Size, v.ModifiedMs, v.Side);
+            (file.Size, file.ModifiedMs, file.SideSeen) = (v.Size, v.ModifiedMs, v.Near);
             Restart(file, now);
         }
     }
@@ -360,6 +369,7 @@ public sealed partial class FolderPairs
                         retry.Add(failed.Id);
                         break;
                 }
+                if (file.State is not (FolderFileState.New or FolderFileState.Unusable)) file.Reason = null;
                 file.Found = file.State switch
                 {
                     FolderFileState.OnChannel or FolderFileState.Changing => FolderFound.There,
@@ -522,7 +532,7 @@ public sealed partial class FolderPairs
         ScanResult found;
         try { found = FolderScanner.ScanFiles(_source, FolderOf(path) is { Length: > 0 } folder ? FullPath(pair, folder) : pair.Folder, new HashSet<string> { NameOf(path) }, ct); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return default; }
-        if (found.Videos is not [var video] || found.Notes.Concat(video.Notes).Any(n => n.Code is ScanNoteCode.CsvUnreadable or ScanNoteCode.MetadataUnreadable)) return default;
+        if (found.Videos is not [var video] || video.Unread is not null) return default;
         lock (_gate)
         {
             if (Find(item.PairId) is { } live && live.ByQueue.TryGetValue(item.Id, out var file) && file.Path == path && file.DateSent != OriginalDate(video))
@@ -576,7 +586,7 @@ public sealed partial class FolderPairs
             }
             var opens = new Dictionary<FolderFile, string?>();
             foreach (var file in chunk)
-                if (file.State != FolderFileState.OnChannel) opens[file] = await OpensAsync(pair, file.Path, ct).ConfigureAwait(false);
+                if (file.State != FolderFileState.OnChannel && scanned.GetValueOrDefault(file.Path)?.Unread is null) opens[file] = await OpensAsync(pair, file.Path, ct).ConfigureAwait(false);
 
             var now = _time.GetUtcNow();
             var items = new List<QueueItem>();
@@ -597,8 +607,15 @@ public sealed partial class FolderPairs
                         var date = OriginalDate(video);
                         if (date is not null && date == file.DateSent) side.Steps.Single(s => s.Kind == ImportStepKind.ExistingDate).Status = StepStatus.Skipped;
                         (file.Side, file.SideSend, file.QueueId) = (listed.Side, SideSend.Queueing, side.Id);
-                        (file.DateInfo, file.DateSent, file.DateWanted) = (InfoOf(pair, listing, listed, tables), date, false);
+                        // One that cannot be read now is not settled: it stays wanted
+                        if (video.Unread is null) (file.DateInfo, file.DateSent, file.DateWanted) = (InfoOf(pair, listing, listed, tables), date, false);
                         items.Add(side);
+                        continue;
+                    }
+                    if (video.Unread is { } unread)
+                    {
+                        // Its date, who may see it and its title are not known: not uploaded until they are
+                        (file.State, file.Reason) = (FolderFileState.New, unread);
                         continue;
                     }
                     if (opens[file] is { } refused || video.Size != file.Size || video.LastModifiedMs != file.ModifiedMs)
@@ -655,10 +672,15 @@ public sealed partial class FolderPairs
         foreach (var chunk in wanted.Chunk(AddAtOnce))
         {
             var dates = new Dictionary<string, string?>();
+            var unknown = new HashSet<string>();
             foreach (var folder in chunk.GroupBy(f => FolderOf(f.Path)))
             {
                 foreach (var video in Scan(pair, folder.Key, folder.Select(f => NameOf(f.Path)).ToHashSet(), ct))
-                    dates[folder.Key.Length == 0 ? video.FileName : folder.Key + "/" + video.FileName] = OriginalDate(video);
+                {
+                    var path = folder.Key.Length == 0 ? video.FileName : folder.Key + "/" + video.FileName;
+                    dates[path] = OriginalDate(video);
+                    if (video.Unread is not null) unknown.Add(path);
+                }
             }
             lock (_gate)
             {
@@ -677,7 +699,17 @@ public sealed partial class FolderPairs
                 {
                     await Parallel.ForEachAsync(part, new ParallelOptions { MaxDegreeOfParallelism = DatesAtOnce, CancellationToken = ct }, async (file, token) =>
                     {
-                        lock (_gate) if (stop is not null) return;
+                        lock (_gate)
+                        {
+                            if (stop is not null) return;
+                            if (unknown.Contains(file.Path))
+                            {
+                                // It may have one: the next full recheck reads the info files again
+                                file.DateWanted = false;
+                                refused++;
+                                return;
+                            }
+                        }
                         var date = dates[file.Path];
                         try
                         {

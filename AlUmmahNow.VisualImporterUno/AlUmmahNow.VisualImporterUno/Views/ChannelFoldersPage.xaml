@@ -270,6 +270,11 @@
                                     </StackPanel>
                                 </Border>
 
+                                <!-- Not uploaded until their info files can be read -->
+                                <Border Style="{StaticResource ToolsInsetCard}" Tag="Held" Visibility="{x:Bind HasHeld, Mode=OneWay}">
+                                    <ItemsControl ItemsSource="{x:Bind Held}" ItemTemplate="{StaticResource FileGroup}" Margin="0,0,0,-14" />
+                                </Border>
+
                                 <!-- Never decided by the app: deleted on the site, changed since, taken out of the queue -->
                                 <Border Style="{StaticResource ToolsInsetCard}" Tag="Decisions" Visibility="{x:Bind HasDecisions, Mode=OneWay}">
                                     <ItemsControl ItemsSource="{x:Bind Decisions}" ItemTemplate="{StaticResource FileGroup}" Margin="0,0,0,-14" />

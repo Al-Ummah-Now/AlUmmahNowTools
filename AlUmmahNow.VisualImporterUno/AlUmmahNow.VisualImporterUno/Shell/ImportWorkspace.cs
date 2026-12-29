@@ -576,6 +576,12 @@ internal static class DemoImport
     {
         "review-long" => LongScan(),
         "title-suggestions" => UntitledScan(),
+        "unread" => new(
+        [
+            Video(Folder, "fiqh-of-fasting-08.mp4", 1_288_490_189, "فقه الصيام، الدرس الثامن: قيام الليل", ["ar", "en"], true, true, [new(ScanNoteCode.MetadataUnreadable, "fiqh-of-fasting-08.json")]) with { Unread = "info_unreadable" },
+            Video(Folder, "fiqh-of-fasting-09.mp4", 1_181_116_006, "فقه الصيام، الدرس التاسع: ليلة القدر", ["ar", "en"], true, true, [new(ScanNoteCode.ValueUnclear, "31/02/2027")]) with { Unread = "value_unclear" },
+            Video(Folder, "fiqh-of-fasting-10.mp4", 1_395_864_371, "فقه الصيام، الدرس العاشر: صيام التطوع", ["ar"], true, true),
+        ], []),
         _ => FastingScan(),
     };
 

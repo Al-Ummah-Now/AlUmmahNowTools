@@ -23,6 +23,13 @@ public sealed record ImportMetadata
     /// <summary>ISO 8601 (UTC)</summary>
     public string? PublishAt { get; init; }
 
+    /// <summary>
+    /// A publish date or a visibility that is written there and cannot be understood, as written. Left out, a video that was meant
+    /// for later or for few would be public at once.
+    /// </summary>
+    [JsonIgnore] public string? UnclearDate { get; init; }
+    [JsonIgnore] public string? UnclearVisibility { get; init; }
+
     /// <summary>YouTube's first day: the server takes no original date before it.</summary>
     private static readonly DateTimeOffset FirstOriginalDate = new(2005, 2, 14, 0, 0, 0, TimeSpan.Zero);
 
@@ -71,6 +78,9 @@ public sealed record ImportMetadata
             Category = over.Category ?? Category,
             Visibility = over.Visibility ?? Visibility,
             PublishAt = over.PublishAt ?? PublishAt,
+            // What a stronger file says clearly settles it
+            UnclearDate = over.UnclearDate ?? (over.PublishAt is null ? UnclearDate : null),
+            UnclearVisibility = over.UnclearVisibility ?? (over.Visibility is null ? UnclearVisibility : null),
             PlaylistId = over.PlaylistId ?? PlaylistId,
             Language = over.Language ?? Language,
         };
@@ -193,6 +203,7 @@ public static class MetadataJson
             PerLanguage("title", "en") ?? Str("titleEn", "title_en"), PerLanguage("title", "ar") ?? Str("titleAr", "title_ar"));
         var description = ImportMetadata.ByLanguage(Str("description"), language,
             PerLanguage("description", "en") ?? Str("descriptionEn", "description_en"), PerLanguage("description", "ar") ?? Str("descriptionAr", "description_ar"));
+        var (visibility, publish) = (Str("visibility"), Str("publishAt", "publish_at", "publishDate", "publish_date"));
         return new ImportMetadata
         {
             TitleEn = title.En,
@@ -201,8 +212,10 @@ public static class MetadataJson
             DescriptionAr = description.Ar,
             Tags = Tags(),
             Category = Str("category"),
-            Visibility = ImportMetadata.Visible(Str("visibility")),
-            PublishAt = ImportMetadata.Date(Str("publishAt", "publish_at", "publishDate", "publish_date")),
+            Visibility = ImportMetadata.Visible(visibility),
+            UnclearVisibility = ImportMetadata.Visible(visibility) is null ? ImportMetadata.Text(visibility) : null,
+            PublishAt = ImportMetadata.Date(publish),
+            UnclearDate = ImportMetadata.Date(publish) is null ? ImportMetadata.Text(publish) : null,
             PlaylistId = Str("playlistId", "playlist_id", "playlist"),
             Language = language,
         };
@@ -267,7 +280,9 @@ public sealed class MetadataCsv
                 Tags = TagRules.Split(Cell(tags)),
                 Category = Cell(category),
                 Visibility = ImportMetadata.Visible(Cell(visibility)),
+                UnclearVisibility = ImportMetadata.Visible(Cell(visibility)) is null ? Cell(visibility) : null,
                 PublishAt = ImportMetadata.Date(Cell(publish)),
+                UnclearDate = ImportMetadata.Date(Cell(publish)) is null ? Cell(publish) : null,
                 PlaylistId = Cell(playlist),
                 Language = spoken,
             };

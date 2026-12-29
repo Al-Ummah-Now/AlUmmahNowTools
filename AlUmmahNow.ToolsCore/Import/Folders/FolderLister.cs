@@ -8,8 +8,9 @@ namespace AlUmmahNow.ToolsCore.Import.Folders;
 /// <param name="Path">Below the pair's folder, with <c>/</c></param>
 /// <param name="Side">Name, size and date of its captions, thumbnail and dubs; empty: it has none</param>
 /// <param name="Info">The same of its info files</param>
+/// <param name="Near">All of these and the folder's table: once it stays the same, what goes with the video is there</param>
 /// <param name="Unusable">type, empty or unfinished; null: it can be uploaded</param>
-internal sealed record ListedVideo(string Path, long Size, long ModifiedMs, string Side, string Info, string? Unusable);
+internal sealed record ListedVideo(string Path, long Size, long ModifiedMs, string Side, string Info, string Near, string? Unusable);
 
 /// <param name="Csv">Each folder's metadata file, by folder</param>
 internal sealed record FolderListing(IReadOnlyDictionary<string, ListedVideo> Videos, IReadOnlyDictionary<string, string> Csv);
@@ -111,8 +112,10 @@ internal static class FolderLister
             else rest.Add(file);
         }
 
-        var csvs = rest.Where(f => f.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)).Select(f => f.Name).ToList();
-        if ((csvs.Find(n => n.Equals("metadata.csv", StringComparison.OrdinalIgnoreCase)) ?? (csvs.Count == 1 ? csvs[0] : null)) is { } table) csv[folder] = At(table);
+        var csvs = rest.Where(f => f.Name.EndsWith(".csv", StringComparison.OrdinalIgnoreCase)).ToList();
+        var tables = csvs.Where(f => f.Name.Equals("metadata.csv", StringComparison.OrdinalIgnoreCase)).Concat(csvs.Count == 1 ? csvs : []).Take(1).ToList();
+        foreach (var table in tables) csv[folder] = At(table.Name);
+        var near = tables.Count > 0 ? $"{tables[0].Name}|{tables[0].Size}|{tables[0].ModifiedMs}" : "";
 
         foreach (var file in rest) Place(file, thumbnailOnly: false);
         foreach (var file in thumbnails) Place(file, thumbnailOnly: true);
@@ -135,7 +138,10 @@ internal static class FolderLister
         }
 
         foreach (var (file, unusable) in found)
-            videos[At(file.Name)] = new ListedVideo(At(file.Name), file.Size, file.ModifiedMs, Signature(side, file.Name), Signature(info, file.Name), unusable);
+        {
+            var (sides, infos) = (Signature(side, file.Name), Signature(info, file.Name));
+            videos[At(file.Name)] = new ListedVideo(At(file.Name), file.Size, file.ModifiedMs, sides, infos, sides + infos + near is { Length: > 0 } all ? Hash(all) : "", unusable);
+        }
 
         static void Add(Dictionary<string, List<Entry>> to, string owner, Entry file)
         {

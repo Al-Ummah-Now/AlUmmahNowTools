@@ -196,6 +196,8 @@ public class FolderPairsTests
         public Func<QueueItem, Exception?>? FailUpload;
         /// <summary>Send what goes with an upload for real</summary>
         public bool Attaches;
+        /// <summary>The folder is watched for real</summary>
+        public bool Watches;
 
         public Rig(Site? site = null)
         {
@@ -234,7 +236,7 @@ public class FolderPairsTests
             Queue = new ImportQueue(Path.Combine(_home, "queue.json"), steps, time: Clock, backoff: _ => TimeSpan.FromSeconds(10));
             Folders = new FolderPairs(Path.Combine(_home, "folders.db"), Queue, api, source, Clock)
             {
-                Ticks = false, WatchFolders = false, Failed = Unexpected.Enqueue,
+                Ticks = false, WatchFolders = Watches, Failed = Unexpected.Enqueue,
             };
             Folders.Hashing = Hashed.Enqueue;
             Folders.BeforeAdding = beforeAdding;
@@ -1022,6 +1024,181 @@ public class FolderPairsTests
             Assert.Equal(ItemPhase.Done, item.Phase);
         }
         Assert.Equal([March], rig.Site.Dates.Skip(before).Select(d => d.Date));
+    }
+
+    private const string ToCome = "2099-01-01T00:00:00Z";
+    private const string Table = "filename,title,publish_at\nnew.mp4,Lesson,2099-01-01T00:00:00Z\n";
+
+    /// <summary>A video that is meant for a date to come, in a pair whose first check is over, found by the watcher or by a regular check.</summary>
+    private static async Task<(Rig Rig, Func<Task> Look)> Later(bool watched)
+    {
+        var rig = new Rig { Attaches = true, Watches = watched };
+        rig.Close();
+        rig.Open();
+        rig.Pair();
+        await rig.SettleAsync();
+        return (rig, watched ? Told : rig.RegularAsync);
+
+        async Task Told()
+        {
+            // The regular check is a quarter of an hour away: one within seconds is the watcher's
+            for (var i = 0; rig.View.NextCheckAt is not { } next || next > rig.Clock.GetUtcNow().AddSeconds(11); i++)
+            {
+                Assert.True(i < 1_000, "The watcher said nothing");
+                await Task.Delay(20);
+            }
+            await rig.PassAsync(TimeSpan.FromSeconds(11));
+        }
+    }
+
+    [Theory]
+    [InlineData("new.json", "half written", false)]
+    [InlineData("new.json", "half written", true)]
+    [InlineData("new.json", "locked", false)]
+    [InlineData("new.json", "locked", true)]
+    [InlineData("new.info.json", "half written", false)]
+    [InlineData("new.info.json", "half written", true)]
+    [InlineData("metadata.csv", "locked", false)]
+    [InlineData("metadata.csv", "locked", true)]
+    public async Task A_new_video_whose_info_file_cannot_be_read_waits_until_it_can(string name, string how, bool watched)
+    {
+        var (rig, look) = await Later(watched);
+        using var _ = rig;
+        var whole = name switch
+        {
+            "metadata.csv" => Table,
+            "new.json" => $$"""{"publishAt":"{{ToCome}}"}""",
+            _ => """{"id":"abc","title":"Lesson","upload_date":"20190304"}""",
+        };
+        Temp.Write(rig.Root, name, whole);
+        using (Unreadable(rig, name, how))
+        {
+            rig.Bytes("new.mp4", 4_000, 1);
+            await look();
+            await rig.PassAsync(TimeSpan.FromSeconds(61));
+            // Not once a minute: at every check
+            for (var i = 0; i < 3; i++) await rig.RegularAsync();
+            Assert.Empty(rig.Queue.Items);
+            Assert.Empty(rig.Site.Made);
+            Assert.Equal((FolderFileState.New, name == "metadata.csv" ? "table_unreadable" : "info_unreadable"), (rig.File("new.mp4").State, rig.File("new.mp4").Reason));
+            Assert.Equal((1, 1, FolderProblem.None), (rig.View.Waiting, rig.View.Held, rig.View.Problem));
+            Assert.True(rig.View.NextCheckAt > rig.Clock.GetUtcNow().AddMinutes(10));
+        }
+        if (how == "half written")
+        {
+            Temp.Write(rig.Root, name, whole);
+            await look();
+            await rig.PassAsync(TimeSpan.FromSeconds(61));
+        }
+        else await rig.RegularAsync();
+        Assert.Equal(["new.mp4"], rig.Site.Made);
+        Assert.StartsWith(name == "new.info.json" ? "2019-03-04" : "2099-01-01", Assert.Single(rig.Site.Attached));
+        Assert.Equal((1, 0, 0), (rig.View.Uploaded, rig.View.Waiting, rig.View.Held));
+        Assert.Null(rig.File("new.mp4").Reason);
+    }
+
+    [Fact]
+    public async Task The_first_check_holds_a_video_back_too_and_a_restart_or_full_recheck_does_not_let_it_go()
+    {
+        using var rig = new Rig { Attaches = true };
+        rig.Close();
+        rig.Open();
+        rig.Bytes("new.mp4", 4_000, 1);
+        rig.Bytes("fine.mp4", 5_000, 2);
+        Temp.Write(rig.Root, "new.json", "{\"publishAt\":\"20");
+        rig.Pair();
+        await rig.SettleAsync();
+        rig.Close();
+        rig.Open();
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal(["fine.mp4"], rig.Site.Made);
+        Assert.Equal((1, "info_unreadable"), (rig.View.Held, rig.File("new.mp4").Reason));
+
+        // Taking the file away is an answer as well
+        File.Delete(rig.At("new.json"));
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["fine.mp4", "new.mp4"], rig.Site.Made);
+        Assert.Equal(0, rig.View.Held);
+    }
+
+    [Fact]
+    public async Task A_date_that_cannot_be_understood_holds_the_video_back_until_it_is_corrected()
+    {
+        using var rig = new Rig { Attaches = true };
+        rig.Close();
+        rig.Open();
+        rig.Bytes("new.mp4", 4_000, 1);
+        Temp.Write(rig.Root, "new.json", """{"publishAt":"31/02/2099"}""");
+        rig.Pair();
+        await rig.SettleAsync();
+        await rig.RegularAsync();
+        Assert.Empty(rig.Site.Made);
+        Assert.Equal("value_unclear", rig.File("new.mp4").Reason);
+        Temp.Write(rig.Root, "new.json", $$"""{"publishAt":"{{ToCome}}"}""");
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.StartsWith("2099-01-01", Assert.Single(rig.Site.Attached));
+    }
+
+    [Theory]
+    [InlineData("new.json")]
+    [InlineData("metadata.csv")]
+    public async Task A_video_waits_while_its_info_file_is_still_being_written(string name)
+    {
+        using var rig = new Rig { Attaches = true };
+        rig.Close();
+        rig.Open();
+        rig.Bytes("new.mp4", 4_000, 1);
+        // It can be read, and what matters is not in it yet
+        Temp.Write(rig.Root, name, name == "new.json" ? "{}" : "filename,title,publish_at\n");
+        rig.Pair();
+        await rig.RunAsync();
+        Temp.Write(rig.Root, name, name == "new.json" ? $$"""{"publishAt":"{{ToCome}}"}""" : Table);
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Empty(rig.Queue.Items);
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.StartsWith("2099-01-01", Assert.Single(rig.Site.Attached));
+    }
+
+    [Fact]
+    public async Task A_queued_video_that_is_moved_keeps_its_date_when_the_info_file_cannot_be_read_there()
+    {
+        using var rig = new Rig { Attaches = true, Gate = new() };
+        rig.Close();
+        rig.Open();
+        rig.Bytes("new.mp4", 4_000, 1);
+        Temp.Write(rig.Root, "new.json", $$"""{"publishAt":"{{ToCome}}"}""");
+        rig.Pair();
+        await rig.SettleAsync();
+        File.Move(rig.At("new.mp4"), rig.At("moved.mp4"));
+        File.Delete(rig.At("new.json"));
+        Temp.Write(rig.Root, "moved.json", "{\"publishAt\":\"20");
+        await rig.RegularAsync();
+        Assert.Equal(rig.At("moved.mp4"), rig.Queue.Items.Single().Video.Path);
+        rig.Gate.SetResult();
+        rig.Gate = null;
+        await rig.PassAsync(TimeSpan.FromMinutes(1));
+        Assert.StartsWith("2099-01-01", Assert.Single(rig.Site.Attached));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_date_of_a_video_on_the_channel_that_cannot_be_read_is_sent_by_a_later_full_recheck(bool captions)
+    {
+        using var rig = new Rig();
+        var id = OnlyInfo(rig, "lesson", 1);
+        if (captions) Temp.Write(rig.Root, "lesson.ar.srt", Srt);
+        rig.Pair();
+        // Closed to others: the file itself does not change afterwards
+        using (Unreadable(rig, "lesson.info.json", "locked")) await rig.SettleAsync();
+        Assert.Empty(rig.Site.Dates);
+        Assert.Equal(1, rig.View.Pair.Result!.DatesFailed);
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal([(id, March)], rig.Site.Dates);
     }
 
     [Fact]
