@@ -29,6 +29,14 @@ namespace AlUmmahNow.VisualImporterUno.Views
             DemoDialogs.OnLoaded(this, "reset", ResetAsync);
         }
 
+        /// <summary>The hint of the empty box reads in the interface's language, on its side; a path reads left to right.</summary>
+        private void PathBox_TextChanged(object sender, RoutedEventArgs e)
+        {
+            var direction = Loc.IsArabic && string.IsNullOrEmpty(PathBox.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+            if (PathBox.FlowDirection != direction) PathBox.FlowDirection = direction;
+            BoxAlignment.Set(PathBox, TextAlignment.Start);
+        }
+
         private void ShowDiagnostics()
         {
             DiagnosticsAuto.Header = Loc.Get("Settings_DiagnosticsAuto");
@@ -38,13 +46,14 @@ namespace AlUmmahNow.VisualImporterUno.Views
         }
 
         /// <summary>
-        /// Review frames (<c>TOOLS_DEMO_SETTINGS=encoding|encoding-on|widgets|widgets-open</c>): the Encoding card at the top, its switch as saved or on
-        /// (the demo saves nothing), or the card of the desktop widgets, its list closed or open.
+        /// Review frames (<c>TOOLS_DEMO_SETTINGS=encoding|encoding-on|widgets|widgets-open|path</c>): the Encoding card at the top, its switch as saved or on
+        /// (the demo saves nothing), or the card of the desktop widgets, its list closed or open; <c>path</c>: the scanner's location typed.
         /// </summary>
         private void OpenDemo()
         {
             if (ShellState.Current.Demo is null) return;
             var open = Environment.GetEnvironmentVariable("TOOLS_DEMO_SETTINGS");
+            if (open == "path") PathBox.Text = "/Applications/Folder Scanner/scanner";
             if (open is not ("encoding" or "encoding-on" or "widgets" or "widgets-open")) return;
             if (open == "encoding-on") HardwareEncoding.IsOn = true;
             PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);

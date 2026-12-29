@@ -101,7 +101,8 @@
                     </Grid>
                     <StackPanel Spacing="6">
                         <TextBlock x:Uid="Settings_PathLabel" Text="Program location" Style="{StaticResource ToolsLabel}" />
-                        <TextBox x:Uid="Settings_PathBox" PlaceholderText="Found automatically" FlowDirection="LeftToRight"
+                        <!-- A path reads left to right in both languages; the empty box's hint follows the language (PathBox_TextChanged) -->
+                        <TextBox x:Name="PathBox" x:Uid="Settings_PathBox" PlaceholderText="Found automatically" FlowDirection="LeftToRight" TextChanged="PathBox_TextChanged" Loaded="PathBox_TextChanged"
                                  Text="{x:Bind ViewModel.ServiceExecutablePath, Mode=TwoWay}" />
                         <TextBlock x:Uid="Settings_PathHint" Text="Tools looks beside itself first. Choose a file only if the scanner was installed somewhere else." Style="{StaticResource ToolsMuted}" />
                     </StackPanel>

@@ -37,6 +37,9 @@ internal static class DemoScroll
                 // Uno draws a text's padding on the side it is written for, whatever the direction
                 foreach (var text in Self(place).OfType<TextBlock>().Where(t => t.FlowDirection == FlowDirection.RightToLeft && Math.Abs(t.Padding.Left - t.Padding.Right) > 1 && !string.IsNullOrWhiteSpace(t.Text) && t.ActualWidth > 0 && AppDialogs.IsShown(t)))
                     lines.Add($"FAIL\tthe room beside a text is on the wrong side: \"{text.Text}\" {text.Name}".ReplaceLineEndings(" "));
+                // The hint of an empty box reads in its own language, also where what is typed reads left to right (a path)
+                foreach (var hint in Self(place).OfType<TextBox>().Where(b => string.IsNullOrEmpty(b.Text) && b.FlowDirection == FlowDirection.LeftToRight && b.TextAlignment != TextAlignment.Right && b.PlaceholderText.Any(c => c is >= '\u0600' and <= '\u06FF') && AppDialogs.IsShown(b)))
+                    lines.Add($"FAIL\tan Arabic hint is at the left of its box: \"{hint.PlaceholderText}\" {hint.Name}".ReplaceLineEndings(" "));
                 foreach (var past in Self(place).OfType<ScrollViewer>().Where(s => AppDialogs.IsShown(s) && (s.HorizontalOffset > s.ScrollableWidth + 1 || s.VerticalOffset > s.ScrollableHeight + 1)))
                     lines.Add(FormattableString.Invariant($"FAIL\tscrolled past its end: \"{Self(past).OfType<TextBlock>().FirstOrDefault()?.Text}\", at {past.HorizontalOffset:F0},{past.VerticalOffset:F0} of {past.ScrollableWidth:F0},{past.ScrollableHeight:F0}").ReplaceLineEndings(" "));
             }
