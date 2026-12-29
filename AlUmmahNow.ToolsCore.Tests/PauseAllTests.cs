@@ -59,10 +59,11 @@ public class PauseAllTests
             Queue = Open(Step);
             var video = Video();
             if (kind == ImportStepKind.ExistingThumbnail) video = video with { ThumbnailPath = "a.jpg" };
+            if (kind == ImportStepKind.ExistingDate) video = video with { Metadata = video.Metadata with { PublishAt = "2019-03-04T00:00:00.000Z" } };
             if (kind == ImportStepKind.ExistingCaption) video = video with { Captions = [new CaptionFile("en", "a.en.vtt")] };
             if (kind == ImportStepKind.Dub) video = video with { Dubs = [new DubFile("en", "a.en.m4a")] };
             var item = QueueItem.For(video, "b1", "ch1", Clock.Now);
-            if (kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption)
+            if (kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingDate or ImportStepKind.ExistingCaption)
             {
                 item.AlreadyImported = true;
                 item.AttachToExisting();
@@ -233,7 +234,7 @@ public class PauseAllTests
         Assert.Equal(StepStatus.Pending, rig.State.Status);
         Assert.Single(rig.Queue.LogLines(rig.Id), l => l.Code == "resumed");
         Assert.All(rig.Item.Steps.Where(s => s.Kind < kind),
-            s => Assert.Equal(rig.Item.AlreadyImported || s.Kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption
+            s => Assert.Equal(rig.Item.AlreadyImported || s.Kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingDate or ImportStepKind.ExistingCaption
                 ? StepStatus.Skipped : StepStatus.Done, s.Status));
         await FinishFiles(rig.Queue, rig.Item);
         Assert.Equal(runs + 1, rig.Step.Runs);
@@ -312,7 +313,7 @@ public class PauseAllTests
         rig.Clock.Now += TimeSpan.FromMinutes(1);
         await FinishFiles(rig.Queue, rig.Item);
         Assert.All(new[] { other, third }, i => Assert.All(i.Steps, s =>
-            Assert.Equal(s.Kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? StepStatus.Skipped : StepStatus.Pending, s.Status)));
+            Assert.Equal(s.Kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingDate or ImportStepKind.ExistingCaption ? StepStatus.Skipped : StepStatus.Pending, s.Status)));
 
         // The last paused file resumed on its own ends Pause all: files added then just run
         rig.Queue.Resume(other.Id);
