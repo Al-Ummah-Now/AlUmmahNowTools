@@ -1215,6 +1215,27 @@
   <data name="ImportPart_playlist" xml:space="preserve">
     <value>playlist</value>
   </data>
+  <data name="ImportPart_original_date" xml:space="preserve">
+    <value>original date</value>
+  </data>
+  <data name="ImportStep_ExistingDate" xml:space="preserve">
+    <value>original date</value>
+  </data>
+  <data name="ImportStep_ExistingDateLog" xml:space="preserve">
+    <value>original date</value>
+  </data>
+  <data name="ImportPhase_Running_ExistingDate" xml:space="preserve">
+    <value>Adding the original date…</value>
+  </data>
+  <data name="ImportLog_sidecar_date_added" xml:space="preserve">
+    <value>The existing video now has its original date</value>
+  </data>
+  <data name="ImportLog_sidecar_date_unchanged" xml:space="preserve">
+    <value>The existing video already has its original date</value>
+  </data>
+  <data name="ImportLog_sidecar_date_kept" xml:space="preserve">
+    <value>The existing video kept its date: it has another original date, or someone chose its date</value>
+  </data>
   <data name="ImportPart_publish_date" xml:space="preserve">
     <value>publish date</value>
   </data>

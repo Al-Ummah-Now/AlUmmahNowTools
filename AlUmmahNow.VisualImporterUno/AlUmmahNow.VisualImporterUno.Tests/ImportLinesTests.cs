@@ -39,6 +39,15 @@ public sealed class ImportLinesTests
     });
 
     [Theory]
+    [InlineData("en-US", "Sent original date; the server attaches them", "The existing video now has its original date")]
+    [InlineData("ar", "أُرسل: تاريخ النشر الأصلي، ويُلحقه الخادم", "أصبح للمرئي الموجود تاريخ نشره الأصلي")]
+    public void An_original_date_is_named_as_one_and_not_as_a_schedule(string culture, string sent, string added) => WithCulture(culture, () =>
+    {
+        Assert.Equal(sent, BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UnixEpoch, LogLevel.Info, "", "sent", ["job", "original_date"])));
+        Assert.Equal(added, BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UnixEpoch, LogLevel.Info, "", "sidecar_date_outcome", ["added"])));
+    });
+
+    [Theory]
     [InlineData("en-US", "27 Nov 2026", "28 Nov 2026")]
     [InlineData("ar", "27 نوفمبر 2026", "28 نوفمبر 2026")]
     public void The_open_and_copied_log_include_local_dates_when_the_lines_span_days(string culture, string previous, string today)

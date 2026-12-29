@@ -17,6 +17,7 @@ Keep this table current: a Tools PR that needs a new server route adds its row (
 | Transcribe: Quran verse references (TA-13) | AlUmmahNow #1745 (`GET /api/admin/import/quran-index`) | `v2026.11.22.6` |
 | Translate step from imported caption files (TA-20) | AlUmmahNow #1751 | `v2026.11.22.7` |
 | Import: review bilingual caption title suggestions (TA-23) | AlUmmahNow #2161 (title suggestion and guarded existing-title update routes) | Pending first tagged videos release containing #2161 |
+| Import: the original date of a video uploaded before | AlUmmahNow #2957, #2959 (`publishAt` on `POST /api/admin/import/items/:id/existing-sidecar`). On an older server that step fails with its reason and Retry; the date of a new import is then taken as a schedule and left out | Pending first tagged videos release containing #2959 |
 | Imports view in videos admin (TA-8, web) | AlUmmahNow #1738 | `v2026.11.22.6` |
 | Social sources: list, add, sync, schedule, turn off, remove (TA-13, super admin) | AlUmmahNow #1741 (`/api/admin/import/sources`) | `v2026.11.24` |
 | Social sources: Cancel sync, YouTube Takeout files (TA-13) | AlUmmahNow #1752 (`/sources/:id/cancel`, `/sources/:id/takeout`) | `v2026.11.24` |

@@ -55,6 +55,7 @@ public sealed class ImportWorkspace : IDisposable
             new UploadStep(Api, new TusClient(), Environment.VideosApi, token, media: Media),
             new AttachStep(Api, media: Media),
             new ExistingSidecarStep(Api, ImportStepKind.ExistingThumbnail, media: Media),
+            new ExistingSidecarStep(Api, ImportStepKind.ExistingDate),
             new ExistingSidecarStep(Api, ImportStepKind.ExistingCaption),
             new DubStep(Api, media),
             new TranscribeStep(Api, Transcriber, Media, new QuranIndexSource(Api), work.Transcripts, ReportTranscribeFailure),

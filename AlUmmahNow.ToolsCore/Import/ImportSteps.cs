@@ -595,13 +595,13 @@ public sealed class AttachStep : IImportStep
             item.AttachJobId = jobId;
             item.AttachJobs[key] = jobId;
             context.Save();
-            LogSent(context, payload, jobId);
+            LogSent(context, payload, jobId, item.Video.Metadata.HasOriginalDate);
             sent = true;
         }
         return sent ? StepResult.Done : StepResult.Skipped;
     }
 
-    private static void LogSent(IStepContext context, SidecarPayload payload, string? jobId)
+    private static void LogSent(IStepContext context, SidecarPayload payload, string? jobId, bool originalDate)
     {
         // Arguments: the job, then each part sent (captions as "captions=ar,en")
         var parts = new List<string>();
@@ -609,7 +609,7 @@ public sealed class AttachStep : IImportStep
         if (payload.Chapters is not null) parts.Add("chapters");
         if (payload.Thumbnail is not null) parts.Add("thumbnail");
         if (payload.PlaylistId is not null) parts.Add("playlist");
-        if (payload.PublishAt is not null) parts.Add("publish_date");
+        if (payload.PublishAt is not null) parts.Add(originalDate ? "original_date" : "publish_date");
         context.Log(LogLevel.Info, "sent", $"Sent {string.Join(", ", parts)}; the server attaches them (job {jobId})", new[] { jobId ?? "" }.Concat(parts).ToArray());
     }
 

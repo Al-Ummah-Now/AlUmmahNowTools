@@ -630,11 +630,20 @@ public partial class ImportApiClient
     /// tells apart with a field: <c>added_beside</c> (the language's machine track stays next to it) and <c>pending</c> (the
     /// creator's own captions differ, so Studio asks them which to keep).
     /// </summary>
-    public virtual async Task<string> AttachExistingSidecarAsync(string itemId, string operationId, CaptionSidecar? caption, ThumbnailSidecar? thumbnail, CancellationToken ct)
-    {
-        object body = thumbnail is not null
+    public virtual Task<string> AttachExistingSidecarAsync(string itemId, string operationId, CaptionSidecar? caption, ThumbnailSidecar? thumbnail, CancellationToken ct) =>
+        SendExistingAsync(itemId, thumbnail is not null
             ? new { operationId, thumbnail }
-            : new { operationId, captions = new[] { caption } };
+            : new { operationId, captions = new[] { caption } }, ct);
+
+    /// <summary>
+    /// The original publish date of a video the channel already has: <c>added</c>, <c>unchanged</c>, or <c>kept</c> when it has
+    /// another one or a person chose its date there.
+    /// </summary>
+    public virtual Task<string> AttachExistingDateAsync(string itemId, string operationId, string publishAt, CancellationToken ct) =>
+        SendExistingAsync(itemId, new { operationId, publishAt }, ct);
+
+    private async Task<string> SendExistingAsync(string itemId, object body, CancellationToken ct)
+    {
         var result = await SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/existing-sidecar", body, ct).ConfigureAwait(false);
         var outcome = result?["outcome"]?.GetValue<string>();
         bool Has(string field) => result?[field] is JsonValue value && value.TryGetValue(out bool set) && set;
