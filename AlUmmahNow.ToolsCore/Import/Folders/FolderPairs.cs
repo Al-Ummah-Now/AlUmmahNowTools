@@ -101,6 +101,7 @@ public sealed partial class FolderPairs : IDisposable
 
     /// <summary>Tests: the app ends right here</summary>
     internal Action? BeforeAdding { get; set; }
+    internal Action? AfterAdding { get; set; }
 
     /// <summary>Tests: a file is read whole</summary>
     internal Action<string>? Hashing { get; set; }
@@ -209,7 +210,7 @@ public sealed partial class FolderPairs : IDisposable
                         if (file.Gone) { live.Files.Remove(file.Path); removed.Add(file.Path); continue; }
                         if (file.QueueId is { } queued) Unlink(live, file, queued);
                         if (file.State != FolderFileState.Unusable) Restart(file, _time.GetUtcNow());
-                        (file.ItemId, file.VideoId, file.Side, file.Info, file.AllowDeleted, file.Found, file.LeftFrom) = (null, null, null, null, false, FolderFound.None, null);
+                        (file.ItemId, file.VideoId, file.Side, file.SideSend, file.Info, file.AllowDeleted, file.Found, file.LeftFrom) = (null, null, null, SideSend.None, null, false, FolderFound.None, null);
                         changed.Add(file);
                     }
                 }
@@ -742,7 +743,7 @@ public sealed partial class FolderPairs : IDisposable
     private bool Follow(Live live, FolderFile file, string id, List<string> leave)
     {
         // Between being written down and added, on the check's own thread
-        if (file.State == FolderFileState.Queueing) return false;
+        if (file.State == FolderFileState.Queueing || file.SideSend == SideSend.Queueing) return false;
         if (_queue.Find(id) is not { } item)
         {
             Unlink(live, file, id);
@@ -789,14 +790,13 @@ public sealed partial class FolderPairs : IDisposable
             foreach (var live in _live)
             {
                 var changed = new List<FolderFile>();
-                foreach (var file in live.Files.Values.Where(f => f.State == FolderFileState.Queueing))
+                foreach (var file in live.Files.Values.Where(f => f.State == FolderFileState.Queueing || f.SideSend == SideSend.Queueing))
                 {
-                    if (file.QueueId is { } id && _queue.Find(id) is not null) file.State = FolderFileState.Queued;
-                    else
-                    {
-                        if (file.QueueId is { } lost) Unlink(live, file, lost);
-                        file.State = FolderFileState.New;
-                    }
+                    var added = file.QueueId is { } id && _queue.Find(id) is not null;
+                    if (!added && file.QueueId is { } lost) Unlink(live, file, lost);
+                    if (file.State == FolderFileState.Queueing) file.State = added ? FolderFileState.Queued : FolderFileState.New;
+                    else if (added) file.SideSend = SideSend.None;
+                    else SendSideAgain(file);
                     changed.Add(file);
                 }
                 _store.SaveFiles(live.Pair.Id, changed, []);
@@ -804,16 +804,23 @@ public sealed partial class FolderPairs : IDisposable
         }
     }
 
+    /// <summary>They were not sent after all: a full check that comes first has to find that too.</summary>
+    private static void SendSideAgain(FolderFile file) => (file.Side, file.SideSend) = (null, SideSend.Wanted);
+
     /// <summary>What did not start yet (or everything unfinished) leaves the queue, to come back by a check.</summary>
     private void TakeBack(Live live, List<FolderFile> changed, bool onlyWaiting)
     {
         var leave = new List<string>();
         foreach (var (id, file) in live.ByQueue.ToArray())
         {
-            if (file.State != FolderFileState.Queued || _queue.Find(id) is not { } item || (onlyWaiting && item.Started)) continue;
+            if (_queue.Find(id) is not { } item) continue;
+            // The captions of a video that is there are looked for in the folder as it was, and the choices are not about them
+            var side = file.State == FolderFileState.OnChannel && item.AlreadyImported && item.Phase != ItemPhase.Done && !onlyWaiting;
+            if (!side && (file.State != FolderFileState.Queued || (onlyWaiting && item.Started))) continue;
             Unlink(live, file, id);
+            if (side) SendSideAgain(file);
             // It stood still already
-            file.State = FolderFileState.New;
+            else file.State = FolderFileState.New;
             leave.Add(id);
             changed.Add(file);
         }

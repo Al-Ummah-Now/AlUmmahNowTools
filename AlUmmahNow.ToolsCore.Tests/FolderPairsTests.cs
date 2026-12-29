@@ -38,6 +38,8 @@ public class FolderPairsTests
         /// <summary>Refuse uploads alone</summary>
         public (HttpStatusCode Status, string Code)? RefuseItems;
         public HashSet<string> GoneChannels = new();
+        public bool RefuseCaptions;
+        public int Sides => Calls.Count(c => c.Path.EndsWith("/existing-sidecar", StringComparison.Ordinal));
 
         public Item Has(string channel, string file, string video = "there", string? sha = null)
         {
@@ -117,7 +119,7 @@ public class FolderPairsTests
                 item.State = "uploaded";
                 return Ok(new { item = View(item) });
             }
-            if (path.EndsWith("/existing-sidecar", StringComparison.Ordinal)) return Ok(new { outcome = "added" });
+            if (path.EndsWith("/existing-sidecar", StringComparison.Ordinal)) return RefuseCaptions && System.Text.Encoding.UTF8.GetString(body).Contains("caption", StringComparison.OrdinalIgnoreCase) ? No(HttpStatusCode.UnprocessableEntity, "caption_refused") : Ok(new { outcome = "added" });
             if (path.StartsWith("/api/content/videos/", StringComparison.Ordinal))
                 return Ok(new { status = _uploads.Values.Any(u => u.Video == parts[^1] && u.Data.Length == u.Length) ? "processing" : "uploading", isDeleted = false });
             if (path == "/api/videos/tus")
@@ -577,6 +579,142 @@ public class FolderPairsTests
         Assert.Equal(8, rig.Site.Made.Count);
         Assert.Single(rig.Site.Calls, c => c.Path.EndsWith("/existing-sidecar"));
         Assert.Equal((0, 6), (rig.View.Pair.Result!.New.Files, rig.View.Pair.Result.There.Files));
+    }
+
+    private const string Srt = "1\n00:00:01,000 --> 00:00:02,000\nالحمد لله\n";
+
+    /// <summary>A video the channel had before the pair was made, with captions and a thumbnail next to it.</summary>
+    private static Rig WithSides()
+    {
+        var rig = new Rig();
+        rig.Site.Has(Channel, rig.Bytes("there.mp4", 3_000, 1));
+        Temp.Write(rig.Root, "there.ar.srt", Srt);
+        rig.Bytes("there.jpg", 500, 2);
+        rig.Pair();
+        return rig;
+    }
+
+    /// <summary>Regular checks, the app started again, and more of them.</summary>
+    private static async Task GoesOnAsync(Rig rig)
+    {
+        for (var i = 0; i < 3; i++) await rig.RegularAsync();
+        rig.Close();
+        rig.Open();
+        for (var i = 0; i < 3; i++) await rig.RegularAsync();
+    }
+
+    [Fact]
+    public async Task Captions_and_thumbnail_of_a_video_that_was_there_are_sent_once()
+    {
+        using var rig = WithSides();
+        await rig.RunAsync();
+        Assert.Equal(ItemPhase.Done, rig.Queue.Items.Single().Phase);
+        Assert.Equal(2, rig.Site.Sides);
+        await GoesOnAsync(rig);
+        Assert.Single(rig.Queue.Items);
+        Assert.Equal(2, rig.Site.Sides);
+        // The page still says what the first check found
+        Assert.True(rig.File("there.mp4").SideFound);
+        Assert.Equal((1, 1, 0, 0), (rig.View.Pair.Result!.SideFiles.Files, rig.View.Uploaded, rig.View.Waiting, rig.View.Failed));
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal((false, 0), (rig.File("there.mp4").SideFound, rig.View.Pair.Result!.SideFiles.Files));
+        Assert.Single(rig.Queue.Items);
+        Assert.Equal(2, rig.Site.Sides);
+        Assert.Empty(rig.Site.Made);
+    }
+
+    [Fact]
+    public async Task Captions_a_person_takes_out_of_the_queue_stay_out()
+    {
+        using var rig = WithSides();
+        await rig.Folders.TickAsync();
+        rig.Queue.Remove(rig.Queue.Items.Single().Id);
+        await GoesOnAsync(rig);
+        Assert.Empty(rig.Queue.Items);
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Empty(rig.Queue.Items);
+        Assert.Equal(0, rig.Site.Sides);
+        Assert.Equal((FolderFileState.OnChannel, 0), (rig.File("there.mp4").State, rig.View.ToDecide));
+    }
+
+    [Fact]
+    public async Task Captions_the_site_refuses_fail_once_and_a_full_recheck_tries_them_again()
+    {
+        using var rig = WithSides();
+        rig.Site.RefuseCaptions = true;
+        await rig.RunAsync();
+        var (id, sent) = (rig.Queue.Items.Single().Id, rig.Site.Sides);
+        Assert.Equal((ItemPhase.Failed, 1), (rig.Queue.Items.Single().Phase, rig.View.Failed));
+        await GoesOnAsync(rig);
+        Assert.Equal((id, sent), (rig.Queue.Items.Single().Id, rig.Site.Sides));
+        rig.Site.RefuseCaptions = false;
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal((id, ItemPhase.Done, sent + 1), (rig.Queue.Items.Single().Id, rig.Queue.Items.Single().Phase, rig.Site.Sides));
+        await GoesOnAsync(rig);
+        Assert.Equal((1, sent + 1), (rig.Queue.Items.Count, rig.Site.Sides));
+    }
+
+    [Fact]
+    public async Task Captions_that_change_later_wait_for_a_full_recheck_whoever_uploaded_the_video()
+    {
+        using var rig = WithSides();
+        rig.Bytes("ours.mp4", 3_100, 3);
+        Temp.Write(rig.Root, "ours.ar.srt", Srt);
+        await rig.SettleAsync();
+        Assert.Equal((2, 2), (rig.Queue.Items.Count, rig.Site.Sides));
+        foreach (var name in new[] { "there", "ours" }) Temp.Write(rig.Root, name + ".ar.srt", Srt + "\n2\n00:00:03,000 --> 00:00:04,000\nرب العالمين\n");
+        await GoesOnAsync(rig);
+        Assert.Equal((2, 2), (rig.Queue.Items.Count, rig.Site.Sides));
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal(2, rig.View.Pair.Result!.SideFiles.Files);
+        // Captions and thumbnail of the one, captions of the other
+        Assert.Equal((4, 5), (rig.Queue.Items.Count, rig.Site.Sides));
+        await GoesOnAsync(rig);
+        Assert.Equal((4, 5), (rig.Queue.Items.Count, rig.Site.Sides));
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public async Task A_crash_around_queueing_captions_neither_loses_them_nor_sends_them_twice(bool before, bool full)
+    {
+        using var rig = WithSides();
+        void Crash() => throw new OutOfMemoryException("The app ended here");
+        if (before) rig.Folders.BeforeAdding = Crash;
+        else rig.Folders.AfterAdding = Crash;
+        await rig.Folders.TickAsync();
+        Assert.Single(rig.Unexpected);
+        rig.Unexpected.Clear();
+        Assert.Equal(before ? 0 : 1, rig.Queue.Items.Count);
+        rig.Close();
+        rig.Open();
+        if (full) rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        await GoesOnAsync(rig);
+        Assert.Single(rig.Queue.Items);
+        Assert.Equal(2, rig.Site.Sides);
+    }
+
+    [Fact]
+    public async Task Captions_that_wait_when_the_folder_moves_are_sent_from_where_it_is_now()
+    {
+        using var rig = WithSides();
+        await rig.Folders.TickAsync();
+        Assert.Single(rig.Queue.Items);
+        var moved = Path.Combine(rig.Root, "moved");
+        Directory.CreateDirectory(moved);
+        foreach (var file in Directory.GetFiles(rig.Root)) System.IO.File.Move(file, Path.Combine(moved, Path.GetFileName(file)));
+        await rig.Folders.EditAsync(rig.View.Pair.Id, rig.View.Pair.Channel, moved, true, rig.View.Pair.Choices);
+        await rig.RunAsync();
+        await GoesOnAsync(rig);
+        Assert.Equal((moved, ItemPhase.Done), (Path.GetDirectoryName(rig.Queue.Items.Single().Video.Path), rig.Queue.Items.Single().Phase));
+        Assert.Equal((2, 0), (rig.Site.Sides, rig.View.Failed));
     }
 
     [Fact]
