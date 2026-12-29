@@ -5,6 +5,8 @@ using AlUmmahNow.VisualImporterUno.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Media;
 
 namespace AlUmmahNow.VisualImporterUno.Views;
 
@@ -109,7 +111,7 @@ public sealed partial class ChannelFoldersPage : Page
 
     private MenuFlyout MenuOf(FolderPairRow row)
     {
-        var menu = new MenuFlyout();
+        var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
         menu.Items.Add(Item("Folders_ActionRecheck", "\uE72C", () => _ = ViewModel.FullRecheckAsync(row), !row.IsPaused));
         menu.Items.Add(Item("Folders_ActionEdit", "\uE70F", () => _ = EditAsync(ViewModel.NewForm(row))));
         menu.Items.Add(new MenuFlyoutSeparator());
@@ -119,7 +121,12 @@ public sealed partial class ChannelFoldersPage : Page
 
     private static MenuFlyoutItem Item(string key, string glyph, Action act, bool enabled = true)
     {
-        var item = new MenuFlyoutItem { Text = Loc.PopupLine(Loc.Get(key)), Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled };
+        // A menu opens in its own popup, which doesn't take the page's direction: without this its icons stay on the left in Arabic
+        var item = new MenuFlyoutItem
+        {
+            Text = Loc.PopupLine(Loc.Get(key)), Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled,
+            FlowDirection = Loc.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+        };
         item.Click += (_, _) => act();
         return item;
     }
@@ -272,9 +279,17 @@ public sealed partial class ChannelFoldersPage : Page
                 await EditAsync(edit);
                 break;
             case "remove" when row is not null: await RemoveAsync(row); break;
-            case "menu" when row is not null: MenuOf(row).ShowAt(CheckAllButton); break;
+            case "menu" when row is not null: MenuOf(row).ShowAt(MoreOf(this) ?? AllMoreButton); break;
             case "files" when row is not null: ViewModel.ToggleFiles(row); break;
             case "end": PageScroll.ChangeView(null, PageScroll.ScrollableHeight, null, true); break;
+        }
+
+        static FrameworkElement? MoreOf(DependencyObject from)
+        {
+            if (from is HyperlinkButton { Name: "MoreButton" } more) return more;
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++)
+                if (MoreOf(VisualTreeHelper.GetChild(from, i)) is { } found) return found;
+            return null;
         }
     }
 }

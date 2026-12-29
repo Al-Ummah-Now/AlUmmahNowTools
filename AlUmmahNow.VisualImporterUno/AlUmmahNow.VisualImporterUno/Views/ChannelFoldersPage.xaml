@@ -82,7 +82,7 @@
                     </Button>
                     <Button x:Name="AllMoreButton" Style="{StaticResource ToolsSecondaryButton}" Visibility="{x:Bind ViewModel.HasRows, Mode=OneWay}">
                         <Button.Flyout>
-                            <MenuFlyout x:Name="AllMenu" Opening="AllMenu_Opening" />
+                            <MenuFlyout x:Name="AllMenu" Placement="Bottom" Opening="AllMenu_Opening" />
                         </Button.Flyout>
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <TextBlock x:Uid="Folders_More" Text="More" />
@@ -305,7 +305,7 @@
                                         <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Queue_Click" Visibility="{x:Bind CanShowQueue, Mode=OneWay}">
                                             <TextBlock x:Uid="Folders_ActionQueue" Text="Show in queue" />
                                         </HyperlinkButton>
-                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="More_Click" AutomationProperties.Name="{x:Bind MoreName, Mode=OneWay}">
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" x:Name="MoreButton" Padding="8,4" Tag="{x:Bind}" Click="More_Click" AutomationProperties.Name="{x:Bind MoreName, Mode=OneWay}">
                                             <StackPanel Orientation="Horizontal" Spacing="6">
                                                 <TextBlock x:Uid="Folders_More" Text="More" />
                                                 <FontIcon Glyph="&#xE70D;" FontSize="10" />
