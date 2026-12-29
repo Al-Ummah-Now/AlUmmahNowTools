@@ -202,7 +202,7 @@ public class FolderPairsTests
                 new ScriptedStep(ImportStepKind.Encode),
                 new Gated(new UploadStep(api, new TusClient(Site), new Uri("https://videos.api.example"), _ => Task.FromResult<string?>("tok"), source: source), this),
                 new ScriptedStep(ImportStepKind.Attach), new ScriptedStep(ImportStepKind.Transcribe), new ScriptedStep(ImportStepKind.Check), new ScriptedStep(ImportStepKind.Translate),
-                new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail, source), new ExistingSidecarStep(api, ImportStepKind.ExistingCaption, source),
+                new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail, source), new ExistingSidecarStep(api, ImportStepKind.ExistingDate), new ExistingSidecarStep(api, ImportStepKind.ExistingCaption, source),
             };
             Queue = new ImportQueue(Path.Combine(_home, "queue.json"), steps, time: Clock, backoff: _ => TimeSpan.FromSeconds(10));
             Folders = new FolderPairs(Path.Combine(_home, "folders.db"), Queue, api, source, Clock)
@@ -406,6 +406,32 @@ public class FolderPairsTests
         await rig.PassAsync(TimeSpan.FromSeconds(61));
         Assert.Equal(["lesson.mp4"], rig.Site.Made);
         Assert.Equal("ar", rig.Queue.Items.Single().Video.Captions.Single().Language);
+    }
+
+    [Fact]
+    public async Task A_folders_videos_carry_their_original_date()
+    {
+        const string date = "2019-03-04T00:00:00.000Z";
+        const string caption = "1\n00:00:01,000 --> 00:00:02,000\nPeace\n";
+        using var rig = new Rig();
+        rig.Site.Has(Channel, rig.Bytes("there.mp4", 3_000, 1));
+        Temp.Write(rig.Root, "there.en.srt", caption);
+        rig.Bytes("new.mp4", 4_000, 2);
+        foreach (var name in new[] { "there", "new" }) Temp.Write(rig.Root, name + ".info.json", """{"id":"abc","title":"Lesson","upload_date":"20190304"}""");
+        rig.Pair();
+        await rig.SettleAsync();
+
+        // The first check's new video, and one that comes later
+        rig.Bytes("later.mp4", 5_000, 3);
+        Temp.Write(rig.Root, "later.info.json", """{"id":"def","title":"Later","upload_date":"20190304"}""");
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["new.mp4", "later.mp4"], rig.Site.Made);
+        Assert.Equal(3, rig.Queue.Items.Count);
+        Assert.All(rig.Queue.Items, i => Assert.Equal((date, true, ItemPhase.Done), (i.Video.Metadata.PublishAt, i.Video.Metadata.HasOriginalDate, i.Phase)));
+        // The video that was there gets it with its captions, once
+        var sent = rig.Site.Calls.Where(c => c.Path.EndsWith("/existing-sidecar", StringComparison.Ordinal) && c.Body.Contains("publishAt")).ToList();
+        Assert.Equal(date, JsonNode.Parse(Assert.Single(sent).Body)!["publishAt"]!.GetValue<string>());
     }
 
     [Fact]
