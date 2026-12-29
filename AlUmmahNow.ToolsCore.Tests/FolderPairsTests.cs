@@ -165,6 +165,7 @@ public class FolderPairsTests
         public readonly ConcurrentQueue<Exception> Unexpected = new();
         /// <summary>Uploads wait here</summary>
         public TaskCompletionSource? Gate;
+        private int _atGate;
         public Func<QueueItem, Exception?>? FailUpload;
 
         public Rig(Site? site = null)
@@ -178,7 +179,12 @@ public class FolderPairsTests
             public ImportStepKind Kind => step.Kind;
             public async Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct)
             {
-                if (rig.Gate is { } gate) await gate.Task.WaitAsync(ct);
+                if (rig.Gate is { } gate)
+                {
+                    Interlocked.Increment(ref rig._atGate);
+                    try { await gate.Task.WaitAsync(ct); }
+                    finally { Interlocked.Decrement(ref rig._atGate); }
+                }
                 if (rig.FailUpload?.Invoke(item) is { } error) throw error;
                 return await step.RunAsync(item, context, ct);
             }
@@ -239,9 +245,8 @@ public class FolderPairsTests
         {
             if (Gate is not null)
             {
-                Queue.Pump();
-                await Task.Delay(50);
-                Queue.Pump();
+                // Until nothing works but the uploads that wait at the gate
+                while (Queue.Pump() > 0 || Queue.Items.Count(i => i.Phase == ItemPhase.Running) > Volatile.Read(ref _atGate)) await Task.Delay(2);
                 return;
             }
             while (Queue.Pump() > 0 || Queue.HasRunningSteps) await Task.Delay(2);
