@@ -34,6 +34,14 @@ public sealed class ImportDbConnectionTests : IDisposable
             .Should().Be(Path.Combine(_directory.FullName, ImportDbConnection.FileName));
     }
 
+    /// <summary>The pool can lend one open connection to two callers at once (dotnet/efcore#39008).</summary>
+    [Fact]
+    public void Each_context_has_a_connection_of_its_own()
+    {
+        using var db = NewContext();
+        new SqliteConnectionStringBuilder(db.Database.GetConnectionString()).Pooling.Should().BeFalse();
+    }
+
     [Fact]
     public void A_configured_server_is_still_used()
     {
