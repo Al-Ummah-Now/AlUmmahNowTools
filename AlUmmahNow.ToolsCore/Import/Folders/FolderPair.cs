@@ -65,6 +65,15 @@ public enum FolderFileState
     LeftOut,
 }
 
+/// <summary>The captions and thumbnail of a video that is on the channel: a full check asks for them to be sent, and queueing them answers it.</summary>
+public enum SideSend
+{
+    None,
+    Wanted,
+    /// <summary>Written down, and being added to the queue</summary>
+    Queueing,
+}
+
 /// <summary>What the app knows about one file of a pair.</summary>
 public sealed class FolderFile
 {
@@ -99,7 +108,9 @@ public sealed class FolderFile
     /// <summary>How often the file changed under the queue</summary>
     public int Tries { get; set; }
     public FolderFound Found { get; set; }
-    /// <summary>The last full check found other side files, or other info files, than before</summary>
+    /// <summary>What is to be done, once; <see cref="SideFound"/> only says what the last full check found</summary>
+    public SideSend SideSend { get; set; }
+    /// <summary>The last full check found other side files, or other info files, than before: for the page, until the next full check</summary>
     public bool SideFound { get; set; }
     public bool InfoFound { get; set; }
 

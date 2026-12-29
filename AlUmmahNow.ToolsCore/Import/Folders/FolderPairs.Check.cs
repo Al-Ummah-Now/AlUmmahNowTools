@@ -330,8 +330,8 @@ public sealed partial class FolderPairs
             {
                 if (file.Gone)
                 {
-                    if (file.Found != FolderFound.None || file.SideFound || file.InfoFound) changed.Add(file);
-                    (file.Found, file.SideFound, file.InfoFound) = (FolderFound.None, false, false);
+                    if (file.Found != FolderFound.None || file.SideFound || file.InfoFound || file.SideSend != SideSend.None) changed.Add(file);
+                    (file.Found, file.SideFound, file.InfoFound, file.SideSend) = (FolderFound.None, false, false, SideSend.None);
                     continue;
                 }
                 changed.Add(file);
@@ -366,10 +366,10 @@ public sealed partial class FolderPairs
                     FolderFileState.LeftOut or FolderFileState.TakenOut => FolderFound.None,
                     _ => FolderFound.New,
                 };
-                file.SideFound = file.InfoFound = false;
+                (file.SideFound, file.InfoFound, file.SideSend) = (false, false, SideSend.None);
                 if (file.State != FolderFileState.OnChannel || !listing.Videos.TryGetValue(file.Path, out var video)) continue;
                 if (video.Side == "") file.Side = "";
-                else file.SideFound = file.Side != video.Side;
+                else if (file.Side != video.Side) (file.SideFound, file.SideSend) = (true, SideSend.Wanted);
                 var info = InfoOf(pair, listing, video, edited);
                 file.InfoFound = file.Info is not null && file.Info != info;
                 file.Info = info;
@@ -520,7 +520,7 @@ public sealed partial class FolderPairs
         lock (_gate)
         {
             ready = live.Files.Values.Where(f => !f.Gone && listing.Videos.ContainsKey(f.Path)
-                && (f.State == FolderFileState.New || (f.State == FolderFileState.Arriving && Still(f)) || (f is { State: FolderFileState.OnChannel, SideFound: true, ItemId: not null, QueueId: null }))).ToList();
+                && (f.State == FolderFileState.New || (f.State == FolderFileState.Arriving && Still(f)) || (f is { State: FolderFileState.OnChannel, SideSend: SideSend.Wanted, ItemId: not null, QueueId: null }))).ToList();
         }
         if (ready.Count == 0) return;
         var batch = await BatchAsync(live, ct).ConfigureAwait(false);
@@ -559,7 +559,7 @@ public sealed partial class FolderPairs
                         (side.PairId, side.RefuseDeleted, side.AlreadyImported) = (pair.Id, true, true);
                         (side.Sha256, side.FingerprintHash, side.ServerItemId, side.VideoId) = (file.Sha256, file.Edges, file.ItemId, file.VideoId);
                         side.AttachToExisting();
-                        (file.Side, file.QueueId) = (listed.Side, side.Id);
+                        (file.Side, file.SideSend, file.QueueId) = (listed.Side, SideSend.Queueing, side.Id);
                         items.Add(side);
                         continue;
                     }
@@ -572,7 +572,7 @@ public sealed partial class FolderPairs
                     var item = QueueItem.For(video, batch, pair.ChannelId, now.AddMilliseconds(items.Count), serverEncodes, transcribe, pair.Choices.Translate);
                     (item.PairId, item.RefuseDeleted) = (pair.Id, !file.AllowDeleted);
                     (file.State, file.QueueId, file.Reason) = (FolderFileState.Queueing, item.Id, null);
-                    (file.Side, file.Info) = (listed.Side, InfoOf(pair, listing, listed, tables));
+                    (file.Side, file.SideSend, file.Info) = (listed.Side, SideSend.None, InfoOf(pair, listing, listed, tables));
                     items.Add(item);
                 }
                 foreach (var file in changed)
@@ -581,10 +581,14 @@ public sealed partial class FolderPairs
             }
             BeforeAdding?.Invoke();
             _queue.Add(items);
+            AfterAdding?.Invoke();
             lock (_gate)
             {
                 foreach (var file in changed)
+                {
                     if (file.State == FolderFileState.Queueing) file.State = FolderFileState.Queued;
+                    if (file.SideSend == SideSend.Queueing) file.SideSend = SideSend.None;
+                }
                 _store.SaveFiles(pair.Id, changed, []);
             }
             // Some may have ended before they were marked
