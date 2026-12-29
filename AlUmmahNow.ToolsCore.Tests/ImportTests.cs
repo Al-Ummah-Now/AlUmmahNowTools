@@ -550,7 +550,7 @@ internal sealed class FakeServer : HttpMessageHandler
         if (path.EndsWith("/existing-sidecar") && ExistingSidecar is not null)
         {
             var input = JsonNode.Parse(body)!;
-            var part = input["captions"]?[0]?["language"]?.GetValue<string>() ?? "thumbnail";
+            var part = input["captions"]?[0]?["language"]?.GetValue<string>() ?? (input["publishAt"] is null ? "thumbnail" : "date");
             var (status, outcome) = ExistingSidecar(part);
             return status == HttpStatusCode.OK
                 ? Json(status, outcome.StartsWith('{') ? $$"""{"success":true,"result":{{outcome}}}""" : JsonSerializer.Serialize(new { success = true, result = new { outcome } }))
@@ -1264,6 +1264,63 @@ public class UploadStepTests
             queue.Pump();
             return done();
         });
+    }
+
+    [Theory]
+    [InlineData("added")]
+    [InlineData("unchanged")]
+    [InlineData("kept")]
+    public async Task A_second_folder_run_sends_the_original_date_of_a_file_the_channel_already_has(string outcome)
+    {
+        var server = new FakeServer { AlreadyImportedSha = new string('a', 64), ExistingSidecar = _ => (HttpStatusCode.OK, outcome) };
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server);
+        var (item, path) = Item(100, server.AlreadyImportedSha);
+        var dir = Path.GetDirectoryName(path)!;
+        Temp.Write(dir, Path.GetFileNameWithoutExtension(path) + ".info.json", """{"title":"Lesson","upload_date":"20190304"}""");
+        item.Video = Assert.Single(FolderScanner.Scan(dir, false, null).Videos);
+        foreach (var step in item.Steps.Where(s => s.Kind is ImportStepKind.Hash or ImportStepKind.Encode)) step.Status = StepStatus.Skipped;
+        using var queue = new ImportQueue(Path.Combine(dir, "queue.json"), [Step(server), new ExistingSidecarStep(api, ImportStepKind.ExistingDate)]);
+        queue.Add([item]);
+        await Temp.WaitUntil(() => { queue.Pump(); return item.Phase == ItemPhase.Done; });
+
+        var call = Assert.Single(server.Calls, c => c.Path == "/api/admin/import/items/item-old/existing-sidecar");
+        var body = JsonNode.Parse(call.Body)!.AsObject();
+        Assert.Equal(["operationId", "publishAt"], body.Select(p => p.Key).Order());
+        Assert.Equal("2019-03-04T00:00:00.000Z", body["publishAt"]!.GetValue<string>());
+        Assert.Equal(outcome, item.Steps.Single(s => s.Kind == ImportStepKind.ExistingDate).SidecarOutcome);
+        Assert.Contains(queue.LogLines(item.Id), l => l.Code == "sidecar_date_outcome" && l.Args is [var logged] && logged == outcome);
+        Assert.Empty(server.Uploads);
+    }
+
+    [Theory]
+    [InlineData("2019-03-04T00:00:00.000Z", true)]
+    [InlineData("2999-01-01T00:00:00.000Z", false)]
+    [InlineData("1999-01-01T00:00:00.000Z", false)]
+    [InlineData(null, false)]
+    public async Task A_past_date_is_the_original_one_and_a_coming_date_a_schedule(string? date, bool original)
+    {
+        var (item, _) = Item(100, new string('a', 64));
+        item.Video = item.Video with { Metadata = new ImportMetadata { PublishAt = date } };
+        Assert.Equal(original, item.Video.Metadata.HasOriginalDate);
+        item.AttachToExisting();
+        Assert.Equal(original ? StepStatus.Pending : StepStatus.Skipped, item.Steps.Single(s => s.Kind == ImportStepKind.ExistingDate).Status);
+        if (date is null) return;
+
+        item.ServerItemId = "item-1";
+        var context = new RecordingContext();
+        var server = new FakeServer();
+        await new AttachStep(new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server)).RunAsync(item, context, default);
+        Assert.Equal(date, server.LastSidecars!["publishAt"]!.GetValue<string>());
+        Assert.Contains(original ? "original_date" : "publish_date", context.Lines.Single(l => l.Code == "sent").Args!);
+    }
+
+    [Fact]
+    public void Yt_dlp_s_exact_time_is_used_before_its_day()
+    {
+        var dir = Temp.Folder();
+        Temp.Bytes(dir, "v.mp4", 10);
+        Temp.Write(dir, "v.info.json", """{"title":"Lesson","upload_date":"20190304","timestamp":1551693045}""");
+        Assert.Equal("2019-03-04T09:50:45.000Z", Assert.Single(FolderScanner.Scan(dir, false, null).Videos).Metadata.PublishAt);
     }
 
     [Fact]

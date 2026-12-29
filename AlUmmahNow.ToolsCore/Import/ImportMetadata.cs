@@ -22,6 +22,17 @@ public sealed record ImportMetadata
     public string? Visibility { get; init; }
     /// <summary>ISO 8601 (UTC)</summary>
     public string? PublishAt { get; init; }
+
+    /// <summary>YouTube's first day: the server takes no original date before it.</summary>
+    private static readonly DateTimeOffset FirstOriginalDate = new(2005, 2, 14, 0, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// <see cref="PublishAt"/> is past, so it says when the video was first published elsewhere: the server uses it as the
+    /// video's publish date and schedules nothing.
+    /// </summary>
+    [JsonIgnore]
+    public bool HasOriginalDate => DateTimeOffset.TryParse(PublishAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at)
+        && at >= FirstOriginalDate && at <= DateTimeOffset.UtcNow;
     public string? PlaylistId { get; init; }
     /// <summary>The spoken language, also the language of a caption file named without one (<c>name.srt</c>)</summary>
     public string? Language { get; init; }

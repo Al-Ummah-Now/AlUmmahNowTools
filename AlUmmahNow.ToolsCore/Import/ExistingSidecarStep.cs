@@ -4,7 +4,7 @@ using AlUmmahNow.ToolsCore.Import.Sources;
 
 namespace AlUmmahNow.ToolsCore.Import;
 
-/// <summary>One thumbnail or caption language for a video the server already received.</summary>
+/// <summary>One thumbnail, caption language or original date for a video the server already received.</summary>
 public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind, SourceAccess? source = null, IMediaTools? media = null) : IImportStep
 {
     private readonly SourceAccess _source = source ?? SourceAccess.Default;
@@ -20,6 +20,13 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
     {
         if (!item.AlreadyImported || item.ServerItemId is null) return StepResult.Skipped;
         var step = item.CurrentStep!;
+        if (Kind == ImportStepKind.ExistingDate)
+        {
+            var date = item.Video.Metadata.PublishAt!;
+            step.SidecarOutcome = await api.AttachExistingDateAsync(item.ServerItemId, item.Id, date, ct).ConfigureAwait(false);
+            context.Log(LogLevel.Info, "sidecar_date_outcome", DateOutcomeText(step.SidecarOutcome), step.SidecarOutcome);
+            return StepResult.Done;
+        }
         CaptionSidecar? caption = null;
         ThumbnailSidecar? thumbnail = null;
         byte[]? picture = null;
@@ -103,6 +110,14 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
 
         bool OtherShape(ImportApiException error) => Kind == ImportStepKind.ExistingThumbnail && error is { Status: 422, Code: "thumbnail_shape" };
     }
+
+    private static string DateOutcomeText(string outcome) => outcome switch
+    {
+        "added" => "The existing video now has its original date",
+        "unchanged" => "The existing video already has its original date",
+        "kept" => "The existing video kept its date",
+        _ => $"Original date outcome: {outcome}",
+    };
 
     private static string ThumbnailOutcomeText(string outcome) => outcome switch
     {

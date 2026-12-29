@@ -1006,7 +1006,7 @@
     <value>رُفع سابقًا — لا إضافات جديدة</value>
   </data>
   <data name="ImportPhase_AlreadyAdded" xml:space="preserve">
-    <value>رُفع سابقًا — أُضيفت {0}</value>
+    <value>رُفع سابقًا — أُضيف: {0}</value>
   </data>
   <data name="ImportStep_ExistingThumbnail" xml:space="preserve">
     <value>الصورة المصغرة</value>
@@ -1266,6 +1266,27 @@
   <data name="ImportPart_playlist" xml:space="preserve">
     <value>قائمة تشغيل</value>
   </data>
+  <data name="ImportPart_original_date" xml:space="preserve">
+    <value>تاريخ النشر الأصلي</value>
+  </data>
+  <data name="ImportStep_ExistingDate" xml:space="preserve">
+    <value>تاريخ النشر الأصلي</value>
+  </data>
+  <data name="ImportStep_ExistingDateLog" xml:space="preserve">
+    <value>إرسال تاريخ النشر الأصلي</value>
+  </data>
+  <data name="ImportPhase_Running_ExistingDate" xml:space="preserve">
+    <value>جار إضافة تاريخ النشر الأصلي…</value>
+  </data>
+  <data name="ImportLog_sidecar_date_added" xml:space="preserve">
+    <value>أصبح للمرئي الموجود تاريخ نشره الأصلي</value>
+  </data>
+  <data name="ImportLog_sidecar_date_unchanged" xml:space="preserve">
+    <value>للمرئي الموجود تاريخ نشره الأصلي، لم يتغير شيء</value>
+  </data>
+  <data name="ImportLog_sidecar_date_kept" xml:space="preserve">
+    <value>بقي تاريخ المرئي الموجود كما هو: له تاريخ أصلي آخر، أو اختار شخص تاريخه</value>
+  </data>
   <data name="ImportPart_publish_date" xml:space="preserve">
     <value>موعد النشر</value>
   </data>
@@ -1363,7 +1384,7 @@
     <value>موجود في هذه القناة أصلًا، فلا شيء يُرفع. المرئي:</value>
   </data>
   <data name="ImportLog_sent" xml:space="preserve">
-    <value>أُرسلت {0}، ويُلحقها الخادم</value>
+    <value>أُرسل: {0}، ويُلحقه الخادم</value>
   </data>
   <data name="ImportLog_sidecar_sending_thumbnail" xml:space="preserve">
     <value>إرسال الصورة المصغرة ({0})</value>

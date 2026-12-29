@@ -39,7 +39,10 @@ internal sealed record YtDlpInfo(ImportMetadata Metadata, string? Chapters)
             DescriptionAr = description.Ar,
             Tags = TagRules.Split(info.Tags ?? []),
             Language = language,
-            PublishAt = DateOnly.TryParseExact(info.UploadDate, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+            // The exact time keeps videos of one day in their order; older files have only the day
+            PublishAt = info.Timestamp is > 0 and < 253402300800
+                ? ImportMetadata.Date(DateTimeOffset.FromUnixTimeMilliseconds((long)(info.Timestamp.Value * 1000)).ToString("O", CultureInfo.InvariantCulture))
+                : DateOnly.TryParseExact(info.UploadDate, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
                 ? date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T00:00:00.000Z"
                 : null,
         };
@@ -62,6 +65,7 @@ internal sealed record YtDlpInfo(ImportMetadata Metadata, string? Chapters)
         public string?[]? Tags { get; init; }
         public string? Language { get; init; }
         public string? UploadDate { get; init; }
+        public double? Timestamp { get; init; }
         public Chapter?[]? Chapters { get; init; }
     }
 

@@ -22,6 +22,8 @@ public enum ImportStepKind
     /// <summary>Asks the server to translate the transcript into the other site language (TA-13, TA-20)</summary>
     Translate,
     ExistingThumbnail,
+    /// <summary>When a video the channel already has was first published elsewhere</summary>
+    ExistingDate,
     ExistingCaption,
     Dub,
 }
@@ -406,7 +408,7 @@ public sealed class QueueItem
         Steps = Enum.GetValues<ImportStepKind>().Where(k => k != ImportStepKind.Dub).Select(k => new StepState
         {
             Kind = k,
-            Status = k is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? StepStatus.Skipped : StepStatus.Pending,
+            Status = k is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingDate or ImportStepKind.ExistingCaption ? StepStatus.Skipped : StepStatus.Pending,
         }).Concat(video.Dubs.Select(dub => new StepState { Kind = ImportStepKind.Dub, DubLanguage = dub.Language })).ToList(),
     };
 
@@ -415,6 +417,7 @@ public sealed class QueueItem
         foreach (var step in Steps.Where(s => s.Status == StepStatus.Pending && s.Kind != ImportStepKind.Dub)) step.Status = StepStatus.Skipped;
         var thumbnail = Steps.Single(s => s.Kind == ImportStepKind.ExistingThumbnail);
         if (Video.ThumbnailPath is not null) thumbnail.Status = StepStatus.Pending;
+        if (Video.Metadata.HasOriginalDate) Steps.Single(s => s.Kind == ImportStepKind.ExistingDate).Status = StepStatus.Pending;
         if (Video.Captions.Count == 0) return;
         Steps = Steps.Where(s => s.Kind is not (ImportStepKind.ExistingCaption or ImportStepKind.Dub))
             .Concat(Video.Captions.Select(c => new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = c.Language }))
@@ -1410,7 +1413,7 @@ public sealed class ImportQueue : IDisposable
     }
 
     private static ImportStepKind ParallelKind(ImportStepKind kind) =>
-        kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingCaption ? ImportStepKind.Attach : kind;
+        kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingDate or ImportStepKind.ExistingCaption ? ImportStepKind.Attach : kind;
 
     private static (string Channel, string Sha256)? UploadKey(QueueItem item, ImportStepKind kind) =>
         kind is ImportStepKind.Encode or ImportStepKind.Upload && item.Sha256 is { } sha ? (item.ChannelId, sha) : null;

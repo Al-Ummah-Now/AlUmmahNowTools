@@ -1157,6 +1157,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         if (kind == "ExistingThumbnail")
             return (Loc.Get("ImportStep_ExistingThumbnailLog"), null);
+        if (kind == "ExistingDate")
+            return (Loc.Get("ImportStep_ExistingDateLog"), null);
         if (kind.StartsWith("Dub:", StringComparison.Ordinal))
             return (DubName(kind["Dub:".Length..]), null);
         if (kind == "ExistingCaption")
@@ -1209,6 +1211,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "sidecar_sending_thumbnail" => Loc.Format("ImportLog_sidecar_sending_thumbnail", SidecarBytes(Arg(0))),
             "sidecar_sending_caption" => SidecarSendingCaptionText(Arg(0), Arg(1)),
             "sidecar_thumbnail_outcome" => SidecarThumbnailOutcomeText(Arg(0)),
+            "sidecar_date_outcome" when Arg(0) is "added" or "unchanged" or "kept" => Loc.Get("ImportLog_sidecar_date_" + Arg(0)),
             "sidecar_caption_outcome" => SidecarCaptionOutcomeText(Arg(0), Arg(1)),
             "left_out_size" => Loc.WithDetail(Loc.Format("ImportLog_left_out_size", Num(1)), Arg(0)),
             "left_out_unreadable" => Loc.WithDetail(Loc.WithDetail(Loc.Get("ImportLog_left_out_unreadable"), Arg(0)), Arg(1)),
@@ -2102,6 +2105,7 @@ public sealed partial class QueueRow : ObservableObject
         var added = item.Steps.Where(s => s.SidecarOutcome == "added").ToArray();
         var parts = new List<string>();
         if (added.Any(s => s.Kind == ImportStepKind.ExistingThumbnail)) parts.Add(Loc.Get("ImportPart_thumbnail"));
+        if (added.Any(s => s.Kind == ImportStepKind.ExistingDate)) parts.Add(Loc.Get("ImportPart_original_date"));
         var rawLanguages = added.Select(s => s.CaptionLanguage).OfType<string>().ToArray();
         var divider = Loc.IsArabic ? "، " : ", ";
         if (rawLanguages.Length > 0)
