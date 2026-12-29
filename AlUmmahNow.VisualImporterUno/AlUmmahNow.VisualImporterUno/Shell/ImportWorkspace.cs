@@ -737,6 +737,7 @@ internal static class DemoImport
         if (State == "resumed") queue.Resume(items[8].Id);
         if (State is "content" or "content-changed") SettleContent(items);
         if (State == "thumbnail-shape") SettleThumbnails(items);
+        if (State == "date-kept") SettleDates(items);
         // The first file had a tag that was too long
         if (State == "tag-shortened")
         {
@@ -827,6 +828,27 @@ internal static class DemoImport
             }
             item.Log.Add(new LogLine(at, outcomes[i] == "added" ? LogLevel.Info : LogLevel.Warning, "Outcome", "sidecar_thumbnail_outcome", [outcomes[i]!]));
             item.Log.Add(new LogLine(at, LogLevel.Info, "Done", "done", [key]));
+        }
+    }
+
+    /// <summary>The first three files were on the channel already: one kept its date, one also other captions, and one got its original date.</summary>
+    private static void SettleDates(IReadOnlyList<QueueItem> items)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            var item = items[i];
+            var date = i < 2 ? "kept" : "added";
+            foreach (var step in item.Steps) (step.Status, step.WaitingOnServer, step.NextAttemptAt, step.LastError, step.LastErrorCode) = (StepStatus.Done, false, null, null, null);
+            (item.Verdict, item.ServerItemId, item.AlreadyImported) = (null, "import_sample", true);
+            item.Steps.RemoveAll(s => s.Kind == ImportStepKind.ExistingCaption);
+            item.Steps.AddRange(item.Video.Captions.Select(c => new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = c.Language, Status = StepStatus.Done }));
+            item.Steps.First(s => s.Kind == ImportStepKind.ExistingDate).SidecarOutcome = date;
+            if (i == 1) item.Steps.First(s => s.Kind == ImportStepKind.ExistingCaption).SidecarOutcome = "differs";
+            item.Log.RemoveRange(1, item.Log.Count - 1);
+            var at = Now.AddMinutes(-8);
+            item.Log.Add(new LogLine(at, LogLevel.Info, "Started", "started", ["ExistingDate"]));
+            item.Log.Add(new LogLine(at, LogLevel.Info, "Outcome", "sidecar_date_outcome", [date]));
+            item.Log.Add(new LogLine(at, LogLevel.Info, "Done", "done", ["ExistingDate"]));
         }
     }
 

@@ -5,7 +5,7 @@ using AlUmmahNow.VisualImporterUno.ViewModels;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|recheck|result|decide|failed|away|stopped|paused|many|before</c>):
+/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|recheck|result|dates|decide|failed|away|stopped|paused|many|before</c>):
 /// no folder is read and nothing is uploaded.
 /// </summary>
 internal static class DemoFolders
@@ -47,7 +47,7 @@ internal static class DemoFolders
     private static FolderCount Count(int files, long mb) => new(files, mb * Mb);
 
     private static readonly FolderResult FirstResult = new(Now.AddMinutes(-34), true, Count(148, 214_300), Count(1_026, 1_502_000), Count(3, 910), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None) { Dates = 1_019 };
-    private static readonly FolderResult FullResult = new(Now.AddMinutes(-12), false, Count(2, 3_120), Count(1_171, 1_713_000), Count(3, 910), Count(2, 2_460), Count(1, 1_310), Count(4, 0), Count(2, 0)) { Dates = 12, DatesFailed = 2 };
+    private static readonly FolderResult FullResult = new(Now.AddMinutes(-12), false, Count(2, 3_120), Count(1_171, 1_713_000), Count(3, 910), Count(2, 2_460), Count(1, 1_310), Count(4, 0), Count(2, 0)) { Dates = 12, DatesKept = 3, DatesFailed = 2 };
 
     private static FolderFile File(string path, int mb, FolderFileState state, FolderFound found = FolderFound.None, string? reason = null, bool side = false, bool info = false) =>
         new() { Path = path, Size = mb * Mb, State = state, Found = found, Reason = reason, SideFound = side, InfoFound = info };
@@ -96,6 +96,7 @@ internal static class DemoFolders
             ],
             "recheck" => [View(Lessons(FirstResult), uploaded: 1_171, waiting: 3, work: FolderWork.Listing, full: true, done: 860), View(Circles(), uploaded: 212)],
             "result" => [View(Lessons(FirstResult), uploaded: 1_026, waiting: 148, uploading: true), View(Circles(), uploaded: 212)],
+            "dates" => [View(Lessons(FullResult with { Deleted = FolderCount.None, Changed = FolderCount.None }), uploaded: 1_171, waiting: 2, uploading: true), View(Circles(), uploaded: 212)],
             "decide" => [View(Lessons(FullResult), uploaded: 1_171, waiting: 2, decide: 4, leftOut: 1, uploading: true), View(Circles(), uploaded: 212)],
             "failed" => [View(Circles(), uploaded: 207, failed: 5), View(Lessons(), uploaded: 1_174)],
             "away" => [View(Recitations(), uploaded: 640, waiting: 8, problem: FolderProblem.DriveGone), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ShareAway), View(Circles(), uploaded: 212, problem: FolderProblem.FolderEmpty)],

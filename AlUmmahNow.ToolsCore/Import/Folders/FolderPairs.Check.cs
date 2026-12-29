@@ -501,11 +501,15 @@ public sealed partial class FolderPairs
     private IReadOnlyList<ScannedVideo> Scan(FolderPair pair, string folder, IReadOnlySet<string> names, CancellationToken ct)
     {
         var at = folder.Length == 0 ? pair.Folder : FullPath(pair, folder);
-        try { return FolderScanner.ScanFiles(_source, at, names, ct); }
+        try { return FolderScanner.ScanFiles(_source, at, names, ct).Videos; }
         catch (SourceReadException ex) when (folder.Length > 0 && ex.Failure.Code is "file_missing" or "file_denied") { return []; }
     }
 
-    /// <summary>What the info files of a queued video say now is what is sent, and written down as sent.</summary>
+    /// <summary>
+    /// What the info files of a queued video say now is what is sent, and written down as sent. Every date of such a video comes from
+    /// them (nothing else sets one), so they may also take it away. Not known when they or the folder cannot be read: what was sent
+    /// until then needs no file here, and a schedule is not lost to a file that is half written.
+    /// </summary>
     private (bool Known, string? Date) DateNow(QueueItem item, CancellationToken ct)
     {
         FolderPair pair;
@@ -515,7 +519,10 @@ public sealed partial class FolderPairs
             if (Find(item.PairId) is not { } live || !live.ByQueue.TryGetValue(item.Id, out var file) || file.Gone) return default;
             (pair, path) = (live.Pair, file.Path);
         }
-        if (Scan(pair, FolderOf(path), new HashSet<string> { NameOf(path) }, ct) is not [var video]) return default;
+        ScanResult found;
+        try { found = FolderScanner.ScanFiles(_source, FolderOf(path) is { Length: > 0 } folder ? FullPath(pair, folder) : pair.Folder, new HashSet<string> { NameOf(path) }, ct); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return default; }
+        if (found.Videos is not [var video] || found.Notes.Concat(video.Notes).Any(n => n.Code is ScanNoteCode.CsvUnreadable or ScanNoteCode.MetadataUnreadable)) return default;
         lock (_gate)
         {
             if (Find(item.PairId) is { } live && live.ByQueue.TryGetValue(item.Id, out var file) && file.Path == path && file.DateSent != OriginalDate(video))

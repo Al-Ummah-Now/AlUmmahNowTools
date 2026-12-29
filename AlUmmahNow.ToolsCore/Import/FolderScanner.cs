@@ -155,8 +155,8 @@ public static class FolderScanner
         source.Scan(folder, root => ScanRoot(source, root, folder, includeSubfolders, batchLanguage, ct), ct);
 
     /// <summary>These videos of one folder alone, by name: the side files of the others are not read.</summary>
-    internal static IReadOnlyList<ScannedVideo> ScanFiles(SourceAccess source, string folder, IReadOnlySet<string> names, CancellationToken ct) =>
-        source.Scan(folder, root => ScanRoot(source, root, folder, false, null, ct, names), ct).Videos;
+    internal static ScanResult ScanFiles(SourceAccess source, string folder, IReadOnlySet<string> names, CancellationToken ct) =>
+        source.Scan(folder, root => ScanRoot(source, root, folder, false, null, ct, names), ct);
 
     private static ScanResult ScanRoot(SourceAccess source, string root, string folder, bool includeSubfolders, string? batchLanguage, CancellationToken ct, IReadOnlySet<string>? only = null)
     {
