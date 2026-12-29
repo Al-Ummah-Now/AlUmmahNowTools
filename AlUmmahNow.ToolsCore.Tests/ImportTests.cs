@@ -1311,7 +1311,7 @@ public class UploadStepTests
         var server = new FakeServer();
         await new AttachStep(new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("t"), server)).RunAsync(item, context, default);
         Assert.Equal(date, server.LastSidecars!["publishAt"]!.GetValue<string>());
-        Assert.Contains(original ? "original_date" : "publish_date", context.Lines.Single(l => l.Code == "sent").Args!);
+        Assert.Contains(original ? "original_date" : "publish_date", context.Lines.Single(l => l.Code == "sent").Text);
     }
 
     [Fact]
