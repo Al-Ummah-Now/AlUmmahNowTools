@@ -178,6 +178,9 @@ internal sealed class AppQuit
         {
             App.Current.ShutdownServices();
         }
+#if UPDATE_TEST
+        if (!ended) UpdateTestHandler.Log("still running");
+#endif
         // Saved all the same; but nothing is installed over what still runs
         if (!ended) throw new InvalidOperationException("something is still running");
         Log.Information("[Quit] Work stopped and saved ({Ms} ms after the request)", _since.ElapsedMilliseconds);

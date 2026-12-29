@@ -52,6 +52,12 @@ internal sealed class UpdateTestHandler : HttpMessageHandler
         };
     }
 
-    public static void Log(string line) => File.AppendAllText(LogPath, line + "\n");
+    private static readonly object Writing = new();
+
+    /// <summary>One line at a time: two threads at the file at once make one of them throw, and a stop that throws hands no update over.</summary>
+    public static void Log(string line)
+    {
+        lock (Writing) File.AppendAllText(LogPath, line + "\n");
+    }
 }
 #endif
