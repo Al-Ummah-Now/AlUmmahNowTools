@@ -1,0 +1,280 @@
+using AlUmmahNow.ToolsCore;
+using AlUmmahNow.ToolsCore.Import.Folders;
+using AlUmmahNow.VisualImporterUno.Shell;
+using AlUmmahNow.VisualImporterUno.ViewModels;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+
+namespace AlUmmahNow.VisualImporterUno.Views;
+
+/// <summary>Folders whose videos go to a channel by themselves (wiki TOOLS-FOLDERS).</summary>
+public sealed partial class ChannelFoldersPage : Page
+{
+    public ChannelFoldersViewModel ViewModel { get; }
+
+    public ChannelFoldersPage()
+    {
+        ViewModel = App.GetService<ChannelFoldersViewModel>();
+        InitializeComponent();
+        SettingsLink.Content = new TextBlock { Text = Loc.Get("Folders_ImportSettings"), TextWrapping = TextWrapping.Wrap };
+        Loaded += (_, _) =>
+        {
+            IsOpen = true;
+            ViewModel.Attach();
+            _ = OpenDemoAsync();
+        };
+        Unloaded += (_, _) =>
+        {
+            IsOpen = false;
+            ViewModel.Detach();
+        };
+    }
+
+    /// <summary>It is on screen: what it shows is not said a second time.</summary>
+    internal static volatile bool IsOpen;
+
+    private static MainWindow? Window => App.Current.MainWindow as MainWindow;
+    private static FolderPairRow? RowOf(object sender) => (sender as FrameworkElement)?.Tag as FolderPairRow;
+
+    // ------------------------------------------------------------ All of them
+
+    private async void Add_Click(object sender, RoutedEventArgs e) => await EditAsync(ViewModel.NewForm());
+
+    private async void SetUp_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not WatchedBeforeRow row) return;
+        if (await EditAsync(ViewModel.NewForm(before: row.Watched))) ViewModel.ReadBefore();
+    }
+
+    private void Dismiss_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not WatchedBeforeRow row) return;
+        ViewModel.Dismiss(row);
+        AppDialogs.KeepFocus(AddButton);
+    }
+
+    private void AllMenu_Opening(object? sender, object e)
+    {
+        AllMenu.Items.Clear();
+        AllMenu.Items.Add(Item("Folders_RecheckAll", "\uE72C", () => _ = ViewModel.FullRecheckAllAsync(), ViewModel.CanCheckAll));
+    }
+
+    private void ImportSettings_Click(object sender, RoutedEventArgs e) => Window?.NavigateToImportView();
+
+    // ------------------------------------------------------------ One of them
+
+    private async void Check_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) await ViewModel.CheckAsync(row);
+    }
+
+    private async void Pause_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) await ViewModel.PauseAsync(row);
+    }
+
+    private async void Resume_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) await ViewModel.ResumeAsync(row);
+    }
+
+    private async void Fix_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is not { } row) return;
+        if (row.FixIsChannel) await EditAsync(ViewModel.NewForm(row));
+        else await ViewModel.CheckAsync(row);
+    }
+
+    private void Queue_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) ShowInQueue(row, QueueGroup.All);
+    }
+
+    private void Failed_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) ShowInQueue(row, QueueGroup.NeedsYou);
+    }
+
+    private static void ShowInQueue(FolderPairRow row, QueueGroup group)
+    {
+        ImportView.OpenOn = (row.Id, group);
+        Window?.NavigateToImportView();
+    }
+
+    private void More_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row && sender is FrameworkElement at) MenuOf(row).ShowAt(at);
+    }
+
+    private MenuFlyout MenuOf(FolderPairRow row)
+    {
+        var menu = new MenuFlyout();
+        menu.Items.Add(Item("Folders_ActionRecheck", "\uE72C", () => _ = ViewModel.FullRecheckAsync(row), !row.IsPaused));
+        menu.Items.Add(Item("Folders_ActionEdit", "\uE70F", () => _ = EditAsync(ViewModel.NewForm(row))));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Item("Folders_ActionRemove", "\uE74D", () => _ = RemoveAsync(row)));
+        return menu;
+    }
+
+    private static MenuFlyoutItem Item(string key, string glyph, Action act, bool enabled = true)
+    {
+        var item = new MenuFlyoutItem { Text = Loc.PopupLine(Loc.Get(key)), Icon = new FontIcon { Glyph = glyph }, IsEnabled = enabled };
+        item.Click += (_, _) => act();
+        return item;
+    }
+
+    private async void Retry_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is FailedVideo video) await ViewModel.RetryAsync(video);
+        AppDialogs.KeepFocus(AddButton);
+    }
+
+    private async void RetryAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) await ViewModel.RetryAllAsync(row);
+        AppDialogs.KeepFocus(AddButton);
+    }
+
+    private void Files_Click(object sender, RoutedEventArgs e)
+    {
+        if (RowOf(sender) is { } row) ViewModel.ToggleFiles(row);
+    }
+
+    // ------------------------------------------------------------ Answers
+
+    private void Yes_Click(object sender, RoutedEventArgs e) => AnswerFile(sender, true);
+    private void No_Click(object sender, RoutedEventArgs e) => AnswerFile(sender, false);
+    private void YesAll_Click(object sender, RoutedEventArgs e) => AnswerAll(sender, true);
+    private void NoAll_Click(object sender, RoutedEventArgs e) => AnswerAll(sender, false);
+
+    private async void AnswerFile(object sender, bool upload)
+    {
+        if ((sender as FrameworkElement)?.Tag is FolderFileRow file) await ViewModel.DecideAsync(file.Row, [file.Path], upload);
+        AppDialogs.KeepFocus(AddButton);
+    }
+
+    private async void AnswerAll(object sender, bool upload)
+    {
+        if ((sender as FrameworkElement)?.Tag is FolderFileGroup group) await ViewModel.DecideAsync(group.Row, group.Paths.ToList(), upload);
+        AppDialogs.KeepFocus(AddButton);
+    }
+
+    private void ShowMore_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is FolderFileGroup group) group.ShowMore();
+    }
+
+    // ------------------------------------------------------------ Dialogs
+
+    /// <returns>It was saved</returns>
+    private async Task<bool> EditAsync(FolderPairForm form)
+    {
+        var saved = false;
+        await AppDialogs.ShowAsync(root =>
+        {
+            var field = new FolderPairField(form, root);
+            var dialog = new ContentDialog
+            {
+                Title = Loc.PopupLine(Loc.Get(form.IsNew ? "Folders_AddTitle" : "Folders_EditTitle")),
+                Content = field.Scroller,
+                PrimaryButtonText = Loc.PopupLine(Loc.Get(form.IsNew ? "Folders_AddStart" : "Folders_EditSave")),
+                CloseButtonText = Loc.PopupLine(Loc.Get("Import_Cancel")),
+                DefaultButton = ContentDialogButton.Primary,
+                IsPrimaryButtonEnabled = form.CanSave,
+                FlowDirection = Loc.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+                XamlRoot = root,
+            };
+            dialog.Resources["ContentDialogMaxWidth"] = 660.0;
+            DialogLook.Apply(dialog);
+            var saving = false;
+            void Enable() => dialog.IsPrimaryButtonEnabled = form.CanSave && !saving;
+            form.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(form.CanSave)) Enable(); };
+            dialog.PrimaryButtonClick += async (_, args) =>
+            {
+                // It stays open until the folder is saved, and says why when it is not
+                args.Cancel = true;
+                if (saving) return;
+                saving = true;
+                Enable();
+                saved = await form.SaveAsync();
+                saving = false;
+                Enable();
+                if (saved) dialog.Hide();
+            };
+            return dialog;
+        }, DialogKind.Question, XamlRoot);
+        if (saved) ViewModel.Refresh();
+        return saved;
+    }
+
+    /// <summary>Removing it only ends the uploads; what waits in the queue is asked about, and taken out unless said otherwise.</summary>
+    private async Task RemoveAsync(FolderPairRow row)
+    {
+        var waiting = ViewModel.InQueue(row);
+        var finish = new RadioButton { Content = Line("Folders_RemoveFinish"), GroupName = "folder-remove" };
+        var answer = await AppDialogs.ShowAsync(root =>
+        {
+            var panel = new StackPanel { Spacing = 8 };
+            panel.Children.Add(new RightToLeftText { Text = row.Channel, TextStyle = (Style)Application.Current.Resources["ToolsLabel"] });
+            panel.Children.Add(new PathText { Path = row.Folder });
+            panel.Children.Add(Line("Folders_RemoveStays"));
+            if (waiting > 0)
+            {
+                var label = new TextBlock { Text = Loc.PopupLine(Loc.Format("Folders_RemoveQueueLabel", waiting)), Style = (Style)Application.Current.Resources["ToolsLabel"], Margin = new Thickness(0, 8, 0, 0) };
+                panel.Children.Add(label);
+                var takeOut = new RadioButton { Content = Line("Folders_RemoveTakeOut"), GroupName = "folder-remove", IsChecked = true };
+                AutomationProperties.SetName(takeOut, Loc.Get("Folders_RemoveTakeOut"));
+                AutomationProperties.SetName(finish, Loc.Get("Folders_RemoveFinish"));
+                panel.Children.Add(takeOut);
+                panel.Children.Add(finish);
+            }
+            var dialog = new ContentDialog
+            {
+                Title = Loc.PopupLine(Loc.Get("Folders_RemoveTitle")),
+                Content = panel,
+                PrimaryButtonText = Loc.PopupLine(Loc.Get("Folders_RemoveConfirm")),
+                CloseButtonText = Loc.PopupLine(Loc.Get("Import_Cancel")),
+                DefaultButton = ContentDialogButton.Close,
+                FlowDirection = Loc.IsArabic ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
+                XamlRoot = root,
+            };
+            DialogLook.Apply(dialog, danger: true);
+            return dialog;
+        }, DialogKind.Question, XamlRoot);
+        if (answer != ContentDialogResult.Primary) return;
+        await ViewModel.RemoveAsync(row, finish.IsChecked == true);
+        AppDialogs.KeepFocus(AddButton);
+
+        static TextBlock Line(string key) => new() { Text = Loc.PopupLine(Loc.KeepLastWords(Loc.Get(key))), TextWrapping = TextWrapping.Wrap };
+    }
+
+    // ------------------------------------------------------------ Review frames
+
+    /// <summary>Frames (<c>TOOLS_DEMO_FOLDERS_OPEN=add|add-filled|add-overlap|edit|remove|menu|files|end</c>) of what is opened from the page; demo only.</summary>
+    private async Task OpenDemoAsync()
+    {
+        if (!ImportWorkspace.Current.IsDemo || Environment.GetEnvironmentVariable("TOOLS_DEMO_FOLDERS_OPEN") is not { Length: > 0 } open) return;
+        await Task.Delay(1000);
+        var row = ViewModel.Rows.FirstOrDefault();
+        switch (open)
+        {
+            case "add": await EditAsync(ViewModel.NewForm()); break;
+            case "add-filled" or "add-overlap":
+                var form = ViewModel.NewForm();
+                form.Channel = DemoImport.Channels[1];
+                form.Folder = open == "add-filled" ? DemoFolders.NewFolder : DemoFolders.FolderInside;
+                await EditAsync(form);
+                break;
+            case "edit" when row is not null:
+                var edit = ViewModel.NewForm(row);
+                edit.Channel = DemoImport.Channels[2];
+                await EditAsync(edit);
+                break;
+            case "remove" when row is not null: await RemoveAsync(row); break;
+            case "menu" when row is not null: MenuOf(row).ShowAt(CheckAllButton); break;
+            case "files" when row is not null: ViewModel.ToggleFiles(row); break;
+            case "end": PageScroll.ChangeView(null, PageScroll.ScrollableHeight, null, true); break;
+        }
+    }
+}

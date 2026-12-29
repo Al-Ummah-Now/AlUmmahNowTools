@@ -1250,13 +1250,14 @@ public sealed class ImportQueue : IDisposable
     }
 
     /// <summary>Removes the files that are done.</summary>
-    public int ClearDone()
+    /// <param name="only">These alone; null: all of them</param>
+    public int ClearDone(IReadOnlySet<string>? only = null)
     {
         List<QueueItem> done;
         lock (_gate)
         {
-            done = _items.Where(i => i.Clearable).ToList();
-            _items.RemoveAll(i => i.Clearable);
+            done = _items.Where(i => i.Clearable && only?.Contains(i.Id) != false).ToList();
+            _items.RemoveAll(i => i.Clearable && only?.Contains(i.Id) != false);
             foreach (var item in done) Forget(item);
             if (done.Count > 0) SaveLocked();
         }

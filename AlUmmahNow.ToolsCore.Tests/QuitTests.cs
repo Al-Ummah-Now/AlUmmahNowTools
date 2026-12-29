@@ -186,8 +186,7 @@ public class QuitCoordinatorTests
 
     [Fact]
     public void The_limits_of_the_parts_fit_in_the_total() =>
-        // The scanner's word to it may block as long as its ending is waited for
-        Assert.True(EndLimits.Queue + EndLimits.Reports + (2 * EndLimits.ScannerAsked) + EndLimits.ScannerKilled + EndLimits.Connection < EndLimits.Total);
+        Assert.True(EndLimits.Folders + EndLimits.Queue + EndLimits.Reports < EndLimits.Total);
 
     [Fact]
     public async Task With_nothing_running_it_stops_and_exits_without_asking()

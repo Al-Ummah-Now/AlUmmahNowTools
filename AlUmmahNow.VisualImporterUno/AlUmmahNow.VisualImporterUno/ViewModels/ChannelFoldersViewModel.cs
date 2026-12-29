@@ -1,0 +1,450 @@
+using System.Collections.ObjectModel;
+using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.ToolsCore.Import.Folders;
+using AlUmmahNow.VisualImporterUno.Shell;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
+
+namespace AlUmmahNow.VisualImporterUno.ViewModels;
+
+/// <summary>A file of a pair that could not be uploaded, as the queue has it.</summary>
+public sealed record FailedVideo(string QueueId, string Name, string Reason, bool CanRetry)
+{
+    /// <summary>Which of the Retry buttons it is, for who does not see the row.</summary>
+    public string RetryName => Loc.Format("Folders_RetryName", Name);
+}
+
+/// <summary>Everything the page shows of one pair, read away from the window's thread.</summary>
+/// <param name="Decide">Waits for a person's answer</param>
+/// <param name="Listed">The files of the last result, once its list is open</param>
+/// <param name="InQueue">The queue has files of it, finished ones too</param>
+internal sealed record FolderSnapshot(FolderPairView View, IReadOnlyList<FolderFile> Decide, IReadOnlyList<FolderFile> LeftOut, IReadOnlyList<FolderFile>? Listed, IReadOnlyList<FailedVideo> Failed, bool InQueue);
+
+/// <summary>
+/// The Channel folders page (wiki TOOLS-FOLDERS): folders whose videos go to a channel by themselves, how each stands, and what
+/// waits for a person.
+/// </summary>
+public sealed partial class ChannelFoldersViewModel : ObservableObject
+{
+    private readonly ImportWorkspace _workspace;
+    private readonly Follower<IReadOnlyList<FolderSnapshot>> _follower;
+    private bool _attached;
+
+    public ChannelFoldersViewModel() : this(ImportWorkspace.Current, App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread())
+    {
+    }
+
+    internal ChannelFoldersViewModel(ImportWorkspace workspace, DispatcherQueue? dispatcher)
+    {
+        _workspace = workspace;
+        _follower = new(Take, snapshots => { if (_attached || dispatcher is null) ShowSnapshots(snapshots); }, dispatcher is null ? null : show => dispatcher.TryEnqueue(() => show()));
+        ShowSnapshots(Take());
+        ReadBefore();
+    }
+
+    public ObservableCollection<FolderPairRow> Rows { get; } = new();
+
+    /// <summary>Folders set up in the app's earlier folder watching.</summary>
+    public ObservableCollection<WatchedBeforeRow> Before { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowEmpty))]
+    private bool _hasRows;
+
+    [ObservableProperty]
+    private bool _hasBefore;
+
+    /// <summary>The app's own file of pairs could not be read.</summary>
+    public bool NotOpened => !_workspace.IsDemo && _workspace.Folders is null && _workspace.FoldersNotOpened;
+    public bool CanAdd => !NotOpened;
+    public bool ShowEmpty => !HasRows && !NotOpened;
+
+    /// <summary>When the checks happen: while the app is open, or also behind its tray icon where it starts with the computer.</summary>
+    public string When => Loc.KeepLastWords(Loc.Get(ImportWorkspace.StaysOpen ? "Folders_WhileTray" : "Folders_WhileOpen"));
+
+    // ---------------------------------------------------------------- Following the engine
+
+    public void Attach()
+    {
+        if (_attached) return;
+        _attached = true;
+        if (_workspace.Folders is { } folders) folders.Changed += OnChanged;
+        _workspace.Queue.Changed += OnChanged;
+        Refresh();
+    }
+
+    public void Detach()
+    {
+        if (!_attached) return;
+        _attached = false;
+        if (_workspace.Folders is { } folders) folders.Changed -= OnChanged;
+        _workspace.Queue.Changed -= OnChanged;
+    }
+
+    private void OnChanged(string? id) => Refresh();
+
+    public void Refresh() => _follower.Changed();
+
+    private readonly HashSet<string> _open = new(StringComparer.Ordinal);
+
+    private IReadOnlyList<FolderSnapshot> Take()
+    {
+        HashSet<string> open;
+        lock (_open) open = _open.ToHashSet(StringComparer.Ordinal);
+        if (_workspace.IsDemo) return DemoFolders.Snapshots(open);
+        if (_workspace.Folders is not { } folders) return [];
+        var queued = _workspace.Queue.Items.Where(i => i.PairId is not null).ToLookup(i => i.PairId!);
+        return folders.Pairs().Select(view => new FolderSnapshot(view,
+            view.ToDecide == 0 ? [] : folders.Files(view.Pair.Id, f => f.NeedsDecision),
+            view.LeftOut == 0 || !open.Contains(view.Pair.Id) ? [] : folders.Files(view.Pair.Id, f => !f.Gone && f.State == FolderFileState.LeftOut),
+            open.Contains(view.Pair.Id) ? folders.Files(view.Pair.Id, f => f.Found != FolderFound.None || f.SideFound || f.InfoFound) : null,
+            queued[view.Pair.Id].Where(i => i.Phase == ItemPhase.Failed).Select(FailedOf).ToList(), queued.Contains(view.Pair.Id))).ToList();
+    }
+
+    internal static FailedVideo FailedOf(QueueItem item) =>
+        new(item.Id, item.Video.FileName, item.CurrentStep is { } step ? Loc.KeepLastWords(BulkImportViewModel.RowErrorReason(step)) : "", item.CanRetry);
+
+    private void ShowSnapshots(IReadOnlyList<FolderSnapshot> snapshots)
+    {
+        for (var i = 0; i < snapshots.Count; i++)
+        {
+            var at = Rows.ToList().FindIndex(r => r.Id == snapshots[i].View.Pair.Id);
+            if (at < 0) Rows.Insert(i, new FolderPairRow(snapshots[i].View.Pair.Id));
+            else if (at != i) Rows.Move(at, i);
+            Rows[i].Show(snapshots[i]);
+        }
+        while (Rows.Count > snapshots.Count) Rows.RemoveAt(Rows.Count - 1);
+        HasRows = Rows.Count > 0;
+        CanCheckAll = snapshots.Any(s => !s.View.Pair.Paused);
+    }
+
+    [ObservableProperty]
+    private bool _canCheckAll;
+
+    // ---------------------------------------------------------------- What a person does
+
+    [RelayCommand]
+    private Task CheckAllAsync() => Task.Run(() => _workspace.Folders?.CheckNow());
+
+    public Task FullRecheckAllAsync() => Task.Run(() => _workspace.Folders?.FullRecheck());
+
+    public Task CheckAsync(FolderPairRow row) => Task.Run(() => _workspace.Folders?.CheckNow(row.Id));
+
+    public Task FullRecheckAsync(FolderPairRow row) => Task.Run(() => _workspace.Folders?.FullRecheck(row.Id));
+
+    public Task PauseAsync(FolderPairRow row) => _workspace.Folders is { } folders ? Task.Run(() => folders.PauseAsync(row.Id)) : Task.CompletedTask;
+
+    public Task ResumeAsync(FolderPairRow row) => Task.Run(() => _workspace.Folders?.Resume(row.Id));
+
+    public Task RetryAsync(FailedVideo video) => Task.Run(() => _workspace.Queue.Retry(video.QueueId));
+
+    public Task RetryAllAsync(FolderPairRow row)
+    {
+        var ids = row.FailedIds.ToArray();
+        return Task.Run(() => _workspace.Queue.RetryMany(ids));
+    }
+
+    public void ToggleFiles(FolderPairRow row)
+    {
+        lock (_open)
+            if (!_open.Remove(row.Id)) _open.Add(row.Id);
+        if (_workspace.IsDemo) ShowSnapshots(Take());
+        else Refresh();
+    }
+
+    public Task DecideAsync(FolderPairRow row, IReadOnlyCollection<string> paths, bool upload) => Task.Run(() => _workspace.Folders?.Decide(row.Id, paths, upload));
+
+    /// <summary>How many of its files are in the queue and not up yet, for the dialog that removes it.</summary>
+    public int InQueue(FolderPairRow row) => _workspace.IsDemo ? DemoFolders.InQueue : _workspace.Folders?.InQueue(row.Id) ?? 0;
+
+    public Task RemoveAsync(FolderPairRow row, bool finishQueue) => _workspace.Folders is { } folders ? Task.Run(() => folders.RemoveAsync(row.Id, finishQueue)) : Task.CompletedTask;
+
+    public FolderPairForm NewForm(FolderPairRow? row = null, WatchedBefore? before = null) => new(_workspace, row?.Pair, before);
+
+    // ---------------------------------------------------------------- Folders of the earlier watching
+
+    public void ReadBefore()
+    {
+        var found = _workspace.IsDemo ? DemoFolders.Before : _workspace.Folders?.Offered(_workspace.EarlierFolders) ?? [];
+        Before.Clear();
+        foreach (var watched in found) Before.Add(new WatchedBeforeRow(watched));
+        HasBefore = Before.Count > 0;
+    }
+
+    public void Dismiss(WatchedBeforeRow row)
+    {
+        _workspace.Folders?.Dismiss(row.Watched);
+        Before.Remove(row);
+        HasBefore = Before.Count > 0;
+    }
+}
+
+public sealed record WatchedBeforeRow(WatchedBefore Watched)
+{
+    public string Folder => Watched.Folder;
+    // A Latin name on a line of its own: Arabic and Latin on one line change places
+    public string Channel => Loc.IsArabic ? Loc.WithDetail(Loc.Format("Folders_BeforeChannel", "").TrimEnd(), Watched.ChannelName) : Loc.Format("Folders_BeforeChannel", Watched.ChannelName);
+    public bool HasChannel => Watched.ChannelName.Length > 0;
+}
+
+/// <summary>A file that waits for an answer, was left out, or is listed under a result.</summary>
+public sealed record FolderFileRow(FolderPairRow Row, string Path, string Detail, string Yes, string No)
+{
+    public bool HasDetail => Detail.Length > 0;
+    public bool HasYes => Yes.Length > 0;
+    public bool HasNo => No.Length > 0;
+    public string YesName => Loc.Format("Folders_ChoiceName", Yes, Path);
+    public string NoName => Loc.Format("Folders_ChoiceName", No, Path);
+}
+
+/// <summary>Files of a pair that belong together: some at first, more on request.</summary>
+public sealed partial class FolderFileGroup : ObservableObject
+{
+    private readonly IReadOnlyList<FolderFile> _all;
+    private readonly string _choice;
+    private int _shown;
+
+    public FolderFileGroup(FolderPairRow row, string title, string body, IReadOnlyList<FolderFile> files, string choice = "", int shown = 5, bool canLeave = true)
+    {
+        (Row, Title, Body, _all, _choice, CanLeave) = (row, title, body, files, choice, canLeave);
+        ShowMore(shown);
+    }
+
+    public FolderPairRow Row { get; }
+    public string Title { get; }
+    public string Body { get; }
+    public bool HasBody => Body.Length > 0;
+    public bool CanLeave { get; }
+    public ObservableCollection<FolderFileRow> Files { get; } = new();
+    public string YesAll => _choice.Length > 0 ? Loc.Get($"Folders_{_choice}YesAll") : "";
+    public string NoAll => Loc.Get("Folders_NoAll");
+    /// <summary>One file has its own two buttons, which say the same</summary>
+    public bool HasAll => _choice.Length > 0 && _all.Count > 1;
+    public bool HasNoAll => HasAll && CanLeave;
+    public IReadOnlyList<string> Paths => _all.Select(f => f.Path).ToList();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasMore))]
+    private string _more = "";
+
+    public bool HasMore => More.Length > 0;
+
+    public void ShowMore(int count = 50)
+    {
+        foreach (var file in _all.Skip(_shown).Take(count))
+            Files.Add(new FolderFileRow(Row, file.Path, Loc.Bytes(file.Size) + (file.Reason is { } why ? "\n" + Loc.Get("Folders_Reason_" + why) : ""),
+                _choice.Length > 0 ? Loc.Get($"Folders_{_choice}Yes") : "", _choice.Length > 0 && CanLeave ? Loc.Get($"Folders_{_choice}No") : ""));
+        _shown = Files.Count;
+        More = _all.Count > _shown ? Loc.Format("Folders_ShowMore", _all.Count - _shown) : "";
+    }
+
+    /// <summary>The same files with the same facts: the list on the page stays, and with it where a keyboard is.</summary>
+    internal bool Same(FolderFileGroup other) => Title == other.Title && _choice == other._choice && CanLeave == other.CanLeave
+        && _all.Select(f => (f.Path, f.Size, f.Reason)).SequenceEqual(other._all.Select(f => (f.Path, f.Size, f.Reason)));
+}
+
+/// <summary>One pair on the page.</summary>
+public sealed partial class FolderPairRow(string id) : ObservableObject
+{
+    /// <summary>So many failed files are named here; the queue has them all.</summary>
+    private const int FailedShown = 3;
+
+    public string Id { get; } = id;
+    public FolderPair Pair { get; private set; } = new();
+    internal IReadOnlyList<string> FailedIds { get; private set; } = [];
+
+    [ObservableProperty] private string _channel = "";
+    [ObservableProperty] private string _owner = "";
+    [ObservableProperty] private string _folder = "";
+    [ObservableProperty] private string _state = "";
+    [ObservableProperty] private string _lastCheck = "";
+    [ObservableProperty] private string _nextCheck = "";
+    [ObservableProperty] private bool _hasNextCheck;
+
+    // The state at a glance: tick, spinner, clock, warning (goes on by itself), stop (needs a person), pause
+    [ObservableProperty] private bool _isOk;
+    [ObservableProperty] private bool _isBusy;
+    [ObservableProperty] private bool _isWaiting;
+    [ObservableProperty] private bool _isWarning;
+    [ObservableProperty] private bool _isStopped;
+    [ObservableProperty] private bool _isPaused;
+
+    [ObservableProperty] private bool _showProgress;
+    [ObservableProperty] private bool _progressUnknown;
+    [ObservableProperty] private double _progress;
+
+    [ObservableProperty] private string _onChannel = "";
+    [ObservableProperty] private string _waiting = "";
+    [ObservableProperty] private string _failed = "";
+    [ObservableProperty] private string _toDecide = "";
+    [ObservableProperty] private bool _anyFailed;
+    [ObservableProperty] private bool _anyToDecide;
+
+    [ObservableProperty] private bool _canPause;
+    [ObservableProperty] private bool _canResume;
+    [ObservableProperty] private bool _canCheck;
+    [ObservableProperty] private bool _canShowQueue;
+
+    /// <summary>The one thing to do about a pair that stopped, or empty.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasFix))]
+    private string _fix = "";
+    public bool HasFix => Fix.Length > 0;
+    public bool FixIsChannel { get; private set; }
+
+    [ObservableProperty] private string _failedTitle = "";
+    [ObservableProperty] private bool _canRetryAll;
+    [ObservableProperty] private bool _hasMoreFailed;
+    public ObservableCollection<FailedVideo> FailedVideos { get; } = new();
+
+    public ObservableCollection<FolderFileGroup> Decisions { get; } = new();
+    [ObservableProperty] private bool _hasDecisions;
+
+    [ObservableProperty] private string _resultTitle = "";
+    [ObservableProperty] private string _result = "";
+    [ObservableProperty] private bool _hasResult;
+    [ObservableProperty] private string _filesText = "";
+    [ObservableProperty] private bool _hasFiles;
+    [ObservableProperty] private bool _showFiles;
+    public ObservableCollection<FolderFileGroup> Groups { get; } = new();
+
+    public string MoreName => Loc.Format("Folders_MoreFor", Channel);
+    public bool SpinnerMoves => BulkImportViewModel.SpinnersMove;
+
+    internal void Show(FolderSnapshot shown)
+    {
+        var view = shown.View;
+        Pair = view.Pair;
+        Channel = view.Pair.Channel?.LocalizedName ?? "";
+        OnPropertyChanged(nameof(MoreName));
+        Owner = view.Pair.Channel?.OwnerEmail ?? "";
+        Folder = view.Pair.Folder;
+        State = FolderWords.State(view);
+        var stopped = view.Problem != FolderProblem.None && !FolderPairs.Heals(view.Problem);
+        IsPaused = view.Pair.Paused;
+        IsStopped = !IsPaused && stopped;
+        IsWarning = !IsPaused && !IsStopped && (view.Problem != FolderProblem.None || !view.IsChecking && !view.Uploading && view.Failed > 0);
+        // One whose check waits for another folder's does nothing yet
+        var working = view.IsChecking && view.Work != FolderWork.Queued;
+        IsBusy = !IsPaused && !IsStopped && !IsWarning && (working || view.Uploading);
+        IsWaiting = !IsPaused && !IsStopped && !IsWarning && !IsBusy && (view.Waiting > 0 || view.IsChecking || !view.Started);
+        IsOk = !IsPaused && !IsStopped && !IsWarning && !IsBusy && !IsWaiting;
+        ShowProgress = working && !IsPaused;
+        ProgressUnknown = view.Total <= 0;
+        Progress = view.Total > 0 ? Math.Min(100, 100d * view.Done / view.Total) : 0;
+        LastCheck = view.Pair.LastCheckAt is { } last ? Loc.Format("Folders_LastCheck", Loc.When(last.LocalDateTime)) : Loc.Get("Folders_LastCheckNever");
+        NextCheck = FolderWords.Next(view);
+        HasNextCheck = NextCheck.Length > 0;
+        (OnChannel, Waiting, Failed, ToDecide) = (Loc.Number(view.Uploaded), Loc.Number(view.Waiting), Loc.Number(view.Failed), Loc.Number(view.ToDecide));
+        (AnyFailed, AnyToDecide) = (view.Failed > 0, view.ToDecide > 0);
+        (CanResume, CanPause) = (IsPaused, !IsPaused);
+        CanCheck = !IsPaused && !view.IsChecking && !IsStopped;
+        CanShowQueue = shown.InQueue;
+        FixIsChannel = view.Problem == FolderProblem.ChannelGone;
+        OnPropertyChanged(nameof(FixIsChannel));
+        Fix = !IsStopped ? "" : Loc.Get(FixIsChannel ? "Folders_FixChannel" : "Folders_FixCheck");
+
+        FailedIds = shown.Failed.Where(f => f.CanRetry).Select(f => f.QueueId).ToList();
+        FailedTitle = Loc.Format("Folders_FailedTitle", shown.Failed.Count);
+        CanRetryAll = FailedIds.Count > 1;
+        HasMoreFailed = shown.Failed.Count > FailedShown;
+        var failed = shown.Failed.Take(FailedShown).ToList();
+        if (!failed.SequenceEqual(FailedVideos))
+        {
+            FailedVideos.Clear();
+            foreach (var video in failed) FailedVideos.Add(video);
+        }
+
+        Replace(Decisions, new[] { (FolderFileState.Deleted, "Deleted"), (FolderFileState.Changed, "Changed"), (FolderFileState.TakenOut, "TakenOut") }
+            .Select(kind => (Kind: kind.Item2, Files: shown.Decide.Where(f => f.State == kind.Item1).ToList()))
+            .Where(g => g.Files.Count > 0)
+            .Select(g => new FolderFileGroup(this, Loc.Format($"Folders_{g.Kind}Title", g.Files.Count), Loc.Get($"Folders_{g.Kind}Body"), g.Files, g.Kind)).ToList());
+        HasDecisions = Decisions.Count > 0;
+
+        var result = view.Pair.Result;
+        HasResult = result is not null;
+        ResultTitle = result is null ? "" : Loc.Format(result.First ? "Folders_ResultFirst" : "Folders_ResultFull", Loc.When(result.At.LocalDateTime));
+        Result = result is null ? "" : FolderWords.Result(result);
+        ShowFiles = shown.Listed is not null;
+        HasFiles = HasResult && (view.Files > 0 || ShowFiles);
+        FilesText = Loc.Get(ShowFiles ? "Folders_HideFiles" : "Folders_ShowFiles");
+        Replace(Groups, shown.Listed is { } listed ? FolderWords.Groups(this, listed, shown.LeftOut) : []);
+    }
+
+    private static void Replace(ObservableCollection<FolderFileGroup> shown, IReadOnlyList<FolderFileGroup> now)
+    {
+        if (shown.Count == now.Count && shown.Zip(now).All(pair => pair.First.Same(pair.Second))) return;
+        shown.Clear();
+        foreach (var group in now) shown.Add(group);
+    }
+}
+
+/// <summary>What a pair's facts are called.</summary>
+internal static class FolderWords
+{
+    public static string State(FolderPairView view)
+    {
+        if (view.Pair.Paused) return Loc.Get("Folders_StatePaused");
+        if (view.Problem != FolderProblem.None) return Loc.KeepLastWords(Loc.Get("Folders_Problem_" + view.Problem));
+        if (view.IsChecking) return Work(view);
+        if (view.Uploading) return Loc.Get("Folders_StateUploading");
+        if (!view.Started) return Loc.Get("Folders_StateNotStarted");
+        if (view.Waiting > 0) return Loc.Get("Folders_StateWaiting");
+        if (view.Failed > 0) return Loc.Get("Folders_StateFailed");
+        return Loc.Get(view.ToDecide > 0 ? "Folders_StateDecide" : "Folders_StateUpToDate");
+    }
+
+    private static string Work(FolderPairView view)
+    {
+        var kind = Loc.Get(!view.WorkIsFull ? "Folders_KindRegular" : view.Pair.FirstCheckDone ? "Folders_KindFull" : "Folders_KindFirst");
+        return view.Work switch
+        {
+            FolderWork.Queued => Loc.Format("Folders_WorkQueued", kind),
+            FolderWork.Listing => view.Done > 0 ? Loc.Format("Folders_WorkListing", kind, view.Done) : Loc.Format("Folders_WorkListingStart", kind),
+            FolderWork.ReadingChannel => Loc.Format("Folders_WorkReadingChannel", kind),
+            FolderWork.Comparing => view.Total > 0 ? Loc.Format("Folders_WorkComparing", kind, view.Done, view.Total) : Loc.Format("Folders_WorkComparingStart", kind),
+            _ => Loc.Format("Folders_WorkAdding", kind),
+        };
+    }
+
+    public static string Next(FolderPairView view) => view switch
+    {
+        { Pair.Paused: true } => Loc.Get("Folders_NextCheckPaused"),
+        { IsChecking: true } or { NextCheckAt: null } => "",
+        { NextCheckAt: { } at } when at == DateTimeOffset.MinValue => Loc.Get("Folders_NextCheckNow"),
+        { NextCheckAt: { } at } => Loc.Format("Folders_NextCheck", Loc.When(at.LocalDateTime)),
+    };
+
+    /// <summary>One line for each thing that was found; new and there always, also when there is none.</summary>
+    public static string Result(FolderResult result)
+    {
+        var lines = new List<string> { Line("New", result.New), Line("There", result.There) };
+        if (result.Unusable.Files > 0) lines.Add(Line("Unusable", result.Unusable));
+        if (result.Deleted.Files > 0) lines.Add(Line("Deleted", result.Deleted));
+        if (result.Changed.Files > 0) lines.Add(Line("Changed", result.Changed));
+        if (result.SideFiles.Files > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultSide", result.SideFiles.Files)));
+        if (result.InfoFiles.Files > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultInfo", result.InfoFiles.Files)));
+        return string.Join("\n", lines);
+
+        static string Line(string what, FolderCount count) => Loc.Format("Folders_Result" + what,
+            count.Files == 0 ? Loc.Number(0) : Loc.Format("Folders_ResultWithSize", Loc.Number(count.Files), Loc.Bytes(count.Bytes)));
+    }
+
+    public static IReadOnlyList<FolderFileGroup> Groups(FolderPairRow row, IReadOnlyList<FolderFile> listed, IReadOnlyList<FolderFile> leftOut)
+    {
+        var groups = new List<FolderFileGroup>();
+        void Add(string key, IReadOnlyList<FolderFile> files, string body = "", string choice = "")
+        {
+            if (files.Count > 0) groups.Add(new FolderFileGroup(row, Loc.Format(key, files.Count), body, files, choice, shown: 10, canLeave: false));
+        }
+        Add("Folders_ResultNew", listed.Where(f => f.Found == FolderFound.New).ToList());
+        Add("Folders_ResultUnusable", listed.Where(f => f.Found == FolderFound.Unusable).ToList());
+        Add("Folders_GroupSide", listed.Where(f => f.SideFound).ToList());
+        Add("Folders_GroupInfo", listed.Where(f => f.InfoFound).ToList());
+        // There is a way back from every answer
+        Add("Folders_LeftOutTitle", leftOut, Loc.Get("Folders_LeftOutBody"), "TakenOut");
+        Add("Folders_ResultThere", listed.Where(f => f.Found == FolderFound.There).ToList());
+        return groups;
+    }
+}

@@ -24,17 +24,15 @@
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Uid="Nav_Dashboard" Content="Dashboard" Tag="Dashboard" Icon="Home"/>
                 <NavigationViewItem x:Uid="Nav_Import" Content="Import" Tag="Import" Icon="Upload"/>
+                <NavigationViewItem x:Uid="Nav_ChannelFolders" Content="Channel folders" Tag="ChannelFolders">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8B7;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <!-- Super admins only (import_sources:manage); hidden for everyone else (WorkspaceView.xaml.cs) -->
                 <NavigationViewItem x:Name="SocialSourcesItem" x:Uid="Nav_SocialSources" Content="Social sources" Tag="SocialSources">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE909;"/>
-                    </NavigationViewItem.Icon>
-                </NavigationViewItem>
-                <NavigationViewItem x:Uid="Nav_WatchManagement" Content="Watched folders" Tag="WatchManagement" Icon="View"/>
-                <NavigationViewItem x:Uid="Nav_ApprovalWorkflow" Content="Approvals" Tag="ApprovalWorkflow" Icon="Accept"/>
-                <NavigationViewItem x:Uid="Nav_Analytics" Content="Analytics" Tag="Analytics">
-                    <NavigationViewItem.Icon>
-                        <FontIcon Glyph="&#xE9D9;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
                 <!-- Windows only: the desktop widgets are its own windows (Widgets/WidgetService.cs) -->
@@ -43,7 +41,6 @@
                         <FontIcon Glyph="&#xE71D;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
-                <NavigationViewItem x:Uid="Nav_ServiceStatus" Content="Folder scanner" Tag="ServiceStatus" Icon="Sync"/>
                 <NavigationViewItem x:Uid="Nav_Settings" Content="Settings" Tag="Settings" Icon="Setting"/>
                 <NavigationViewItem x:Uid="Nav_FFmpegSettings" Content="Video tools" Tag="FFmpegSettings">
                     <NavigationViewItem.Icon>
@@ -65,18 +62,5 @@
                 <Frame x:Name="ContentFrame" Grid.Row="1" NavigationFailed="ContentFrame_NavigationFailed"/>
             </Grid>
         </NavigationView>
-
-        <!-- Shown only while a scan or an import runs -->
-        <Border x:Name="ProgressStrip" Grid.Row="1" Visibility="Collapsed" Padding="20,10"
-                Background="{ThemeResource FanousSurfaceBrush}" BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,1,0,0">
-            <Grid ColumnSpacing="16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="200"/>
-                </Grid.ColumnDefinitions>
-                <shell:OneLineText x:Name="ProgressText" TextStyle="{StaticResource ToolsBody}" VerticalAlignment="Center" />
-                <ProgressBar x:Name="ProgressValue" Grid.Column="1" Maximum="100" VerticalAlignment="Center" />
-            </Grid>
-        </Border>
     </Grid>
 </UserControl>

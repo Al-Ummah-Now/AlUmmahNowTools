@@ -20,7 +20,6 @@ on:
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/UpdateTestHandler.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/UpdateTestClose.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/UpdateTestBusy.cs
-      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Services/FileScanServiceManager.cs
       - AlUmmahNow.ToolsCore/Import/QuitCoordinator.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/UpdateBar.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/AppQuit.cs

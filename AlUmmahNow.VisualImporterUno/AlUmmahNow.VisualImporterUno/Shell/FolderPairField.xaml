@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<UserControl
+    x:Class="AlUmmahNow.VisualImporterUno.Shell.FolderPairField"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:AlUmmahNow.VisualImporterUno.ViewModels"
+    xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell"
+    xmlns:converters="using:AlUmmahNow.VisualImporterUno.Converters">
+
+    <UserControl.Resources>
+        <converters:StringToVisibilityConverter x:Key="StringToVisibility" />
+    </UserControl.Resources>
+
+    <StackPanel Spacing="16">
+        <!-- What the button starts, said first: in a low window the end of the form is out of sight -->
+        <Border Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind Form.IsNew}">
+            <StackPanel Spacing="8">
+                <TextBlock x:Uid="Folders_AddWhat" Text="Tools first checks the whole folder." Style="{StaticResource ToolsBody}" />
+                <TextBlock x:Uid="Folders_AddPublic" Text="The videos are public, unless the info file next to a video says otherwise." Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" FontWeight="SemiBold" />
+                <TextBlock x:Uid="Folders_AddFilesStay" Text="The files in your folder are never changed or deleted." Style="{StaticResource ToolsBody}" />
+            </StackPanel>
+        </Border>
+
+        <!-- The channel, found as on the import page -->
+        <StackPanel Spacing="8">
+            <TextBlock x:Name="ChannelLabel" x:Uid="Import_ChannelTitle" Text="Channel" Style="{StaticResource ToolsLabel}" />
+            <AutoSuggestBox x:Name="ChannelBox" x:Uid="Import_ChannelBox" PlaceholderText="Search channels" ItemsSource="{x:Bind Form.ChannelSearch.Rows, Mode=OneWay}"
+                            TextChanged="ChannelBox_TextChanged" QueryIcon="Find" AutomationProperties.LabeledBy="{Binding ElementName=ChannelLabel}">
+                <AutoSuggestBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:ChannelSuggestion">
+                        <StackPanel Padding="0,6" Spacing="2">
+                            <TextBlock Text="{x:Bind Shown}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" Visibility="{x:Bind DetailShown}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </AutoSuggestBox.ItemTemplate>
+            </AutoSuggestBox>
+            <shell:LinesText Text="{x:Bind Form.ChannelError, Mode=OneWay}" InPopup="True" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" AutomationProperties.LiveSetting="Polite"
+                             Visibility="{x:Bind Form.ChannelError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+            <!-- The chosen one, so it is never in doubt where the videos go -->
+            <Border Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind Form.HasChannel, Mode=OneWay}">
+                <Grid ColumnSpacing="10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE73E;" FontSize="16" Foreground="{ThemeResource FanousSuccessTextBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <shell:RightToLeftText Text="{x:Bind Form.Channel.LocalizedName, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                        <shell:LinesText Text="{x:Bind Form.ChannelSummary, Mode=OneWay}" InPopup="True" TextStyle="{StaticResource ToolsMuted}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+            <TextBlock x:Uid="Folders_EditOtherChannel" Text="The first check starts again for the new channel." Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind Form.OtherChannel, Mode=OneWay}" />
+        </StackPanel>
+
+        <!-- The folder -->
+        <StackPanel Spacing="8">
+            <TextBlock x:Name="FolderLabel" x:Uid="Import_FolderTitle" Text="Folder" Style="{StaticResource ToolsLabel}" />
+            <Grid ColumnSpacing="8" shell:Narrow.Below="420">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <TextBox x:Name="FolderBox" x:Uid="Import_FolderBox" Padding="10,9,10,10" PlaceholderText="No folder chosen yet" FlowDirection="LeftToRight" TextChanged="FolderBox_TextChanged" Loaded="FolderBox_TextChanged"
+                         Text="{x:Bind Form.Folder, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.LabeledBy="{Binding ElementName=FolderLabel}" />
+                <Button Grid.Column="1" shell:Narrow.Under="0" Style="{StaticResource ToolsSecondaryButton}" Click="Browse_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <FontIcon Glyph="&#xE8B7;" FontSize="14" />
+                        <TextBlock x:Uid="Import_Browse" Text="Choose folder" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+            <shell:LinesText Text="{x:Bind Form.FolderError, Mode=OneWay}" InPopup="True" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" AutomationProperties.LiveSetting="Polite"
+                             Visibility="{x:Bind Form.FolderError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+            <CheckBox x:Uid="Import_Subfolders" Content="Include folders inside it" IsChecked="{x:Bind Form.Subfolders, Mode=TwoWay}" />
+        </StackPanel>
+
+        <!-- The import page's choices -->
+        <StackPanel Spacing="8">
+            <TextBlock x:Uid="Import_TranscribeTitle" Text="Speech to text and translation" Style="{StaticResource ToolsLabel}" />
+            <CheckBox x:Uid="Import_TranscribeHere" Content="Transcribe the videos that have no captions" IsChecked="{x:Bind Form.Transcribe, Mode=TwoWay}" IsEnabled="{x:Bind Form.CanTranscribe}" />
+            <TextBlock x:Uid="Import_TranscribeUnavailable" Text="This copy of Tools can't transcribe." Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind Form.CannotTranscribe}" />
+            <StackPanel Spacing="6" Margin="28,0,0,4" Visibility="{x:Bind Form.Transcribe, Mode=OneWay}">
+                <TextBlock x:Name="SpokenLabel" x:Uid="Import_SpokenLanguageLabel" Text="What they speak" Style="{StaticResource ToolsMuted}" />
+                <ComboBox SelectedIndex="{x:Bind Form.SpokenLanguageIndex, Mode=TwoWay}" MinWidth="220" AutomationProperties.LabeledBy="{Binding ElementName=SpokenLabel}">
+                    <ComboBoxItem x:Uid="Import_SpokenLanguageDetect" Content="Find out from each video" />
+                    <ComboBoxItem x:Uid="Import_SpokenLanguageAr" Content="Arabic" />
+                    <ComboBoxItem x:Uid="Import_SpokenLanguageEn" Content="English" />
+                </ComboBox>
+            </StackPanel>
+            <CheckBox x:Uid="Import_TranslateCaptions" Content="Ask the server to translate the captions into the site’s other language" IsChecked="{x:Bind Form.Translate, Mode=TwoWay}" />
+        </StackPanel>
+
+        <shell:LinesText Text="{x:Bind Form.SaveError, Mode=OneWay}" InPopup="True" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" AutomationProperties.LiveSetting="Assertive"
+                         Visibility="{x:Bind Form.SaveError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+    </StackPanel>
+</UserControl>

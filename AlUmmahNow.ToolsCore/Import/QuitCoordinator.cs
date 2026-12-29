@@ -32,11 +32,8 @@ public static class EndLimits
     public static readonly TimeSpan Queue = ImportQueue.StepStopGrace;
     /// <summary>The error reports waiting are sent</summary>
     public static readonly TimeSpan Reports = TimeSpan.FromSeconds(3);
-    /// <summary>The folder scanner ends when it is told to, or else is killed</summary>
-    public static readonly TimeSpan ScannerAsked = TimeSpan.FromSeconds(2);
-    public static readonly TimeSpan ScannerKilled = TimeSpan.FromSeconds(2);
-    /// <summary>The live connection to the scanner is closed</summary>
-    public static readonly TimeSpan Connection = TimeSpan.FromSeconds(2);
+    /// <summary>The checks of the channel folders end</summary>
+    public static readonly TimeSpan Folders = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan Total = TimeSpan.FromSeconds(20);
     /// <summary>The staged update is checked again and the updater started, after the work has ended</summary>
     public static readonly TimeSpan HandOver = TimeSpan.FromSeconds(10);

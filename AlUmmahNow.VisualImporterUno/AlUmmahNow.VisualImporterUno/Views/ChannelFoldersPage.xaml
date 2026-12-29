@@ -1,0 +1,325 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="AlUmmahNow.VisualImporterUno.Views.ChannelFoldersPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:vm="using:AlUmmahNow.VisualImporterUno.ViewModels"
+    xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell"
+    xmlns:converters="using:AlUmmahNow.VisualImporterUno.Converters"
+    Background="Transparent">
+
+    <Page.Resources>
+        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
+        <converters:StringToVisibilityConverter x:Key="StringToVisibility"/>
+
+        <!-- Files that belong together: what waits for an answer, and what a check found -->
+        <DataTemplate x:Key="FileGroup" x:DataType="vm:FolderFileGroup">
+            <StackPanel Spacing="4" Margin="0,0,0,14">
+                <TextBlock Text="{x:Bind Title}" Style="{StaticResource ToolsLabel}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                <TextBlock Text="{x:Bind Body}" Style="{StaticResource ToolsMuted}" Visibility="{x:Bind HasBody}" />
+                <ItemsControl ItemsSource="{x:Bind Files}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:FolderFileRow">
+                            <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                <Grid ColumnSpacing="12" shell:Narrow.Below="520">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Spacing="2">
+                                        <shell:PathText Path="{x:Bind Path}" TextStyle="ToolsBody" />
+                                        <shell:LinesText Text="{x:Bind Detail}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind HasDetail}" />
+                                    </StackPanel>
+                                    <shell:WrapRow Grid.Column="1" shell:Narrow.Under="0" Spacing="4" VerticalAlignment="Center" Margin="-8,0">
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Yes_Click" Visibility="{x:Bind HasYes}" AutomationProperties.Name="{x:Bind YesName}">
+                                            <TextBlock Text="{x:Bind Yes}" />
+                                        </HyperlinkButton>
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="No_Click" Visibility="{x:Bind HasNo}" AutomationProperties.Name="{x:Bind NoName}">
+                                            <TextBlock Text="{x:Bind No}" />
+                                        </HyperlinkButton>
+                                    </shell:WrapRow>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <shell:WrapRow Spacing="4" Margin="-8,2,0,0">
+                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="YesAll_Click" Visibility="{x:Bind HasAll}">
+                        <TextBlock Text="{x:Bind YesAll}" />
+                    </HyperlinkButton>
+                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="NoAll_Click" Visibility="{x:Bind HasNoAll}">
+                        <TextBlock Text="{x:Bind NoAll}" />
+                    </HyperlinkButton>
+                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="ShowMore_Click" Visibility="{x:Bind HasMore, Mode=OneWay}">
+                        <TextBlock Text="{x:Bind More, Mode=OneWay}" />
+                    </HyperlinkButton>
+                </shell:WrapRow>
+            </StackPanel>
+        </DataTemplate>
+    </Page.Resources>
+
+    <ScrollViewer x:Name="PageScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="PageContent" Spacing="16" Padding="24,8,24,24" MaxWidth="1200">
+
+            <StackPanel Spacing="12">
+                <TextBlock Text="{x:Bind ViewModel.When}" Style="{StaticResource ToolsBody}" />
+                <shell:WrapRow Spacing="8">
+                    <Button x:Name="AddButton" Style="{StaticResource ToolsPrimaryButton}" Click="Add_Click" IsEnabled="{x:Bind ViewModel.CanAdd}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE710;" FontSize="14" />
+                            <TextBlock x:Uid="Folders_Add" Text="Add folder" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="CheckAllButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.CheckAllCommand}" IsEnabled="{x:Bind ViewModel.CanCheckAll, Mode=OneWay}" Visibility="{x:Bind ViewModel.HasRows, Mode=OneWay}">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <FontIcon Glyph="&#xE72C;" FontSize="14" />
+                            <TextBlock x:Uid="Folders_CheckAll" Text="Check all now" />
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="AllMoreButton" Style="{StaticResource ToolsSecondaryButton}" Visibility="{x:Bind ViewModel.HasRows, Mode=OneWay}">
+                        <Button.Flyout>
+                            <MenuFlyout x:Name="AllMenu" Opening="AllMenu_Opening" />
+                        </Button.Flyout>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <TextBlock x:Uid="Folders_More" Text="More" />
+                            <FontIcon Glyph="&#xE70D;" FontSize="10" />
+                        </StackPanel>
+                    </Button>
+                </shell:WrapRow>
+            </StackPanel>
+
+            <!-- The app's own list of folders could not be read -->
+            <Border Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.NotOpened}">
+                <Grid ColumnSpacing="12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <FontIcon Glyph="&#xE7BA;" FontSize="18" Foreground="{ThemeResource FanousErrorTextBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                    <TextBlock Grid.Column="1" x:Uid="Folders_NotOpened" Text="The list of folders couldn’t be opened." Style="{StaticResource ToolsBody}" />
+                </Grid>
+            </Border>
+
+            <!-- Nothing set up yet -->
+            <Border Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.ShowEmpty, Mode=OneWay}">
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Width="48" Height="48" CornerRadius="24" VerticalAlignment="Top" Background="{ThemeResource FanousBackgroundBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <FontIcon Glyph="&#xE8B7;" FontSize="20" Foreground="{ThemeResource FanousPrimaryBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="6">
+                        <TextBlock x:Uid="Folders_EmptyTitle" Text="No folders yet" Style="{StaticResource ToolsCardTitle}" />
+                        <TextBlock x:Uid="Folders_EmptyBody" Text="Choose a folder and the channel its videos go to." Style="{StaticResource ToolsBody}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Folders of the app's earlier watching, which knew no real channel -->
+            <Border x:Name="BeforeCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasBefore, Mode=OneWay}">
+                <StackPanel Spacing="8">
+                    <TextBlock x:Uid="Folders_BeforeTitle" Text="Folders you watched before" Style="{StaticResource ToolsCardTitle}" />
+                    <TextBlock x:Uid="Folders_BeforeBody" Text="These come from an earlier version of Tools." Style="{StaticResource ToolsBody}" />
+                    <ItemsControl ItemsSource="{x:Bind ViewModel.Before}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:WatchedBeforeRow">
+                                <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,1,0,0" Padding="0,12">
+                                    <Grid ColumnSpacing="12" shell:Narrow.Below="520">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <StackPanel Spacing="2">
+                                            <shell:PathText Path="{x:Bind Folder}" TextStyle="ToolsBody" />
+                                            <shell:LinesText Text="{x:Bind Channel}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind HasChannel}" />
+                                        </StackPanel>
+                                        <shell:WrapRow Grid.Column="1" shell:Narrow.Under="0" Spacing="8" VerticalAlignment="Center">
+                                            <Button Style="{StaticResource ToolsSecondaryButton}" Tag="{x:Bind}" Click="SetUp_Click">
+                                                <TextBlock x:Uid="Folders_BeforeSetUp" Text="Set up" />
+                                            </Button>
+                                            <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Dismiss_Click" VerticalAlignment="Center">
+                                                <TextBlock x:Uid="Folders_BeforeDismiss" Text="Dismiss" />
+                                            </HyperlinkButton>
+                                        </shell:WrapRow>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- The pairs -->
+            <ItemsControl x:Name="PairList" ItemsSource="{x:Bind ViewModel.Rows}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FolderPairRow">
+                        <Border Style="{StaticResource ToolsCard}" Margin="0,0,0,16">
+                            <StackPanel Spacing="14">
+                                <Grid ColumnSpacing="14">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <!-- The state at a glance: tick, spinner (checking or uploading), clock, warning (goes on by itself), stop, pause -->
+                                    <Border Width="40" Height="40" CornerRadius="20" VerticalAlignment="Top" Background="{ThemeResource FanousBackgroundBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <FontIcon Glyph="&#xE73E;" FontSize="18" Foreground="{ThemeResource FanousSuccessTextBrush}" Visibility="{x:Bind IsOk, Mode=OneWay}" />
+                                            <ProgressRing Width="20" Height="20" IsIndeterminate="{x:Bind SpinnerMoves}" Value="100" IsActive="{x:Bind IsBusy, Mode=OneWay}" Visibility="{x:Bind IsBusy, Mode=OneWay}" />
+                                            <FontIcon Glyph="&#xE823;" FontSize="18" Foreground="{ThemeResource FanousTextSecondaryBrush}" Visibility="{x:Bind IsWaiting, Mode=OneWay}" />
+                                            <FontIcon Glyph="&#xE7BA;" FontSize="18" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind IsWarning, Mode=OneWay}" />
+                                            <FontIcon Glyph="&#xE783;" FontSize="18" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind IsStopped, Mode=OneWay}" />
+                                            <FontIcon Glyph="&#xE769;" FontSize="18" Foreground="{ThemeResource FanousTextSecondaryBrush}" Visibility="{x:Bind IsPaused, Mode=OneWay}" />
+                                        </Grid>
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="3">
+                                        <shell:RightToLeftText Text="{x:Bind Channel, Mode=OneWay}" TextStyle="{StaticResource ToolsCardTitle}" />
+                                        <shell:LinesText Text="{x:Bind Owner, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind Owner, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                                        <shell:PathText Path="{x:Bind Folder, Mode=OneWay}" TextStyle="ToolsBody" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <StackPanel Spacing="8">
+                                    <TextBlock Text="{x:Bind State, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                                    <ProgressBar IsIndeterminate="{x:Bind ProgressUnknown, Mode=OneWay}" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" Visibility="{x:Bind ShowProgress, Mode=OneWay}" />
+                                    <Button Style="{StaticResource ToolsPrimaryButton}" Tag="{x:Bind}" Click="Fix_Click" Visibility="{x:Bind HasFix, Mode=OneWay}">
+                                        <TextBlock Text="{x:Bind Fix, Mode=OneWay}" TextWrapping="Wrap" />
+                                    </Button>
+                                </StackPanel>
+
+                                <!-- How its files stand -->
+                                <shell:TileGrid MinItemWidth="130" MaxColumns="4" Spacing="8">
+                                    <Border Style="{StaticResource ToolsInsetCard}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{x:Bind OnChannel, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" />
+                                            <TextBlock x:Uid="Folders_OnChannel" Text="On the channel" Style="{StaticResource ToolsMuted}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource ToolsInsetCard}">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{x:Bind Waiting, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" />
+                                            <TextBlock x:Uid="Folders_Waiting" Text="Waiting" Style="{StaticResource ToolsMuted}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource ToolsInsetCard}">
+                                        <StackPanel Spacing="2">
+                                            <Grid>
+                                                <TextBlock Text="{x:Bind Failed, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Visibility="{x:Bind AnyFailed, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <TextBlock Text="{x:Bind Failed, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind AnyFailed, Mode=OneWay}" />
+                                            </Grid>
+                                            <TextBlock x:Uid="Folders_Failed" Text="Failed" Style="{StaticResource ToolsMuted}" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource ToolsInsetCard}">
+                                        <StackPanel Spacing="2">
+                                            <Grid>
+                                                <TextBlock Text="{x:Bind ToDecide, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Visibility="{x:Bind AnyToDecide, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <TextBlock Text="{x:Bind ToDecide, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind AnyToDecide, Mode=OneWay}" />
+                                            </Grid>
+                                            <TextBlock x:Uid="Folders_ToDecide" Text="For you to decide" Style="{StaticResource ToolsMuted}" />
+                                        </StackPanel>
+                                    </Border>
+                                </shell:TileGrid>
+
+                                <!-- What could not be uploaded, why, and another try -->
+                                <Border Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind AnyFailed, Mode=OneWay}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="{x:Bind FailedTitle, Mode=OneWay}" Style="{StaticResource ToolsLabel}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                                        <ItemsControl ItemsSource="{x:Bind FailedVideos}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:FailedVideo">
+                                                    <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                                        <Grid ColumnSpacing="12" shell:Narrow.Below="420">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                            </Grid.RowDefinitions>
+                                                            <StackPanel Spacing="2">
+                                                                <shell:PathText Path="{x:Bind Name}" TextStyle="ToolsBody" />
+                                                                <TextBlock Text="{x:Bind Reason}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" />
+                                                            </StackPanel>
+                                                            <Button Grid.Column="1" shell:Narrow.Under="0" Style="{StaticResource ToolsSecondaryButton}" VerticalAlignment="Center" Tag="{x:Bind}" Click="Retry_Click" AutomationProperties.Name="{x:Bind RetryName}" Visibility="{x:Bind CanRetry}">
+                                                                <TextBlock x:Uid="Folders_Retry" Text="Retry" />
+                                                            </Button>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <shell:WrapRow Spacing="4" Margin="-8,2,0,0">
+                                            <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="RetryAll_Click" Visibility="{x:Bind CanRetryAll, Mode=OneWay}">
+                                                <TextBlock x:Uid="Folders_RetryAll" Text="Retry all" />
+                                            </HyperlinkButton>
+                                            <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Failed_Click" Visibility="{x:Bind HasMoreFailed, Mode=OneWay}">
+                                                <TextBlock x:Uid="Folders_FailedMore" Text="See all of them in the queue" />
+                                            </HyperlinkButton>
+                                        </shell:WrapRow>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Never decided by the app: deleted on the site, changed since, taken out of the queue -->
+                                <Border Style="{StaticResource ToolsInsetCard}" Tag="Decisions" Visibility="{x:Bind HasDecisions, Mode=OneWay}">
+                                    <ItemsControl ItemsSource="{x:Bind Decisions}" ItemTemplate="{StaticResource FileGroup}" Margin="0,0,0,-14" />
+                                </Border>
+
+                                <!-- What the first check, or the last full recheck, found -->
+                                <Border Style="{StaticResource ToolsInsetCard}" Tag="Result" Visibility="{x:Bind HasResult, Mode=OneWay}">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="{x:Bind ResultTitle, Mode=OneWay}" Style="{StaticResource ToolsLabel}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                                        <shell:LinesText Text="{x:Bind Result, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" />
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Margin="-8,0,0,0" Tag="{x:Bind}" Click="Files_Click" Visibility="{x:Bind HasFiles, Mode=OneWay}">
+                                            <TextBlock Text="{x:Bind FilesText, Mode=OneWay}" />
+                                        </HyperlinkButton>
+                                        <ItemsControl ItemsSource="{x:Bind Groups}" ItemTemplate="{StaticResource FileGroup}" Visibility="{x:Bind ShowFiles, Mode=OneWay}" Margin="0,4,0,-14" />
+                                    </StackPanel>
+                                </Border>
+
+                                <StackPanel Spacing="4">
+                                    <shell:WrapRow Spacing="18">
+                                        <TextBlock Text="{x:Bind LastCheck, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
+                                        <TextBlock Text="{x:Bind NextCheck, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Visibility="{x:Bind HasNextCheck, Mode=OneWay}" />
+                                    </shell:WrapRow>
+                                    <shell:WrapRow Spacing="4" Margin="-8,0,0,-6">
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Resume_Click" Visibility="{x:Bind CanResume, Mode=OneWay}">
+                                            <TextBlock x:Uid="Import_RowResume" Text="Resume" />
+                                        </HyperlinkButton>
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Check_Click" Visibility="{x:Bind CanCheck, Mode=OneWay}">
+                                            <TextBlock x:Uid="Folders_ActionCheck" Text="Check now" />
+                                        </HyperlinkButton>
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Pause_Click" Visibility="{x:Bind CanPause, Mode=OneWay}">
+                                            <TextBlock x:Uid="Import_RowPause" Text="Pause" />
+                                        </HyperlinkButton>
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="Queue_Click" Visibility="{x:Bind CanShowQueue, Mode=OneWay}">
+                                            <TextBlock x:Uid="Folders_ActionQueue" Text="Show in queue" />
+                                        </HyperlinkButton>
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="More_Click" AutomationProperties.Name="{x:Bind MoreName, Mode=OneWay}">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <TextBlock x:Uid="Folders_More" Text="More" />
+                                                <FontIcon Glyph="&#xE70D;" FontSize="10" />
+                                            </StackPanel>
+                                        </HyperlinkButton>
+                                    </shell:WrapRow>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <HyperlinkButton x:Name="SettingsLink" Style="{StaticResource ToolsLinkButton}" Click="ImportSettings_Click" />
+        </StackPanel>
+    </ScrollViewer>
+</Page>

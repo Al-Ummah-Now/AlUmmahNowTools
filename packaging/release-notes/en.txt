@@ -1,1 +1,3 @@
-In Arabic, the hint in an empty folder or program box now stands at the right, where Arabic text starts. Paths still read from left to right.
+New: Channel folders. Link a folder on your computer to a channel, and its videos upload by themselves. The first check goes through everything in the folder and shows what it found. After that, only new videos are uploaded, while the app is open. A video that is already on the channel is never uploaded twice.
+Full recheck compares a folder with its channel again and lists videos that changed, or that were deleted on the site, so you can choose what to do.
+Channel folders replaces Watched folders and Approvals. The folders you watched before are offered on the new page.

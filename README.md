@@ -17,7 +17,7 @@ scripts/fetch-core.sh
 # Build entire solution (Note: Uno Platform project requires NET 9 SDK)
 dotnet build
 
-# Run FileScanService (required for scanning)
+# Run FileScanService (for the CLI import tool only)
 cd AlUmmahNow.FileScanService
 dotnet run
 
@@ -37,7 +37,7 @@ dotnet run
 - **AlUmmahNow.DataImporter** - Command-line SignalR client for file scanning
 - **AlUmmahNow.ToolsCore** - Staff sign-in for Al Ummah Now Tools: browser sign-in through Al Ummah Now Auth (PKCE, loopback redirect), the staff check against the admin API, per-environment token storage (Windows DPAPI, macOS Keychain, Linux libsecret) and saved preferences
 - **AlUmmahNow.VisualImporterUno** - Cross-platform visual import interface (Uno Platform - Windows, Linux, macOS, Web, Mobile)
-- **AlUmmahNow.FileScanService** - Background file scanning service with SignalR Hub
+- **AlUmmahNow.FileScanService** - Background file scanning service with SignalR Hub, used by the CLI only
 - **AlUmmahNow.Tests** - Comprehensive test suite (258 tests)
 
 ## Al Ummah Now Tools sign-in
@@ -139,8 +139,7 @@ dotnet user-secrets set "FileScanService:Url" "http://localhost:5000"
 ## ?? Key Features
 
 - **Cross-Platform Support** - Run on Windows, Linux, macOS (via Uno Platform)
-- **Real-time file scanning** - SignalR-based file monitoring with FileSystemWatcher
-- **File watch & approval workflow** - Automated monitoring with manual approval system
+- **Channel folders** - A folder linked to a channel uploads its new videos by itself while the desktop app is open (`AlUmmahNow.ToolsCore/Import/Folders`)
 - **Multi-channel video organization** - Organized folder structure
 - **Progress tracking** - Resume capability for interrupted operations
 - **Duplicate detection** - SHA256 content hashing

@@ -17,12 +17,9 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         {
             Dashboard,
             Import,
+            ChannelFolders,
             SocialSources,
-            WatchManagement,
-            ApprovalWorkflow,
-            Analytics,
             Widgets,
-            ServiceStatus,
             Settings,
             FFmpegSettings
         }
@@ -31,12 +28,9 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         {
             (ViewState.Dashboard, typeof(DashboardView), "Dashboard"),
             (ViewState.Import, typeof(ImportView), "Import"),
+            (ViewState.ChannelFolders, typeof(ChannelFoldersPage), "ChannelFolders"),
             (ViewState.SocialSources, typeof(SocialSourcesPage), "SocialSources"),
-            (ViewState.WatchManagement, typeof(WatchManagementPage), "WatchManagement"),
-            (ViewState.ApprovalWorkflow, typeof(ApprovalWorkflowPage), "ApprovalWorkflow"),
-            (ViewState.Analytics, typeof(AnalyticsDashboardPage), "Analytics"),
             (ViewState.Widgets, typeof(WidgetsPage), "Widgets"),
-            (ViewState.ServiceStatus, typeof(ServiceStatusPage), "ServiceStatus"),
             (ViewState.Settings, typeof(SettingsPage), "Settings"),
             (ViewState.FFmpegSettings, typeof(FFmpegSettingsPage), "FFmpegSettings"),
         };
@@ -81,11 +75,8 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         public void NavigateToImportView() => Select(ViewState.Import);
         public void NavigateToDashboardView() => Select(ViewState.Dashboard);
         public void NavigateToSettingsView() => Select(ViewState.Settings);
-        public void NavigateToWatchManagementView() => Select(ViewState.WatchManagement);
-        public void NavigateToApprovalWorkflowView() => Select(ViewState.ApprovalWorkflow);
-        public void NavigateToAnalyticsView() => Select(ViewState.Analytics);
+        public void NavigateToChannelFoldersView() => Select(ViewState.ChannelFolders);
         public void NavigateToWidgets() => Select(ViewState.Widgets);
-        public void NavigateToServiceStatusView() => Select(ViewState.ServiceStatus);
 
         private void Select(ViewState view)
         {
@@ -226,29 +217,6 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         }
 
         private static Type PageOf(ViewState state) => Pages.First(p => p.View == state).Page;
-
-        /// <summary>Shows a scan's progress in the strip under the pages.</summary>
-        public void UpdateScanProgress(double progressPercentage, string currentOperation, int processedFiles, int totalFiles, int filesFound) =>
-            ShowProgress(progressPercentage, Loc.Format("Progress_Scanning", processedFiles, totalFiles, filesFound));
-
-        /// <summary>Shows an import's progress in the strip under the pages.</summary>
-        public void UpdateOperationProgress(double globalProgress, double localProgress, string operation, int processedFiles, int totalFiles, string currentItem) =>
-            ShowProgress(globalProgress, string.IsNullOrEmpty(currentItem)
-                ? Loc.Format("Progress_Importing", processedFiles, totalFiles)
-                : Loc.Format("Progress_ImportingItem", processedFiles, totalFiles, currentItem));
-
-        private void ShowProgress(double percent, string text)
-        {
-            if (_isClosing) return;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                if (_isClosing) return;
-                var running = percent < 100;
-                ProgressStrip.Visibility = running ? Visibility.Visible : Visibility.Collapsed;
-                ProgressText.Text = text;
-                ProgressValue.Value = percent;
-            });
-        }
 
         public void Dispose()
         {

@@ -57,11 +57,10 @@ public sealed class ShellState
     /// <summary>What was chosen for the open brand's imports. Al Ummah Now's are in the app's own preferences, as they always were.</summary>
     public BrandPreferences BrandPreferences { get; private set; }
 
-    /// <summary>Where the folder scanner keeps the open brand's scans and watches; null: where they always were.</summary>
-    public string? ScannerDataDirectory => Brand.IsDefault ? null : Path.GetDirectoryName(BrandPreferencesPath(Brand));
-
-    /// <summary>Set by the app: turns the folder scanner off (true when it was on), and on again for the brand that is open then.</summary>
-    internal (Func<Task<bool>> Stop, Func<Task> Start)? Scanner { get; set; }
+    /// <summary>Where the app's earlier folder watching kept the open brand's folders.</summary>
+    public string EarlierFoldersDirectory => !Brand.IsDefault ? Path.GetDirectoryName(BrandPreferencesPath(Brand))!
+        : Environment.GetEnvironmentVariable("TOOLS_SCANNER_DATA_DIR") is { Length: > 0 } chosen ? chosen
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AlUmmahNow", "Tools");
 
     public ToolsSession Session { get; private set; }
     public ShellDemo? Demo { get; }
@@ -174,16 +173,11 @@ public sealed class ShellState
     public async Task SwitchBrandAsync(string id)
     {
         if (Brand.Id == id || Brands.FirstOrDefault(b => b.Id == id) is not { } brand) return;
-        var scanner = Scanner;
-        // Off before the brand changes: it has the old brand's folder open
-        var scanning = scanner is { } running && await running.Stop();
         Brand = brand;
         BrandPreferences = PreferencesOf(brand);
         Preferences.Brand = brand.IsDefault ? null : brand.Id;
         Save();
         await OpenAsync(brand.Open(BrandPreferences.Environment));
-        // Not waited for: a slow start would hold up the next switch or sign-out
-        if (scanning) _ = scanner!.Value.Start();
     }
 
     private async Task OpenAsync(ToolsEnvironment environment)
@@ -286,7 +280,6 @@ public sealed class ShellDemo
             Theme = Environment.GetEnvironmentVariable("TOOLS_DEMO_THEME") == "light" ? ToolsTheme.Light : ToolsTheme.Dark,
             Environment = Enum.TryParse<ToolsEnvironmentKind>(Environment.GetEnvironmentVariable("TOOLS_DEMO_ENV"), true, out var e) ? e : ToolsEnvironmentKind.Production,
         };
-        // Screenshot runs never launch the folder scanner
         return new ShellDemo(prefs, Environment.GetEnvironmentVariable("TOOLS_DEMO_STATE") ?? "staff");
     }
 
@@ -305,7 +298,10 @@ public sealed class ShellDemo
             _account = signedIn ? _person : null;
         }
 
-        private static readonly ToolsAccount Staff = new("usr_demo", "mariam.haddad@mail.alummahnow.net", DemoScannerClient.LongNames ? "Mariam bint Abdurrahman al-Haddad al-Azhari" : "Mariam Haddad");
+        /// <summary>Names as long as real ones can be (<c>TOOLS_DEMO_LONG=1</c>)</summary>
+        private static bool LongNames => Environment.GetEnvironmentVariable("TOOLS_DEMO_LONG") == "1";
+
+        private static readonly ToolsAccount Staff = new("usr_demo", "mariam.haddad@mail.alummahnow.net", LongNames ? "Mariam bint Abdurrahman al-Haddad al-Azhari" : "Mariam Haddad");
         private static readonly ToolsAccount Visitor = new("usr_visitor", "yusuf.rahman@mail.alummahnow.net", "Yusuf Rahman");
 
         public string BeginLogin(string redirectUri) => "https://auth.example/authorize?redirect_uri=" + Uri.EscapeDataString(redirectUri);

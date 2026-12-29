@@ -243,26 +243,11 @@
   <data name="Nav_Import.Content" xml:space="preserve">
     <value>الاستيراد</value>
   </data>
-  <data name="Nav_WatchManagement.Content" xml:space="preserve">
-    <value>المجلدات المراقبة</value>
-  </data>
-  <data name="Nav_ApprovalWorkflow.Content" xml:space="preserve">
-    <value>الموافقات</value>
-  </data>
-  <data name="Nav_Analytics.Content" xml:space="preserve">
-    <value>الإحصاءات</value>
-  </data>
-  <data name="Nav_ServiceStatus.Content" xml:space="preserve">
-    <value>فاحص المجلدات</value>
-  </data>
   <data name="Nav_Settings.Content" xml:space="preserve">
     <value>الإعدادات</value>
   </data>
   <data name="Nav_FFmpegSettings.Content" xml:space="preserve">
     <value>أدوات المرئيات</value>
-  </data>
-  <data name="Status_Ready.Text" xml:space="preserve">
-    <value>جاهز</value>
   </data>
   <data name="Shell_Selected" xml:space="preserve">
     <value>محدد</value>
@@ -270,62 +255,20 @@
   <data name="Page_Dashboard_Title" xml:space="preserve">
     <value>الرئيسية</value>
   </data>
-  <data name="Page_Dashboard_Subtitle" xml:space="preserve">
-    <value>فاحص المجلدات والاستيراد الجماعي وكل ما يحتاج إليك.</value>
-  </data>
   <data name="Page_Import_Title" xml:space="preserve">
     <value>الاستيراد</value>
   </data>
   <data name="Page_Import_Subtitle" xml:space="preserve">
     <value>ارفع مجلدًا من المرئيات إلى قناة مع ترجماتها وفصولها وصورها المصغّرة.</value>
   </data>
-  <data name="Page_WatchManagement_Title" xml:space="preserve">
-    <value>المجلدات المراقبة</value>
-  </data>
-  <data name="Page_WatchManagement_Subtitle" xml:space="preserve">
-    <value>مجلدات تراقبها الأدوات وتستورد منها كلما وصلت مرئيات جديدة.</value>
-  </data>
-  <data name="Page_ApprovalWorkflow_Title" xml:space="preserve">
-    <value>الموافقات</value>
-  </data>
-  <data name="Page_ApprovalWorkflow_Subtitle" xml:space="preserve">
-    <value>مرئيات وُجدت في المجلدات المراقبة وتنتظر الموافقة قبل رفعها.</value>
-  </data>
-  <data name="Page_Analytics_Title" xml:space="preserve">
-    <value>الإحصاءات</value>
-  </data>
-  <data name="Page_Analytics_Subtitle" xml:space="preserve">
-    <value>سير الاستيراد والموافقات على مرّ الوقت.</value>
-  </data>
-  <data name="Page_ServiceStatus_Title" xml:space="preserve">
-    <value>فاحص المجلدات</value>
-  </data>
-  <data name="Page_ServiceStatus_Subtitle" xml:space="preserve">
-    <value>المساعد الذي يبحث في المجلدات عن المرئيات في الخلفية.</value>
-  </data>
   <data name="Page_Settings_Title" xml:space="preserve">
     <value>الإعدادات</value>
-  </data>
-  <data name="Page_Settings_Subtitle" xml:space="preserve">
-    <value>كيف تستورد الأدوات مرئياتك وتسمّيها وتفحصها.</value>
   </data>
   <data name="Page_FFmpegSettings_Title" xml:space="preserve">
     <value>أدوات المرئيات</value>
   </data>
   <data name="Page_FFmpegSettings_Subtitle" xml:space="preserve">
     <value>برامج المرئيات التي تستخدمها الأدوات لقراءة الملفات وتجهيزها.</value>
-  </data>
-  <data name="Dashboard_ProblemsLabel.Text" xml:space="preserve">
-    <value>مشكلات</value>
-  </data>
-  <data name="Dashboard_ProblemsHint.Text" xml:space="preserve">
-    <value>يمكن إعادة محاولة كل منها في الأسفل</value>
-  </data>
-  <data name="Dashboard_ScannerHeading.Text" xml:space="preserve">
-    <value>فاحص المجلدات</value>
-  </data>
-  <data name="Dashboard_ScannerDetails.Content" xml:space="preserve">
-    <value>تفاصيل الفاحص</value>
   </data>
   <data name="Dashboard_ImportHeading.Text" xml:space="preserve">
     <value>الاستيراد الجماعي</value>
@@ -339,134 +282,8 @@
   <data name="Dashboard_StartImport.Text" xml:space="preserve">
     <value>ابدأ استيرادًا جديدًا</value>
   </data>
-  <data name="Dashboard_WatchedFolders.Content" xml:space="preserve">
-    <value>المجلدات المراقبة</value>
-  </data>
-  <data name="Dashboard_RunningTitle.Text" xml:space="preserve">
-    <value>عمليات الفحص الجارية</value>
-  </data>
   <data name="Dashboard_ProblemsTitle.Text" xml:space="preserve">
     <value>المشكلات</value>
-  </data>
-  <data name="Dashboard_TryAgain.Text" xml:space="preserve">
-    <value>أعد المحاولة</value>
-  </data>
-  <data name="Dashboard_SeeAll.Content" xml:space="preserve">
-    <value>عرض الكل</value>
-  </data>
-  <data name="Dashboard_NoProblems.Text" xml:space="preserve">
-    <value>لا مشكلات. إذا تعثّر فحص أو استيراد فسيظهر هنا مع طريقة لإعادة المحاولة.</value>
-  </data>
-  <data name="Scanner_CheckAgain.Text" xml:space="preserve">
-    <value>تحقّق مجددًا</value>
-  </data>
-  <data name="Scanner_ConnectionLabel.Text" xml:space="preserve">
-    <value>الاتصال</value>
-  </data>
-  <data name="Scanner_UptimeLabel.Text" xml:space="preserve">
-    <value>يعمل منذ</value>
-  </data>
-  <data name="Scanner_MemoryLabel.Text" xml:space="preserve">
-    <value>الذاكرة</value>
-  </data>
-  <data name="Scanner_ThreadsLabel.Text" xml:space="preserve">
-    <value>سلاسل التنفيذ</value>
-  </data>
-  <data name="Scanner_ProcessLabel.Text" xml:space="preserve">
-    <value>رقم العملية</value>
-  </data>
-  <data name="Scanner_RunningTitle.Text" xml:space="preserve">
-    <value>عمليات الفحص الجارية</value>
-  </data>
-  <data name="Scanner_NoScans.Text" xml:space="preserve">
-    <value>لا توجد عمليات فحص جارية. ابدأ استيرادًا أو أضف مجلدًا مراقبًا لفحصه.</value>
-  </data>
-  <data name="Scanner_ActivityTitle.Text" xml:space="preserve">
-    <value>النشاط</value>
-  </data>
-  <data name="Scanner_ClearActivity.Text" xml:space="preserve">
-    <value>مسح</value>
-  </data>
-  <data name="Scanner_NoActivity.Text" xml:space="preserve">
-    <value>لا شيء بعد. تشغيل الفاحص وعمليات الفحص والمشكلات تظهر هنا.</value>
-  </data>
-  <data name="Scanner_OnTitle" xml:space="preserve">
-    <value>فاحص المجلدات يعمل</value>
-  </data>
-  <data name="Scanner_OnDetail" xml:space="preserve">
-    <value>يجري البحث في المجلدات المراقبة عن المرئيات الجديدة فور وصولها.</value>
-  </data>
-  <data name="Scanner_OnExternalDetail" xml:space="preserve">
-    <value>كان يعمل قبل فتح الأدوات، فتستخدمه الأدوات كما هو.</value>
-  </data>
-  <data name="Scanner_OffTitle" xml:space="preserve">
-    <value>فاحص المجلدات متوقّف</value>
-  </data>
-  <data name="Scanner_OffDetail" xml:space="preserve">
-    <value>شغّله ليبحث في المجلدات المراقبة عن مرئيات جديدة. الاستيراد الذي تبدؤه بنفسك يعمل على أي حال.</value>
-  </data>
-  <data name="Scanner_StartingTitle" xml:space="preserve">
-    <value>جارٍ تشغيل فاحص المجلدات</value>
-  </data>
-  <data name="Scanner_StartingDetail" xml:space="preserve">
-    <value>يستغرق ذلك بضع ثوانٍ.</value>
-  </data>
-  <data name="Scanner_FailedTitle" xml:space="preserve">
-    <value>تعذّر الاتصال بفاحص المجلدات</value>
-  </data>
-  <data name="Scanner_ActionTurnOn" xml:space="preserve">
-    <value>تشغيل</value>
-  </data>
-  <data name="Scanner_ActionTurnOff" xml:space="preserve">
-    <value>إيقاف</value>
-  </data>
-  <data name="Scanner_ActionTryAgain" xml:space="preserve">
-    <value>أعد المحاولة</value>
-  </data>
-  <data name="Scanner_ConnectionNone" xml:space="preserve">
-    <value>غير متصل</value>
-  </data>
-  <data name="Scanner_ConnectionConnected" xml:space="preserve">
-    <value>متصل</value>
-  </data>
-  <data name="Scanner_ConnectionReconnecting" xml:space="preserve">
-    <value>جارٍ إعادة الاتصال بفاحص المجلدات…</value>
-  </data>
-  <data name="Activity_ScannerStopped" xml:space="preserve">
-    <value>أُوقف الفاحص</value>
-  </data>
-  <data name="Activity_ScanStarted" xml:space="preserve">
-    <value>بدأ الفحص</value>
-  </data>
-  <data name="Activity_ScanCompleted" xml:space="preserve">
-    <value>انتهى الفحص</value>
-  </data>
-  <data name="Activity_ScanCancelled" xml:space="preserve">
-    <value>أُلغي الفحص</value>
-  </data>
-  <data name="Problem_ScannerStop" xml:space="preserve">
-    <value>تعذّر إيقاف الفاحص</value>
-  </data>
-  <data name="Problem_Refresh" xml:space="preserve">
-    <value>تعذّر تحديث حالة الفاحص</value>
-  </data>
-  <data name="Problem_ScanFailed" xml:space="preserve">
-    <value>فشل أحد عمليات الفحص</value>
-  </data>
-  <data name="Operation_Scan" xml:space="preserve">
-    <value>فحص مجلد</value>
-  </data>
-  <data name="Operation_Started" xml:space="preserve">
-    <value>بدأ {0}</value>
-  </data>
-  <data name="Progress_Scanning" xml:space="preserve">
-    <value>جار الفحص: الملف {0} من {1}. المرئيات التي وُجدت: {2}.</value>
-  </data>
-  <data name="Progress_Importing" xml:space="preserve">
-    <value>جار استيراد {0} من {1}</value>
-  </data>
-  <data name="Progress_ImportingItem" xml:space="preserve">
-    <value>جار استيراد {0} من {1}: {2}</value>
   </data>
   <data name="Duration_HoursMinutes" xml:space="preserve">
     <value>{0} س {1} د</value>
@@ -576,47 +393,11 @@
   <data name="Import_Completed" xml:space="preserve">
     <value>انتهى الرفع. رُفع: {0}. تعذّر رفعه: {1}.</value>
   </data>
-  <data name="Settings_ScannerTitle.Text" xml:space="preserve">
-    <value>فاحص المجلدات</value>
-  </data>
-  <data name="Settings_AddressLabel.Text" xml:space="preserve">
-    <value>العنوان</value>
-  </data>
-  <data name="Settings_AddressHint.Text" xml:space="preserve">
-    <value>لا تغيّره إلا إذا طلب منك الدعم ذلك.</value>
-  </data>
-  <data name="Settings_Test.Text" xml:space="preserve">
-    <value>اختبر الاتصال</value>
-  </data>
-  <data name="Settings_ProgramTitle.Text" xml:space="preserve">
-    <value>برنامج الفاحص</value>
-  </data>
-  <data name="Settings_AutoStart.Text" xml:space="preserve">
-    <value>شغّل الفاحص عند فتح الأدوات</value>
-  </data>
-  <data name="Settings_AutoStartHint.Text" xml:space="preserve">
-    <value>لا تُفحص المجلدات المراقبة إلا والفاحص يعمل.</value>
-  </data>
-  <data name="Settings_PathLabel.Text" xml:space="preserve">
-    <value>موقع البرنامج</value>
-  </data>
-  <data name="Settings_PathBox.PlaceholderText" xml:space="preserve">
-    <value>يُعثر عليه تلقائيًا</value>
-  </data>
-  <data name="Settings_PathHint.Text" xml:space="preserve">
-    <value>تبحث الأدوات بجانبها أولًا. اختر ملفًا فقط إذا ثُبّت الفاحص في مكان آخر.</value>
-  </data>
   <data name="Settings_Browse.Text" xml:space="preserve">
     <value>اختر ملفًا</value>
   </data>
   <data name="Settings_NotificationsTitle.Text" xml:space="preserve">
     <value>الإشعارات</value>
-  </data>
-  <data name="Settings_Notify.Text" xml:space="preserve">
-    <value>أعلمني عند وصول مرئيات</value>
-  </data>
-  <data name="Settings_NotifyHint.Text" xml:space="preserve">
-    <value>إشعار على سطح المكتب عند وصول مرئي جديد إلى مجلد مراقَب أو عند اتخاذ قرار موافقة.</value>
   </data>
   <data name="Settings_Sound.Text" xml:space="preserve">
     <value>شغّل صوتًا</value>
@@ -624,41 +405,8 @@
   <data name="Settings_SoundHint.Text" xml:space="preserve">
     <value>مع كل إشعار.</value>
   </data>
-  <data name="Settings_Save.Text" xml:space="preserve">
-    <value>احفظ</value>
-  </data>
-  <data name="Settings_Reset.Text" xml:space="preserve">
-    <value>استعد الإعدادات الافتراضية</value>
-  </data>
-  <data name="Settings_Saved" xml:space="preserve">
-    <value>حُفظت. تستخدم الأدوات هذه الإعدادات من الآن.</value>
-  </data>
-  <data name="Settings_SaveFailed" xml:space="preserve">
-    <value>تعذّر حفظ الإعدادات</value>
-  </data>
-  <data name="Settings_ResetDone" xml:space="preserve">
-    <value>استُعيدت الإعدادات الافتراضية. احفظ لإبقائها.</value>
-  </data>
   <data name="Settings_BrowseFailed" xml:space="preserve">
     <value>تعذّر فتح منتقي الملفات</value>
-  </data>
-  <data name="Settings_Testing" xml:space="preserve">
-    <value>جار الاختبار…</value>
-  </data>
-  <data name="Settings_TestOk" xml:space="preserve">
-    <value>تم الاتصال. استجاب الفاحص.</value>
-  </data>
-  <data name="Settings_TestRefused" xml:space="preserve">
-    <value>استجاب الفاحص بخطأ</value>
-  </data>
-  <data name="Settings_TestBadAddress" xml:space="preserve">
-    <value>هذا العنوان غير صالح. يجب أن يكون مثل http://localhost:5000.</value>
-  </data>
-  <data name="Settings_TestFailed" xml:space="preserve">
-    <value>تعذّر الوصول إلى الفاحص</value>
-  </data>
-  <data name="Settings_TestTimeout" xml:space="preserve">
-    <value>لم يستجب الفاحص خلال ١٠ ثوانٍ. تأكد من أنه يعمل.</value>
   </data>
   <data name="Video_Detect.Text" xml:space="preserve">
     <value>ابحث تلقائيًا</value>
@@ -759,699 +507,6 @@
   <data name="Video_Saved" xml:space="preserve">
     <value>حُفظت. البرنامجان يعملان.</value>
   </data>
-  <data name="Watch_Add.Text" xml:space="preserve">
-    <value>راقب مجلدًا</value>
-  </data>
-  <data name="Watch_AddMany.Text" xml:space="preserve">
-    <value>راقب عدة مجلدات</value>
-  </data>
-  <data name="Watch_StatFolders.Text" xml:space="preserve">
-    <value>المجلدات المراقبة</value>
-  </data>
-  <data name="Watch_StatActive.Text" xml:space="preserve">
-    <value>قيد المراقبة الآن</value>
-  </data>
-  <data name="Watch_StatFiles.Text" xml:space="preserve">
-    <value>مرئيات وصلت</value>
-  </data>
-  <data name="Watch_StatPending.Text" xml:space="preserve">
-    <value>بانتظار الموافقة</value>
-  </data>
-  <data name="Watch_Review.Text" xml:space="preserve">
-    <value>راجعها</value>
-  </data>
-  <data name="Watch_AddTitle.Text" xml:space="preserve">
-    <value>راقب مجلدًا</value>
-  </data>
-  <data name="Watch_AddBody.Text" xml:space="preserve">
-    <value>المرئيات الجديدة التي تصل إلى المجلد تنتظر موافقتك، ثم تُرفع إلى القناة.</value>
-  </data>
-  <data name="Watch_ChannelLabel.Text" xml:space="preserve">
-    <value>القناة</value>
-  </data>
-  <data name="Watch_ChannelBox.PlaceholderText" xml:space="preserve">
-    <value>اكتب اسم القناة</value>
-  </data>
-  <data name="Watch_FolderLabel.Text" xml:space="preserve">
-    <value>المجلد</value>
-  </data>
-  <data name="Watch_Choose.Text" xml:space="preserve">
-    <value>اختر</value>
-  </data>
-  <data name="Watch_Subfolders.Content" xml:space="preserve">
-    <value>يشمل المجلدات التي بداخله</value>
-  </data>
-  <data name="Watch_DelayLabel.Text" xml:space="preserve">
-    <value>الانتظار قبل التقاط مرئي جديد</value>
-  </data>
-  <data name="Watch_ExtensionsLabel.Text" xml:space="preserve">
-    <value>أنواع ملفات المرئيات</value>
-  </data>
-  <data name="Watch_Start.Text" xml:space="preserve">
-    <value>ابدأ المراقبة</value>
-  </data>
-  <data name="Watch_Cancel.Text" xml:space="preserve">
-    <value>إلغاء</value>
-  </data>
-  <data name="Watch_ManyTitle.Text" xml:space="preserve">
-    <value>راقب عدة مجلدات</value>
-  </data>
-  <data name="Watch_TabTemplate.Content" xml:space="preserve">
-    <value>من قالب</value>
-  </data>
-  <data name="Watch_TabFile.Content" xml:space="preserve">
-    <value>من ملف</value>
-  </data>
-  <data name="Watch_TemplateLabel.Text" xml:space="preserve">
-    <value>القالب</value>
-  </data>
-  <data name="Watch_CountLabel.Text" xml:space="preserve">
-    <value>عدد المجلدات</value>
-  </data>
-  <data name="Watch_FirstLabel.Text" xml:space="preserve">
-    <value>الرقم الأول</value>
-  </data>
-  <data name="Watch_BaseLabel.Text" xml:space="preserve">
-    <value>المجلد الأب</value>
-  </data>
-  <data name="Watch_Preview.Text" xml:space="preserve">
-    <value>اعرض المجلدات</value>
-  </data>
-  <data name="Watch_StartAll.Text" xml:space="preserve">
-    <value>ابدأ مراقبتها كلها</value>
-  </data>
-  <data name="Watch_FileBody.Text" xml:space="preserve">
-    <value>ملف CSV أو JSON فيه صف لكل مجلد: اسم القناة والمجلد.</value>
-  </data>
-  <data name="Watch_ChooseFile.Text" xml:space="preserve">
-    <value>اختر ملفًا</value>
-  </data>
-  <data name="Watch_CheckFile.Text" xml:space="preserve">
-    <value>افحص الملف</value>
-  </data>
-  <data name="Watch_StartValid.Text" xml:space="preserve">
-    <value>ابدأ مراقبة الصفوف الصالحة</value>
-  </data>
-  <data name="Watch_Close.Text" xml:space="preserve">
-    <value>إغلاق</value>
-  </data>
-  <data name="Watch_ListTitle.Text" xml:space="preserve">
-    <value>المجلدات</value>
-  </data>
-  <data name="Watch_EmptyTitle.Text" xml:space="preserve">
-    <value>لا توجد مجلدات مراقبة بعد</value>
-  </data>
-  <data name="Watch_EmptyBody.Text" xml:space="preserve">
-    <value>راقب مجلدًا فيُعرض كل مرئي جديد فيه للرفع إلى قناته. يجب أن يكون فاحص المجلدات قيد التشغيل.</value>
-  </data>
-  <data name="Watch_Stop.Text" xml:space="preserve">
-    <value>أوقف المراقبة</value>
-  </data>
-  <data name="Watch_FileRow" xml:space="preserve">
-    <value>الصف {0}</value>
-  </data>
-  <data name="Watch_Ready" xml:space="preserve">
-    <value>تُفحص المجلدات ما دام فاحص المجلدات يعمل.</value>
-  </data>
-  <data name="Watch_StartFailed" xml:space="preserve">
-    <value>تعذّر تحميل المجلدات المراقبة</value>
-  </data>
-  <data name="Watch_NotConnected" xml:space="preserve">
-    <value>فاحص المجلدات متوقف. شغّله من صفحة فاحص المجلدات.</value>
-  </data>
-  <data name="Watch_Connected" xml:space="preserve">
-    <value>اتصلت الأدوات بفاحص المجلدات.</value>
-  </data>
-  <data name="Watch_ScannerProblem" xml:space="preserve">
-    <value>أبلغ فاحص المجلدات عن مشكلة</value>
-  </data>
-  <data name="Watch_FileDetected" xml:space="preserve">
-    <value>وصل مرئي جديد</value>
-  </data>
-  <data name="Watch_StatusChanged" xml:space="preserve">
-    <value>تغيّرت حالة مجلد مراقب</value>
-  </data>
-  <data name="Watch_Stopped" xml:space="preserve">
-    <value>أُوقفت المراقبة</value>
-  </data>
-  <data name="Watch_Updated" xml:space="preserve">
-    <value>حُدّث المجلد المراقب.</value>
-  </data>
-  <data name="Watch_Deleted" xml:space="preserve">
-    <value>أُزيل المجلد المراقب</value>
-  </data>
-  <data name="Watch_NewForApproval" xml:space="preserve">
-    <value>مرئي جديد بانتظار الموافقة</value>
-  </data>
-  <data name="Watch_ApprovalChanged" xml:space="preserve">
-    <value>تغيّرت حالة موافقة</value>
-  </data>
-  <data name="Watch_Creating" xml:space="preserve">
-    <value>جار بدء المراقبة…</value>
-  </data>
-  <data name="Watch_Created" xml:space="preserve">
-    <value>المراقبة جارية</value>
-  </data>
-  <data name="Watch_CreateFailed" xml:space="preserve">
-    <value>تعذّر بدء المراقبة</value>
-  </data>
-  <data name="Watch_Stopping" xml:space="preserve">
-    <value>جار الإيقاف…</value>
-  </data>
-  <data name="Watch_StopFailed" xml:space="preserve">
-    <value>تعذّر إيقاف المراقبة</value>
-  </data>
-  <data name="Watch_Refreshing" xml:space="preserve">
-    <value>جار التحديث…</value>
-  </data>
-  <data name="Watch_Loaded" xml:space="preserve">
-    <value>قائمة المجلدات محدّثة.</value>
-  </data>
-  <data name="Watch_RefreshFailed" xml:space="preserve">
-    <value>تعذّر تحديث المجلدات المراقبة</value>
-  </data>
-  <data name="Watch_Viewing" xml:space="preserve">
-    <value>عرض</value>
-  </data>
-  <data name="Watch_PreviewFailed" xml:space="preserve">
-    <value>تعذّر تحديد المجلدات</value>
-  </data>
-  <data name="Watch_PreviewFirst" xml:space="preserve">
-    <value>اعرض المجلدات أولًا ثم ابدأ مراقبتها.</value>
-  </data>
-  <data name="Watch_CreatingMany" xml:space="preserve">
-    <value>جار بدء {0} من {1}…</value>
-  </data>
-  <data name="Watch_ManyDone" xml:space="preserve">
-    <value>بدأت مراقبته: {0}. تعذّر بدؤه: {1}.</value>
-  </data>
-  <data name="Watch_ManyDoneTitle" xml:space="preserve">
-    <value>بدأت المراقبة</value>
-  </data>
-  <data name="Watch_ManyAllFailed" xml:space="preserve">
-    <value>تعذّرت مراقبة أي منها. تأكد من وجود المجلدات وأن الأدوات تستطيع فتحها.</value>
-  </data>
-  <data name="Watch_FileNeeded" xml:space="preserve">
-    <value>اختر ملفًا أولًا.</value>
-  </data>
-  <data name="Watch_FileMissing" xml:space="preserve">
-    <value>هذا الملف غير موجود.</value>
-  </data>
-  <data name="Watch_FileFormat" xml:space="preserve">
-    <value>استخدم ملف CSV أو JSON.</value>
-  </data>
-  <data name="Watch_FileChecked" xml:space="preserve">
-    <value>صفوف صالحة: {0}. صفوف فيها مشكلات: {1}.</value>
-  </data>
-  <data name="Watch_FileFailed" xml:space="preserve">
-    <value>تعذّرت قراءة الملف</value>
-  </data>
-  <data name="Watch_FileNoneValid" xml:space="preserve">
-    <value>لا يوجد صف صالح في الملف.</value>
-  </data>
-  <data name="Watch_TemplatesFailed" xml:space="preserve">
-    <value>تعذّر تحميل القوالب</value>
-  </data>
-  <data name="Watch_NameRequired" xml:space="preserve">
-    <value>اكتب اسم القناة.</value>
-  </data>
-  <data name="Watch_NameShort" xml:space="preserve">
-    <value>استخدم حرفين على الأقل.</value>
-  </data>
-  <data name="Watch_NameLong" xml:space="preserve">
-    <value>استخدم ١٠٠ حرف أو أقل.</value>
-  </data>
-  <data name="Watch_NameTaken" xml:space="preserve">
-    <value>يوجد مجلد مراقب لهذه القناة بالفعل.</value>
-  </data>
-  <data name="Watch_PathRequired" xml:space="preserve">
-    <value>اختر مجلدًا.</value>
-  </data>
-  <data name="Watch_PathMissing" xml:space="preserve">
-    <value>هذا المجلد غير موجود.</value>
-  </data>
-  <data name="Watch_PathTaken" xml:space="preserve">
-    <value>هذا المجلد مراقب بالفعل.</value>
-  </data>
-  <data name="Watch_FixFields" xml:space="preserve">
-    <value>صحّح الحقول المشار إليها أعلاه.</value>
-  </data>
-  <data name="Watch_DelayRange" xml:space="preserve">
-    <value>يجب أن يكون الانتظار بين ١ و٣٠٠ ثانية.</value>
-  </data>
-  <data name="Watch_ExtensionsNeeded" xml:space="preserve">
-    <value>أضف نوع ملف مرئي واحدًا على الأقل.</value>
-  </data>
-  <data name="Watch_Refresh" xml:space="preserve">
-    <value>تحديث</value>
-  </data>
-  <data name="Approve_StatPending.Text" xml:space="preserve">
-    <value>بانتظار القرار</value>
-  </data>
-  <data name="Approve_StatApproved.Text" xml:space="preserve">
-    <value>موافق عليها</value>
-  </data>
-  <data name="Approve_StatRejected.Text" xml:space="preserve">
-    <value>مرفوضة</value>
-  </data>
-  <data name="Approve_StatSize.Text" xml:space="preserve">
-    <value>حجم المنتظر</value>
-  </data>
-  <data name="Approve_FiltersTitle.Text" xml:space="preserve">
-    <value>عوامل التصفية والإعدادات المحفوظة</value>
-  </data>
-  <data name="Approve_ChannelLabel.Text" xml:space="preserve">
-    <value>القناة</value>
-  </data>
-  <data name="Approve_ChannelBox.PlaceholderText" xml:space="preserve">
-    <value>كل القنوات</value>
-  </data>
-  <data name="Approve_PriorityLabel.Text" xml:space="preserve">
-    <value>الأولوية</value>
-  </data>
-  <data name="Approve_PriorityBox.PlaceholderText" xml:space="preserve">
-    <value>أي أولوية</value>
-  </data>
-  <data name="Approve_TypeLabel.Text" xml:space="preserve">
-    <value>أنواع الملفات</value>
-  </data>
-  <data name="Approve_TypeBox.PlaceholderText" xml:space="preserve">
-    <value>mp4, mkv</value>
-  </data>
-  <data name="Approve_SizeLabel.Text" xml:space="preserve">
-    <value>الحجم بالبايت</value>
-  </data>
-  <data name="Approve_MinBox.PlaceholderText" xml:space="preserve">
-    <value>من</value>
-  </data>
-  <data name="Approve_MaxBox.PlaceholderText" xml:space="preserve">
-    <value>إلى</value>
-  </data>
-  <data name="Approve_FromLabel.Text" xml:space="preserve">
-    <value>وصل من تاريخ</value>
-  </data>
-  <data name="Approve_ToLabel.Text" xml:space="preserve">
-    <value>وصل حتى تاريخ</value>
-  </data>
-  <data name="Approve_ClearFilters.Text" xml:space="preserve">
-    <value>امسح عوامل التصفية</value>
-  </data>
-  <data name="Approve_PresetsTitle.Text" xml:space="preserve">
-    <value>الإعدادات المحفوظة</value>
-  </data>
-  <data name="Approve_PresetBox.PlaceholderText" xml:space="preserve">
-    <value>اختر إعدادًا محفوظًا</value>
-  </data>
-  <data name="Approve_PresetUse.Text" xml:space="preserve">
-    <value>استخدم</value>
-  </data>
-  <data name="Approve_PresetSave.Text" xml:space="preserve">
-    <value>احفظ عوامل التصفية هذه</value>
-  </data>
-  <data name="Approve_PresetMakeDefault.Text" xml:space="preserve">
-    <value>اجعله الافتراضي</value>
-  </data>
-  <data name="Approve_PresetDelete.Text" xml:space="preserve">
-    <value>احذف</value>
-  </data>
-  <data name="Approve_AllTitle.Text" xml:space="preserve">
-    <value>كل ما يطابق عوامل التصفية</value>
-  </data>
-  <data name="Approve_AllApprove.Text" xml:space="preserve">
-    <value>وافق على الكل</value>
-  </data>
-  <data name="Approve_AllReject.Text" xml:space="preserve">
-    <value>ارفض الكل</value>
-  </data>
-  <data name="Approve_SortDate.Content" xml:space="preserve">
-    <value>الأحدث أولًا</value>
-  </data>
-  <data name="Approve_SortName.Content" xml:space="preserve">
-    <value>حسب اسم الملف</value>
-  </data>
-  <data name="Approve_SortSize.Content" xml:space="preserve">
-    <value>حسب الحجم</value>
-  </data>
-  <data name="Approve_SortPriority.Content" xml:space="preserve">
-    <value>حسب الأولوية</value>
-  </data>
-  <data name="Approve_SortChannel.Content" xml:space="preserve">
-    <value>حسب القناة</value>
-  </data>
-  <data name="Approve_SelectAll.Text" xml:space="preserve">
-    <value>تحديد الكل</value>
-  </data>
-  <data name="Approve_SelectNone.Text" xml:space="preserve">
-    <value>إلغاء التحديد</value>
-  </data>
-  <data name="Approve_EmptyTitle.Text" xml:space="preserve">
-    <value>لا شيء بانتظار القرار</value>
-  </data>
-  <data name="Approve_EmptyBody.Text" xml:space="preserve">
-    <value>المرئيات التي تصل إلى المجلدات المراقبة تنتظر هنا الموافقة أو الرفض.</value>
-  </data>
-  <data name="Approve_RowPreview.Text" xml:space="preserve">
-    <value>معاينة</value>
-  </data>
-  <data name="Approve_RowApprove.Text" xml:space="preserve">
-    <value>موافقة</value>
-  </data>
-  <data name="Approve_RowReject.Text" xml:space="preserve">
-    <value>رفض</value>
-  </data>
-  <data name="Approve_PreviewTitle.Text" xml:space="preserve">
-    <value>المعاينة</value>
-  </data>
-  <data name="Approve_PreviewEmpty.Text" xml:space="preserve">
-    <value>اختر «معاينة» على مرئي لترى صورته وتفاصيله هنا.</value>
-  </data>
-  <data name="Approve_ThumbAgain.Text" xml:space="preserve">
-    <value>أعد إنشاء الصورة</value>
-  </data>
-  <data name="Approve_DChannel.Text" xml:space="preserve">
-    <value>القناة</value>
-  </data>
-  <data name="Approve_DSize.Text" xml:space="preserve">
-    <value>الحجم</value>
-  </data>
-  <data name="Approve_DArrived.Text" xml:space="preserve">
-    <value>وصل</value>
-  </data>
-  <data name="Approve_DLength.Text" xml:space="preserve">
-    <value>المدة</value>
-  </data>
-  <data name="Approve_DPicture.Text" xml:space="preserve">
-    <value>أبعاد الصورة</value>
-  </data>
-  <data name="Approve_DFrames.Text" xml:space="preserve">
-    <value>معدل الإطارات</value>
-  </data>
-  <data name="Approve_DBitrate.Text" xml:space="preserve">
-    <value>معدل البت</value>
-  </data>
-  <data name="Approve_PApprove.Text" xml:space="preserve">
-    <value>موافقة</value>
-  </data>
-  <data name="Approve_PReject.Text" xml:space="preserve">
-    <value>رفض</value>
-  </data>
-  <data name="Approve_ActivityTitle.Text" xml:space="preserve">
-    <value>النشاط</value>
-  </data>
-  <data name="Approve_ActivityClear.Text" xml:space="preserve">
-    <value>مسح</value>
-  </data>
-  <data name="Approve_SortLabel" xml:space="preserve">
-    <value>ترتيب العرض</value>
-  </data>
-  <data name="Approve_SortReverse" xml:space="preserve">
-    <value>اعكس الترتيب</value>
-  </data>
-  <data name="Approve_PresetName" xml:space="preserve">
-    <value>الاسم</value>
-  </data>
-  <data name="Approve_PresetDescription" xml:space="preserve">
-    <value>الوصف (اختياري)</value>
-  </data>
-  <data name="Approve_PresetAsDefault" xml:space="preserve">
-    <value>استخدم عوامل التصفية هذه كلما فُتحت الصفحة</value>
-  </data>
-  <data name="Approve_PresetDialogTitle" xml:space="preserve">
-    <value>احفظ عوامل التصفية هذه</value>
-  </data>
-  <data name="Approve_PresetSaveButton" xml:space="preserve">
-    <value>احفظ</value>
-  </data>
-  <data name="Approve_PresetCancel" xml:space="preserve">
-    <value>إلغاء</value>
-  </data>
-  <data name="Approve_ListTitle" xml:space="preserve">
-    <value>بانتظار القرار: {0}</value>
-  </data>
-  <data name="Approve_Approve" xml:space="preserve">
-    <value>موافقة</value>
-  </data>
-  <data name="Approve_Reject" xml:space="preserve">
-    <value>رفض</value>
-  </data>
-  <data name="Approve_ApproveN" xml:space="preserve">
-    <value>وافق على {0}</value>
-  </data>
-  <data name="Approve_RejectN" xml:space="preserve">
-    <value>ارفض {0}</value>
-  </data>
-  <data name="Approve_Fps" xml:space="preserve">
-    <value>{0} إطار في الثانية</value>
-  </data>
-  <data name="Approve_Fps_One" xml:space="preserve">
-    <value>إطار واحد في الثانية</value>
-  </data>
-  <data name="Approve_Fps_Two" xml:space="preserve">
-    <value>إطاران في الثانية</value>
-  </data>
-  <data name="Approve_Fps_Few" xml:space="preserve">
-    <value>{0} إطارات في الثانية</value>
-  </data>
-  <data name="Approve_Fps_Many" xml:space="preserve">
-    <value>{0} إطارًا في الثانية</value>
-  </data>
-  <data name="Approve_Fps_Other" xml:space="preserve">
-    <value>{0} إطار في الثانية</value>
-  </data>
-  <data name="Approve_Kbps" xml:space="preserve">
-    <value>{0} كيلوبت في الثانية</value>
-  </data>
-  <data name="Approve_Ready" xml:space="preserve">
-    <value>حدّد المرئيات ثم وافق عليها أو ارفضها.</value>
-  </data>
-  <data name="Approve_StartFailed" xml:space="preserve">
-    <value>تعذّر تحميل الموافقات</value>
-  </data>
-  <data name="Approve_Started" xml:space="preserve">
-    <value>الموافقات محدّثة.</value>
-  </data>
-  <data name="Approve_NewFile" xml:space="preserve">
-    <value>وصل مرئي جديد.</value>
-  </data>
-  <data name="Approve_Changed" xml:space="preserve">
-    <value>تغيّرت حالة موافقة.</value>
-  </data>
-  <data name="Approve_Loading" xml:space="preserve">
-    <value>جار تحميل الموافقات…</value>
-  </data>
-  <data name="Approve_ProblemTitle.Text" xml:space="preserve">
-    <value>تعذّر تحميل الموافقات</value>
-  </data>
-  <data name="Approve_NoAnswer" xml:space="preserve">
-    <value>لم يستجب فاحص المجلدات خلال دقيقة.</value>
-  </data>
-  <data name="Approve_NotLoaded" xml:space="preserve">
-    <value>لم تُحمَّل القائمة بعد.</value>
-  </data>
-  <data name="Approve_NoneMatch_Zero" xml:space="preserve">
-    <value>لا شيء بانتظار القرار.</value>
-  </data>
-  <data name="Approve_NoneMatch_One" xml:space="preserve">
-    <value>مرئي واحد بانتظار القرار، لكنه لا يطابق عوامل التصفية.</value>
-  </data>
-  <data name="Approve_NoneMatch_Two" xml:space="preserve">
-    <value>مرئيان بانتظار القرار، لكنهما لا يطابقان عوامل التصفية.</value>
-  </data>
-  <data name="Approve_NoneMatch_Few" xml:space="preserve">
-    <value>{0} مرئيات بانتظار القرار، لكن لا يطابق أي منها عوامل التصفية.</value>
-  </data>
-  <data name="Approve_NoneMatch_Many" xml:space="preserve">
-    <value>{0} مرئيًا بانتظار القرار، لكن لا يطابق أي منها عوامل التصفية.</value>
-  </data>
-  <data name="Approve_NoneMatch_Other" xml:space="preserve">
-    <value>{0} مرئي بانتظار القرار، لكن لا يطابق أي منها عوامل التصفية.</value>
-  </data>
-  <data name="Approve_LoadFailed" xml:space="preserve">
-    <value>تعذّر تحميل الموافقات</value>
-  </data>
-  <data name="Approve_Approving" xml:space="preserve">
-    <value>جار الموافقة…</value>
-  </data>
-  <data name="Approve_ApprovedOne" xml:space="preserve">
-    <value>تمت الموافقة</value>
-  </data>
-  <data name="Approve_ApproveFailed" xml:space="preserve">
-    <value>تعذّرت الموافقة</value>
-  </data>
-  <data name="Approve_RejectFailed" xml:space="preserve">
-    <value>تعذّر الرفض</value>
-  </data>
-  <data name="Approve_Previewing" xml:space="preserve">
-    <value>معاينة</value>
-  </data>
-  <data name="Approve_SelectionCleared" xml:space="preserve">
-    <value>أُلغي التحديد.</value>
-  </data>
-  <data name="Approve_FiltersCleared" xml:space="preserve">
-    <value>مُسحت عوامل التصفية.</value>
-  </data>
-  <data name="Approve_PresetsFailed" xml:space="preserve">
-    <value>تعذّر تحميل الإعدادات المحفوظة</value>
-  </data>
-  <data name="Approve_PresetApplied" xml:space="preserve">
-    <value>الإعداد المحفوظ مستخدم</value>
-  </data>
-  <data name="Approve_PresetNameNeeded" xml:space="preserve">
-    <value>أعطِ الإعداد المحفوظ اسمًا.</value>
-  </data>
-  <data name="Approve_PresetSaved" xml:space="preserve">
-    <value>حُفظ الإعداد</value>
-  </data>
-  <data name="Approve_PresetSaveFailed" xml:space="preserve">
-    <value>تعذّر تغيير الإعداد المحفوظ</value>
-  </data>
-  <data name="Approve_PresetDeleted" xml:space="preserve">
-    <value>حُذف الإعداد</value>
-  </data>
-  <data name="Approve_PresetDefault" xml:space="preserve">
-    <value>الإعداد الافتراضي</value>
-  </data>
-  <data name="Approve_PresetDefaultCleared" xml:space="preserve">
-    <value>لا يوجد إعداد افتراضي الآن.</value>
-  </data>
-  <data name="Approve_FilterFailed" xml:space="preserve">
-    <value>تعذّر تطبيق عوامل التصفية</value>
-  </data>
-  <data name="Approve_VideoMissing" xml:space="preserve">
-    <value>ملف المرئي لم يعد موجودًا</value>
-  </data>
-  <data name="Approve_ThumbMade" xml:space="preserve">
-    <value>أُنشئت الصورة.</value>
-  </data>
-  <data name="Approve_ThumbFailed" xml:space="preserve">
-    <value>تعذّر إنشاء الصورة</value>
-  </data>
-  <data name="Approve_ThumbMaking" xml:space="preserve">
-    <value>جار إنشاء الصورة…</value>
-  </data>
-  <data name="Approve_Showing" xml:space="preserve">
-    <value>عرض {0} من {1}.</value>
-  </data>
-  <data name="Stats_Today.Content" xml:space="preserve">
-    <value>اليوم</value>
-  </data>
-  <data name="Stats_Week.Content" xml:space="preserve">
-    <value>هذا الأسبوع</value>
-  </data>
-  <data name="Stats_Month.Content" xml:space="preserve">
-    <value>هذا الشهر</value>
-  </data>
-  <data name="Stats_All.Content" xml:space="preserve">
-    <value>كل الوقت</value>
-  </data>
-  <data name="Stats_Export.Text" xml:space="preserve">
-    <value>احفظ جدول البيانات</value>
-  </data>
-  <data name="Stats_Approved.Text" xml:space="preserve">
-    <value>الموافق عليها في هذه الفترة</value>
-  </data>
-  <data name="Stats_Rate.Text" xml:space="preserve">
-    <value>نسبة الموافقة مما بُتّ فيه</value>
-  </data>
-  <data name="Stats_Waiting.Text" xml:space="preserve">
-    <value>بانتظار القرار الآن</value>
-  </data>
-  <data name="Stats_Oldest.Text" xml:space="preserve">
-    <value>أقدمها ينتظر منذ</value>
-  </data>
-  <data name="Stats_Size.Text" xml:space="preserve">
-    <value>حجم الموافق عليه في هذه الفترة</value>
-  </data>
-  <data name="Stats_Busiest.Text" xml:space="preserve">
-    <value>أنشط قناة في هذه الفترة</value>
-  </data>
-  <data name="Stats_DailyTitle.Text" xml:space="preserve">
-    <value>المرئيات التي وصلت حسب اليوم</value>
-  </data>
-  <data name="Stats_LegendApproved.Text" xml:space="preserve">
-    <value>موافق عليها</value>
-  </data>
-  <data name="Stats_LegendRejected.Text" xml:space="preserve">
-    <value>مرفوضة</value>
-  </data>
-  <data name="Stats_TopTitle.Text" xml:space="preserve">
-    <value>أبرز القنوات</value>
-  </data>
-  <data name="Stats_PriorityTitle.Text" xml:space="preserve">
-    <value>حسب الأولوية</value>
-  </data>
-  <data name="Stats_HoursTitle.Text" xml:space="preserve">
-    <value>متى تصل المرئيات حسب الساعة</value>
-  </data>
-  <data name="Stats_RecentTitle.Text" xml:space="preserve">
-    <value>أحدث المرئيات</value>
-  </data>
-  <data name="Stats_RecentEmpty.Text" xml:space="preserve">
-    <value>لم يصل شيء بعد في هذه الفترة.</value>
-  </data>
-  <data name="Stats_Loading" xml:space="preserve">
-    <value>جار التحميل…</value>
-  </data>
-  <data name="Stats_LoadFailed" xml:space="preserve">
-    <value>تعذّر تحميل الإحصاءات</value>
-  </data>
-  <data name="Stats_UpdatedAt" xml:space="preserve">
-    <value>حُدّثت {0}</value>
-  </data>
-  <data name="Stats_Exporting" xml:space="preserve">
-    <value>جار الحفظ…</value>
-  </data>
-  <data name="Stats_Exported" xml:space="preserve">
-    <value>حُفظ في</value>
-  </data>
-  <data name="Stats_ExportFailed" xml:space="preserve">
-    <value>تعذّر حفظ الملف</value>
-  </data>
-  <data name="Stats_TrendUp" xml:space="preserve">
-    <value>أكثر بنسبة {0} من الفترة السابقة</value>
-  </data>
-  <data name="Stats_TrendDown" xml:space="preserve">
-    <value>أقل بنسبة {0} من الفترة السابقة</value>
-  </data>
-  <data name="Stats_Priority" xml:space="preserve">
-    <value>الأولوية {0}</value>
-  </data>
-  <data name="Stats_StatusApproved" xml:space="preserve">
-    <value>موافق عليه</value>
-  </data>
-  <data name="Stats_StatusRejected" xml:space="preserve">
-    <value>مرفوض</value>
-  </data>
-  <data name="Stats_StatusPending" xml:space="preserve">
-    <value>بانتظار القرار</value>
-  </data>
-  <data name="Stats_StatusOther" xml:space="preserve">
-    <value>انتهى</value>
-  </data>
-  <data name="Offline_Open.Text" xml:space="preserve">
-    <value>افتح صفحة فاحص المجلدات</value>
-  </data>
-  <data name="Offline_Retry.Text" xml:space="preserve">
-    <value>أعد المحاولة</value>
-  </data>
-  <data name="Offline_Detail" xml:space="preserve">
-    <value>تحتاج هذه الصفحة إلى تشغيله. شغّله من صفحة فاحص المجلدات، وستمتلئ هذه الصفحة تلقائيًا.</value>
-  </data>
-  <data name="Approve_RestUnknown" xml:space="preserve">
-    <value>توقف الفاحص عن الاستجابة.
-قد يكون القرار في البقية نُفّذ أو لم يُنفّذ.
-تُظهر القائمة ذلك بعد عودة الفاحص.</value>
-  </data>
-  <data name="Approve_DecidedAlready" xml:space="preserve">
-    <value>سبق القرار في هذه المرئيات.</value>
-  </data>
-  <data name="Approve_NotAccepted" xml:space="preserve">
-    <value>لم يقبل الفاحص القرار.
-يمكن تكرار المحاولة.</value>
-  </data>
-  <data name="Stats_LegendWaiting.Text" xml:space="preserve">
-    <value>بانتظار القرار</value>
-  </data>
   <data name="When_Today" xml:space="preserve">
     <value>اليوم، {0}</value>
   </data>
@@ -1467,44 +522,11 @@
   <data name="SignIn_Reopen.Text" xml:space="preserve">
     <value>افتح صفحة تسجيل الدخول مجددًا</value>
   </data>
-  <data name="Notify_FileDetected" xml:space="preserve">
-    <value>مرئي جديد في مجلد مراقَب</value>
-  </data>
-  <data name="Notify_ApprovedOne" xml:space="preserve">
-    <value>تمت الموافقة على المرئي</value>
-  </data>
-  <data name="Notify_RejectedOne" xml:space="preserve">
-    <value>رُفض المرئي</value>
-  </data>
   <data name="Notify_Ok" xml:space="preserve">
     <value>حسنًا</value>
   </data>
   <data name="Import_StorageNotSet" xml:space="preserve">
     <value>الرفع غير مُعدّ على هذا الجهاز بعد. البحث عن المرئيات وفحصها يعملان على أي حال.</value>
-  </data>
-  <data name="Stats_ChannelApproved" xml:space="preserve">
-    <value>{0} موافق عليها</value>
-  </data>
-  <data name="Stats_ChannelNoneDecided" xml:space="preserve">
-    <value>لم يُبتّ في أي منها بعد</value>
-  </data>
-  <data name="Operation_FilesFound_One" xml:space="preserve">
-    <value>وُجد مرئي واحد</value>
-  </data>
-  <data name="Operation_FilesFound_Other" xml:space="preserve">
-    <value>وُجد {0} مرئي</value>
-  </data>
-  <data name="Operation_FilesFound_Zero" xml:space="preserve">
-    <value>لم يُعثر على مرئيات</value>
-  </data>
-  <data name="Operation_FilesFound_Two" xml:space="preserve">
-    <value>وُجد مرئيان</value>
-  </data>
-  <data name="Operation_FilesFound_Few" xml:space="preserve">
-    <value>وُجدت {0} مرئيات</value>
-  </data>
-  <data name="Operation_FilesFound_Many" xml:space="preserve">
-    <value>وُجد {0} مرئيًا</value>
   </data>
   <data name="Import_Found_One" xml:space="preserve">
     <value>وُجد مرئي واحد في {1}.</value>
@@ -1559,420 +581,6 @@
   </data>
   <data name="Import_Processed_Many" xml:space="preserve">
     <value>أُرسل {0} مرئيًا للرفع.</value>
-  </data>
-  <data name="Watch_DelayValue_One" xml:space="preserve">
-    <value>ثانية واحدة</value>
-  </data>
-  <data name="Watch_DelayValue_Other" xml:space="preserve">
-    <value>{0} ثانية</value>
-  </data>
-  <data name="Watch_DelayValue_Zero" xml:space="preserve">
-    <value>{0} ثانية</value>
-  </data>
-  <data name="Watch_DelayValue_Two" xml:space="preserve">
-    <value>ثانيتان</value>
-  </data>
-  <data name="Watch_DelayValue_Few" xml:space="preserve">
-    <value>{0} ثوانٍ</value>
-  </data>
-  <data name="Watch_DelayValue_Many" xml:space="preserve">
-    <value>{0} ثانية</value>
-  </data>
-  <data name="Watch_RowVideos_One" xml:space="preserve">
-    <value>وصل مرئي واحد</value>
-  </data>
-  <data name="Watch_RowVideos_Other" xml:space="preserve">
-    <value>وصل {0} مرئي</value>
-  </data>
-  <data name="Watch_RowVideos_Zero" xml:space="preserve">
-    <value>لم يصل أي مرئي</value>
-  </data>
-  <data name="Watch_RowVideos_Two" xml:space="preserve">
-    <value>وصل مرئيان</value>
-  </data>
-  <data name="Watch_RowVideos_Few" xml:space="preserve">
-    <value>وصلت {0} مرئيات</value>
-  </data>
-  <data name="Watch_RowVideos_Many" xml:space="preserve">
-    <value>وصل {0} مرئيًا</value>
-  </data>
-  <data name="Watch_RowWaiting_One" xml:space="preserve">
-    <value>مرئي واحد بانتظار الموافقة</value>
-  </data>
-  <data name="Watch_RowWaiting_Other" xml:space="preserve">
-    <value>{0} مرئي بانتظار الموافقة</value>
-  </data>
-  <data name="Watch_RowWaiting_Zero" xml:space="preserve">
-    <value>لا شيء بانتظار الموافقة</value>
-  </data>
-  <data name="Watch_RowWaiting_Two" xml:space="preserve">
-    <value>مرئيان بانتظار الموافقة</value>
-  </data>
-  <data name="Watch_RowWaiting_Few" xml:space="preserve">
-    <value>{0} مرئيات بانتظار الموافقة</value>
-  </data>
-  <data name="Watch_RowWaiting_Many" xml:space="preserve">
-    <value>{0} مرئيًا بانتظار الموافقة</value>
-  </data>
-  <data name="Watch_DecisionDone_One" xml:space="preserve">
-    <value>بُتّ في مرئي واحد.</value>
-  </data>
-  <data name="Watch_DecisionDone_Other" xml:space="preserve">
-    <value>بُتّ في {0} مرئي.</value>
-  </data>
-  <data name="Watch_DecisionDone_Zero" xml:space="preserve">
-    <value>لم يُبتّ في أي مرئي.</value>
-  </data>
-  <data name="Watch_DecisionDone_Two" xml:space="preserve">
-    <value>بُتّ في مرئيين.</value>
-  </data>
-  <data name="Watch_DecisionDone_Few" xml:space="preserve">
-    <value>بُتّ في {0} مرئيات.</value>
-  </data>
-  <data name="Watch_DecisionDone_Many" xml:space="preserve">
-    <value>بُتّ في {0} مرئيًا.</value>
-  </data>
-  <data name="Watch_PreviewReady_One" xml:space="preserve">
-    <value>مجلد واحد جاهز للمراقبة.</value>
-  </data>
-  <data name="Watch_PreviewReady_Other" xml:space="preserve">
-    <value>{0} مجلد جاهز للمراقبة.</value>
-  </data>
-  <data name="Watch_PreviewReady_Zero" xml:space="preserve">
-    <value>لا مجلدات جاهزة للمراقبة.</value>
-  </data>
-  <data name="Watch_PreviewReady_Two" xml:space="preserve">
-    <value>مجلدان جاهزان للمراقبة.</value>
-  </data>
-  <data name="Watch_PreviewReady_Few" xml:space="preserve">
-    <value>{0} مجلدات جاهزة للمراقبة.</value>
-  </data>
-  <data name="Watch_PreviewReady_Many" xml:space="preserve">
-    <value>{0} مجلدًا جاهزًا للمراقبة.</value>
-  </data>
-  <data name="Watch_ManyCreated_One" xml:space="preserve">
-    <value>مجلد واحد قيد المراقبة الآن.</value>
-  </data>
-  <data name="Watch_ManyCreated_Other" xml:space="preserve">
-    <value>{0} مجلد قيد المراقبة الآن.</value>
-  </data>
-  <data name="Watch_ManyCreated_Zero" xml:space="preserve">
-    <value>لم تبدأ مراقبة أي مجلد.</value>
-  </data>
-  <data name="Watch_ManyCreated_Two" xml:space="preserve">
-    <value>مجلدان قيد المراقبة الآن.</value>
-  </data>
-  <data name="Watch_ManyCreated_Few" xml:space="preserve">
-    <value>{0} مجلدات قيد المراقبة الآن.</value>
-  </data>
-  <data name="Watch_ManyCreated_Many" xml:space="preserve">
-    <value>{0} مجلدًا قيد المراقبة الآن.</value>
-  </data>
-  <data name="Watch_TemplatesLoaded_One" xml:space="preserve">
-    <value>قالب واحد متاح.</value>
-  </data>
-  <data name="Watch_TemplatesLoaded_Other" xml:space="preserve">
-    <value>{0} قالب متاح.</value>
-  </data>
-  <data name="Watch_TemplatesLoaded_Zero" xml:space="preserve">
-    <value>لا قوالب متاحة.</value>
-  </data>
-  <data name="Watch_TemplatesLoaded_Two" xml:space="preserve">
-    <value>قالبان متاحان.</value>
-  </data>
-  <data name="Watch_TemplatesLoaded_Few" xml:space="preserve">
-    <value>{0} قوالب متاحة.</value>
-  </data>
-  <data name="Watch_TemplatesLoaded_Many" xml:space="preserve">
-    <value>{0} قالبًا متاحًا.</value>
-  </data>
-  <data name="Approve_Loaded_One" xml:space="preserve">
-    <value>مرئي واحد بانتظار القرار.</value>
-  </data>
-  <data name="Approve_Loaded_Other" xml:space="preserve">
-    <value>{0} مرئي بانتظار القرار.</value>
-  </data>
-  <data name="Approve_Loaded_Zero" xml:space="preserve">
-    <value>لا شيء بانتظار القرار.</value>
-  </data>
-  <data name="Approve_Loaded_Two" xml:space="preserve">
-    <value>مرئيان بانتظار القرار.</value>
-  </data>
-  <data name="Approve_Loaded_Few" xml:space="preserve">
-    <value>{0} مرئيات بانتظار القرار.</value>
-  </data>
-  <data name="Approve_Loaded_Many" xml:space="preserve">
-    <value>{0} مرئيًا بانتظار القرار.</value>
-  </data>
-  <data name="Approve_ApprovingMany_One" xml:space="preserve">
-    <value>جار الموافقة على مرئي واحد…</value>
-  </data>
-  <data name="Approve_ApprovingMany_Other" xml:space="preserve">
-    <value>جار الموافقة على {0} مرئي…</value>
-  </data>
-  <data name="Approve_ApprovingMany_Zero" xml:space="preserve">
-    <value>جار الموافقة على {0} مرئي…</value>
-  </data>
-  <data name="Approve_ApprovingMany_Two" xml:space="preserve">
-    <value>جار الموافقة على مرئيين…</value>
-  </data>
-  <data name="Approve_ApprovingMany_Few" xml:space="preserve">
-    <value>جار الموافقة على {0} مرئيات…</value>
-  </data>
-  <data name="Approve_ApprovingMany_Many" xml:space="preserve">
-    <value>جار الموافقة على {0} مرئيًا…</value>
-  </data>
-  <data name="Approve_RejectingMany_One" xml:space="preserve">
-    <value>جار رفض مرئي واحد…</value>
-  </data>
-  <data name="Approve_RejectingMany_Other" xml:space="preserve">
-    <value>جار رفض {0} مرئي…</value>
-  </data>
-  <data name="Approve_RejectingMany_Zero" xml:space="preserve">
-    <value>جار رفض {0} مرئي…</value>
-  </data>
-  <data name="Approve_RejectingMany_Two" xml:space="preserve">
-    <value>جار رفض مرئيين…</value>
-  </data>
-  <data name="Approve_RejectingMany_Few" xml:space="preserve">
-    <value>جار رفض {0} مرئيات…</value>
-  </data>
-  <data name="Approve_RejectingMany_Many" xml:space="preserve">
-    <value>جار رفض {0} مرئيًا…</value>
-  </data>
-  <data name="Approve_ApprovedMany_One" xml:space="preserve">
-    <value>تمت الموافقة على مرئي واحد.</value>
-  </data>
-  <data name="Approve_ApprovedMany_Other" xml:space="preserve">
-    <value>تمت الموافقة على {0} مرئي.</value>
-  </data>
-  <data name="Approve_ApprovedMany_Zero" xml:space="preserve">
-    <value>تمت الموافقة على {0} مرئي.</value>
-  </data>
-  <data name="Approve_ApprovedMany_Two" xml:space="preserve">
-    <value>تمت الموافقة على مرئيين.</value>
-  </data>
-  <data name="Approve_ApprovedMany_Few" xml:space="preserve">
-    <value>تمت الموافقة على {0} مرئيات.</value>
-  </data>
-  <data name="Approve_ApprovedMany_Many" xml:space="preserve">
-    <value>تمت الموافقة على {0} مرئيًا.</value>
-  </data>
-  <data name="Approve_RejectedMany_One" xml:space="preserve">
-    <value>رُفض مرئي واحد.</value>
-  </data>
-  <data name="Approve_RejectedMany_Other" xml:space="preserve">
-    <value>رُفض {0} مرئي.</value>
-  </data>
-  <data name="Approve_RejectedMany_Zero" xml:space="preserve">
-    <value>رُفض {0} مرئي.</value>
-  </data>
-  <data name="Approve_RejectedMany_Two" xml:space="preserve">
-    <value>رُفض مرئيان.</value>
-  </data>
-  <data name="Approve_RejectedMany_Few" xml:space="preserve">
-    <value>رُفضت {0} مرئيات.</value>
-  </data>
-  <data name="Approve_RejectedMany_Many" xml:space="preserve">
-    <value>رُفض {0} مرئيًا.</value>
-  </data>
-  <data name="Approve_ApproveManyFailed_One" xml:space="preserve">
-    <value>تعذّرت الموافقة على مرئي واحد.</value>
-  </data>
-  <data name="Approve_ApproveManyFailed_Other" xml:space="preserve">
-    <value>تعذّرت الموافقة على {0} مرئي.</value>
-  </data>
-  <data name="Approve_ApproveManyFailed_Zero" xml:space="preserve">
-    <value>تعذّرت الموافقة على {0} مرئي.</value>
-  </data>
-  <data name="Approve_ApproveManyFailed_Two" xml:space="preserve">
-    <value>تعذّرت الموافقة على مرئيين.</value>
-  </data>
-  <data name="Approve_ApproveManyFailed_Few" xml:space="preserve">
-    <value>تعذّرت الموافقة على {0} مرئيات.</value>
-  </data>
-  <data name="Approve_ApproveManyFailed_Many" xml:space="preserve">
-    <value>تعذّرت الموافقة على {0} مرئيًا.</value>
-  </data>
-  <data name="Approve_RejectManyFailed_One" xml:space="preserve">
-    <value>تعذّر رفض مرئي واحد.</value>
-  </data>
-  <data name="Approve_RejectManyFailed_Other" xml:space="preserve">
-    <value>تعذّر رفض {0} مرئي.</value>
-  </data>
-  <data name="Approve_RejectManyFailed_Zero" xml:space="preserve">
-    <value>تعذّر رفض {0} مرئي.</value>
-  </data>
-  <data name="Approve_RejectManyFailed_Two" xml:space="preserve">
-    <value>تعذّر رفض مرئيين.</value>
-  </data>
-  <data name="Approve_RejectManyFailed_Few" xml:space="preserve">
-    <value>تعذّر رفض {0} مرئيات.</value>
-  </data>
-  <data name="Approve_RejectManyFailed_Many" xml:space="preserve">
-    <value>تعذّر رفض {0} مرئيًا.</value>
-  </data>
-  <data name="Approve_SelectedAll_One" xml:space="preserve">
-    <value>حُدّد مرئي واحد.</value>
-  </data>
-  <data name="Approve_SelectedAll_Other" xml:space="preserve">
-    <value>حُدّد {0} مرئي.</value>
-  </data>
-  <data name="Approve_SelectedAll_Zero" xml:space="preserve">
-    <value>حُدّد {0} مرئي.</value>
-  </data>
-  <data name="Approve_SelectedAll_Two" xml:space="preserve">
-    <value>حُدّد مرئيان.</value>
-  </data>
-  <data name="Approve_SelectedAll_Few" xml:space="preserve">
-    <value>حُدّدت {0} مرئيات.</value>
-  </data>
-  <data name="Approve_SelectedAll_Many" xml:space="preserve">
-    <value>حُدّد {0} مرئيًا.</value>
-  </data>
-  <data name="Notify_ApprovedMany_One" xml:space="preserve">
-    <value>تمت الموافقة على مرئي واحد</value>
-  </data>
-  <data name="Notify_ApprovedMany_Other" xml:space="preserve">
-    <value>تمت الموافقة على {0} مرئي</value>
-  </data>
-  <data name="Notify_ApprovedMany_Zero" xml:space="preserve">
-    <value>تمت الموافقة على {0} مرئي</value>
-  </data>
-  <data name="Notify_ApprovedMany_Two" xml:space="preserve">
-    <value>تمت الموافقة على مرئيين</value>
-  </data>
-  <data name="Notify_ApprovedMany_Few" xml:space="preserve">
-    <value>تمت الموافقة على {0} مرئيات</value>
-  </data>
-  <data name="Notify_ApprovedMany_Many" xml:space="preserve">
-    <value>تمت الموافقة على {0} مرئيًا</value>
-  </data>
-  <data name="Notify_RejectedMany_One" xml:space="preserve">
-    <value>رُفض مرئي واحد</value>
-  </data>
-  <data name="Notify_RejectedMany_Other" xml:space="preserve">
-    <value>رُفض {0} مرئي</value>
-  </data>
-  <data name="Notify_RejectedMany_Zero" xml:space="preserve">
-    <value>رُفض {0} مرئي</value>
-  </data>
-  <data name="Notify_RejectedMany_Two" xml:space="preserve">
-    <value>رُفض مرئيان</value>
-  </data>
-  <data name="Notify_RejectedMany_Few" xml:space="preserve">
-    <value>رُفضت {0} مرئيات</value>
-  </data>
-  <data name="Notify_RejectedMany_Many" xml:space="preserve">
-    <value>رُفض {0} مرئيًا</value>
-  </data>
-  <data name="Stats_ChannelSummary_One" xml:space="preserve">
-    <value>مرئي واحد، {1}</value>
-  </data>
-  <data name="Stats_ChannelSummary_Other" xml:space="preserve">
-    <value>{0} مرئي، {1}</value>
-  </data>
-  <data name="Stats_ChannelSummary_Zero" xml:space="preserve">
-    <value>لا مرئيات، {1}</value>
-  </data>
-  <data name="Stats_ChannelSummary_Two" xml:space="preserve">
-    <value>مرئيان، {1}</value>
-  </data>
-  <data name="Stats_ChannelSummary_Few" xml:space="preserve">
-    <value>{0} مرئيات، {1}</value>
-  </data>
-  <data name="Stats_ChannelSummary_Many" xml:space="preserve">
-    <value>{0} مرئيًا، {1}</value>
-  </data>
-  <data name="Stats_PriorityCount_One" xml:space="preserve">
-    <value>مرئي واحد، {1}</value>
-  </data>
-  <data name="Stats_PriorityCount_Other" xml:space="preserve">
-    <value>{0} مرئي، {1}</value>
-  </data>
-  <data name="Stats_PriorityCount_Zero" xml:space="preserve">
-    <value>لا مرئيات، {1}</value>
-  </data>
-  <data name="Stats_PriorityCount_Two" xml:space="preserve">
-    <value>مرئيان، {1}</value>
-  </data>
-  <data name="Stats_PriorityCount_Few" xml:space="preserve">
-    <value>{0} مرئيات، {1}</value>
-  </data>
-  <data name="Stats_PriorityCount_Many" xml:space="preserve">
-    <value>{0} مرئيًا، {1}</value>
-  </data>
-  <data name="Watch_StoppedRow.Text" xml:space="preserve">
-    <value>غير مراقَب الآن</value>
-  </data>
-  <data name="Watch_Resume.Text" xml:space="preserve">
-    <value>راقبه مجددًا</value>
-  </data>
-  <data name="Watch_Resuming" xml:space="preserve">
-    <value>جار استئناف المراقبة…</value>
-  </data>
-  <data name="Watch_Resumed" xml:space="preserve">
-    <value>استؤنفت المراقبة</value>
-  </data>
-  <data name="Watch_ResumeFailed" xml:space="preserve">
-    <value>تعذّر استئناف مراقبة هذا المجلد. ربما تراقبه مراقبة أخرى بالفعل.</value>
-  </data>
-  <data name="Settings_LocationLabel.Text" xml:space="preserve">
-    <value>يعمل على</value>
-  </data>
-  <data name="Settings_LocationHere" xml:space="preserve">
-    <value>هذا الجهاز</value>
-  </data>
-  <data name="Settings_LocationOther" xml:space="preserve">
-    <value>جهاز آخر، محدّد في الإعدادات المتقدمة</value>
-  </data>
-  <data name="Settings_LocationHint.Text" xml:space="preserve">
-    <value>تجد الأدوات الفاحص وتتصل به بنفسها.</value>
-  </data>
-  <data name="Settings_Advanced.Text" xml:space="preserve">
-    <value>إعدادات متقدمة</value>
-  </data>
-  <data name="Dashboard_WaitingLabel.Text" xml:space="preserve">
-    <value>بانتظار الموافقة</value>
-  </data>
-  <data name="Dashboard_Review.Text" xml:space="preserve">
-    <value>راجعها</value>
-  </data>
-  <data name="Dashboard_ArrivedLabel.Text" xml:space="preserve">
-    <value>مرئيات وصلت</value>
-  </data>
-  <data name="Dashboard_WatchingLabel.Text" xml:space="preserve">
-    <value>مجلدات قيد المراقبة</value>
-  </data>
-  <data name="Dashboard_WatchingOf_One" xml:space="preserve">
-    <value>من أصل مجلد واحد</value>
-  </data>
-  <data name="Dashboard_WatchingOf_Other" xml:space="preserve">
-    <value>من أصل {0} مجلد</value>
-  </data>
-  <data name="Dashboard_WatchingOf_Zero" xml:space="preserve">
-    <value>لا مجلدات مراقبة بعد</value>
-  </data>
-  <data name="Dashboard_WatchingOf_Two" xml:space="preserve">
-    <value>من أصل مجلدين</value>
-  </data>
-  <data name="Dashboard_WatchingOf_Few" xml:space="preserve">
-    <value>من أصل {0} مجلدات</value>
-  </data>
-  <data name="Dashboard_WatchingOf_Many" xml:space="preserve">
-    <value>من أصل {0} مجلدًا</value>
-  </data>
-  <data name="Dashboard_ScannerNeeded" xml:space="preserve">
-    <value>تظهر عند تشغيل الفاحص</value>
-  </data>
-  <data name="Dashboard_WaitingCaption" xml:space="preserve">
-    <value>مرئيات من المجلدات المراقبة</value>
-  </data>
-  <data name="Dashboard_ArrivedCaption" xml:space="preserve">
-    <value>في المجلدات المراقبة</value>
-  </data>
-  <data name="Dashboard_ProblemsNone.Text" xml:space="preserve">
-    <value>لا مشكلات</value>
   </data>
   <data name="Import_ChannelTitle.Text" xml:space="preserve">
     <value>القناة</value>
@@ -2141,117 +749,6 @@
   </data>
   <data name="Confirm_TypeNumber" xml:space="preserve">
     <value>للتأكيد، يُكتب العدد {0}.</value>
-  </data>
-  <data name="Approve_RejectOneTitle" xml:space="preserve">
-    <value>رفض هذا المرئي؟</value>
-  </data>
-  <data name="Approve_RejectOneBody" xml:space="preserve">
-    <value>لن يُرفع، ويخرج من هذه القائمة.</value>
-  </data>
-  <data name="Approve_RejectOneBody2" xml:space="preserve">
-    <value>يبقى الملف في مجلده.</value>
-  </data>
-  <data name="Approve_RejectManyTitle_Zero" xml:space="preserve">
-    <value>رفض {0} مرئي؟</value>
-  </data>
-  <data name="Approve_RejectManyTitle_One" xml:space="preserve">
-    <value>رفض مرئي واحد؟</value>
-  </data>
-  <data name="Approve_RejectManyTitle_Two" xml:space="preserve">
-    <value>رفض مرئيين؟</value>
-  </data>
-  <data name="Approve_RejectManyTitle_Few" xml:space="preserve">
-    <value>رفض {0} مرئيات؟</value>
-  </data>
-  <data name="Approve_RejectManyTitle_Many" xml:space="preserve">
-    <value>رفض {0} مرئيًا؟</value>
-  </data>
-  <data name="Approve_RejectManyTitle_Other" xml:space="preserve">
-    <value>رفض {0} مرئي؟</value>
-  </data>
-  <data name="Approve_RejectManyBody" xml:space="preserve">
-    <value>لن تُرفع، وتخرج من هذه القائمة.</value>
-  </data>
-  <data name="Approve_RejectManyBody2" xml:space="preserve">
-    <value>تبقى الملفات في مجلداتها.</value>
-  </data>
-  <data name="Approve_ApproveManyTitle_Zero" xml:space="preserve">
-    <value>الموافقة على {0} مرئي؟</value>
-  </data>
-  <data name="Approve_ApproveManyTitle_One" xml:space="preserve">
-    <value>الموافقة على مرئي واحد؟</value>
-  </data>
-  <data name="Approve_ApproveManyTitle_Two" xml:space="preserve">
-    <value>الموافقة على مرئيين؟</value>
-  </data>
-  <data name="Approve_ApproveManyTitle_Few" xml:space="preserve">
-    <value>الموافقة على {0} مرئيات؟</value>
-  </data>
-  <data name="Approve_ApproveManyTitle_Many" xml:space="preserve">
-    <value>الموافقة على {0} مرئيًا؟</value>
-  </data>
-  <data name="Approve_ApproveManyTitle_Other" xml:space="preserve">
-    <value>الموافقة على {0} مرئي؟</value>
-  </data>
-  <data name="Approve_ApproveManyBody" xml:space="preserve">
-    <value>تُرفع وتُنشر في قنواتها.</value>
-  </data>
-  <data name="Approve_ApproveConfirm" xml:space="preserve">
-    <value>موافقة</value>
-  </data>
-  <data name="Approve_PresetRestored" xml:space="preserve">
-    <value>استُعيد الإعداد</value>
-  </data>
-  <data name="Approve_PresetUndo.Text" xml:space="preserve">
-    <value>تراجع</value>
-  </data>
-  <data name="Settings_ResetTitle" xml:space="preserve">
-    <value>استعادة الإعدادات الافتراضية؟</value>
-  </data>
-  <data name="Settings_ResetBody" xml:space="preserve">
-    <value>تتغير إعدادات الفاحص بعد حفظها.</value>
-  </data>
-  <data name="Settings_ResetBody2" xml:space="preserve">
-    <value>تُشغَّل الإشعارات فورًا.</value>
-  </data>
-  <data name="Settings_ResetConfirm" xml:space="preserve">
-    <value>استعادة</value>
-  </data>
-  <data name="Scanner_ClearTitle" xml:space="preserve">
-    <value>مسح النشاط والمشكلات؟</value>
-  </data>
-  <data name="Scanner_ClearBody" xml:space="preserve">
-    <value>تُفرَّغ القائمتان.</value>
-  </data>
-  <data name="Scanner_ClearBody2" xml:space="preserve">
-    <value>لا يمكن بعد ذلك إعادة محاولة المشكلات من هنا.</value>
-  </data>
-  <data name="Scanner_ClearConfirm" xml:space="preserve">
-    <value>مسح</value>
-  </data>
-  <data name="Scanner_StopTitle" xml:space="preserve">
-    <value>إيقاف الفاحص؟</value>
-  </data>
-  <data name="Scanner_StopScans_Zero" xml:space="preserve">
-    <value>{0} عملية فحص جارية، وتتوقف.</value>
-  </data>
-  <data name="Scanner_StopScans_One" xml:space="preserve">
-    <value>عملية فحص واحدة جارية، وتتوقف.</value>
-  </data>
-  <data name="Scanner_StopScans_Two" xml:space="preserve">
-    <value>عمليتا فحص جاريتان، وتتوقفان.</value>
-  </data>
-  <data name="Scanner_StopScans_Few" xml:space="preserve">
-    <value>{0} عمليات فحص جارية، وتتوقف.</value>
-  </data>
-  <data name="Scanner_StopScans_Many" xml:space="preserve">
-    <value>{0} عملية فحص جارية، وتتوقف.</value>
-  </data>
-  <data name="Scanner_StopScans_Other" xml:space="preserve">
-    <value>{0} عملية فحص جارية، وتتوقف.</value>
-  </data>
-  <data name="Scanner_StopBody" xml:space="preserve">
-    <value>يمكن تشغيل الفاحص مجددًا.</value>
   </data>
   <data name="Import_NewChannelTitle" xml:space="preserve">
     <value>قناة جديدة</value>
@@ -4642,36 +3139,6 @@
   <data name="Update_AvailableLabel" xml:space="preserve">
     <value>يتوفر إصدار جديد</value>
   </data>
-  <data name="Scanner_ReasonConnection" xml:space="preserve">
-    <value>لم يستجب الفاحص.</value>
-  </data>
-  <data name="Scanner_ReasonStart" xml:space="preserve">
-    <value>تعذّر تشغيل الفاحص.</value>
-  </data>
-  <data name="Scanner_ReasonMissing" xml:space="preserve">
-    <value>فاحص المجلدات غير مثبّت. أعد تثبيت الأدوات لإعادته.</value>
-  </data>
-  <data name="Scanner_ReasonExited" xml:space="preserve">
-    <value>توقّف فاحص المجلدات على نحو غير متوقع.</value>
-  </data>
-  <data name="Scanner_ReasonPort" xml:space="preserve">
-    <value>يستخدم برنامج آخر اتصال فاحص المجلدات.</value>
-  </data>
-  <data name="Scanner_ReasonDatabase" xml:space="preserve">
-    <value>تعذّر على فاحص المجلدات فتح قاعدة بياناته على هذا الجهاز. تأكّد من وجود مساحة فارغة على القرص، ثم أعد المحاولة.</value>
-  </data>
-  <data name="Scanner_ReasonAddress" xml:space="preserve">
-    <value>تعذّر الوصول إلى عنوان الفاحص المحدّد.</value>
-  </data>
-  <data name="Problem_ScannerOperation" xml:space="preserve">
-    <value>تعذّر على فاحص المجلدات إكمال العملية</value>
-  </data>
-  <data name="Problem_ReasonScanner" xml:space="preserve">
-    <value>ردّ فاحص المجلدات بخطأ، وتحفظ الأدوات تفاصيله في سجلها.</value>
-  </data>
-  <data name="Problem_ReasonTimeout" xml:space="preserve">
-    <value>لم يردّ فاحص المجلدات في الوقت المحدد. أعد المحاولة.</value>
-  </data>
   <data name="Nav_Collapse" xml:space="preserve"><value>طي قائمة التنقل</value></data>
   <data name="Nav_Expand" xml:space="preserve"><value>توسيع قائمة التنقل</value></data>
   <data name="ImportTitle_AcceptAll_Zero" xml:space="preserve"><value>استخدام {0} عنوان مقترح</value></data>
@@ -6489,5 +4956,479 @@
   </data>
   <data name="ImportLog_tags_kept" xml:space="preserve">
     <value>هذا المرئي على القناة من قبل، ويحتفظ بوسومه هناك.</value>
+  </data>
+  <data name="Nav_ChannelFolders.Content" xml:space="preserve">
+    <value>مجلدات القنوات</value>
+  </data>
+  <data name="Page_ChannelFolders_Title" xml:space="preserve">
+    <value>مجلدات القنوات</value>
+  </data>
+  <data name="Page_ChannelFolders_Subtitle" xml:space="preserve">
+    <value>مجلدات تُرفع مرئياتها إلى قنواتها تلقائيًا.</value>
+  </data>
+  <data name="Folders_WhileOpen" xml:space="preserve">
+    <value>تفحص الأدوات هذه المجلدات ما دامت مفتوحة. وما يصل وهي مغلقة تجده حين تفتحها من جديد.</value>
+  </data>
+  <data name="Folders_WhileTray" xml:space="preserve">
+    <value>تبدأ الأدوات مع تشغيل هذا الجهاز وتواصل فحص هذه المجلدات، حتى حين تُغلق نافذتها.</value>
+  </data>
+  <data name="Folders_Add.Text" xml:space="preserve">
+    <value>أضف مجلدًا</value>
+  </data>
+  <data name="Folders_CheckAll.Text" xml:space="preserve">
+    <value>افحص الكل الآن</value>
+  </data>
+  <data name="Folders_More.Text" xml:space="preserve">
+    <value>المزيد</value>
+  </data>
+  <data name="Folders_MoreFor" xml:space="preserve">
+    <value>المزيد عن {0}</value>
+  </data>
+  <data name="Folders_RecheckAll" xml:space="preserve">
+    <value>إعادة فحص كاملة لكل المجلدات</value>
+  </data>
+  <data name="Folders_ImportSettings" xml:space="preserve">
+    <value>إعدادات الترميز والكلام</value>
+  </data>
+  <data name="Folders_EmptyTitle.Text" xml:space="preserve">
+    <value>لا مجلدات بعد</value>
+  </data>
+  <data name="Folders_EmptyBody.Text" xml:space="preserve">
+    <value>اختر مجلدًا والقناة التي تذهب إليها مرئياته. ترفع الأدوات ما فيه الآن، ثم كل مرئي جديد يصل إليه.</value>
+  </data>
+  <data name="Folders_NotOpened.Text" xml:space="preserve">
+    <value>تعذّر فتح قائمة المجلدات. أغلق الأدوات وافتحها من جديد.</value>
+  </data>
+  <data name="Folders_BeforeTitle.Text" xml:space="preserve">
+    <value>مجلدات كنت تراقبها</value>
+  </data>
+  <data name="Folders_BeforeBody.Text" xml:space="preserve">
+    <value>هذه من إصدار سابق من الأدوات. اختر قناة للمجلد لتُرفع مرئياته من الآن.</value>
+  </data>
+  <data name="Folders_BeforeChannel" xml:space="preserve">
+    <value>اسم القناة آنذاك: {0}</value>
+  </data>
+  <data name="Folders_BeforeSetUp.Text" xml:space="preserve">
+    <value>إعداد</value>
+  </data>
+  <data name="Folders_BeforeDismiss.Text" xml:space="preserve">
+    <value>تجاهل</value>
+  </data>
+  <data name="Folders_OnChannel.Text" xml:space="preserve">
+    <value>على القناة</value>
+  </data>
+  <data name="Folders_Waiting.Text" xml:space="preserve">
+    <value>بالانتظار</value>
+  </data>
+  <data name="Folders_Failed.Text" xml:space="preserve">
+    <value>تعذّر رفعها</value>
+  </data>
+  <data name="Folders_ToDecide.Text" xml:space="preserve">
+    <value>بانتظار قرارك</value>
+  </data>
+  <data name="Folders_LastCheck" xml:space="preserve">
+    <value>آخر فحص: {0}</value>
+  </data>
+  <data name="Folders_LastCheckNever" xml:space="preserve">
+    <value>لم يُفحص بعد</value>
+  </data>
+  <data name="Folders_NextCheck" xml:space="preserve">
+    <value>الفحص التالي: {0}</value>
+  </data>
+  <data name="Folders_NextCheckNow" xml:space="preserve">
+    <value>الفحص التالي: بعد لحظات</value>
+  </data>
+  <data name="Folders_NextCheckPaused" xml:space="preserve">
+    <value>الفحص التالي: عند الاستئناف</value>
+  </data>
+  <data name="Folders_StatePaused" xml:space="preserve">
+    <value>متوقف مؤقتًا</value>
+  </data>
+  <data name="Folders_StateUpToDate" xml:space="preserve">
+    <value>لا جديد لرفعه</value>
+  </data>
+  <data name="Folders_StateUploading" xml:space="preserve">
+    <value>جار الرفع</value>
+  </data>
+  <data name="Folders_StateWaiting" xml:space="preserve">
+    <value>بانتظار الرفع</value>
+  </data>
+  <data name="Folders_StateNotStarted" xml:space="preserve">
+    <value>بانتظار البدء</value>
+  </data>
+  <data name="Folders_StateFailed" xml:space="preserve">
+    <value>تعذّر رفع بعض المرئيات</value>
+  </data>
+  <data name="Folders_StateDecide" xml:space="preserve">
+    <value>لا جديد لرفعه، عدا ما ينتظر قرارك</value>
+  </data>
+  <data name="Folders_KindFirst" xml:space="preserve">
+    <value>الفحص الأول</value>
+  </data>
+  <data name="Folders_KindFull" xml:space="preserve">
+    <value>إعادة الفحص الكاملة</value>
+  </data>
+  <data name="Folders_KindRegular" xml:space="preserve">
+    <value>الفحص</value>
+  </data>
+  <data name="Folders_WorkQueued" xml:space="preserve">
+    <value>{0}: بانتظار انتهاء مجلد آخر</value>
+  </data>
+  <data name="Folders_WorkListing" xml:space="preserve">
+    <value>{0}: يُقرأ المجلد، عدد الملفات حتى الآن: {1}</value>
+  </data>
+  <data name="Folders_WorkListingStart" xml:space="preserve">
+    <value>{0}: يُقرأ المجلد</value>
+  </data>
+  <data name="Folders_WorkReadingChannel" xml:space="preserve">
+    <value>{0}: يُقرأ ما على القناة</value>
+  </data>
+  <data name="Folders_WorkComparing" xml:space="preserve">
+    <value>{0}: المقارنة بما على القناة، {1} من {2}</value>
+  </data>
+  <data name="Folders_WorkComparingStart" xml:space="preserve">
+    <value>{0}: المقارنة بما على القناة</value>
+  </data>
+  <data name="Folders_WorkAdding" xml:space="preserve">
+    <value>{0}: تُضاف المرئيات الجديدة إلى القائمة</value>
+  </data>
+  <data name="Folders_Problem_FolderMissing" xml:space="preserve">
+    <value>المجلد غير موجود. تواصل الأدوات البحث عنه وتُكمل حين يعود.</value>
+  </data>
+  <data name="Folders_Problem_DriveGone" xml:space="preserve">
+    <value>القرص غير موصول. صِله ويُستكمل العمل تلقائيًا.</value>
+  </data>
+  <data name="Folders_Problem_ShareAway" xml:space="preserve">
+    <value>مجلد الشبكة لا يستجيب. يُستكمل العمل تلقائيًا حين يستجيب.</value>
+  </data>
+  <data name="Folders_Problem_FolderDenied" xml:space="preserve">
+    <value>لا يسمح هذا الجهاز للأدوات بفتح المجلد. اسمح به ويُستكمل العمل تلقائيًا.</value>
+  </data>
+  <data name="Folders_Problem_FolderEmpty" xml:space="preserve">
+    <value>كان في المجلد مرئيات ويبدو الآن فارغًا. لا يتغير شيء على القناة، وتنظر الأدوات فيه مجددًا قريبًا.</value>
+  </data>
+  <data name="Folders_Problem_SignedOut" xml:space="preserve">
+    <value>أنت غير مسجّل الدخول. سجّل الدخول ويُستكمل العمل تلقائيًا.</value>
+  </data>
+  <data name="Folders_Problem_ChannelGone" xml:space="preserve">
+    <value>لم تعد هذه القناة على الموقع. اختر قناة أخرى.</value>
+  </data>
+  <data name="Folders_Problem_NoPermission" xml:space="preserve">
+    <value>لا يستطيع حسابك إضافة مرئيات إلى هذه القناة. اطلب الصلاحية ثم افحص من جديد.</value>
+  </data>
+  <data name="Folders_Problem_ServerOld" xml:space="preserve">
+    <value>يجب تحديث الموقع أولًا. لا يُرفع شيء من هذا المجلد قبل ذلك.</value>
+  </data>
+  <data name="Folders_Problem_SiteUnreachable" xml:space="preserve">
+    <value>الموقع لا يستجيب. تحاول الأدوات مجددًا تلقائيًا.</value>
+  </data>
+  <data name="Folders_Problem_Unexpected" xml:space="preserve">
+    <value>توقف الفحص. تحاول الأدوات مجددًا تلقائيًا.</value>
+  </data>
+  <data name="Folders_FixChannel" xml:space="preserve">
+    <value>اختر قناة أخرى</value>
+  </data>
+  <data name="Folders_FixCheck" xml:space="preserve">
+    <value>افحص من جديد</value>
+  </data>
+  <data name="Folders_ActionCheck.Text" xml:space="preserve">
+    <value>افحص الآن</value>
+  </data>
+  <data name="Folders_ActionQueue.Text" xml:space="preserve">
+    <value>أظهرها في القائمة</value>
+  </data>
+  <data name="Folders_ActionRecheck" xml:space="preserve">
+    <value>إعادة فحص كاملة</value>
+  </data>
+  <data name="Folders_ActionEdit" xml:space="preserve">
+    <value>تعديل</value>
+  </data>
+  <data name="Folders_ActionRemove" xml:space="preserve">
+    <value>إزالة</value>
+  </data>
+  <data name="Folders_FailedTitle" xml:space="preserve">
+    <value>تعذّر رفعها: {0}</value>
+  </data>
+  <data name="Folders_Retry.Text" xml:space="preserve">
+    <value>أعد المحاولة الآن</value>
+  </data>
+  <data name="Folders_RetryName" xml:space="preserve">
+    <value>أعد المحاولة الآن: {0}</value>
+  </data>
+  <data name="Folders_RetryAll.Text" xml:space="preserve">
+    <value>أعد محاولة الكل الآن</value>
+  </data>
+  <data name="Folders_FailedMore.Text" xml:space="preserve">
+    <value>شاهدها كلها في القائمة</value>
+  </data>
+  <data name="Folders_DeletedTitle" xml:space="preserve">
+    <value>حُذفت من الموقع: {0}</value>
+  </data>
+  <data name="Folders_DeletedBody" xml:space="preserve">
+    <value>كانت هذه على القناة وحذفها أحدهم هناك.</value>
+  </data>
+  <data name="Folders_DeletedYes" xml:space="preserve">
+    <value>ارفعه من جديد</value>
+  </data>
+  <data name="Folders_DeletedNo" xml:space="preserve">
+    <value>اتركه</value>
+  </data>
+  <data name="Folders_DeletedYesAll" xml:space="preserve">
+    <value>ارفع الكل من جديد</value>
+  </data>
+  <data name="Folders_ChangedTitle" xml:space="preserve">
+    <value>تغيّرت بعد رفعها: {0}</value>
+  </data>
+  <data name="Folders_ChangedBody" xml:space="preserve">
+    <value>تحتفظ القناة بالمرئي السابق. والرفع يضيف مرئيًا جديدًا بجانبه.</value>
+  </data>
+  <data name="Folders_ChangedYes" xml:space="preserve">
+    <value>ارفعه مرئيًا جديدًا</value>
+  </data>
+  <data name="Folders_ChangedNo" xml:space="preserve">
+    <value>اتركه</value>
+  </data>
+  <data name="Folders_ChangedYesAll" xml:space="preserve">
+    <value>ارفع الكل مرئيات جديدة</value>
+  </data>
+  <data name="Folders_TakenOutTitle" xml:space="preserve">
+    <value>أُخرجت من القائمة: {0}</value>
+  </data>
+  <data name="Folders_TakenOutBody" xml:space="preserve">
+    <value>أخرجها أحدهم قبل رفعها.</value>
+  </data>
+  <data name="Folders_TakenOutYes" xml:space="preserve">
+    <value>ارفعه</value>
+  </data>
+  <data name="Folders_TakenOutNo" xml:space="preserve">
+    <value>اتركه</value>
+  </data>
+  <data name="Folders_TakenOutYesAll" xml:space="preserve">
+    <value>ارفع الكل</value>
+  </data>
+  <data name="Folders_NoAll" xml:space="preserve">
+    <value>اترك الكل</value>
+  </data>
+  <data name="Folders_LeftOutTitle" xml:space="preserve">
+    <value>تُركت: {0}</value>
+  </data>
+  <data name="Folders_LeftOutBody" xml:space="preserve">
+    <value>اخترت عدم رفع هذه.</value>
+  </data>
+  <data name="Folders_ChoiceName" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Folders_ShowMore" xml:space="preserve">
+    <value>أظهر المزيد ({0})</value>
+  </data>
+  <data name="Folders_ResultFirst" xml:space="preserve">
+    <value>نتيجة الفحص الأول، {0}</value>
+  </data>
+  <data name="Folders_ResultFull" xml:space="preserve">
+    <value>نتيجة إعادة الفحص الكاملة، {0}</value>
+  </data>
+  <data name="Folders_ResultNew" xml:space="preserve">
+    <value>جديدة: {0}</value>
+  </data>
+  <data name="Folders_ResultThere" xml:space="preserve">
+    <value>على القناة من قبل: {0}</value>
+  </data>
+  <data name="Folders_ResultUnusable" xml:space="preserve">
+    <value>لا يمكن استخدامها: {0}</value>
+  </data>
+  <data name="Folders_ResultDeleted" xml:space="preserve">
+    <value>حُذفت من الموقع: {0}</value>
+  </data>
+  <data name="Folders_ResultChanged" xml:space="preserve">
+    <value>تغيّرت: {0}</value>
+  </data>
+  <data name="Folders_ResultSide" xml:space="preserve">
+    <value>مرئيات لها ترجمات أو صور مصغّرة جديدة أُرسلت إلى القناة: {0}</value>
+  </data>
+  <data name="Folders_ResultInfo" xml:space="preserve">
+    <value>مرئيات تغيّر ملف بياناتها: {0}. تبقى عناوينها ونصوصها على الموقع كما هي.</value>
+  </data>
+  <data name="Folders_ResultWithSize" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Folders_ShowFiles" xml:space="preserve">
+    <value>أظهر الملفات</value>
+  </data>
+  <data name="Folders_HideFiles" xml:space="preserve">
+    <value>أخفِ الملفات</value>
+  </data>
+  <data name="Folders_GroupSide" xml:space="preserve">
+    <value>ترجمات أو صور مصغّرة جديدة: {0}</value>
+  </data>
+  <data name="Folders_GroupInfo" xml:space="preserve">
+    <value>ملفات بيانات تغيّرت: {0}</value>
+  </data>
+  <data name="Folders_Reason_type" xml:space="preserve">
+    <value>لا يقبل الموقع هذا النوع من المرئيات</value>
+  </data>
+  <data name="Folders_Reason_empty" xml:space="preserve">
+    <value>الملف فارغ</value>
+  </data>
+  <data name="Folders_Reason_unfinished" xml:space="preserve">
+    <value>لم يكتمل التنزيل</value>
+  </data>
+  <data name="Folders_Reason_no_video" xml:space="preserve">
+    <value>فيه صوت بلا صورة</value>
+  </data>
+  <data name="Folders_Reason_not_video" xml:space="preserve">
+    <value>لا يمكن قراءته كمرئي</value>
+  </data>
+  <data name="Folders_Reason_file_denied" xml:space="preserve">
+    <value>لا يسمح هذا الجهاز للأدوات بفتح الملف</value>
+  </data>
+  <data name="Folders_AddTitle" xml:space="preserve">
+    <value>إضافة مجلد</value>
+  </data>
+  <data name="Folders_EditTitle" xml:space="preserve">
+    <value>تعديل المجلد</value>
+  </data>
+  <data name="Folders_AddStart" xml:space="preserve">
+    <value>ابدأ الرفع</value>
+  </data>
+  <data name="Folders_EditSave" xml:space="preserve">
+    <value>حفظ</value>
+  </data>
+  <data name="Folders_AddWhat.Text" xml:space="preserve">
+    <value>تفحص الأدوات المجلد كله أولًا وترفع المرئيات التي ليست على القناة. ثم ترفع كل مرئي جديد تلقائيًا دون أن تسألك.</value>
+  </data>
+  <data name="Folders_AddPublic.Text" xml:space="preserve">
+    <value>تكون المرئيات عامة، إلا إن ذكر ملف البيانات بجانب المرئي غير ذلك.</value>
+  </data>
+  <data name="Folders_AddFilesStay.Text" xml:space="preserve">
+    <value>لا تُغيَّر الملفات في مجلدك ولا تُحذف أبدًا.</value>
+  </data>
+  <data name="Folders_EditOtherChannel.Text" xml:space="preserve">
+    <value>يبدأ الفحص الأول من جديد للقناة الجديدة. وتبقى المرئيات التي على القناة السابقة هناك.</value>
+  </data>
+  <data name="Folders_OverlapSame" xml:space="preserve">
+    <value>هذا المجلد معدّ من قبل لقناة:</value>
+  </data>
+  <data name="Folders_OverlapInside" xml:space="preserve">
+    <value>هذا المجلد داخل مجلد معدّ من قبل:</value>
+  </data>
+  <data name="Folders_OverlapAround" xml:space="preserve">
+    <value>داخل هذا المجلد مجلد معدّ من قبل:</value>
+  </data>
+  <data name="Folders_SaveFailed" xml:space="preserve">
+    <value>تعذّر حفظ المجلد. حاول مرة أخرى.</value>
+  </data>
+  <data name="Folders_RemoveTitle" xml:space="preserve">
+    <value>إيقاف الرفع من هذا المجلد؟</value>
+  </data>
+  <data name="Folders_RemoveStays" xml:space="preserve">
+    <value>تبقى المرئيات على القناة، وتبقى ملفاتك.</value>
+  </data>
+  <data name="Folders_RemoveQueueLabel" xml:space="preserve">
+    <value>مرئيات ما زالت في القائمة: {0}</value>
+  </data>
+  <data name="Folders_RemoveTakeOut" xml:space="preserve">
+    <value>أخرجها من القائمة</value>
+  </data>
+  <data name="Folders_RemoveFinish" xml:space="preserve">
+    <value>دعها تكتمل</value>
+  </data>
+  <data name="Folders_RemoveConfirm" xml:space="preserve">
+    <value>أزل المجلد</value>
+  </data>
+  <data name="Import_FromAll" xml:space="preserve">
+    <value>كل المرئيات</value>
+  </data>
+  <data name="Import_FromHand" xml:space="preserve">
+    <value>أُضيفت يدويًا</value>
+  </data>
+  <data name="Import_FromLabel.Text" xml:space="preserve">
+    <value>من</value>
+  </data>
+  <data name="Import_FoldersLink.Text" xml:space="preserve">
+    <value>مجلدات القنوات</value>
+  </data>
+  <data name="Import_FromNone" xml:space="preserve">
+    <value>لا شيء من هذا المجلد في القائمة.</value>
+  </data>
+  <data name="ImportPhase_HeldFolder" xml:space="preserve">
+    <value>بالانتظار: مجلده متوقف أو يتعذّر الوصول إليه</value>
+  </data>
+  <data name="ImportError_video_deleted" xml:space="preserve">
+    <value>حُذف هذا المرئي من القناة. قرّر بشأنه في مجلدات القنوات.</value>
+  </data>
+  <data name="Import_FromHandNone" xml:space="preserve">
+    <value>لا شيء مما أُضيف يدويًا في القائمة.</value>
+  </data>
+  <data name="Dashboard_Show.Text" xml:space="preserve">
+    <value>أظهر</value>
+  </data>
+  <data name="Dashboard_ShowName" xml:space="preserve">
+    <value>أظهر: {0}</value>
+  </data>
+  <data name="Folders_NeedsYouTitle" xml:space="preserve">
+    <value>أحد مجلدات القنوات بحاجة إليك</value>
+  </data>
+  <data name="Settings_Notify.Text" xml:space="preserve">
+    <value>أعلمني حين يحتاج مجلد إليّ</value>
+  </data>
+  <data name="Settings_NotifyHint.Text" xml:space="preserve">
+    <value>حين يتوقف أحد مجلدات القنوات، أو يتعذّر رفع مرئي منه.</value>
+  </data>
+  <data name="Page_Dashboard_Subtitle" xml:space="preserve">
+    <value>حال مجلدات قنواتك، وما يحتاج إليك.</value>
+  </data>
+  <data name="Page_Settings_Subtitle" xml:space="preserve">
+    <value>التحديثات والإشعارات والترميز والتشخيص.</value>
+  </data>
+  <data name="Dashboard_FoldersLabel.Text" xml:space="preserve">
+    <value>مجلدات القنوات</value>
+  </data>
+  <data name="Dashboard_FoldersCaption" xml:space="preserve">
+    <value>تعمل تلقائيًا</value>
+  </data>
+  <data name="Dashboard_FoldersOf" xml:space="preserve">
+    <value>يعمل {0} من {1}</value>
+  </data>
+  <data name="Dashboard_FoldersNone" xml:space="preserve">
+    <value>لم يُعدّ أي مجلد بعد</value>
+  </data>
+  <data name="Dashboard_UploadedLabel.Text" xml:space="preserve">
+    <value>على القنوات</value>
+  </data>
+  <data name="Dashboard_UploadedCaption.Text" xml:space="preserve">
+    <value>مرئيات من هذه المجلدات</value>
+  </data>
+  <data name="Dashboard_FolderWaitingLabel.Text" xml:space="preserve">
+    <value>بانتظار الرفع</value>
+  </data>
+  <data name="Dashboard_FolderWaitingCaption.Text" xml:space="preserve">
+    <value>مرئيات جديدة في هذه المجلدات</value>
+  </data>
+  <data name="Dashboard_NeedsYouLabel.Text" xml:space="preserve">
+    <value>بحاجة إليك</value>
+  </data>
+  <data name="Dashboard_NeedsYouCaption.Text" xml:space="preserve">
+    <value>متعذّرة أو متوقفة أو بانتظار قرارك</value>
+  </data>
+  <data name="Dashboard_NeedsYouNone.Text" xml:space="preserve">
+    <value>لا شيء</value>
+  </data>
+  <data name="Dashboard_FoldersTitle.Text" xml:space="preserve">
+    <value>اجعل مجلدًا يغذّي قناة</value>
+  </data>
+  <data name="Dashboard_FoldersBody.Text" xml:space="preserve">
+    <value>اختر المجلد مرة واحدة. ترفع الأدوات مرئياته إلى القناة التي تختارها، ثم كل مرئي جديد يصل إليه.</value>
+  </data>
+  <data name="Dashboard_OpenFolders.Text" xml:space="preserve">
+    <value>افتح مجلدات القنوات</value>
+  </data>
+  <data name="Dashboard_ProblemsEmpty.Text" xml:space="preserve">
+    <value>لا مشكلات. إن توقف مجلد أو تعذّر رفع مرئي ظهر هنا.</value>
+  </data>
+  <data name="Dashboard_ProblemFailed" xml:space="preserve">
+    <value>تعذّر رفعها: {0}</value>
+  </data>
+  <data name="Dashboard_ProblemDecide" xml:space="preserve">
+    <value>بانتظار قرارك: {0}</value>
   </data>
 </root>

@@ -1,14 +1,7 @@
-using AlUmmahNow.Data.Database;
-using AlUmmahNow.Data.Repository;
-using AlUmmahNow.Data.Storage;
-using AlUmmahNow.Data.Video;
 using AlUmmahNow.Data.Services;
-using AlUmmahNow.Importer;
-using AlUmmahNow.Importer.Core;
 using AlUmmahNow.VisualImporterUno.Services;
 using AlUmmahNow.VisualImporterUno.Services.Logging;
 using AlUmmahNow.VisualImporterUno.ViewModels;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.UI.Xaml;
 using Serilog;
@@ -242,108 +235,15 @@ public partial class App : Application
                         // Register LoggingService for dependency injection
                         services.AddSingleton<ILoggingService, LoggingService>();
 
-                        // The scanner's database: its local file, or a SQL Server set up on purpose. Scoped to prevent threading issues
-                        services.AddDbContext<ImportDbContext>(options =>
-                            ImportDbConnection.Configure(options, configuration["ConnectionStrings:DefaultConnection"],
-                                Shell.ShellState.Current?.ScannerDataDirectory ?? configuration[ImportDbConnection.DataDirectoryKey]),
-                            ServiceLifetime.Scoped);
-
-                        // Register storage clients (gracefully handle missing configuration)
-                        services.AddSingleton<IR2Client>(sp =>
-                        {
-                            var r2Config = configuration.GetSection("R2DB");
-                            if (string.IsNullOrWhiteSpace(r2Config["S3Api"])) return new UnconfiguredR2Client();
-                            return new R2Client(
-                                r2Config["S3Api"] ?? "",
-                                r2Config["S3Key"] ?? "",
-                                r2Config["S3Secret"] ?? "");
-                        });
-
-                        // Register FileScanServiceManager as singleton
-                        var fileScanServiceUrl = configuration["FileScanService:Url"] ?? "http://localhost:5000";
-                        services.AddSingleton<FileScanServiceManager>(sp =>
-                        {
-                            var logger = sp.GetRequiredService<ILogger<FileScanServiceManager>>();
-
-                            // Try to load settings from user settings file first
-                            string? serviceExecutablePath = null;
-                            var startAutomatically = configuration.GetValue("ServiceInstallation:StartAutomatically", true);
-                            try
-                            {
-                                if (AlUmmahNow.ToolsCore.UserSettingsFile.Default.Read() is { } json)
-                                {
-                                    var settings = System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(json);
-
-                                    if (settings.TryGetProperty("FileScanService", out var fileScanService) &&
-                                        fileScanService.TryGetProperty("Url", out var url))
-                                    {
-                                        fileScanServiceUrl = url.GetString() ?? fileScanServiceUrl;
-                                    }
-
-                                    if (settings.TryGetProperty("ServiceInstallation", out var installation))
-                                    {
-                                        if (installation.TryGetProperty("StartAutomatically", out var start) &&
-                                            start.ValueKind is System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False)
-                                            startAutomatically = start.GetBoolean();
-                                        if (installation.TryGetProperty("ExecutablePath", out var execPath))
-                                            serviceExecutablePath = execPath.GetString();
-                                    }
-                                }
-                            }
-                            catch (Exception ex)
-                            {
-                                Log.Warning(ex, "Failed to load user settings, using configuration defaults");
-                            }
-
-                            // Fallback to configuration if not found in user settings
-                            if (string.IsNullOrEmpty(serviceExecutablePath))
-                            {
-                                var serviceConfig = configuration.GetSection("ServiceInstallation");
-                                serviceExecutablePath = serviceConfig["ExecutablePath"];
-                            }
-
-                            return new FileScanServiceManager(logger, fileScanServiceUrl, serviceExecutablePath)
-                            {
-                                StartAutomatically = startAutomatically,
-                                DataDirectory = () => Shell.ShellState.Current?.ScannerDataDirectory
-                            };
-                        });
-
-                        services.AddSingleton<FileScanSignalRClient>(sp =>
-                        {
-                            var manager = sp.GetRequiredService<FileScanServiceManager>();
-                            if (Shell.DemoScannerClient.Requested)
-                                return new Shell.DemoScannerClient(manager.ServiceUrl);
-                            return new FileScanSignalRClient(manager.ServiceUrl, manager,
-                                sp.GetRequiredService<ILogger<FileScanSignalRClient>>(), Shell.ImportWorkspace.ReportScannerFailure);
-                        });
-
-                        // Register repository
-                        services.AddTransient<Repository<Video>>();
-
-                        // Register file discovery service (local scanning)
-                        services.AddTransient<FileDiscoveryService>();
-
-                        // Register filter preset service
-                        services.AddSingleton<IFilterPresetService, FilterPresetService>();
-
                         // Register notification service
                         services.AddSingleton<INotificationService, NotificationService>();
-
-                        // Register video thumbnail service
-                        services.AddSingleton<VideoThumbnailService>();
 
                         // Register view models with safe initialization
                         services.AddTransient<BulkImportViewModel>();
                         services.AddTransient<SocialSourcesViewModel>();
-                        services.AddSingleton<ServiceStatusViewModel>();
+                        services.AddTransient<ChannelFoldersViewModel>();
+                        services.AddTransient<DashboardViewModel>();
                         services.AddTransient<SettingsViewModel>();
-
-                        // Register Watch Management and Approval Workflow ViewModels as singletons
-                        // (they manage SignalR connection and need to maintain state)
-                        services.AddSingleton<WatchViewModel>();
-                        services.AddSingleton<ApprovalViewModel>();
-                        services.AddSingleton<AnalyticsDashboardViewModel>();
 
                         // Register FFmpeg services
                         services.AddSingleton<IFFmpegManagerService, FFmpegManagerService>();
@@ -358,28 +258,16 @@ public partial class App : Application
             // Before anything reads or saves them
             if (Environment.GetEnvironmentVariable("TOOLS_DEMO") != "1") AlUmmahNow.ToolsCore.UserSettingsFile.Default.TakeOverOld();
 
-            // The shell (wiki TOOLS-ADMIN TA-10): preferences, language and the sign-in session first,
-            // before scanner/database services read ShellState.Current.ScannerDataDirectory.
+            // The shell (wiki TOOLS-ADMIN TA-10): preferences, language and the sign-in session first
             var demo = Shell.ShellDemo.FromEnvironment();
             var shellState = Shell.ShellState.Start(AlUmmahNow.ToolsCore.ToolsPreferences.DefaultPath, demo);
             Shell.ShellState.ApplyLanguage(shellState.Preferences.Language);
-            shellState.Scanner = (
-                async () =>
-                {
-                    if (Host?.Services?.GetService<FileScanSignalRClient>() is not { IsEnabled: true } scanner) return false;
-                    await scanner.DisableAsync();
-                    return true;
-                },
-                () => Host?.Services?.GetService<FileScanSignalRClient>()?.EnableAsync() ?? Task.CompletedTask);
-
             // Pictures of the widgets, without a window (Widgets/WidgetFrames.cs)
             if (demo != null && Environment.GetEnvironmentVariable("TOOLS_WIDGET_FRAMES") is { Length: > 0 } frames)
             {
                 Widgets.WidgetFrames.Write(frames);
                 Environment.Exit(0);
             }
-
-            InitializeServices();
 
             // Update checks (wiki AUN-APP-UPDATES §5): before the window, so every shell it builds shows the notice
 #if WINDOWS
@@ -403,6 +291,8 @@ public partial class App : Application
             if (!(Environment.GetCommandLineArgs().Contains(Widgets.StartWithWindows.Argument) && widgets.KeepsRunning)) MainWindow.Activate();
             Shell.AppInstance.Attach(MainWindow);
             _ = demo != null ? demo.DriveAsync(shellState.Session) : shellState.Session.RestoreAsync();
+            // Also with the window closed behind the tray icon: the folders are checked while the app runs
+            if (demo is null && Shell.AppInstance.OwnsQueue) _ = Shell.ImportWorkspace.Current;
             // The launch check closes the window by itself (docs/RELEASE.md): TOOLS_SMOKE_CLOSE=close|quit|terminate
             if (Environment.GetEnvironmentVariable("TOOLS_SMOKE_CLOSE") is { Length: > 0 } smokeClose) _ = Shell.QuitSmoke.RunAsync(MainWindow, smokeClose);
 #if !WINDOWS
@@ -435,92 +325,14 @@ public partial class App : Application
 #endif
     }
 
-    private async void InitializeServices()
+    internal void ShutdownServices()
     {
-        try
-        {
-            if (Environment.GetEnvironmentVariable("TOOLS_DEMO") == "1")
-            {
-#if UPDATE_TEST
-                if (Shell.UpdateTestStep.On) await GetService<FileScanSignalRClient>().EnableAsync();
-#endif
-                return;
-            }
-
-            await GetService<FileScanSignalRClient>().StartWhenConfiguredAsync();
-
-            // Ensure database is created with proper error handling
-            using var scope = Host?.Services?.CreateScope();
-            if (scope != null)
-            {
-                var dbContext = scope.ServiceProvider.GetRequiredService<ImportDbContext>();
-
-                // Test connection first
-                try
-                {
-                    await dbContext.Database.CanConnectAsync();
-                    await ImportDbSchema.EnsureUpToDateAsync(dbContext);
-                    Log.Information("Database initialized successfully");
-                }
-                catch (Exception dbEx)
-                {
-                    Log.Warning(dbEx, "Database initialization failed, but application will continue");
-                }
-            }
-
-            Log.Information("Services initialized successfully");
-        }
-        catch (Exception ex)
-        {
-            Log.Error(ex, "Failed to initialize services");
-        }
-    }
-
-    /// <returns>The folder scanner does not run any more</returns>
-    internal async Task<bool> ShutdownServicesAsync()
-    {
-        if (_isShuttingDown) return false;
+        if (_isShuttingDown) return;
         _isShuttingDown = true;
-        var ended = true;
 
         try
         {
             Log.Information("Application shutdown initiated");
-
-            // Cancel scanner recovery before stopping its process during quit or update.
-            Host?.Services?.GetService<FileScanServiceManager>()?.Close();
-
-            // Dispose SignalR client
-            try
-            {
-                var signalRClient = Host?.Services?.GetService<FileScanSignalRClient>();
-                if (signalRClient != null)
-                {
-                    Log.Information("Disconnecting SignalR client...");
-                    await signalRClient.DisposeAsync().AsTask().WaitAsync(AlUmmahNow.ToolsCore.Import.EndLimits.Connection);
-                    Log.Information("SignalR client disconnected");
-                }
-            }
-            catch (Exception signalREx)
-            {
-                Log.Warning(signalREx, "Error disposing SignalR client");
-            }
-
-            try
-            {
-                var manager = Host?.Services?.GetService<FileScanServiceManager>();
-                if (manager != null)
-                {
-                    var stopped = await manager.StopServiceAsync(AlUmmahNow.ToolsCore.Import.EndLimits.ScannerAsked, AlUmmahNow.ToolsCore.Import.EndLimits.ScannerKilled);
-                    ended &= stopped;
-                    if (stopped) manager.Dispose();
-                }
-            }
-            catch (Exception error)
-            {
-                ended = false;
-                Log.Warning(error, "Error stopping FileScan service");
-            }
 
             // The host is not disposed here: Uno's dispatcher and its logging keep using the host's logger factory until the
             // process ends, and disposing it under them aborts the process (ObjectDisposedException 'LoggerFactory', seen on Linux)
@@ -543,6 +355,5 @@ public partial class App : Application
                 System.Diagnostics.Debug.WriteLine($"Error during final cleanup: {cleanupEx.Message}");
             }
         }
-        return ended;
     }
 }

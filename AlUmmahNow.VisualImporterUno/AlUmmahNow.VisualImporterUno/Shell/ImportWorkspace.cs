@@ -3,6 +3,8 @@ using System.Reflection;
 using System.Text;
 using AlUmmahNow.ToolsCore;
 using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.ToolsCore.Import.Folders;
+using AlUmmahNow.VisualImporterUno.ViewModels;
 using AlUmmahNow.ToolsCore.Transcription;
 using LogLevel = AlUmmahNow.ToolsCore.Import.LogLevel;
 
@@ -18,14 +20,15 @@ public sealed class ImportWorkspace : IDisposable
     private static ImportWorkspace? _current;
     private static readonly object Gate = new();
     private static bool _watching;
-    private static readonly Queue<(string Kind, Exception Error)> ScannerFailures = new();
     private volatile bool _disposed;
 
     /// <param name="server">Tests: admin-api</param>
-    internal ImportWorkspace(ShellState shell, ImportQueue? queue = null, HttpMessageHandler? server = null)
+    /// <param name="folders">Tests: the file of the channel folders</param>
+    internal ImportWorkspace(ShellState shell, ImportQueue? queue = null, HttpMessageHandler? server = null, string? folders = null)
     {
         Environment = shell.Session.Environment;
         IsDemo = shell.Demo is not null;
+        EarlierFolders = Path.Combine(shell.EarlierFoldersDirectory, "filescan.db");
         var work = WorkFolders.For(Environment.BrandId);
         // The brand's, also while this workspace ends after another brand has opened
         var chosen = shell.BrandPreferences;
@@ -66,6 +69,8 @@ public sealed class ImportWorkspace : IDisposable
             : ImportQueue.DefaultPath(Environment);
         WorkFiles.Skipped = text => Serilog.Log.Warning("[Import] {Text}", text);
         Queue = queue ?? new ImportQueue(path, DemoImport.BulkRetry && IsDemo ? [new DemoRetryStep()] : steps, new ServerFailureSink(Api, Reporter, () => chosen.SendDiagnosticLogs, Release), work: IsDemo ? null : work) { LookAtFile = AlUmmahNow.ToolsCore.Import.Sources.SourceAccess.Default.LookAsync };
+        if (folders is not null || (queue is null && !IsDemo && AppInstance.OwnsQueue)) Folders = OpenFolders(folders ?? FolderPairs.DefaultPath(Environment), chosen);
+        if (folders is null && Folders is { } pairs) SayWhatNeedsSomebody(pairs);
         if (queue is not null) return;
         if (IsDemo)
         {
@@ -92,7 +97,10 @@ public sealed class ImportWorkspace : IDisposable
                 Queue.Add(videos.Select((video, index) => QueueItem.For(video, "fixture", DemoImport.ChannelId, DemoImport.Now.AddMilliseconds(index))));
                 return;
             }
-            Queue.Add(DemoImport.QueueItems(Environment));
+            var items = DemoImport.QueueItems(Environment).ToList();
+            DemoFolders.Mark(items);
+            Queue.Add(items);
+            if (DemoFolders.Scene == "paused") Queue.HoldPair(DemoFolders.QueuePairs[0].Id, PairHold.New);
             if (DemoImport.State is "upload-conflict" or "log-attempts")
                 DemoImport.SettleUploadConflict(Queue.Items.Single());
             else
@@ -140,6 +148,63 @@ public sealed class ImportWorkspace : IDisposable
     /// <summary>Sends a matched Takeout file to its record's upload.</summary>
     public AlUmmahNow.ToolsCore.Social.TakeoutUploader Takeout { get; }
     public ImportQueue Queue { get; }
+
+    /// <summary>The folders whose videos go to a channel by themselves; null in the demo, and when their file could not be opened.</summary>
+    public FolderPairs? Folders { get; }
+
+    public bool FoldersNotOpened { get; private set; }
+
+    /// <summary>The app starts with the computer and goes on behind its tray icon, and so do the folders' checks (Windows, with desktop widgets on).</summary>
+    public static bool StaysOpen => OperatingSystem.IsWindows() && Widgets.WidgetService.Current is { KeepsRunning: true } && Widgets.StartWithWindows.On;
+
+    /// <summary>The database of the app's earlier folder watching. Only ever read.</summary>
+    public string EarlierFolders { get; }
+
+    private FolderPairs? OpenFolders(string path, BrandPreferences chosen)
+    {
+        try
+        {
+            return new FolderPairs(path, Queue, Api)
+            {
+                Settings = () => (!chosen.EncodeHere, Transcribes() ? chosen.SpeechModel ?? CoreTranscriber.DefaultModel : null),
+                Failed = error => Reporter.Report("caught", error, "A channel folder's check stopped: " + ImportQueue.Describe(error), "/folders", files: Folders?.Pairs().Select(p => p.Pair.Folder)),
+            };
+        }
+        catch (Exception ex)
+        {
+            // The rest of the app works without them, and the page says so
+            Serilog.Log.Error(ex, "[Folders] The file of the channel folders could not be opened");
+            Reporter.Report("caught", ex, "The channel folders could not be opened: " + ImportQueue.Describe(ex), "/folders", files: [path]);
+            FoldersNotOpened = true;
+            return null;
+        }
+    }
+
+    private readonly FolderAlerts _alerts = new();
+    private Follower<IReadOnlyList<FolderPairView>>? _alerting;
+
+    /// <summary>Says when a folder needs a person, unless its page is what is on screen.</summary>
+    private void SayWhatNeedsSomebody(FolderPairs folders)
+    {
+        _alerting = new(folders.Pairs, pairs =>
+        {
+            var news = _alerts.News(pairs);
+            if (_disposed || news.Count == 0 || Views.ChannelFoldersPage.IsOpen) return;
+            var notifications = App.GetService<Services.INotificationService>();
+            foreach (var message in news) _ = notifications.ShowWarningAsync(Loc.Get("Folders_NeedsYouTitle"), message);
+        }, show => show());
+        folders.Changed += _ => _alerting.Changed();
+    }
+
+    private bool Transcribes()
+    {
+        try { return Transcriber.Available; }
+        catch (Exception ex)
+        {
+            Serilog.Log.Warning(ex, "[Folders] The transcriber could not be asked");
+            return false;
+        }
+    }
     public ErrorReporter Reporter { get; }
 
     /// <summary>ffprobe and ffmpeg for encoding on this computer (TA-12)</summary>
@@ -211,6 +276,8 @@ public sealed class ImportWorkspace : IDisposable
                     shell.Changed += (_, _) =>
                     {
                         DropIfStale();
+                        // The folders are checked and the queue goes on whatever page is open
+                        if (shell.Demo is null && AppInstance.OwnsQueue) _ = Current;
                         IfStarted?.Follow();
                     };
                     _watching = true;
@@ -218,8 +285,6 @@ public sealed class ImportWorkspace : IDisposable
                 if (_current is not null && ReferenceEquals(_current.Session, shell.Session)) return _current;
                 _current?.Dispose();
                 _current = new ImportWorkspace(shell);
-                while (ScannerFailures.TryDequeue(out var failure))
-                    _current.SendScannerFailure(failure.Kind, failure.Error);
                 return _current;
             }
         }
@@ -241,38 +306,11 @@ public sealed class ImportWorkspace : IDisposable
         get { lock (Gate) return _current; }
     }
 
-    internal static void ReportScannerFailure(string kind, Exception error)
-    {
-        lock (Gate)
-        {
-            if (_current is { } workspace)
-            {
-                workspace.SendScannerFailure(kind, error);
-                return;
-            }
-
-            if (ScannerFailures.Count == 8) ScannerFailures.Dequeue();
-            ScannerFailures.Enqueue((kind, error));
-        }
-    }
-
-    private void SendScannerFailure(string kind, Exception error)
-    {
-        if (IsDemo) return;
-
-        var message = kind == "scanner_connection_dropped"
-            ? "Folder scanner connection dropped"
-            : "Folder scanner recovery failed";
-        Reporter.Report("caught", error, message, "/scanner", new Dictionary<string, object?>
-        {
-            ["kind"] = kind,
-            ["reason"] = error.Message,
-        });
-    }
-
     public void Dispose()
     {
         _disposed = true;
+        // Before the queue: a check adds to it
+        Folders?.Dispose();
         Queue.Dispose();
         _ = Reporter.FlushAsync().ContinueWith(_ => Reporter.Dispose(), TaskScheduler.Default);
     }
@@ -305,11 +343,15 @@ public sealed class ImportWorkspace : IDisposable
                 case QueueSession.Run:
                     lock (Gate)
                     {
-                        if (!_disposed && Session.Account?.UserId is { } account) Queue.StartFor(account);
+                        if (!_disposed && Session.Account?.UserId is { } account)
+                        {
+                            Queue.StartFor(account);
+                            Folders?.Start();
+                        }
                     }
                     break;
                 case QueueSession.Stop when !_disposed:
-                    await Queue.StopAsync().ConfigureAwait(false);
+                    await StopWorkAsync().ConfigureAwait(false);
                     break;
             }
         }
@@ -325,7 +367,13 @@ public sealed class ImportWorkspace : IDisposable
     /// <summary>Before signing out or leaving the environment: running steps stop and the queue is saved, while its account still may.</summary>
     public static async Task HoldAsync()
     {
-        if (IfStarted is { IsDemo: false } workspace) await workspace.Queue.StopAsync().ConfigureAwait(false);
+        if (IfStarted is { IsDemo: false } workspace) await workspace.StopWorkAsync().ConfigureAwait(false);
+    }
+
+    private async Task StopWorkAsync()
+    {
+        if (Folders is { } folders) await folders.StopAsync().ConfigureAwait(false);
+        await Queue.StopAsync().ConfigureAwait(false);
     }
 
     /// <summary>
@@ -342,7 +390,8 @@ public sealed class ImportWorkspace : IDisposable
             if (workspace is not null) workspace._disposed = true;
         }
         if (workspace is null) return true;
-        var ended = await workspace.Queue.StopAsync(EndLimits.Queue).ConfigureAwait(false);
+        var ended = workspace.Folders is not { } folders || await folders.StopAsync(EndLimits.Folders).ConfigureAwait(false);
+        ended &= await workspace.Queue.StopAsync(EndLimits.Queue).ConfigureAwait(false);
         try { await workspace.Reporter.FlushAsync().WaitAsync(EndLimits.Reports).ConfigureAwait(false); }
         catch (Exception ex) when (ex is TimeoutException or OperationCanceledException) { }
         workspace.Reporter.Dispose();

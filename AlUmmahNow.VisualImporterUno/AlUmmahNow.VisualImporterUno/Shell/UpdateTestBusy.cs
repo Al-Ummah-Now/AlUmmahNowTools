@@ -5,8 +5,7 @@ using AlUmmahNow.ToolsCore.Import;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// The update test's work (<c>TOOLS_UPDATE_TEST_BUSY=1</c>): a step that runs a child process and takes four seconds to stop, and
-/// the test's own scanner (<c>TOOLS_UPDATE_TEST_SCANNER</c>), which ends only when it is killed. Compiled only with -p:UpdateTest=true.
+/// The update test's work (<c>TOOLS_UPDATE_TEST_BUSY=1</c>): a step that runs a child process and takes four seconds to stop. Compiled only with -p:UpdateTest=true.
 /// </summary>
 internal sealed class UpdateTestStep : IImportStep
 {
@@ -24,13 +23,12 @@ internal sealed class UpdateTestStep : IImportStep
     public static QueueItem Item() =>
         QueueItem.For(new ScannedVideo("/update-test/a.mp4", 10, 0, "video/mp4", Array.Empty<CaptionFile>(), null, null, null, new ImportMetadata { FallbackTitle = "a" }, Array.Empty<ScanNote>()), "b", "c", DateTimeOffset.UtcNow);
 
-    /// <summary>The step runs, and the scanner answers.</summary>
+    /// <summary>The step runs.</summary>
     public static async Task WaitAsync()
     {
         _ = ImportWorkspace.Current;
-        var scanner = App.GetService<Services.FileScanServiceManager>();
-        for (var i = 0; i < 600 && !(Running && scanner.IsServiceManaged); i++) await Task.Delay(100);
-        UpdateTestHandler.Log($"busy step={Running} scanner={scanner.IsServiceManaged}");
+        for (var i = 0; i < 600 && !Running; i++) await Task.Delay(100);
+        UpdateTestHandler.Log($"busy step={Running}");
     }
 
     public async Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct)

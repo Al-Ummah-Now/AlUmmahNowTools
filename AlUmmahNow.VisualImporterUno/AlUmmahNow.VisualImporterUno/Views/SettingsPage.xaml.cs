@@ -6,12 +6,10 @@ using AlUmmahNow.ToolsCore.Widgets;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using System;
-using Windows.Storage.Pickers;
-using WinRT.Interop;
 
 namespace AlUmmahNow.VisualImporterUno.Views
 {
-    /// <summary>How Tools reaches the folder scanner, whether it starts it, and notifications.</summary>
+    /// <summary>Updates, notifications, encoding, diagnostics and the widgets' pace. Each is applied at once.</summary>
     public sealed partial class SettingsPage : Page
     {
         public SettingsViewModel ViewModel { get; }
@@ -26,15 +24,6 @@ namespace AlUmmahNow.VisualImporterUno.Views
             Loaded += (_, _) => OpenDemo();
             Unloaded += (_, _) => DisconnectUpdates();
             ShowDiagnostics();
-            DemoDialogs.OnLoaded(this, "reset", ResetAsync);
-        }
-
-        /// <summary>The hint of the empty box reads in the interface's language, on its side; a path reads left to right.</summary>
-        private void PathBox_TextChanged(object sender, RoutedEventArgs e)
-        {
-            var direction = Loc.IsArabic && string.IsNullOrEmpty(PathBox.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-            if (PathBox.FlowDirection != direction) PathBox.FlowDirection = direction;
-            BoxAlignment.Set(PathBox, TextAlignment.Start);
         }
 
         private void ShowDiagnostics()
@@ -46,14 +35,13 @@ namespace AlUmmahNow.VisualImporterUno.Views
         }
 
         /// <summary>
-        /// Review frames (<c>TOOLS_DEMO_SETTINGS=encoding|encoding-on|widgets|widgets-open|path</c>): the Encoding card at the top, its switch as saved or on
-        /// (the demo saves nothing), or the card of the desktop widgets, its list closed or open; <c>path</c>: the scanner's location typed.
+        /// Review frames (<c>TOOLS_DEMO_SETTINGS=encoding|encoding-on|widgets|widgets-open</c>): the Encoding card at the top, its switch as saved or on
+        /// (the demo saves nothing), or the card of the desktop widgets, its list closed or open.
         /// </summary>
         private void OpenDemo()
         {
             if (ShellState.Current.Demo is null) return;
             var open = Environment.GetEnvironmentVariable("TOOLS_DEMO_SETTINGS");
-            if (open == "path") PathBox.Text = "/Applications/Folder Scanner/scanner";
             if (open is not ("encoding" or "encoding-on" or "widgets" or "widgets-open")) return;
             if (open == "encoding-on") HardwareEncoding.IsOn = true;
             PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);
@@ -257,50 +245,6 @@ namespace AlUmmahNow.VisualImporterUno.Views
             if (_updates is { } updates) await UpdateBar.ShowNotesAsync(updates.SettingsView, XamlRoot);
         }
 
-        private async void TestConnectionButton_Click(object sender, RoutedEventArgs e) => await ViewModel.TestConnectionAsync();
-
-        private async void SaveSettingsButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                ShowStatus(await ViewModel.SaveSettingsAsync() ? Loc.Get("Settings_Saved") : Loc.Get("Settings_SaveFailed"));
-            }
-            catch (Exception ex)
-            {
-                ShowStatus(Loc.GetWithDetail("Settings_SaveFailed", ex.Message));
-            }
-        }
-
-        private async void ResetDefaultsButton_Click(object sender, RoutedEventArgs e) => await ResetAsync();
-
-        internal async System.Threading.Tasks.Task ResetAsync()
-        {
-            if (!await ConfirmDialog.AskAsync(new ConfirmRequest(Loc.Get("Settings_ResetTitle"), [Loc.Get("Settings_ResetBody"), Loc.Get("Settings_ResetBody2")], Loc.Get("Settings_ResetConfirm")), XamlRoot)) return;
-            ViewModel.ResetToDefaults();
-            ShowStatus(Loc.Get("Settings_ResetDone"));
-        }
-
-        private async void BrowseServiceButton_Click(object sender, RoutedEventArgs e)
-        {
-            try
-            {
-                var picker = new FileOpenPicker { ViewMode = PickerViewMode.List, SuggestedStartLocation = PickerLocationId.ComputerFolder };
-                picker.FileTypeFilter.Add(OperatingSystem.IsWindows() ? ".exe" : "*");
-                if (App.Current.MainWindow is not { } window) return;
-                InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(window));
-                var file = await picker.PickSingleFileAsync();
-                if (file != null) ViewModel.ServiceExecutablePath = file.Path;
-            }
-            catch (Exception ex)
-            {
-                ShowStatus(Loc.GetWithDetail("Settings_BrowseFailed", ex.Message));
-            }
-        }
-
-        private void ShowStatus(string text)
-        {
-            SaveStatus.Text = text;
-            SaveStatus.Visibility = Visibility.Visible;
-        }
+        private void FoldersLink_Click(object sender, RoutedEventArgs e) => (App.Current.MainWindow as MainWindow)?.NavigateToChannelFoldersView();
     }
 }

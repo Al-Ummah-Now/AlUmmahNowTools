@@ -1,0 +1,142 @@
+using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.ToolsCore.Import.Folders;
+using AlUmmahNow.VisualImporterUno.ViewModels;
+
+namespace AlUmmahNow.VisualImporterUno.Shell;
+
+/// <summary>
+/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|recheck|result|decide|failed|away|stopped|paused|many|before</c>):
+/// no folder is read and nothing is uploaded.
+/// </summary>
+internal static class DemoFolders
+{
+    private const long Mb = 1024 * 1024;
+
+    public static string Scene => Environment.GetEnvironmentVariable("TOOLS_DEMO_FOLDERS") ?? "";
+
+    private static DateTimeOffset Now => DemoImport.Now;
+
+    public const string NewFolder = "/Volumes/Media/Circles/Seerah evenings 2026";
+    public const string FolderInside = "/Volumes/Media/Lessons/Fiqh of Fasting";
+
+    /// <summary>How many of the first pair's files are in the queue, for the dialog that removes it.</summary>
+    public const int InQueue = 12;
+
+    private static FolderPair Pair(string id, int channel, string folder, FolderResult? result = null, int minutesAgo = 9) => new()
+    {
+        Id = id,
+        ChannelId = DemoImport.Channels[channel].Id,
+        Channel = DemoImport.Channels[channel],
+        Folder = folder,
+        Choices = new(Transcribe: true, Translate: true),
+        CreatedAt = Now.AddDays(-20),
+        FirstCheckDone = true,
+        LastCheckAt = Now.AddMinutes(-minutesAgo),
+        Result = result,
+    };
+
+    private static FolderPairView View(FolderPair pair, int uploaded = 0, int waiting = 0, int failed = 0, int decide = 0, int leftOut = 0, bool uploading = false,
+        FolderProblem problem = FolderProblem.None, FolderWork work = FolderWork.None, bool full = false, long done = 0, long total = 0, bool started = true) =>
+        new(pair, problem, work, full, done, total, work == FolderWork.None && (problem == FolderProblem.None || FolderPairs.Heals(problem)) ? Now.AddMinutes(6) : null, uploaded + waiting + failed + decide + leftOut,
+            uploaded, waiting, failed, decide, leftOut, uploading, started);
+
+    private static FolderPair Lessons(FolderResult? result = null) => Pair("pair_lessons", 0, "/Volumes/Media/Lessons", result);
+    private static FolderPair Circles(FolderResult? result = null) => Pair("pair_circles", 1, "/Volumes/Media/Circles/Ready to publish", result, 4);
+    private static FolderPair Recitations(FolderResult? result = null) => Pair("pair_recitations", 2, "/Volumes/Archive/Recitations", result, 51);
+
+    private static FolderCount Count(int files, long mb) => new(files, mb * Mb);
+
+    private static readonly FolderResult FirstResult = new(Now.AddMinutes(-34), true, Count(148, 214_300), Count(1_026, 1_502_000), Count(3, 910), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None);
+    private static readonly FolderResult FullResult = new(Now.AddMinutes(-12), false, Count(2, 3_120), Count(1_171, 1_713_000), Count(3, 910), Count(2, 2_460), Count(1, 1_310), Count(4, 0), Count(2, 0));
+
+    private static FolderFile File(string path, int mb, FolderFileState state, FolderFound found = FolderFound.None, string? reason = null, bool side = false, bool info = false) =>
+        new() { Path = path, Size = mb * Mb, State = state, Found = found, Reason = reason, SideFound = side, InfoFound = info };
+
+    private static readonly FolderFile[] Decide =
+    [
+        File("Fiqh of Zakat/Zakat on gold and silver.mp4", 1_240, FolderFileState.Deleted, FolderFound.Deleted),
+        File("Fiqh of Zakat/Who may receive zakat.mp4", 1_220, FolderFileState.Deleted, FolderFound.Deleted),
+        File("Fiqh of Fasting/Intention and its time.mp4", 1_310, FolderFileState.Changed, FolderFound.Changed),
+        File("Questions/Combining prayers while travelling.mp4", 640, FolderFileState.TakenOut),
+    ];
+
+    private static readonly FolderFile[] Listed =
+    [
+        File("Fiqh of Prayer/Prostration of forgetfulness.mp4", 1_580, FolderFileState.Queued, FolderFound.New),
+        File("Fiqh of Prayer/Praying while sitting.mp4", 1_540, FolderFileState.Queued, FolderFound.New),
+        File("Questions/Friday questions, week 3.mp4", 0, FolderFileState.Unusable, FolderFound.Unusable, "empty"),
+        File("Questions/Friday questions, week 4.mp4.crdownload", 310, FolderFileState.Unusable, FolderFound.Unusable, "unfinished"),
+        File("Recordings/Opening words.mp4", 600, FolderFileState.Unusable, FolderFound.Unusable, "no_video"),
+        File("Fiqh of Fasting/What breaks the fast.mp4", 1_180, FolderFileState.OnChannel, FolderFound.There, side: true),
+        File("Fiqh of Fasting/Making up missed days.mp4", 990, FolderFileState.OnChannel, FolderFound.There, info: true),
+        .. Enumerable.Range(1, 24).Select(n => File($"Fiqh of Purification/Lesson {n:00}.mp4", 900 + 13 * n, FolderFileState.OnChannel, FolderFound.There)),
+    ];
+
+    private static FailedVideo Failed(string name, string code, bool retry = true) =>
+        new("failed_" + name, name, Loc.KeepLastWords(BulkImportViewModel.RowErrorReason(new StepState { Kind = ImportStepKind.Upload, Status = StepStatus.Failed, LastErrorCode = code })), retry);
+
+    private static readonly FailedVideo[] FailedVideos =
+    [
+        Failed("The night prayer in congregation.mp4", "server_unreachable"),
+        Failed("Etiquette of the mosque.mp4", "not_video"),
+        Failed("Lessons from Surah Al-Hujurat.mp4", "file_denied"),
+        Failed("Visiting the sick.mp4", "server_unreachable"),
+        Failed("Rights of the neighbour.mp4", "server_unreachable"),
+    ];
+
+    public static IReadOnlyList<FolderSnapshot> Snapshots(ISet<string> open)
+    {
+        FolderPairView[] views = Scene switch
+        {
+            "empty" => [],
+            "first" =>
+            [
+                View(Lessons() with { FirstCheckDone = false, LastCheckAt = null }, work: FolderWork.Comparing, full: true, done: 1_240, total: 3_812),
+                View(Circles() with { FirstCheckDone = false, LastCheckAt = null }, work: FolderWork.Queued, full: true),
+            ],
+            "recheck" => [View(Lessons(FirstResult), uploaded: 1_171, waiting: 3, work: FolderWork.Listing, full: true, done: 860), View(Circles(), uploaded: 212)],
+            "result" => [View(Lessons(FirstResult), uploaded: 1_026, waiting: 148, uploading: true), View(Circles(), uploaded: 212)],
+            "decide" => [View(Lessons(FullResult), uploaded: 1_171, waiting: 2, decide: 4, leftOut: 1, uploading: true), View(Circles(), uploaded: 212)],
+            "failed" => [View(Circles(), uploaded: 207, failed: 5), View(Lessons(), uploaded: 1_174)],
+            "away" => [View(Recitations(), uploaded: 640, waiting: 8, problem: FolderProblem.DriveGone), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ShareAway), View(Circles(), uploaded: 212, problem: FolderProblem.FolderEmpty)],
+            "stopped" => [View(Circles(), uploaded: 212, waiting: 6, problem: FolderProblem.ChannelGone), View(Recitations(), uploaded: 640, waiting: 8, problem: FolderProblem.NoPermission), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ServerOld)],
+            "paused" => [View(Lessons() with { Paused = true }, uploaded: 1_171, waiting: 3), View(Circles(), uploaded: 212)],
+            "many" => Enumerable.Range(0, 9).Select(n => n switch
+            {
+                1 => View(Pair("pair_1", 1, "/Volumes/Community Media Archive/Weekly circles and evening gatherings/Edited and ready to publish/With captions in Arabic and English/2026"), uploaded: 86, waiting: 4, uploading: true),
+                4 => View(Pair("pair_4", 1, @"\\media-store\recordings\Friday sermons"), uploaded: 311, problem: FolderProblem.ShareAway),
+                6 => View(Pair("pair_6", 0, "/Volumes/Media/Questions and answers") with { Paused = true }, uploaded: 77),
+                _ => View(Pair("pair_" + n, n % 3, $"/Volumes/Media/Series {n + 1}"), uploaded: 40 + 31 * n),
+            }).ToArray(),
+            "before" => [View(Circles(), uploaded: 212)],
+            _ => [View(Lessons(), uploaded: 1_174), View(Circles(), uploaded: 212, waiting: 7, uploading: true), View(Recitations(), uploaded: 640, problem: FolderProblem.DriveGone)],
+        };
+        return views.Select(view => new FolderSnapshot(view,
+            view.ToDecide > 0 ? Decide : [],
+            view.LeftOut > 0 && open.Contains(view.Pair.Id) ? [File("Questions/Rehearsal.mp4", 210, FolderFileState.LeftOut)] : [],
+            open.Contains(view.Pair.Id) ? Listed : null,
+            view.Failed > 0 ? FailedVideos : [],
+            view.Waiting + view.Failed > 0)).ToList();
+    }
+
+    /// <summary>For the filter of the queue; none unless a scene is asked for.</summary>
+    public static IReadOnlyList<FolderPair> QueuePairs => Scene is "" or "empty" ? [] : [Lessons(), Circles(), Recitations()];
+
+    /// <summary>Every second file of the demo's queue is the first folder's, and the ones that wait are held with it when it is paused.</summary>
+    public static void Mark(IReadOnlyList<QueueItem> items)
+    {
+        if (QueuePairs.Count == 0) return;
+        for (var i = 0; i < items.Count; i += 2) items[i].PairId = QueuePairs[0].Id;
+    }
+
+    public static IReadOnlyList<WatchedBefore> Before => Scene != "before" ? [] :
+        [new("/Volumes/Media/Friday sermons", "Friday Khutbah", true), new("/Volumes/Archive/Youth circle", "حلقة الشباب", false)];
+
+    /// <summary>The folder of the first pair has the one that is chosen in it.</summary>
+    public static (FolderPair Pair, FolderOverlap How)? Overlapping(string folder, string? except)
+    {
+        foreach (var pair in new[] { Lessons(), Circles(), Recitations() })
+            if (pair.Id != except && FolderPaths.Compare(folder, pair.Folder) is var how and not FolderOverlap.None) return (pair, how);
+        return null;
+    }
+}

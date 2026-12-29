@@ -1,0 +1,104 @@
+using System.Collections.ObjectModel;
+using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.ToolsCore.Import.Folders;
+using AlUmmahNow.VisualImporterUno.Shell;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Microsoft.UI.Dispatching;
+
+namespace AlUmmahNow.VisualImporterUno.ViewModels;
+
+/// <summary>Something on the dashboard that needs a person: a channel folder, or the files added by hand (no folder).</summary>
+public sealed record DashboardProblem(string? PairId, string Title, string Folder, string Text, bool GoesOn)
+{
+    public bool HasFolder => Folder.Length > 0;
+    public bool Stops => !GoesOn;
+    public string ShowName => Loc.Format("Dashboard_ShowName", Title);
+}
+
+/// <summary>The dashboard's figures and problems: the channel folders', and what failed of the files added by hand.</summary>
+public sealed partial class DashboardViewModel : ObservableObject
+{
+    private readonly ImportWorkspace _workspace;
+    private readonly Follower<Figures> _follower;
+    private bool _attached;
+
+    internal sealed record Figures(IReadOnlyList<FolderPairView> Pairs, int FailedByHand);
+
+    public DashboardViewModel() : this(ImportWorkspace.Current, App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread())
+    {
+    }
+
+    internal DashboardViewModel(ImportWorkspace workspace, DispatcherQueue? dispatcher)
+    {
+        _workspace = workspace;
+        _follower = new(Read, figures => { if (_attached || dispatcher is null) Show(figures); }, dispatcher is null ? null : show => dispatcher.TryEnqueue(() => show()));
+        Show(Read());
+    }
+
+    public ObservableCollection<DashboardProblem> Problems { get; } = new();
+
+    [ObservableProperty] private string _working = "";
+    [ObservableProperty] private string _workingCaption = "";
+    [ObservableProperty] private string _uploaded = "";
+    [ObservableProperty] private string _waiting = "";
+    [ObservableProperty] private string _needsYou = "";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasNoProblems))]
+    private bool _hasProblems;
+
+    public bool HasNoProblems => !HasProblems;
+
+    public void Attach()
+    {
+        if (_attached) return;
+        _attached = true;
+        if (_workspace.Folders is { } folders) folders.Changed += OnChanged;
+        _workspace.Queue.Changed += OnChanged;
+        _follower.Changed();
+    }
+
+    public void Detach()
+    {
+        if (!_attached) return;
+        _attached = false;
+        if (_workspace.Folders is { } folders) folders.Changed -= OnChanged;
+        _workspace.Queue.Changed -= OnChanged;
+    }
+
+    private void OnChanged(string? id) => _follower.Changed();
+
+    private Figures Read() => _workspace.IsDemo
+        ? new(DemoFolders.Snapshots(new HashSet<string>()).Select(s => s.View).ToList(), 0)
+        : new(_workspace.Folders?.Pairs() ?? [], _workspace.Queue.Items.Count(i => i.PairId is null && i.Phase == ItemPhase.Failed));
+
+    internal void Show(Figures figures)
+    {
+        var pairs = figures.Pairs;
+        var working = pairs.Count(p => !p.Pair.Paused && p.Problem == FolderProblem.None);
+        // Without a folder there is nothing to count: «٠» is a small dot and reads as a placeholder
+        Working = pairs.Count == 0 ? "–" : Loc.Number(working);
+        WorkingCaption = pairs.Count == 0 ? Loc.Get("Dashboard_FoldersNone")
+            : working == pairs.Count ? Loc.Get("Dashboard_FoldersCaption") : Loc.Format("Dashboard_FoldersOf", working, pairs.Count);
+        Uploaded = pairs.Count == 0 ? "–" : Loc.Number(pairs.Sum(p => (long)p.Uploaded));
+        Waiting = pairs.Count == 0 ? "–" : Loc.Number(pairs.Sum(p => (long)p.Waiting));
+
+        var problems = pairs.Where(p => !p.Pair.Paused && p.Problem != FolderProblem.None || p.Failed > 0 || p.ToDecide > 0).Select(ProblemOf).ToList();
+        if (figures.FailedByHand > 0) problems.Add(new(null, Loc.Get("Import_FromHand"), "", Loc.Format("Dashboard_ProblemFailed", figures.FailedByHand), GoesOn: false));
+        NeedsYou = Loc.Number(pairs.Sum(p => (long)p.Failed + p.ToDecide + (!p.Pair.Paused && FolderAlerts.Stopped(p) ? 1 : 0)) + figures.FailedByHand);
+        HasProblems = problems.Count > 0;
+        if (problems.SequenceEqual(Problems)) return;
+        Problems.Clear();
+        foreach (var problem in problems) Problems.Add(problem);
+    }
+
+    private static DashboardProblem ProblemOf(FolderPairView view)
+    {
+        var lines = new List<string>();
+        if (!view.Pair.Paused && view.Problem != FolderProblem.None) lines.Add(Loc.KeepLastWords(Loc.Get("Folders_Problem_" + view.Problem)));
+        if (view.Failed > 0) lines.Add(Loc.Format("Dashboard_ProblemFailed", view.Failed));
+        if (view.ToDecide > 0) lines.Add(Loc.Format("Dashboard_ProblemDecide", view.ToDecide));
+        return new(view.Pair.Id, view.Pair.Channel?.LocalizedName ?? "", view.Pair.Folder, string.Join("\n", lines),
+            GoesOn: view.Failed == 0 && view.ToDecide == 0 && !FolderAlerts.Stopped(view));
+    }
+}

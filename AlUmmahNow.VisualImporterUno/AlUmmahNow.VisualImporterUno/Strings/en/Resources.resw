@@ -255,26 +255,11 @@
   <data name="Nav_Import.Content" xml:space="preserve">
     <value>Import</value>
   </data>
-  <data name="Nav_WatchManagement.Content" xml:space="preserve">
-    <value>Watched folders</value>
-  </data>
-  <data name="Nav_ApprovalWorkflow.Content" xml:space="preserve">
-    <value>Approvals</value>
-  </data>
-  <data name="Nav_Analytics.Content" xml:space="preserve">
-    <value>Analytics</value>
-  </data>
-  <data name="Nav_ServiceStatus.Content" xml:space="preserve">
-    <value>Folder scanner</value>
-  </data>
   <data name="Nav_Settings.Content" xml:space="preserve">
     <value>Settings</value>
   </data>
   <data name="Nav_FFmpegSettings.Content" xml:space="preserve">
     <value>Video tools</value>
-  </data>
-  <data name="Status_Ready.Text" xml:space="preserve">
-    <value>Ready</value>
   </data>
   <data name="Shell_Selected" xml:space="preserve">
     <value>Selected</value>
@@ -282,62 +267,20 @@
   <data name="Page_Dashboard_Title" xml:space="preserve">
     <value>Dashboard</value>
   </data>
-  <data name="Page_Dashboard_Subtitle" xml:space="preserve">
-    <value>The folder scanner, bulk imports and anything that needs you.</value>
-  </data>
   <data name="Page_Import_Title" xml:space="preserve">
     <value>Import</value>
   </data>
   <data name="Page_Import_Subtitle" xml:space="preserve">
     <value>Upload a folder of videos to a channel, with their captions, chapters and thumbnails.</value>
   </data>
-  <data name="Page_WatchManagement_Title" xml:space="preserve">
-    <value>Watched folders</value>
-  </data>
-  <data name="Page_WatchManagement_Subtitle" xml:space="preserve">
-    <value>Folders Tools keeps an eye on and imports from as new videos arrive.</value>
-  </data>
-  <data name="Page_ApprovalWorkflow_Title" xml:space="preserve">
-    <value>Approvals</value>
-  </data>
-  <data name="Page_ApprovalWorkflow_Subtitle" xml:space="preserve">
-    <value>Videos found in watched folders, waiting for a yes before they upload.</value>
-  </data>
-  <data name="Page_Analytics_Title" xml:space="preserve">
-    <value>Analytics</value>
-  </data>
-  <data name="Page_Analytics_Subtitle" xml:space="preserve">
-    <value>How imports and approvals have gone over time.</value>
-  </data>
-  <data name="Page_ServiceStatus_Title" xml:space="preserve">
-    <value>Folder scanner</value>
-  </data>
-  <data name="Page_ServiceStatus_Subtitle" xml:space="preserve">
-    <value>The helper that searches folders for videos in the background.</value>
-  </data>
   <data name="Page_Settings_Title" xml:space="preserve">
     <value>Settings</value>
-  </data>
-  <data name="Page_Settings_Subtitle" xml:space="preserve">
-    <value>How Tools imports, names and checks your videos.</value>
   </data>
   <data name="Page_FFmpegSettings_Title" xml:space="preserve">
     <value>Video tools</value>
   </data>
   <data name="Page_FFmpegSettings_Subtitle" xml:space="preserve">
     <value>The video programs Tools uses to read and prepare files.</value>
-  </data>
-  <data name="Dashboard_ProblemsLabel.Text" xml:space="preserve">
-    <value>Problems</value>
-  </data>
-  <data name="Dashboard_ProblemsHint.Text" xml:space="preserve">
-    <value>Each one can be tried again below</value>
-  </data>
-  <data name="Dashboard_ScannerHeading.Text" xml:space="preserve">
-    <value>Folder scanner</value>
-  </data>
-  <data name="Dashboard_ScannerDetails.Content" xml:space="preserve">
-    <value>Scanner details</value>
   </data>
   <data name="Dashboard_ImportHeading.Text" xml:space="preserve">
     <value>Bulk import</value>
@@ -351,134 +294,8 @@
   <data name="Dashboard_StartImport.Text" xml:space="preserve">
     <value>Start new import</value>
   </data>
-  <data name="Dashboard_WatchedFolders.Content" xml:space="preserve">
-    <value>Watched folders</value>
-  </data>
-  <data name="Dashboard_RunningTitle.Text" xml:space="preserve">
-    <value>Scans running</value>
-  </data>
   <data name="Dashboard_ProblemsTitle.Text" xml:space="preserve">
     <value>Problems</value>
-  </data>
-  <data name="Dashboard_TryAgain.Text" xml:space="preserve">
-    <value>Try again</value>
-  </data>
-  <data name="Dashboard_SeeAll.Content" xml:space="preserve">
-    <value>See all</value>
-  </data>
-  <data name="Dashboard_NoProblems.Text" xml:space="preserve">
-    <value>No problems. If a scan or an import goes wrong, it shows here with a way to try again.</value>
-  </data>
-  <data name="Scanner_CheckAgain.Text" xml:space="preserve">
-    <value>Check again</value>
-  </data>
-  <data name="Scanner_ConnectionLabel.Text" xml:space="preserve">
-    <value>Connection</value>
-  </data>
-  <data name="Scanner_UptimeLabel.Text" xml:space="preserve">
-    <value>Running for</value>
-  </data>
-  <data name="Scanner_MemoryLabel.Text" xml:space="preserve">
-    <value>Memory</value>
-  </data>
-  <data name="Scanner_ThreadsLabel.Text" xml:space="preserve">
-    <value>Threads</value>
-  </data>
-  <data name="Scanner_ProcessLabel.Text" xml:space="preserve">
-    <value>Process number</value>
-  </data>
-  <data name="Scanner_RunningTitle.Text" xml:space="preserve">
-    <value>Scans running</value>
-  </data>
-  <data name="Scanner_NoScans.Text" xml:space="preserve">
-    <value>No scans are running. Start an import or add a watched folder to scan.</value>
-  </data>
-  <data name="Scanner_ActivityTitle.Text" xml:space="preserve">
-    <value>Activity</value>
-  </data>
-  <data name="Scanner_ClearActivity.Text" xml:space="preserve">
-    <value>Clear</value>
-  </data>
-  <data name="Scanner_NoActivity.Text" xml:space="preserve">
-    <value>Nothing yet. Turning the scanner on, scans and problems are listed here.</value>
-  </data>
-  <data name="Scanner_OnTitle" xml:space="preserve">
-    <value>The folder scanner is on</value>
-  </data>
-  <data name="Scanner_OnDetail" xml:space="preserve">
-    <value>Watched folders are searched for new videos as they arrive.</value>
-  </data>
-  <data name="Scanner_OnExternalDetail" xml:space="preserve">
-    <value>It was already running when Tools opened, so Tools uses it as is.</value>
-  </data>
-  <data name="Scanner_OffTitle" xml:space="preserve">
-    <value>The folder scanner is off</value>
-  </data>
-  <data name="Scanner_OffDetail" xml:space="preserve">
-    <value>Turn it on to search watched folders for new videos. Imports you start yourself still work.</value>
-  </data>
-  <data name="Scanner_StartingTitle" xml:space="preserve">
-    <value>Starting the folder scanner</value>
-  </data>
-  <data name="Scanner_StartingDetail" xml:space="preserve">
-    <value>This takes a few seconds.</value>
-  </data>
-  <data name="Scanner_FailedTitle" xml:space="preserve">
-    <value>Couldn’t connect to the folder scanner</value>
-  </data>
-  <data name="Scanner_ActionTurnOn" xml:space="preserve">
-    <value>Turn on</value>
-  </data>
-  <data name="Scanner_ActionTurnOff" xml:space="preserve">
-    <value>Turn off</value>
-  </data>
-  <data name="Scanner_ActionTryAgain" xml:space="preserve">
-    <value>Try again</value>
-  </data>
-  <data name="Scanner_ConnectionNone" xml:space="preserve">
-    <value>Not connected</value>
-  </data>
-  <data name="Scanner_ConnectionConnected" xml:space="preserve">
-    <value>Connected</value>
-  </data>
-  <data name="Scanner_ConnectionReconnecting" xml:space="preserve">
-    <value>Reconnecting to the folder scanner…</value>
-  </data>
-  <data name="Activity_ScannerStopped" xml:space="preserve">
-    <value>Scanner turned off</value>
-  </data>
-  <data name="Activity_ScanStarted" xml:space="preserve">
-    <value>Scan started</value>
-  </data>
-  <data name="Activity_ScanCompleted" xml:space="preserve">
-    <value>Scan finished</value>
-  </data>
-  <data name="Activity_ScanCancelled" xml:space="preserve">
-    <value>Scan cancelled</value>
-  </data>
-  <data name="Problem_ScannerStop" xml:space="preserve">
-    <value>Couldn’t turn the scanner off</value>
-  </data>
-  <data name="Problem_Refresh" xml:space="preserve">
-    <value>Couldn’t refresh the scanner’s state</value>
-  </data>
-  <data name="Problem_ScanFailed" xml:space="preserve">
-    <value>A scan failed</value>
-  </data>
-  <data name="Operation_Scan" xml:space="preserve">
-    <value>Folder scan</value>
-  </data>
-  <data name="Operation_Started" xml:space="preserve">
-    <value>Started {0}</value>
-  </data>
-  <data name="Progress_Scanning" xml:space="preserve">
-    <value>Scanning: file {0} of {1}. Videos found: {2}.</value>
-  </data>
-  <data name="Progress_Importing" xml:space="preserve">
-    <value>Importing {0} of {1}</value>
-  </data>
-  <data name="Progress_ImportingItem" xml:space="preserve">
-    <value>Importing {0} of {1}: {2}</value>
   </data>
   <data name="Duration_HoursMinutes" xml:space="preserve">
     <value>{0} h {1} min</value>
@@ -588,47 +405,11 @@
   <data name="Import_Completed" xml:space="preserve">
     <value>Upload finished. Uploaded: {0}. Failed: {1}.</value>
   </data>
-  <data name="Settings_ScannerTitle.Text" xml:space="preserve">
-    <value>Folder scanner</value>
-  </data>
-  <data name="Settings_AddressLabel.Text" xml:space="preserve">
-    <value>Address</value>
-  </data>
-  <data name="Settings_AddressHint.Text" xml:space="preserve">
-    <value>Change it only if support asks you to.</value>
-  </data>
-  <data name="Settings_Test.Text" xml:space="preserve">
-    <value>Test connection</value>
-  </data>
-  <data name="Settings_ProgramTitle.Text" xml:space="preserve">
-    <value>Scanner program</value>
-  </data>
-  <data name="Settings_AutoStart.Text" xml:space="preserve">
-    <value>Turn the scanner on when Tools opens</value>
-  </data>
-  <data name="Settings_AutoStartHint.Text" xml:space="preserve">
-    <value>Watched folders are only checked while the scanner is on.</value>
-  </data>
-  <data name="Settings_PathLabel.Text" xml:space="preserve">
-    <value>Program location</value>
-  </data>
-  <data name="Settings_PathBox.PlaceholderText" xml:space="preserve">
-    <value>Found automatically</value>
-  </data>
-  <data name="Settings_PathHint.Text" xml:space="preserve">
-    <value>Tools looks beside itself first. Choose a file only if the scanner was installed somewhere else.</value>
-  </data>
   <data name="Settings_Browse.Text" xml:space="preserve">
     <value>Choose file</value>
   </data>
   <data name="Settings_NotificationsTitle.Text" xml:space="preserve">
     <value>Notifications</value>
-  </data>
-  <data name="Settings_Notify.Text" xml:space="preserve">
-    <value>Tell me when videos arrive</value>
-  </data>
-  <data name="Settings_NotifyHint.Text" xml:space="preserve">
-    <value>A desktop notification when a watched folder gets a new video or an approval is made.</value>
   </data>
   <data name="Settings_Sound.Text" xml:space="preserve">
     <value>Play a sound</value>
@@ -636,41 +417,8 @@
   <data name="Settings_SoundHint.Text" xml:space="preserve">
     <value>With each notification.</value>
   </data>
-  <data name="Settings_Save.Text" xml:space="preserve">
-    <value>Save</value>
-  </data>
-  <data name="Settings_Reset.Text" xml:space="preserve">
-    <value>Restore defaults</value>
-  </data>
-  <data name="Settings_Saved" xml:space="preserve">
-    <value>Saved. Tools uses these settings from now on.</value>
-  </data>
-  <data name="Settings_SaveFailed" xml:space="preserve">
-    <value>Couldn’t save the settings</value>
-  </data>
-  <data name="Settings_ResetDone" xml:space="preserve">
-    <value>Defaults restored. Save to keep them.</value>
-  </data>
   <data name="Settings_BrowseFailed" xml:space="preserve">
     <value>Couldn’t open the file picker</value>
-  </data>
-  <data name="Settings_Testing" xml:space="preserve">
-    <value>Testing…</value>
-  </data>
-  <data name="Settings_TestOk" xml:space="preserve">
-    <value>Connected. The scanner answered.</value>
-  </data>
-  <data name="Settings_TestRefused" xml:space="preserve">
-    <value>The scanner answered with an error</value>
-  </data>
-  <data name="Settings_TestBadAddress" xml:space="preserve">
-    <value>That address isn’t valid. It should look like http://localhost:5000.</value>
-  </data>
-  <data name="Settings_TestFailed" xml:space="preserve">
-    <value>Couldn’t reach the scanner</value>
-  </data>
-  <data name="Settings_TestTimeout" xml:space="preserve">
-    <value>The scanner didn’t answer within 10 seconds. Check it’s on.</value>
   </data>
   <data name="Video_Detect.Text" xml:space="preserve">
     <value>Find automatically</value>
@@ -771,690 +519,6 @@
   <data name="Video_Saved" xml:space="preserve">
     <value>Saved. Both programs work.</value>
   </data>
-  <data name="Watch_Add.Text" xml:space="preserve">
-    <value>Watch a folder</value>
-  </data>
-  <data name="Watch_AddMany.Text" xml:space="preserve">
-    <value>Watch several</value>
-  </data>
-  <data name="Watch_StatFolders.Text" xml:space="preserve">
-    <value>Watched folders</value>
-  </data>
-  <data name="Watch_StatActive.Text" xml:space="preserve">
-    <value>Being watched now</value>
-  </data>
-  <data name="Watch_StatFiles.Text" xml:space="preserve">
-    <value>Videos arrived</value>
-  </data>
-  <data name="Watch_StatPending.Text" xml:space="preserve">
-    <value>Waiting for approval</value>
-  </data>
-  <data name="Watch_Review.Text" xml:space="preserve">
-    <value>Review them</value>
-  </data>
-  <data name="Watch_AddTitle.Text" xml:space="preserve">
-    <value>Watch a folder</value>
-  </data>
-  <data name="Watch_AddBody.Text" xml:space="preserve">
-    <value>New videos that land in the folder wait for your approval, then upload to the channel.</value>
-  </data>
-  <data name="Watch_ChannelLabel.Text" xml:space="preserve">
-    <value>Channel</value>
-  </data>
-  <data name="Watch_ChannelBox.PlaceholderText" xml:space="preserve">
-    <value>Type a channel name</value>
-  </data>
-  <data name="Watch_FolderLabel.Text" xml:space="preserve">
-    <value>Folder</value>
-  </data>
-  <data name="Watch_Choose.Text" xml:space="preserve">
-    <value>Choose</value>
-  </data>
-  <data name="Watch_Subfolders.Content" xml:space="preserve">
-    <value>Include folders inside it</value>
-  </data>
-  <data name="Watch_DelayLabel.Text" xml:space="preserve">
-    <value>Wait before picking up a new video</value>
-  </data>
-  <data name="Watch_ExtensionsLabel.Text" xml:space="preserve">
-    <value>Video file types</value>
-  </data>
-  <data name="Watch_Start.Text" xml:space="preserve">
-    <value>Start watching</value>
-  </data>
-  <data name="Watch_Cancel.Text" xml:space="preserve">
-    <value>Cancel</value>
-  </data>
-  <data name="Watch_ManyTitle.Text" xml:space="preserve">
-    <value>Watch several folders</value>
-  </data>
-  <data name="Watch_TabTemplate.Content" xml:space="preserve">
-    <value>From a template</value>
-  </data>
-  <data name="Watch_TabFile.Content" xml:space="preserve">
-    <value>From a file</value>
-  </data>
-  <data name="Watch_TemplateLabel.Text" xml:space="preserve">
-    <value>Template</value>
-  </data>
-  <data name="Watch_CountLabel.Text" xml:space="preserve">
-    <value>How many folders</value>
-  </data>
-  <data name="Watch_FirstLabel.Text" xml:space="preserve">
-    <value>First number</value>
-  </data>
-  <data name="Watch_BaseLabel.Text" xml:space="preserve">
-    <value>Parent folder</value>
-  </data>
-  <data name="Watch_Preview.Text" xml:space="preserve">
-    <value>Show the folders</value>
-  </data>
-  <data name="Watch_StartAll.Text" xml:space="preserve">
-    <value>Start watching all</value>
-  </data>
-  <data name="Watch_FileBody.Text" xml:space="preserve">
-    <value>A CSV or JSON file with one row per folder: the channel name and the folder.</value>
-  </data>
-  <data name="Watch_ChooseFile.Text" xml:space="preserve">
-    <value>Choose file</value>
-  </data>
-  <data name="Watch_CheckFile.Text" xml:space="preserve">
-    <value>Check the file</value>
-  </data>
-  <data name="Watch_StartValid.Text" xml:space="preserve">
-    <value>Start watching the valid rows</value>
-  </data>
-  <data name="Watch_Close.Text" xml:space="preserve">
-    <value>Close</value>
-  </data>
-  <data name="Watch_ListTitle.Text" xml:space="preserve">
-    <value>Folders</value>
-  </data>
-  <data name="Watch_EmptyTitle.Text" xml:space="preserve">
-    <value>No folders are watched yet</value>
-  </data>
-  <data name="Watch_EmptyBody.Text" xml:space="preserve">
-    <value>Watch a folder and every new video in it is offered for upload to its channel. The folder scanner has to be on.</value>
-  </data>
-  <data name="Watch_Stop.Text" xml:space="preserve">
-    <value>Stop watching</value>
-  </data>
-  <data name="Watch_FileRow" xml:space="preserve">
-    <value>Row {0}</value>
-  </data>
-  <data name="Watch_Ready" xml:space="preserve">
-    <value>Folders are checked while the folder scanner is on.</value>
-  </data>
-  <data name="Watch_StartFailed" xml:space="preserve">
-    <value>Couldn’t load watched folders</value>
-  </data>
-  <data name="Watch_NotConnected" xml:space="preserve">
-    <value>The folder scanner is off. Turn it on from the Folder scanner page.</value>
-  </data>
-  <data name="Watch_Connected" xml:space="preserve">
-    <value>Connected to the folder scanner.</value>
-  </data>
-  <data name="Watch_ScannerProblem" xml:space="preserve">
-    <value>The folder scanner reported a problem</value>
-  </data>
-  <data name="Watch_FileDetected" xml:space="preserve">
-    <value>A new video arrived</value>
-  </data>
-  <data name="Watch_StatusChanged" xml:space="preserve">
-    <value>A watched folder changed</value>
-  </data>
-  <data name="Watch_Stopped" xml:space="preserve">
-    <value>Stopped watching</value>
-  </data>
-  <data name="Watch_Updated" xml:space="preserve">
-    <value>Watched folder updated.</value>
-  </data>
-  <data name="Watch_Deleted" xml:space="preserve">
-    <value>Watched folder removed</value>
-  </data>
-  <data name="Watch_NewForApproval" xml:space="preserve">
-    <value>A new video is waiting for approval</value>
-  </data>
-  <data name="Watch_ApprovalChanged" xml:space="preserve">
-    <value>An approval changed</value>
-  </data>
-  <data name="Watch_Creating" xml:space="preserve">
-    <value>Starting to watch…</value>
-  </data>
-  <data name="Watch_Created" xml:space="preserve">
-    <value>Now watching</value>
-  </data>
-  <data name="Watch_CreateFailed" xml:space="preserve">
-    <value>Couldn’t start watching</value>
-  </data>
-  <data name="Watch_Stopping" xml:space="preserve">
-    <value>Stopping…</value>
-  </data>
-  <data name="Watch_StopFailed" xml:space="preserve">
-    <value>Couldn’t stop watching</value>
-  </data>
-  <data name="Watch_Refreshing" xml:space="preserve">
-    <value>Refreshing…</value>
-  </data>
-  <data name="Watch_Loaded" xml:space="preserve">
-    <value>Folder list is up to date.</value>
-  </data>
-  <data name="Watch_RefreshFailed" xml:space="preserve">
-    <value>Couldn’t refresh watched folders</value>
-  </data>
-  <data name="Watch_Viewing" xml:space="preserve">
-    <value>Showing</value>
-  </data>
-  <data name="Watch_PreviewFailed" xml:space="preserve">
-    <value>Couldn’t work out the folders</value>
-  </data>
-  <data name="Watch_PreviewFirst" xml:space="preserve">
-    <value>Show the folders first, then start watching them.</value>
-  </data>
-  <data name="Watch_CreatingMany" xml:space="preserve">
-    <value>Starting {0} of {1}…</value>
-  </data>
-  <data name="Watch_ManyDone" xml:space="preserve">
-    <value>Now watched: {0}. Couldn’t start: {1}.</value>
-  </data>
-  <data name="Watch_ManyDoneTitle" xml:space="preserve">
-    <value>Folders watched</value>
-  </data>
-  <data name="Watch_ManyAllFailed" xml:space="preserve">
-    <value>None of them could be watched. Check the folders exist and Tools can open them.</value>
-  </data>
-  <data name="Watch_FileNeeded" xml:space="preserve">
-    <value>Choose a file first.</value>
-  </data>
-  <data name="Watch_FileMissing" xml:space="preserve">
-    <value>That file doesn’t exist.</value>
-  </data>
-  <data name="Watch_FileFormat" xml:space="preserve">
-    <value>Use a CSV or JSON file.</value>
-  </data>
-  <data name="Watch_FileChecked" xml:space="preserve">
-    <value>Valid rows: {0}. Rows with problems: {1}.</value>
-  </data>
-  <data name="Watch_FileFailed" xml:space="preserve">
-    <value>Couldn’t read the file</value>
-  </data>
-  <data name="Watch_FileNoneValid" xml:space="preserve">
-    <value>No row in the file is valid.</value>
-  </data>
-  <data name="Watch_TemplatesFailed" xml:space="preserve">
-    <value>Couldn’t load templates</value>
-  </data>
-  <data name="Watch_NameRequired" xml:space="preserve">
-    <value>Type a channel name.</value>
-  </data>
-  <data name="Watch_NameShort" xml:space="preserve">
-    <value>Use at least 2 characters.</value>
-  </data>
-  <data name="Watch_NameLong" xml:space="preserve">
-    <value>Use 100 characters or fewer.</value>
-  </data>
-  <data name="Watch_NameTaken" xml:space="preserve">
-    <value>A folder is already watched for this channel.</value>
-  </data>
-  <data name="Watch_PathRequired" xml:space="preserve">
-    <value>Choose a folder.</value>
-  </data>
-  <data name="Watch_PathMissing" xml:space="preserve">
-    <value>That folder doesn’t exist.</value>
-  </data>
-  <data name="Watch_PathTaken" xml:space="preserve">
-    <value>This folder is already watched.</value>
-  </data>
-  <data name="Watch_FixFields" xml:space="preserve">
-    <value>Fix the fields marked above.</value>
-  </data>
-  <data name="Watch_DelayRange" xml:space="preserve">
-    <value>The wait has to be between 1 and 300 seconds.</value>
-  </data>
-  <data name="Watch_ExtensionsNeeded" xml:space="preserve">
-    <value>Add at least one video file type.</value>
-  </data>
-  <data name="Watch_Refresh" xml:space="preserve">
-    <value>Refresh</value>
-  </data>
-  <data name="Approve_StatPending.Text" xml:space="preserve">
-    <value>Waiting</value>
-  </data>
-  <data name="Approve_StatApproved.Text" xml:space="preserve">
-    <value>Approved</value>
-  </data>
-  <data name="Approve_StatRejected.Text" xml:space="preserve">
-    <value>Rejected</value>
-  </data>
-  <data name="Approve_StatSize.Text" xml:space="preserve">
-    <value>Size waiting</value>
-  </data>
-  <data name="Approve_FiltersTitle.Text" xml:space="preserve">
-    <value>Filters and presets</value>
-  </data>
-  <data name="Approve_ChannelLabel.Text" xml:space="preserve">
-    <value>Channel</value>
-  </data>
-  <data name="Approve_ChannelBox.PlaceholderText" xml:space="preserve">
-    <value>All channels</value>
-  </data>
-  <data name="Approve_PriorityLabel.Text" xml:space="preserve">
-    <value>Priority</value>
-  </data>
-  <data name="Approve_PriorityBox.PlaceholderText" xml:space="preserve">
-    <value>Any priority</value>
-  </data>
-  <data name="Approve_TypeLabel.Text" xml:space="preserve">
-    <value>File types</value>
-  </data>
-  <data name="Approve_TypeBox.PlaceholderText" xml:space="preserve">
-    <value>mp4, mkv</value>
-  </data>
-  <data name="Approve_SizeLabel.Text" xml:space="preserve">
-    <value>Size in bytes</value>
-  </data>
-  <data name="Approve_MinBox.PlaceholderText" xml:space="preserve">
-    <value>From</value>
-  </data>
-  <data name="Approve_MaxBox.PlaceholderText" xml:space="preserve">
-    <value>To</value>
-  </data>
-  <data name="Approve_FromLabel.Text" xml:space="preserve">
-    <value>Arrived from</value>
-  </data>
-  <data name="Approve_ToLabel.Text" xml:space="preserve">
-    <value>Arrived until</value>
-  </data>
-  <data name="Approve_ClearFilters.Text" xml:space="preserve">
-    <value>Clear filters</value>
-  </data>
-  <data name="Approve_PresetsTitle.Text" xml:space="preserve">
-    <value>Presets</value>
-  </data>
-  <data name="Approve_PresetBox.PlaceholderText" xml:space="preserve">
-    <value>Choose a preset</value>
-  </data>
-  <data name="Approve_PresetUse.Text" xml:space="preserve">
-    <value>Use</value>
-  </data>
-  <data name="Approve_PresetSave.Text" xml:space="preserve">
-    <value>Save these filters</value>
-  </data>
-  <data name="Approve_PresetMakeDefault.Text" xml:space="preserve">
-    <value>Make default</value>
-  </data>
-  <data name="Approve_PresetDelete.Text" xml:space="preserve">
-    <value>Delete</value>
-  </data>
-  <data name="Approve_AllTitle.Text" xml:space="preserve">
-    <value>Everything that matches the filters</value>
-  </data>
-  <data name="Approve_AllApprove.Text" xml:space="preserve">
-    <value>Approve all</value>
-  </data>
-  <data name="Approve_AllReject.Text" xml:space="preserve">
-    <value>Reject all</value>
-  </data>
-  <data name="Approve_SortDate.Content" xml:space="preserve">
-    <value>Newest first</value>
-  </data>
-  <data name="Approve_SortName.Content" xml:space="preserve">
-    <value>By file name</value>
-  </data>
-  <data name="Approve_SortSize.Content" xml:space="preserve">
-    <value>By size</value>
-  </data>
-  <data name="Approve_SortPriority.Content" xml:space="preserve">
-    <value>By priority</value>
-  </data>
-  <data name="Approve_SortChannel.Content" xml:space="preserve">
-    <value>By channel</value>
-  </data>
-  <data name="Approve_SelectAll.Text" xml:space="preserve">
-    <value>Select all</value>
-  </data>
-  <data name="Approve_SelectNone.Text" xml:space="preserve">
-    <value>Select none</value>
-  </data>
-  <data name="Approve_EmptyTitle.Text" xml:space="preserve">
-    <value>Nothing is waiting</value>
-  </data>
-  <data name="Approve_EmptyBody.Text" xml:space="preserve">
-    <value>Videos that arrive in watched folders wait here for a yes or a no.</value>
-  </data>
-  <data name="Approve_RowPreview.Text" xml:space="preserve">
-    <value>Preview</value>
-  </data>
-  <data name="Approve_RowApprove.Text" xml:space="preserve">
-    <value>Approve</value>
-  </data>
-  <data name="Approve_RowReject.Text" xml:space="preserve">
-    <value>Reject</value>
-  </data>
-  <data name="Approve_PreviewTitle.Text" xml:space="preserve">
-    <value>Preview</value>
-  </data>
-  <data name="Approve_PreviewEmpty.Text" xml:space="preserve">
-    <value>Choose Preview on a video to see its picture and details here.</value>
-  </data>
-  <data name="Approve_ThumbAgain.Text" xml:space="preserve">
-    <value>Make the picture again</value>
-  </data>
-  <data name="Approve_DChannel.Text" xml:space="preserve">
-    <value>Channel</value>
-  </data>
-  <data name="Approve_DSize.Text" xml:space="preserve">
-    <value>Size</value>
-  </data>
-  <data name="Approve_DArrived.Text" xml:space="preserve">
-    <value>Arrived</value>
-  </data>
-  <data name="Approve_DLength.Text" xml:space="preserve">
-    <value>Length</value>
-  </data>
-  <data name="Approve_DPicture.Text" xml:space="preserve">
-    <value>Picture size</value>
-  </data>
-  <data name="Approve_DFrames.Text" xml:space="preserve">
-    <value>Frame rate</value>
-  </data>
-  <data name="Approve_DBitrate.Text" xml:space="preserve">
-    <value>Bit rate</value>
-  </data>
-  <data name="Approve_PApprove.Text" xml:space="preserve">
-    <value>Approve</value>
-  </data>
-  <data name="Approve_PReject.Text" xml:space="preserve">
-    <value>Reject</value>
-  </data>
-  <data name="Approve_ActivityTitle.Text" xml:space="preserve">
-    <value>Activity</value>
-  </data>
-  <data name="Approve_ActivityClear.Text" xml:space="preserve">
-    <value>Clear</value>
-  </data>
-  <data name="Approve_SortLabel" xml:space="preserve">
-    <value>Sort order</value>
-  </data>
-  <data name="Approve_SortReverse" xml:space="preserve">
-    <value>Reverse the order</value>
-  </data>
-  <data name="Approve_PresetName" xml:space="preserve">
-    <value>Name</value>
-  </data>
-  <data name="Approve_PresetDescription" xml:space="preserve">
-    <value>Description (optional)</value>
-  </data>
-  <data name="Approve_PresetAsDefault" xml:space="preserve">
-    <value>Use these filters whenever the page opens</value>
-  </data>
-  <data name="Approve_PresetDialogTitle" xml:space="preserve">
-    <value>Save these filters</value>
-  </data>
-  <data name="Approve_PresetSaveButton" xml:space="preserve">
-    <value>Save</value>
-  </data>
-  <data name="Approve_PresetCancel" xml:space="preserve">
-    <value>Cancel</value>
-  </data>
-  <data name="Approve_ListTitle" xml:space="preserve">
-    <value>Waiting: {0}</value>
-  </data>
-  <data name="Approve_Approve" xml:space="preserve">
-    <value>Approve</value>
-  </data>
-  <data name="Approve_Reject" xml:space="preserve">
-    <value>Reject</value>
-  </data>
-  <data name="Approve_ApproveN" xml:space="preserve">
-    <value>Approve {0}</value>
-  </data>
-  <data name="Approve_RejectN" xml:space="preserve">
-    <value>Reject {0}</value>
-  </data>
-  <data name="Approve_Fps" xml:space="preserve">
-    <value>{0} frames a second</value>
-  </data>
-  <data name="Approve_Fps_One" xml:space="preserve">
-    <value>{0} frame a second</value>
-  </data>
-  <data name="Approve_Fps_Two" xml:space="preserve">
-    <value>{0} frames a second</value>
-  </data>
-  <data name="Approve_Fps_Few" xml:space="preserve">
-    <value>{0} frames a second</value>
-  </data>
-  <data name="Approve_Fps_Many" xml:space="preserve">
-    <value>{0} frames a second</value>
-  </data>
-  <data name="Approve_Fps_Other" xml:space="preserve">
-    <value>{0} frames a second</value>
-  </data>
-  <data name="Approve_Kbps" xml:space="preserve">
-    <value>{0} kilobits a second</value>
-  </data>
-  <data name="Approve_Ready" xml:space="preserve">
-    <value>Choose videos, then approve or reject them.</value>
-  </data>
-  <data name="Approve_StartFailed" xml:space="preserve">
-    <value>Couldn’t load approvals</value>
-  </data>
-  <data name="Approve_Started" xml:space="preserve">
-    <value>Approvals are up to date.</value>
-  </data>
-  <data name="Approve_NewFile" xml:space="preserve">
-    <value>A new video arrived.</value>
-  </data>
-  <data name="Approve_Changed" xml:space="preserve">
-    <value>An approval changed.</value>
-  </data>
-  <data name="Approve_Loading" xml:space="preserve">
-    <value>Loading approvals…</value>
-  </data>
-  <data name="Approve_ProblemTitle.Text" xml:space="preserve">
-    <value>Couldn’t load approvals</value>
-  </data>
-  <data name="Approve_NoAnswer" xml:space="preserve">
-    <value>The folder scanner did not answer within a minute.</value>
-  </data>
-  <data name="Approve_NotLoaded" xml:space="preserve">
-    <value>The list has not been loaded yet.</value>
-  </data>
-  <data name="Approve_NoneMatch_Zero" xml:space="preserve">
-    <value>Nothing is waiting.</value>
-  </data>
-  <data name="Approve_NoneMatch_One" xml:space="preserve">
-    <value>1 video is waiting, but it doesn’t match the filters.</value>
-  </data>
-  <data name="Approve_NoneMatch_Other" xml:space="preserve">
-    <value>{0} videos are waiting, but none match the filters.</value>
-  </data>
-  <data name="Approve_LoadFailed" xml:space="preserve">
-    <value>Couldn’t load approvals</value>
-  </data>
-  <data name="Approve_Approving" xml:space="preserve">
-    <value>Approving…</value>
-  </data>
-  <data name="Approve_ApprovedOne" xml:space="preserve">
-    <value>Approved</value>
-  </data>
-  <data name="Approve_ApproveFailed" xml:space="preserve">
-    <value>Couldn’t approve</value>
-  </data>
-  <data name="Approve_RejectFailed" xml:space="preserve">
-    <value>Couldn’t reject</value>
-  </data>
-  <data name="Approve_Previewing" xml:space="preserve">
-    <value>Previewing</value>
-  </data>
-  <data name="Approve_SelectionCleared" xml:space="preserve">
-    <value>Selection cleared.</value>
-  </data>
-  <data name="Approve_FiltersCleared" xml:space="preserve">
-    <value>Filters cleared.</value>
-  </data>
-  <data name="Approve_PresetsFailed" xml:space="preserve">
-    <value>Couldn’t load presets</value>
-  </data>
-  <data name="Approve_PresetApplied" xml:space="preserve">
-    <value>Preset in use</value>
-  </data>
-  <data name="Approve_PresetNameNeeded" xml:space="preserve">
-    <value>Give the preset a name.</value>
-  </data>
-  <data name="Approve_PresetSaved" xml:space="preserve">
-    <value>Preset saved</value>
-  </data>
-  <data name="Approve_PresetSaveFailed" xml:space="preserve">
-    <value>Couldn’t change the preset</value>
-  </data>
-  <data name="Approve_PresetDeleted" xml:space="preserve">
-    <value>Preset deleted</value>
-  </data>
-  <data name="Approve_PresetDefault" xml:space="preserve">
-    <value>Default preset</value>
-  </data>
-  <data name="Approve_PresetDefaultCleared" xml:space="preserve">
-    <value>No default preset now.</value>
-  </data>
-  <data name="Approve_FilterFailed" xml:space="preserve">
-    <value>Couldn’t apply the filters</value>
-  </data>
-  <data name="Approve_VideoMissing" xml:space="preserve">
-    <value>The video file isn’t there any more</value>
-  </data>
-  <data name="Approve_ThumbMade" xml:space="preserve">
-    <value>Picture made.</value>
-  </data>
-  <data name="Approve_ThumbFailed" xml:space="preserve">
-    <value>Couldn’t make the picture</value>
-  </data>
-  <data name="Approve_ThumbMaking" xml:space="preserve">
-    <value>Making the picture…</value>
-  </data>
-  <data name="Approve_Showing" xml:space="preserve">
-    <value>Showing {0} of {1}.</value>
-  </data>
-  <data name="Stats_Today.Content" xml:space="preserve">
-    <value>Today</value>
-  </data>
-  <data name="Stats_Week.Content" xml:space="preserve">
-    <value>This week</value>
-  </data>
-  <data name="Stats_Month.Content" xml:space="preserve">
-    <value>This month</value>
-  </data>
-  <data name="Stats_All.Content" xml:space="preserve">
-    <value>All time</value>
-  </data>
-  <data name="Stats_Export.Text" xml:space="preserve">
-    <value>Save as CSV</value>
-  </data>
-  <data name="Stats_Approved.Text" xml:space="preserve">
-    <value>Approved in this period</value>
-  </data>
-  <data name="Stats_Rate.Text" xml:space="preserve">
-    <value>Approved of those decided</value>
-  </data>
-  <data name="Stats_Waiting.Text" xml:space="preserve">
-    <value>Waiting now</value>
-  </data>
-  <data name="Stats_Oldest.Text" xml:space="preserve">
-    <value>Oldest waiting for</value>
-  </data>
-  <data name="Stats_Size.Text" xml:space="preserve">
-    <value>Size approved in this period</value>
-  </data>
-  <data name="Stats_Busiest.Text" xml:space="preserve">
-    <value>Busiest channel in this period</value>
-  </data>
-  <data name="Stats_DailyTitle.Text" xml:space="preserve">
-    <value>Videos that arrived, by day</value>
-  </data>
-  <data name="Stats_LegendApproved.Text" xml:space="preserve">
-    <value>Approved</value>
-  </data>
-  <data name="Stats_LegendRejected.Text" xml:space="preserve">
-    <value>Rejected</value>
-  </data>
-  <data name="Stats_TopTitle.Text" xml:space="preserve">
-    <value>Top channels</value>
-  </data>
-  <data name="Stats_PriorityTitle.Text" xml:space="preserve">
-    <value>By priority</value>
-  </data>
-  <data name="Stats_HoursTitle.Text" xml:space="preserve">
-    <value>When videos arrive, by hour</value>
-  </data>
-  <data name="Stats_RecentTitle.Text" xml:space="preserve">
-    <value>Latest videos</value>
-  </data>
-  <data name="Stats_RecentEmpty.Text" xml:space="preserve">
-    <value>Nothing has arrived yet in this period.</value>
-  </data>
-  <data name="Stats_Loading" xml:space="preserve">
-    <value>Loading…</value>
-  </data>
-  <data name="Stats_LoadFailed" xml:space="preserve">
-    <value>Couldn’t load analytics</value>
-  </data>
-  <data name="Stats_UpdatedAt" xml:space="preserve">
-    <value>Updated {0}</value>
-  </data>
-  <data name="Stats_Exporting" xml:space="preserve">
-    <value>Saving…</value>
-  </data>
-  <data name="Stats_Exported" xml:space="preserve">
-    <value>Saved to</value>
-  </data>
-  <data name="Stats_ExportFailed" xml:space="preserve">
-    <value>Couldn’t save the file</value>
-  </data>
-  <data name="Stats_TrendUp" xml:space="preserve">
-    <value>{0} more than the period before</value>
-  </data>
-  <data name="Stats_TrendDown" xml:space="preserve">
-    <value>{0} fewer than the period before</value>
-  </data>
-  <data name="Stats_Priority" xml:space="preserve">
-    <value>Priority {0}</value>
-  </data>
-  <data name="Stats_StatusApproved" xml:space="preserve">
-    <value>Approved</value>
-  </data>
-  <data name="Stats_StatusRejected" xml:space="preserve">
-    <value>Rejected</value>
-  </data>
-  <data name="Stats_StatusPending" xml:space="preserve">
-    <value>Waiting</value>
-  </data>
-  <data name="Stats_StatusOther" xml:space="preserve">
-    <value>Done</value>
-  </data>
-  <data name="Offline_Open.Text" xml:space="preserve">
-    <value>Open Folder scanner</value>
-  </data>
-  <data name="Offline_Retry.Text" xml:space="preserve">
-    <value>Try again</value>
-  </data>
-  <data name="Offline_Detail" xml:space="preserve">
-    <value>This page needs it running. Turn it on from the Folder scanner page, and this page fills in by itself.</value>
-  </data>
-  <data name="Approve_RestUnknown" xml:space="preserve">
-    <value>The scanner stopped answering.
-The rest may or may not have been decided.
-The list shows it once the scanner is back.</value>
-  </data>
-  <data name="Approve_DecidedAlready" xml:space="preserve">
-    <value>These videos were already decided.</value>
-  </data>
-  <data name="Approve_NotAccepted" xml:space="preserve">
-    <value>The scanner didn’t accept the decision.
-Try again.</value>
-  </data>
-  <data name="Stats_LegendWaiting.Text" xml:space="preserve">
-    <value>Waiting</value>
-  </data>
   <data name="When_Today" xml:space="preserve">
     <value>Today, {0}</value>
   </data>
@@ -1470,35 +534,11 @@ Try again.</value>
   <data name="SignIn_Reopen.Text" xml:space="preserve">
     <value>Open the sign-in page again</value>
   </data>
-  <data name="Notify_FileDetected" xml:space="preserve">
-    <value>New video in a watched folder</value>
-  </data>
-  <data name="Notify_ApprovedOne" xml:space="preserve">
-    <value>Video approved</value>
-  </data>
-  <data name="Notify_RejectedOne" xml:space="preserve">
-    <value>Video rejected</value>
-  </data>
   <data name="Notify_Ok" xml:space="preserve">
     <value>OK</value>
   </data>
   <data name="Import_StorageNotSet" xml:space="preserve">
     <value>Uploading isn’t set up on this computer yet. Finding and checking videos still works.</value>
-  </data>
-  <data name="Stats_ChannelApproved" xml:space="preserve">
-    <value>{0} approved</value>
-  </data>
-  <data name="Stats_ChannelNoneDecided" xml:space="preserve">
-    <value>None decided yet</value>
-  </data>
-  <data name="Operation_FilesFound_One" xml:space="preserve">
-    <value>1 video found</value>
-  </data>
-  <data name="Operation_FilesFound_Other" xml:space="preserve">
-    <value>{0} videos found</value>
-  </data>
-  <data name="Operation_FilesFound_Zero" xml:space="preserve">
-    <value>No videos found</value>
   </data>
   <data name="Import_Found_One" xml:space="preserve">
     <value>Found 1 video in {1}.</value>
@@ -1520,201 +560,6 @@ Try again.</value>
   </data>
   <data name="Import_Processed_Other" xml:space="preserve">
     <value>{0} videos sent for upload.</value>
-  </data>
-  <data name="Watch_DelayValue_One" xml:space="preserve">
-    <value>1 second</value>
-  </data>
-  <data name="Watch_DelayValue_Other" xml:space="preserve">
-    <value>{0} seconds</value>
-  </data>
-  <data name="Watch_RowVideos_One" xml:space="preserve">
-    <value>1 video arrived</value>
-  </data>
-  <data name="Watch_RowVideos_Other" xml:space="preserve">
-    <value>{0} videos arrived</value>
-  </data>
-  <data name="Watch_RowVideos_Zero" xml:space="preserve">
-    <value>No videos yet</value>
-  </data>
-  <data name="Watch_RowWaiting_One" xml:space="preserve">
-    <value>1 waiting for approval</value>
-  </data>
-  <data name="Watch_RowWaiting_Other" xml:space="preserve">
-    <value>{0} waiting for approval</value>
-  </data>
-  <data name="Watch_RowWaiting_Zero" xml:space="preserve">
-    <value>Nothing waiting for approval</value>
-  </data>
-  <data name="Watch_DecisionDone_One" xml:space="preserve">
-    <value>Decided on 1 video.</value>
-  </data>
-  <data name="Watch_DecisionDone_Other" xml:space="preserve">
-    <value>Decided on {0} videos.</value>
-  </data>
-  <data name="Watch_PreviewReady_One" xml:space="preserve">
-    <value>1 folder ready to watch.</value>
-  </data>
-  <data name="Watch_PreviewReady_Other" xml:space="preserve">
-    <value>{0} folders ready to watch.</value>
-  </data>
-  <data name="Watch_PreviewReady_Zero" xml:space="preserve">
-    <value>No folders ready to watch.</value>
-  </data>
-  <data name="Watch_ManyCreated_One" xml:space="preserve">
-    <value>1 folder is now watched.</value>
-  </data>
-  <data name="Watch_ManyCreated_Other" xml:space="preserve">
-    <value>{0} folders are now watched.</value>
-  </data>
-  <data name="Watch_ManyCreated_Zero" xml:space="preserve">
-    <value>No folders were started.</value>
-  </data>
-  <data name="Watch_TemplatesLoaded_One" xml:space="preserve">
-    <value>1 template available.</value>
-  </data>
-  <data name="Watch_TemplatesLoaded_Other" xml:space="preserve">
-    <value>{0} templates available.</value>
-  </data>
-  <data name="Watch_TemplatesLoaded_Zero" xml:space="preserve">
-    <value>No templates available.</value>
-  </data>
-  <data name="Approve_Loaded_One" xml:space="preserve">
-    <value>1 video waiting.</value>
-  </data>
-  <data name="Approve_Loaded_Other" xml:space="preserve">
-    <value>{0} videos waiting.</value>
-  </data>
-  <data name="Approve_Loaded_Zero" xml:space="preserve">
-    <value>Nothing is waiting.</value>
-  </data>
-  <data name="Approve_ApprovingMany_One" xml:space="preserve">
-    <value>Approving 1 video…</value>
-  </data>
-  <data name="Approve_ApprovingMany_Other" xml:space="preserve">
-    <value>Approving {0} videos…</value>
-  </data>
-  <data name="Approve_RejectingMany_One" xml:space="preserve">
-    <value>Rejecting 1 video…</value>
-  </data>
-  <data name="Approve_RejectingMany_Other" xml:space="preserve">
-    <value>Rejecting {0} videos…</value>
-  </data>
-  <data name="Approve_ApprovedMany_One" xml:space="preserve">
-    <value>1 video approved.</value>
-  </data>
-  <data name="Approve_ApprovedMany_Other" xml:space="preserve">
-    <value>{0} videos approved.</value>
-  </data>
-  <data name="Approve_RejectedMany_One" xml:space="preserve">
-    <value>1 video rejected.</value>
-  </data>
-  <data name="Approve_RejectedMany_Other" xml:space="preserve">
-    <value>{0} videos rejected.</value>
-  </data>
-  <data name="Approve_ApproveManyFailed_One" xml:space="preserve">
-    <value>Couldn’t approve 1 video.</value>
-  </data>
-  <data name="Approve_ApproveManyFailed_Other" xml:space="preserve">
-    <value>Couldn’t approve {0} videos.</value>
-  </data>
-  <data name="Approve_RejectManyFailed_One" xml:space="preserve">
-    <value>Couldn’t reject 1 video.</value>
-  </data>
-  <data name="Approve_RejectManyFailed_Other" xml:space="preserve">
-    <value>Couldn’t reject {0} videos.</value>
-  </data>
-  <data name="Approve_SelectedAll_One" xml:space="preserve">
-    <value>1 video selected.</value>
-  </data>
-  <data name="Approve_SelectedAll_Other" xml:space="preserve">
-    <value>{0} videos selected.</value>
-  </data>
-  <data name="Notify_ApprovedMany_One" xml:space="preserve">
-    <value>1 video approved</value>
-  </data>
-  <data name="Notify_ApprovedMany_Other" xml:space="preserve">
-    <value>{0} videos approved</value>
-  </data>
-  <data name="Notify_RejectedMany_One" xml:space="preserve">
-    <value>1 video rejected</value>
-  </data>
-  <data name="Notify_RejectedMany_Other" xml:space="preserve">
-    <value>{0} videos rejected</value>
-  </data>
-  <data name="Stats_ChannelSummary_One" xml:space="preserve">
-    <value>1 video, {1}</value>
-  </data>
-  <data name="Stats_ChannelSummary_Other" xml:space="preserve">
-    <value>{0} videos, {1}</value>
-  </data>
-  <data name="Stats_PriorityCount_One" xml:space="preserve">
-    <value>1 video, {1}</value>
-  </data>
-  <data name="Stats_PriorityCount_Other" xml:space="preserve">
-    <value>{0} videos, {1}</value>
-  </data>
-  <data name="Watch_StoppedRow.Text" xml:space="preserve">
-    <value>Not being watched</value>
-  </data>
-  <data name="Watch_Resume.Text" xml:space="preserve">
-    <value>Watch again</value>
-  </data>
-  <data name="Watch_Resuming" xml:space="preserve">
-    <value>Starting to watch again…</value>
-  </data>
-  <data name="Watch_Resumed" xml:space="preserve">
-    <value>Watching again</value>
-  </data>
-  <data name="Watch_ResumeFailed" xml:space="preserve">
-    <value>Couldn’t watch this folder again. Another watch may already cover it.</value>
-  </data>
-  <data name="Settings_LocationLabel.Text" xml:space="preserve">
-    <value>Runs on</value>
-  </data>
-  <data name="Settings_LocationHere" xml:space="preserve">
-    <value>This computer</value>
-  </data>
-  <data name="Settings_LocationOther" xml:space="preserve">
-    <value>Another computer, set under Advanced</value>
-  </data>
-  <data name="Settings_LocationHint.Text" xml:space="preserve">
-    <value>Tools finds and talks to the scanner by itself.</value>
-  </data>
-  <data name="Settings_Advanced.Text" xml:space="preserve">
-    <value>Advanced</value>
-  </data>
-  <data name="Dashboard_WaitingLabel.Text" xml:space="preserve">
-    <value>Waiting for approval</value>
-  </data>
-  <data name="Dashboard_Review.Text" xml:space="preserve">
-    <value>Review them</value>
-  </data>
-  <data name="Dashboard_ArrivedLabel.Text" xml:space="preserve">
-    <value>Videos arrived</value>
-  </data>
-  <data name="Dashboard_WatchingLabel.Text" xml:space="preserve">
-    <value>Folders being watched</value>
-  </data>
-  <data name="Dashboard_WatchingOf_One" xml:space="preserve">
-    <value>Out of 1 watched folder</value>
-  </data>
-  <data name="Dashboard_WatchingOf_Other" xml:space="preserve">
-    <value>Out of {0} watched folders</value>
-  </data>
-  <data name="Dashboard_WatchingOf_Zero" xml:space="preserve">
-    <value>No watched folders yet</value>
-  </data>
-  <data name="Dashboard_ScannerNeeded" xml:space="preserve">
-    <value>Shown while the scanner is on</value>
-  </data>
-  <data name="Dashboard_WaitingCaption" xml:space="preserve">
-    <value>Videos from watched folders</value>
-  </data>
-  <data name="Dashboard_ArrivedCaption" xml:space="preserve">
-    <value>In watched folders</value>
-  </data>
-  <data name="Dashboard_ProblemsNone.Text" xml:space="preserve">
-    <value>No problems</value>
   </data>
   <data name="Import_ChannelTitle.Text" xml:space="preserve">
     <value>Channel</value>
@@ -1871,81 +716,6 @@ Try again.</value>
   </data>
   <data name="Confirm_TypeNumber" xml:space="preserve">
     <value>Type {0} to confirm.</value>
-  </data>
-  <data name="Approve_RejectOneTitle" xml:space="preserve">
-    <value>Reject this video?</value>
-  </data>
-  <data name="Approve_RejectOneBody" xml:space="preserve">
-    <value>It isn’t uploaded, and leaves this list.</value>
-  </data>
-  <data name="Approve_RejectOneBody2" xml:space="preserve">
-    <value>The file stays in its folder.</value>
-  </data>
-  <data name="Approve_RejectManyTitle_One" xml:space="preserve">
-    <value>Reject {0} video?</value>
-  </data>
-  <data name="Approve_RejectManyTitle_Other" xml:space="preserve">
-    <value>Reject {0} videos?</value>
-  </data>
-  <data name="Approve_RejectManyBody" xml:space="preserve">
-    <value>They aren’t uploaded, and leave this list.</value>
-  </data>
-  <data name="Approve_RejectManyBody2" xml:space="preserve">
-    <value>The files stay in their folders.</value>
-  </data>
-  <data name="Approve_ApproveManyTitle_One" xml:space="preserve">
-    <value>Approve {0} video?</value>
-  </data>
-  <data name="Approve_ApproveManyTitle_Other" xml:space="preserve">
-    <value>Approve {0} videos?</value>
-  </data>
-  <data name="Approve_ApproveManyBody" xml:space="preserve">
-    <value>They’re uploaded and published on their channels.</value>
-  </data>
-  <data name="Approve_ApproveConfirm" xml:space="preserve">
-    <value>Approve</value>
-  </data>
-  <data name="Approve_PresetRestored" xml:space="preserve">
-    <value>Preset restored</value>
-  </data>
-  <data name="Approve_PresetUndo.Text" xml:space="preserve">
-    <value>Undo</value>
-  </data>
-  <data name="Settings_ResetTitle" xml:space="preserve">
-    <value>Restore the default settings?</value>
-  </data>
-  <data name="Settings_ResetBody" xml:space="preserve">
-    <value>The scanner’s settings change once they’re saved.</value>
-  </data>
-  <data name="Settings_ResetBody2" xml:space="preserve">
-    <value>Notifications are turned on at once.</value>
-  </data>
-  <data name="Settings_ResetConfirm" xml:space="preserve">
-    <value>Restore</value>
-  </data>
-  <data name="Scanner_ClearTitle" xml:space="preserve">
-    <value>Clear the activity and the problems?</value>
-  </data>
-  <data name="Scanner_ClearBody" xml:space="preserve">
-    <value>Both lists are emptied.</value>
-  </data>
-  <data name="Scanner_ClearBody2" xml:space="preserve">
-    <value>The problems can’t be tried again from here after that.</value>
-  </data>
-  <data name="Scanner_ClearConfirm" xml:space="preserve">
-    <value>Clear</value>
-  </data>
-  <data name="Scanner_StopTitle" xml:space="preserve">
-    <value>Turn the scanner off?</value>
-  </data>
-  <data name="Scanner_StopScans_One" xml:space="preserve">
-    <value>{0} scan is running, and stops.</value>
-  </data>
-  <data name="Scanner_StopScans_Other" xml:space="preserve">
-    <value>{0} scans are running, and stop.</value>
-  </data>
-  <data name="Scanner_StopBody" xml:space="preserve">
-    <value>The scanner can be turned on again.</value>
   </data>
   <data name="Import_NewChannelTitle" xml:space="preserve">
     <value>New channel</value>
@@ -4168,36 +2938,6 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Update_AvailableLabel" xml:space="preserve">
     <value>New version available</value>
   </data>
-  <data name="Scanner_ReasonConnection" xml:space="preserve">
-    <value>The scanner did not respond.</value>
-  </data>
-  <data name="Scanner_ReasonStart" xml:space="preserve">
-    <value>The scanner could not start.</value>
-  </data>
-  <data name="Scanner_ReasonMissing" xml:space="preserve">
-    <value>The folder scanner isn’t installed. Reinstall Tools to put it back.</value>
-  </data>
-  <data name="Scanner_ReasonExited" xml:space="preserve">
-    <value>The folder scanner stopped unexpectedly.</value>
-  </data>
-  <data name="Scanner_ReasonPort" xml:space="preserve">
-    <value>Another program is using the folder scanner’s connection.</value>
-  </data>
-  <data name="Scanner_ReasonDatabase" xml:space="preserve">
-    <value>The folder scanner couldn’t open its database on this computer. Make sure the disk has free space, then try again.</value>
-  </data>
-  <data name="Scanner_ReasonAddress" xml:space="preserve">
-    <value>The configured scanner address could not be reached.</value>
-  </data>
-  <data name="Problem_ScannerOperation" xml:space="preserve">
-    <value>Couldn’t complete a folder scanner action</value>
-  </data>
-  <data name="Problem_ReasonScanner" xml:space="preserve">
-    <value>The folder scanner answered with an error. Tools keeps the details in its log.</value>
-  </data>
-  <data name="Problem_ReasonTimeout" xml:space="preserve">
-    <value>The folder scanner didn’t answer in time. Try again.</value>
-  </data>
   <data name="Nav_Collapse" xml:space="preserve"><value>Collapse navigation</value></data>
   <data name="Nav_Expand" xml:space="preserve"><value>Expand navigation</value></data>
   <data name="ImportTitle_AcceptAll_One" xml:space="preserve"><value>Use {0} suggested title</value></data>
@@ -5881,5 +4621,479 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="ImportLog_tags_kept" xml:space="preserve">
     <value>This video was on the channel already, and keeps the tags it has there.</value>
+  </data>
+  <data name="Nav_ChannelFolders.Content" xml:space="preserve">
+    <value>Channel folders</value>
+  </data>
+  <data name="Page_ChannelFolders_Title" xml:space="preserve">
+    <value>Channel folders</value>
+  </data>
+  <data name="Page_ChannelFolders_Subtitle" xml:space="preserve">
+    <value>Folders whose videos upload to a channel by themselves.</value>
+  </data>
+  <data name="Folders_WhileOpen" xml:space="preserve">
+    <value>Tools checks these folders while it is open. Videos that arrive while it is closed are found the next time you open it.</value>
+  </data>
+  <data name="Folders_WhileTray" xml:space="preserve">
+    <value>Tools starts with this computer and keeps checking these folders, also when its window is closed.</value>
+  </data>
+  <data name="Folders_Add.Text" xml:space="preserve">
+    <value>Add folder</value>
+  </data>
+  <data name="Folders_CheckAll.Text" xml:space="preserve">
+    <value>Check all now</value>
+  </data>
+  <data name="Folders_More.Text" xml:space="preserve">
+    <value>More</value>
+  </data>
+  <data name="Folders_MoreFor" xml:space="preserve">
+    <value>More for {0}</value>
+  </data>
+  <data name="Folders_RecheckAll" xml:space="preserve">
+    <value>Full recheck of all folders</value>
+  </data>
+  <data name="Folders_ImportSettings" xml:space="preserve">
+    <value>Encoding and speech settings</value>
+  </data>
+  <data name="Folders_EmptyTitle.Text" xml:space="preserve">
+    <value>No folders yet</value>
+  </data>
+  <data name="Folders_EmptyBody.Text" xml:space="preserve">
+    <value>Choose a folder and the channel its videos go to. Tools uploads what is in it now, then each new video that arrives.</value>
+  </data>
+  <data name="Folders_NotOpened.Text" xml:space="preserve">
+    <value>The list of folders couldn’t be opened. Close Tools and open it again.</value>
+  </data>
+  <data name="Folders_BeforeTitle.Text" xml:space="preserve">
+    <value>Folders you watched before</value>
+  </data>
+  <data name="Folders_BeforeBody.Text" xml:space="preserve">
+    <value>These come from an earlier version of Tools. Choose a channel for a folder and its videos upload from now on.</value>
+  </data>
+  <data name="Folders_BeforeChannel" xml:space="preserve">
+    <value>Channel name then: {0}</value>
+  </data>
+  <data name="Folders_BeforeSetUp.Text" xml:space="preserve">
+    <value>Set up</value>
+  </data>
+  <data name="Folders_BeforeDismiss.Text" xml:space="preserve">
+    <value>Dismiss</value>
+  </data>
+  <data name="Folders_OnChannel.Text" xml:space="preserve">
+    <value>On the channel</value>
+  </data>
+  <data name="Folders_Waiting.Text" xml:space="preserve">
+    <value>Waiting</value>
+  </data>
+  <data name="Folders_Failed.Text" xml:space="preserve">
+    <value>Failed</value>
+  </data>
+  <data name="Folders_ToDecide.Text" xml:space="preserve">
+    <value>For you to decide</value>
+  </data>
+  <data name="Folders_LastCheck" xml:space="preserve">
+    <value>Last check: {0}</value>
+  </data>
+  <data name="Folders_LastCheckNever" xml:space="preserve">
+    <value>Not checked yet</value>
+  </data>
+  <data name="Folders_NextCheck" xml:space="preserve">
+    <value>Next check: {0}</value>
+  </data>
+  <data name="Folders_NextCheckNow" xml:space="preserve">
+    <value>Next check: in a moment</value>
+  </data>
+  <data name="Folders_NextCheckPaused" xml:space="preserve">
+    <value>Next check: when you resume</value>
+  </data>
+  <data name="Folders_StatePaused" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="Folders_StateUpToDate" xml:space="preserve">
+    <value>Up to date</value>
+  </data>
+  <data name="Folders_StateUploading" xml:space="preserve">
+    <value>Uploading</value>
+  </data>
+  <data name="Folders_StateWaiting" xml:space="preserve">
+    <value>Waiting to upload</value>
+  </data>
+  <data name="Folders_StateNotStarted" xml:space="preserve">
+    <value>Waiting to start</value>
+  </data>
+  <data name="Folders_StateFailed" xml:space="preserve">
+    <value>Some videos couldn’t be uploaded</value>
+  </data>
+  <data name="Folders_StateDecide" xml:space="preserve">
+    <value>Up to date, except what waits for you</value>
+  </data>
+  <data name="Folders_KindFirst" xml:space="preserve">
+    <value>First check</value>
+  </data>
+  <data name="Folders_KindFull" xml:space="preserve">
+    <value>Full recheck</value>
+  </data>
+  <data name="Folders_KindRegular" xml:space="preserve">
+    <value>Check</value>
+  </data>
+  <data name="Folders_WorkQueued" xml:space="preserve">
+    <value>{0}: waiting for another folder to finish</value>
+  </data>
+  <data name="Folders_WorkListing" xml:space="preserve">
+    <value>{0}: looking through the folder, {1} files so far</value>
+  </data>
+  <data name="Folders_WorkListingStart" xml:space="preserve">
+    <value>{0}: looking through the folder</value>
+  </data>
+  <data name="Folders_WorkReadingChannel" xml:space="preserve">
+    <value>{0}: reading what the channel has</value>
+  </data>
+  <data name="Folders_WorkComparing" xml:space="preserve">
+    <value>{0}: comparing with the channel, {1} of {2}</value>
+  </data>
+  <data name="Folders_WorkComparingStart" xml:space="preserve">
+    <value>{0}: comparing with the channel</value>
+  </data>
+  <data name="Folders_WorkAdding" xml:space="preserve">
+    <value>{0}: adding new videos to the queue</value>
+  </data>
+  <data name="Folders_Problem_FolderMissing" xml:space="preserve">
+    <value>The folder isn’t there. Tools keeps looking and goes on when it is back.</value>
+  </data>
+  <data name="Folders_Problem_DriveGone" xml:space="preserve">
+    <value>The drive isn’t connected. Connect it and this goes on by itself.</value>
+  </data>
+  <data name="Folders_Problem_ShareAway" xml:space="preserve">
+    <value>The network folder doesn’t answer. This goes on by itself when it does.</value>
+  </data>
+  <data name="Folders_Problem_FolderDenied" xml:space="preserve">
+    <value>This computer doesn’t let Tools open the folder. Allow it, and this goes on by itself.</value>
+  </data>
+  <data name="Folders_Problem_FolderEmpty" xml:space="preserve">
+    <value>The folder had videos and looks empty now. Nothing changes on the channel; Tools looks again soon.</value>
+  </data>
+  <data name="Folders_Problem_SignedOut" xml:space="preserve">
+    <value>You’re signed out. Sign in and this goes on by itself.</value>
+  </data>
+  <data name="Folders_Problem_ChannelGone" xml:space="preserve">
+    <value>This channel is no longer on the site. Choose another one.</value>
+  </data>
+  <data name="Folders_Problem_NoPermission" xml:space="preserve">
+    <value>Your account can’t add videos to this channel. Ask for access, then check again.</value>
+  </data>
+  <data name="Folders_Problem_ServerOld" xml:space="preserve">
+    <value>The site has to be updated first. Nothing from this folder uploads until then.</value>
+  </data>
+  <data name="Folders_Problem_SiteUnreachable" xml:space="preserve">
+    <value>The site doesn’t answer. Tools tries again by itself.</value>
+  </data>
+  <data name="Folders_Problem_Unexpected" xml:space="preserve">
+    <value>The check stopped. Tools tries again by itself.</value>
+  </data>
+  <data name="Folders_FixChannel" xml:space="preserve">
+    <value>Choose another channel</value>
+  </data>
+  <data name="Folders_FixCheck" xml:space="preserve">
+    <value>Check again</value>
+  </data>
+  <data name="Folders_ActionCheck.Text" xml:space="preserve">
+    <value>Check now</value>
+  </data>
+  <data name="Folders_ActionQueue.Text" xml:space="preserve">
+    <value>Show in queue</value>
+  </data>
+  <data name="Folders_ActionRecheck" xml:space="preserve">
+    <value>Full recheck</value>
+  </data>
+  <data name="Folders_ActionEdit" xml:space="preserve">
+    <value>Edit</value>
+  </data>
+  <data name="Folders_ActionRemove" xml:space="preserve">
+    <value>Remove</value>
+  </data>
+  <data name="Folders_FailedTitle" xml:space="preserve">
+    <value>Couldn’t be uploaded: {0}</value>
+  </data>
+  <data name="Folders_Retry.Text" xml:space="preserve">
+    <value>Try again now</value>
+  </data>
+  <data name="Folders_RetryName" xml:space="preserve">
+    <value>Try again now: {0}</value>
+  </data>
+  <data name="Folders_RetryAll.Text" xml:space="preserve">
+    <value>Try all again now</value>
+  </data>
+  <data name="Folders_FailedMore.Text" xml:space="preserve">
+    <value>See all of them in the queue</value>
+  </data>
+  <data name="Folders_DeletedTitle" xml:space="preserve">
+    <value>Deleted on the site: {0}</value>
+  </data>
+  <data name="Folders_DeletedBody" xml:space="preserve">
+    <value>These were on the channel and somebody deleted them there.</value>
+  </data>
+  <data name="Folders_DeletedYes" xml:space="preserve">
+    <value>Upload again</value>
+  </data>
+  <data name="Folders_DeletedNo" xml:space="preserve">
+    <value>Leave out</value>
+  </data>
+  <data name="Folders_DeletedYesAll" xml:space="preserve">
+    <value>Upload all again</value>
+  </data>
+  <data name="Folders_ChangedTitle" xml:space="preserve">
+    <value>Changed since they were uploaded: {0}</value>
+  </data>
+  <data name="Folders_ChangedBody" xml:space="preserve">
+    <value>The channel keeps the earlier video. Uploading makes a new one beside it.</value>
+  </data>
+  <data name="Folders_ChangedYes" xml:space="preserve">
+    <value>Upload as new</value>
+  </data>
+  <data name="Folders_ChangedNo" xml:space="preserve">
+    <value>Leave</value>
+  </data>
+  <data name="Folders_ChangedYesAll" xml:space="preserve">
+    <value>Upload all as new</value>
+  </data>
+  <data name="Folders_TakenOutTitle" xml:space="preserve">
+    <value>Taken out of the queue: {0}</value>
+  </data>
+  <data name="Folders_TakenOutBody" xml:space="preserve">
+    <value>Somebody took these out before they were uploaded.</value>
+  </data>
+  <data name="Folders_TakenOutYes" xml:space="preserve">
+    <value>Upload</value>
+  </data>
+  <data name="Folders_TakenOutNo" xml:space="preserve">
+    <value>Leave out</value>
+  </data>
+  <data name="Folders_TakenOutYesAll" xml:space="preserve">
+    <value>Upload all</value>
+  </data>
+  <data name="Folders_NoAll" xml:space="preserve">
+    <value>Leave all</value>
+  </data>
+  <data name="Folders_LeftOutTitle" xml:space="preserve">
+    <value>Left out: {0}</value>
+  </data>
+  <data name="Folders_LeftOutBody" xml:space="preserve">
+    <value>You chose not to upload these.</value>
+  </data>
+  <data name="Folders_ChoiceName" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Folders_ShowMore" xml:space="preserve">
+    <value>Show more ({0})</value>
+  </data>
+  <data name="Folders_ResultFirst" xml:space="preserve">
+    <value>The first check found, {0}</value>
+  </data>
+  <data name="Folders_ResultFull" xml:space="preserve">
+    <value>The full recheck found, {0}</value>
+  </data>
+  <data name="Folders_ResultNew" xml:space="preserve">
+    <value>New: {0}</value>
+  </data>
+  <data name="Folders_ResultThere" xml:space="preserve">
+    <value>Already on the channel: {0}</value>
+  </data>
+  <data name="Folders_ResultUnusable" xml:space="preserve">
+    <value>Can’t be used: {0}</value>
+  </data>
+  <data name="Folders_ResultDeleted" xml:space="preserve">
+    <value>Deleted on the site: {0}</value>
+  </data>
+  <data name="Folders_ResultChanged" xml:space="preserve">
+    <value>Changed: {0}</value>
+  </data>
+  <data name="Folders_ResultSide" xml:space="preserve">
+    <value>Videos with new captions or thumbnails, sent to the channel: {0}</value>
+  </data>
+  <data name="Folders_ResultInfo" xml:space="preserve">
+    <value>Videos whose info file changed: {0}. Their titles and texts on the site stay as they are.</value>
+  </data>
+  <data name="Folders_ResultWithSize" xml:space="preserve">
+    <value>{0} ({1})</value>
+  </data>
+  <data name="Folders_ShowFiles" xml:space="preserve">
+    <value>Show the files</value>
+  </data>
+  <data name="Folders_HideFiles" xml:space="preserve">
+    <value>Hide the files</value>
+  </data>
+  <data name="Folders_GroupSide" xml:space="preserve">
+    <value>New captions or thumbnails: {0}</value>
+  </data>
+  <data name="Folders_GroupInfo" xml:space="preserve">
+    <value>Changed info files: {0}</value>
+  </data>
+  <data name="Folders_Reason_type" xml:space="preserve">
+    <value>The site doesn’t take this kind of video</value>
+  </data>
+  <data name="Folders_Reason_empty" xml:space="preserve">
+    <value>The file is empty</value>
+  </data>
+  <data name="Folders_Reason_unfinished" xml:space="preserve">
+    <value>The download didn’t finish</value>
+  </data>
+  <data name="Folders_Reason_no_video" xml:space="preserve">
+    <value>There is sound but no picture in it</value>
+  </data>
+  <data name="Folders_Reason_not_video" xml:space="preserve">
+    <value>It can’t be read as a video</value>
+  </data>
+  <data name="Folders_Reason_file_denied" xml:space="preserve">
+    <value>This computer doesn’t let Tools open the file</value>
+  </data>
+  <data name="Folders_AddTitle" xml:space="preserve">
+    <value>Add a folder</value>
+  </data>
+  <data name="Folders_EditTitle" xml:space="preserve">
+    <value>Edit folder</value>
+  </data>
+  <data name="Folders_AddStart" xml:space="preserve">
+    <value>Start uploading</value>
+  </data>
+  <data name="Folders_EditSave" xml:space="preserve">
+    <value>Save</value>
+  </data>
+  <data name="Folders_AddWhat.Text" xml:space="preserve">
+    <value>Tools first checks the whole folder and uploads the videos the channel doesn’t have. Then it uploads each new video by itself, without asking you.</value>
+  </data>
+  <data name="Folders_AddPublic.Text" xml:space="preserve">
+    <value>The videos are public, unless the info file next to a video says otherwise.</value>
+  </data>
+  <data name="Folders_AddFilesStay.Text" xml:space="preserve">
+    <value>The files in your folder are never changed or deleted.</value>
+  </data>
+  <data name="Folders_EditOtherChannel.Text" xml:space="preserve">
+    <value>The first check starts again for the new channel. Videos on the earlier channel stay there.</value>
+  </data>
+  <data name="Folders_OverlapSame" xml:space="preserve">
+    <value>This folder is already set up for:</value>
+  </data>
+  <data name="Folders_OverlapInside" xml:space="preserve">
+    <value>This folder is inside one that is already set up:</value>
+  </data>
+  <data name="Folders_OverlapAround" xml:space="preserve">
+    <value>A folder inside this one is already set up:</value>
+  </data>
+  <data name="Folders_SaveFailed" xml:space="preserve">
+    <value>The folder couldn’t be saved. Try again.</value>
+  </data>
+  <data name="Folders_RemoveTitle" xml:space="preserve">
+    <value>Stop uploading from this folder?</value>
+  </data>
+  <data name="Folders_RemoveStays" xml:space="preserve">
+    <value>The videos on the channel stay, and so do your files.</value>
+  </data>
+  <data name="Folders_RemoveQueueLabel" xml:space="preserve">
+    <value>Videos still in the queue: {0}</value>
+  </data>
+  <data name="Folders_RemoveTakeOut" xml:space="preserve">
+    <value>Take them out of the queue</value>
+  </data>
+  <data name="Folders_RemoveFinish" xml:space="preserve">
+    <value>Let them finish uploading</value>
+  </data>
+  <data name="Folders_RemoveConfirm" xml:space="preserve">
+    <value>Remove folder</value>
+  </data>
+  <data name="Import_FromAll" xml:space="preserve">
+    <value>All videos</value>
+  </data>
+  <data name="Import_FromHand" xml:space="preserve">
+    <value>Added by hand</value>
+  </data>
+  <data name="Import_FromLabel.Text" xml:space="preserve">
+    <value>From</value>
+  </data>
+  <data name="Import_FoldersLink.Text" xml:space="preserve">
+    <value>Channel folders</value>
+  </data>
+  <data name="Import_FromNone" xml:space="preserve">
+    <value>Nothing from this folder is in the queue.</value>
+  </data>
+  <data name="ImportPhase_HeldFolder" xml:space="preserve">
+    <value>Waiting: its folder is paused or can’t be reached</value>
+  </data>
+  <data name="ImportError_video_deleted" xml:space="preserve">
+    <value>This video was deleted from the channel. Decide about it in Channel folders.</value>
+  </data>
+  <data name="Import_FromHandNone" xml:space="preserve">
+    <value>Nothing added by hand is in the queue.</value>
+  </data>
+  <data name="Dashboard_Show.Text" xml:space="preserve">
+    <value>Show</value>
+  </data>
+  <data name="Dashboard_ShowName" xml:space="preserve">
+    <value>Show: {0}</value>
+  </data>
+  <data name="Folders_NeedsYouTitle" xml:space="preserve">
+    <value>A channel folder needs you</value>
+  </data>
+  <data name="Settings_Notify.Text" xml:space="preserve">
+    <value>Tell me when a folder needs me</value>
+  </data>
+  <data name="Settings_NotifyHint.Text" xml:space="preserve">
+    <value>When a channel folder stops, or a video in it can’t be uploaded.</value>
+  </data>
+  <data name="Page_Dashboard_Subtitle" xml:space="preserve">
+    <value>How your channel folders stand, and what needs you.</value>
+  </data>
+  <data name="Page_Settings_Subtitle" xml:space="preserve">
+    <value>Updates, notifications, encoding and diagnostics.</value>
+  </data>
+  <data name="Dashboard_FoldersLabel.Text" xml:space="preserve">
+    <value>Channel folders</value>
+  </data>
+  <data name="Dashboard_FoldersCaption" xml:space="preserve">
+    <value>Working by themselves</value>
+  </data>
+  <data name="Dashboard_FoldersOf" xml:space="preserve">
+    <value>{0} of {1} working</value>
+  </data>
+  <data name="Dashboard_FoldersNone" xml:space="preserve">
+    <value>None set up yet</value>
+  </data>
+  <data name="Dashboard_UploadedLabel.Text" xml:space="preserve">
+    <value>On the channels</value>
+  </data>
+  <data name="Dashboard_UploadedCaption.Text" xml:space="preserve">
+    <value>Videos from these folders</value>
+  </data>
+  <data name="Dashboard_FolderWaitingLabel.Text" xml:space="preserve">
+    <value>Waiting to upload</value>
+  </data>
+  <data name="Dashboard_FolderWaitingCaption.Text" xml:space="preserve">
+    <value>New videos in these folders</value>
+  </data>
+  <data name="Dashboard_NeedsYouLabel.Text" xml:space="preserve">
+    <value>Needs you</value>
+  </data>
+  <data name="Dashboard_NeedsYouCaption.Text" xml:space="preserve">
+    <value>Failed, stopped or yours to decide</value>
+  </data>
+  <data name="Dashboard_NeedsYouNone.Text" xml:space="preserve">
+    <value>Nothing</value>
+  </data>
+  <data name="Dashboard_FoldersTitle.Text" xml:space="preserve">
+    <value>Keep a channel filled from a folder</value>
+  </data>
+  <data name="Dashboard_FoldersBody.Text" xml:space="preserve">
+    <value>Pick a folder once. Tools uploads its videos to the channel you choose, and each new one that arrives.</value>
+  </data>
+  <data name="Dashboard_OpenFolders.Text" xml:space="preserve">
+    <value>Open channel folders</value>
+  </data>
+  <data name="Dashboard_ProblemsEmpty.Text" xml:space="preserve">
+    <value>No problems. If a folder stops or a video can’t be uploaded, it shows here.</value>
+  </data>
+  <data name="Dashboard_ProblemFailed" xml:space="preserve">
+    <value>Couldn’t be uploaded: {0}</value>
+  </data>
+  <data name="Dashboard_ProblemDecide" xml:space="preserve">
+    <value>For you to decide: {0}</value>
   </data>
 </root>

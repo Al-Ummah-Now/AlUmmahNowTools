@@ -558,6 +558,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             SumReview();
             // The new files are in the queue on the page before it says so and goes there
             if (QueueFilter is QueueGroup.NeedsYou or QueueGroup.Finished) QueueFilter = QueueGroup.All;
+            if (From is { Length: > 0 }) ShowFrom(null);
             SyncQueue();
             var text = Loc.WithDetail(Loc.Plural("Import_Added", chosen.Count), channel.LocalizedName);
             if (HasReview) AddStatus = text;
@@ -582,7 +583,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     /// <summary>Which files of the queue are shown. Select all and the buttons for many files act on these alone.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NothingShownText), nameof(OnlyNeedsYou), nameof(NeedsYouButtonText), nameof(ShowNeedsYouButton))]
+    [NotifyPropertyChangedFor(nameof(NothingShownText), nameof(ShowsEverything), nameof(OnlyNeedsYou), nameof(NeedsYouButtonText), nameof(ShowNeedsYouButton))]
     private QueueGroup _queueFilter;
 
     partial void OnQueueFilterChanged(QueueGroup value)
@@ -590,6 +591,43 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         BulkRetryStatus = "";
         SyncQueue();
     }
+
+    /// <summary>Where the files come from: all, by hand, and each channel folder. Only offered once there is a channel folder.</summary>
+    public ObservableCollection<QueueSource> QueueSources { get; } = new();
+
+    [ObservableProperty]
+    private bool _hasQueueSources;
+
+    /// <summary>Whose files the queue shows and counts, and its buttons act on; null: everybody's.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NothingShownText), nameof(ShowsEverything))]
+    private QueueSource? _queueSource;
+
+    partial void OnQueueSourceChanged(QueueSource? value)
+    {
+        BulkRetryStatus = "";
+        SyncQueue();
+    }
+
+    private string? From => QueueSource?.PairId;
+    public bool ShowsEverything => QueueFilter == QueueGroup.All && From is null;
+    private bool IsFrom(QueueStatus status) => From is not { } from || (status.PairId ?? "") == from;
+
+    internal void ReadSources()
+    {
+        var pairs = _workspace.IsDemo ? DemoFolders.QueuePairs : _workspace.Folders?.Pairs().Select(p => p.Pair).ToList() ?? [];
+        var sources = pairs.Count == 0 ? [] : new List<QueueSource> { new(null, Loc.Get("Import_FromAll"), ""), new("", Loc.Get("Import_FromHand"), "") };
+        sources.AddRange(pairs.Select(p => new QueueSource(p.Id, p.Channel?.LocalizedName ?? "", p.Folder)));
+        if (sources.SequenceEqual(QueueSources)) return;
+        var from = From;
+        QueueSources.Clear();
+        foreach (var source in sources) QueueSources.Add(source);
+        HasQueueSources = sources.Count > 0;
+        ShowFrom(from);
+    }
+
+    /// <param name="pairId">Null: everything; empty: what was added by hand</param>
+    public void ShowFrom(string? pairId) => QueueSource = QueueSources.FirstOrDefault(s => s.PairId == pairId) ?? QueueSources.FirstOrDefault();
 
     public string NeedsYouText => Loc.Format("Import_FilterNeedsYou", _groups[QueueGroup.NeedsYou].Files);
 
@@ -602,16 +640,16 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     public string NeedsYouButtonText => OnlyNeedsYou ? Loc.Get("Import_ShowWholeQueue") : NeedsYouText;
 
     /// <summary>Said in place of the rows when the filter has none.</summary>
-    public string NothingShownText => QueueFilter == QueueGroup.All ? "" : Loc.Get("Import_FilterNone_" + QueueFilter);
+    public string NothingShownText => QueueFilter == QueueGroup.All ? From is null ? "" : Loc.Get(From.Length == 0 ? "Import_FromHandNone" : "Import_FromNone") : Loc.Get("Import_FilterNone_" + QueueFilter);
 
     [ObservableProperty]
     private bool _nothingShown;
 
     private bool IsShown(string id) => _queueStatuses.TryGetValue(id, out var status) && IsShown(status);
-    private bool IsShown(QueueStatus status) => QueueFilter == QueueGroup.All || status.Group == QueueFilter;
+    private bool IsShown(QueueStatus status) => IsFrom(status) && (QueueFilter == QueueGroup.All || status.Group == QueueFilter);
 
     /// <summary>Null: every file of the queue.</summary>
-    private HashSet<string>? ShownIds() => QueueFilter == QueueGroup.All ? null
+    private HashSet<string>? ShownIds() => ShowsEverything ? null
         : _queueStatuses.Where(entry => IsShown(entry.Value)).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>How the files that are shown stand.</summary>
@@ -711,7 +749,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private async Task ClearFinishedAsync()
     {
         EncodeChanged = "";
-        await Task.Run(_workspace.Queue.ClearDone);
+        // A chosen folder's alone, as every other button
+        var only = From is null ? null : _queueStatuses.Where(entry => entry.Value.Clearable && IsFrom(entry.Value)).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
+        await Task.Run(() => _workspace.Queue.ClearDone(only));
     }
 
     public void Pause(QueueRow row) => _workspace.Queue.Pause(row.Id);
@@ -776,7 +816,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private Task ResendThumbnailsAsync()
     {
-        var pictures = QueueFilter == QueueGroup.All ? null : _queueStatuses.Where(entry => entry.Value.Thumbnail && IsShown(entry.Value)).Select(entry => entry.Key).ToArray();
+        var pictures = ShowsEverything ? null : _queueStatuses.Where(entry => entry.Value.Thumbnail && IsShown(entry.Value)).Select(entry => entry.Key).ToArray();
         return Task.Run(() => _workspace.Queue.ResendThumbnails(pictures));
     }
 
@@ -784,7 +824,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private Task RetryAllFailedAsync() => !CanRetryAllFailed ? Task.CompletedTask
-        : SubmitRetriesAsync(QueueFilter == QueueGroup.All ? null : _queueStatuses.Where(entry => entry.Value.Failed && IsShown(entry.Value)).Select(entry => entry.Key).ToArray());
+        : SubmitRetriesAsync(ShowsEverything ? null : _queueStatuses.Where(entry => entry.Value.Failed && IsShown(entry.Value)).Select(entry => entry.Key).ToArray());
 
     private async Task SubmitRetriesAsync(string[]? selected)
     {
@@ -899,7 +939,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     }
 
     private readonly Dictionary<string, QueueStatus> _queueStatuses = new();
-    /// <summary>The whole queue under All, and each group by itself</summary>
+    private readonly QueueTotals _everything = new();
+    /// <summary>All files of the chosen source, and each group of them by itself</summary>
     private readonly Dictionary<QueueGroup, QueueTotals> _groups = Enum.GetValues<QueueGroup>().ToDictionary(group => group, _ => new QueueTotals());
 
     private void SyncQueue(IReadOnlyList<string>? changed = null)
@@ -912,6 +953,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         {
             _queueStatuses.Clear();
             foreach (var group in _groups.Values) group.Clear();
+            _everything.Clear();
             foreach (var item in queue.Items) Update(item);
         }
         else
@@ -927,7 +969,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             // A row that is not shown is never acted on
             if (_selectedQueueIds.Where(id => !IsShown(id)).ToArray() is { Length: > 0 } hidden) SetQueueSelection(hidden, false);
             if (Logs.OpenRow is { } open && !IsShown(open.Id)) Logs.Close();
-            QueueRows.Replace(QueueFilter == QueueGroup.All ? queue.Items : queue.Items.Where(item => IsShown(item.Id)).ToList());
+            QueueRows.Replace(ShowsEverything ? queue.Items : queue.Items.Where(item => IsShown(item.Id)).ToList());
         }
 
         QueueCount = _queueStatuses.Count;
@@ -949,7 +991,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasThumbnailsToResend));
         OnPropertyChanged(nameof(ResendThumbnailsText));
         if (QueueCount == 0) BulkRetryStatus = "";
-        if (whole.Count(ItemPhase.Done) + whole.Count(ItemPhase.NoVideo) == QueueCount) EncodeChanged = "";
+        if (_everything.Count(ItemPhase.Done) + _everything.Count(ItemPhase.NoVideo) == QueueCount) EncodeChanged = "";
         OnPropertyChanged(nameof(ShowEmptyReview));
 
         void Update(QueueItem item)
@@ -961,7 +1003,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             {
                 Count(old, -1);
                 Count(status, 1);
-                moved |= QueueFilter != QueueGroup.All && old.Group != status.Group;
+                moved |= (QueueFilter != QueueGroup.All && old.Group != status.Group) || (From is not null && old.PairId != status.PairId);
             }
             _queueStatuses[item.Id] = status;
             if (QueueRows.Realized(item.Id) is { } row) UpdateQueueRow(item, row);
@@ -969,6 +1011,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
 
         void Count(QueueStatus status, int direction)
         {
+            _everything.Add(status, direction);
+            if (!IsFrom(status)) return;
             whole.Add(status, direction);
             _groups[status.Group].Add(status, direction);
         }
@@ -981,7 +1025,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         return totals.Summary();
     }
 
-    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed, bool Thumbnail, bool Clearable)
+    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed, bool Thumbnail, bool Clearable, string? PairId)
     {
         /// <summary>Paused files wait because they were told to: nothing is wrong with them.</summary>
         public QueueGroup Group => Phase switch
@@ -991,7 +1035,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             _ => QueueGroup.InProgress,
         };
 
-        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate, item.ThumbnailNotTriedCut, item.Clearable);
+        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate, item.ThumbnailNotTriedCut, item.Clearable, item.PairId);
     }
 
     private sealed class QueueTotals
@@ -1514,6 +1558,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         if (_attached || _disposed) return;
         _attached = true;
         _workspace.Queue.Changed += OnQueueChanged;
+        ReadSources();
         SyncQueue();
         StartTitleSuggestions();
     }
@@ -1972,7 +2017,7 @@ public sealed partial class QueueRow : ObservableObject
             ItemPhase.ServerWorking => Loc.Get("ImportPhase_ServerWorking"),
             ItemPhase.RetryWaiting when retryAt is { } at => Loc.Format("ImportPhase_RetryAt", Loc.TimeWithZone(at.LocalDateTime)),
             ItemPhase.Paused => Loc.Get("ImportPhase_Paused"),
-            ItemPhase.Held => Loc.Get("ImportPhase_Held"),
+            ItemPhase.Held => Loc.Get(item.HeldByFolder ? "ImportPhase_HeldFolder" : "ImportPhase_Held"),
             ItemPhase.Failed => Loc.Format("ImportPhase_Failed", stepName),
             _ => Loc.Format("ImportPhase_Waiting", stepName),
         };
