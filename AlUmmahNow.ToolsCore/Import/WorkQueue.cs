@@ -141,6 +141,12 @@ public sealed class QueueItem
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string BatchId { get; set; } = "";
     public string ChannelId { get; set; } = "";
+    /// <summary>The channel folder that added the file by itself; null: a person did, on the import page</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PairId { get; set; }
+    /// <summary>A video that was deleted from the channel is not made again: the file fails as <c>video_deleted</c></summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RefuseDeleted { get; set; }
     public ScannedVideo Video { get; set; } = null!;
     public bool Paused { get; set; }
     public bool NoVideo { get; set; }
@@ -247,7 +253,7 @@ public sealed class QueueItem
             if (step.Status == StepStatus.Failed && !step.CanTryAgain) return ItemPhase.Failed;
             // Paused at once, also while a running step is still stopping: nothing of the file starts until Resume
             if (Paused) return ItemPhase.Paused;
-            if (HeldNew && !Started) return ItemPhase.Held;
+            if (Held) return ItemPhase.Held;
             if (step.Status == StepStatus.Failed) return ItemPhase.Failed;
             if (step.Status == StepStatus.Running) return ItemPhase.Running;
             if (step.WaitingOnServer) return ItemPhase.ServerWorking;
@@ -370,6 +376,17 @@ public sealed class QueueItem
     /// <summary>Pause new uploads was on when the queue last looked at it (not saved: the queue's own switch is). Only counts while it has not started.</summary>
     [JsonIgnore] internal bool HeldNew { get; set; }
 
+    /// <summary>What its channel folder holds (not saved: the folder says so again at the next start).</summary>
+    [JsonIgnore] internal PairHold PairHold { get; set; }
+
+    /// <summary>It does not start (or go on) until uploads or its channel folder are resumed.</summary>
+    [JsonIgnore]
+    internal bool Held => ((HeldNew || PairHold == PairHold.New) && !Started)
+        || (PairHold == PairHold.All && CurrentStep is { Status: not StepStatus.Failed, Kind: not (ImportStepKind.Check or ImportStepKind.Translate) });
+
+    /// <summary>It waits for its channel folder, not for Resume new uploads.</summary>
+    [JsonIgnore] public bool HeldByFolder => PairHold != PairHold.None && Phase == ItemPhase.Held;
+
     /// <summary>Its upload began and did not finish: removing the file stops it.</summary>
     [JsonIgnore]
     public bool UploadUnfinished => !AlreadyImported && Phase != ItemPhase.NoVideo && Steps.FirstOrDefault(s => s.Kind == ImportStepKind.Upload) is { Status: not (StepStatus.Done or StepStatus.Skipped) } upload
@@ -417,6 +434,16 @@ public sealed class QueueItem
             : new[] { new StepState { Kind = kind, Status = StepStatus.Skipped } })
             .Concat(saved[ImportStepKind.Dub]).ToList();
     }
+}
+
+/// <summary>How much of a channel folder's files the queue holds back.</summary>
+public enum PairHold
+{
+    None,
+    /// <summary>What has not started uploading (the folder is paused)</summary>
+    New,
+    /// <summary>Every step that needs the file or the channel (the folder or the channel cannot be reached)</summary>
+    All,
 }
 
 /// <summary>A batch's transcription choice: the spoken language (null: detect it per file) and the speech model.</summary>
@@ -697,6 +724,55 @@ public sealed class ImportQueue : IDisposable
         if (!on) Wake();
     }
 
+    private readonly Dictionary<string, PairHold> _pairHolds = new();
+
+    /// <summary>
+    /// Holds the files of a channel folder, or lets them go on. A held file keeps its step, its offset and its tries; one that is
+    /// running stops when it is held.
+    /// </summary>
+    public void HoldPair(string pairId, PairHold hold)
+    {
+        lock (_gate)
+        {
+            if (_pairHolds.GetValueOrDefault(pairId) == hold) return;
+            if (hold == PairHold.None) _pairHolds.Remove(pairId);
+            else _pairHolds[pairId] = hold;
+            foreach (var item in _items.Where(i => i.PairId == pairId))
+            {
+                item.PairHold = hold;
+                if (item.Held && _running.TryGetValue(item.Id, out var cts)) Cancel(cts);
+                _schedule.Update(item, _byId[item.Id].Sequence, _running.ContainsKey(item.Id));
+            }
+        }
+        Notify(null);
+        if (hold != PairHold.All) Wake();
+    }
+
+    /// <summary>
+    /// Asked about a failure of a channel folder's file before it counts: true when the folder or the channel is what is wrong. The
+    /// step then waits as if it had not run (whoever answers holds the folder).
+    /// </summary>
+    public Func<QueueItem, Exception, Task<bool>>? IsPairFailure { get; set; }
+
+    /// <summary>The file was renamed or moved: it goes on from there. What it had sent holds, as its content is the same.</summary>
+    /// <returns>False: it is not in the queue, or it is done</returns>
+    public bool Relocate(string id, ScannedVideo video)
+    {
+        var moved = false;
+        Update(id, item =>
+        {
+            if (item.CurrentStep is not { } step || item.Phase == ItemPhase.NoVideo) return false;
+            // A person's tags stay
+            if (item.TagsRevision > 0) video = video with { Metadata = video.Metadata with { Tags = item.Video.Metadata.Tags } };
+            item.Video = video;
+            AppendLog(item, LogLevel.Info, "moved", $"The file is now {video.FileName}", video.FileName);
+            if (_running.TryGetValue(item.Id, out var cts)) Cancel(cts);
+            else if (step.Status == StepStatus.Failed) Again(item, step);
+            return moved = true;
+        });
+        return moved;
+    }
+
     private bool HeldLocked => _allPaused && _items.Any(i => i.Phase == ItemPhase.Paused);
 
     public QueueSettings Settings
@@ -753,6 +829,7 @@ public sealed class ImportQueue : IDisposable
                 // Nothing starts while all is paused
                 if (held && item.Pausable) PauseLocked(item);
                 item.HeldNew = _newPaused && !item.Started;
+                item.PairHold = HoldOf(item);
                 AddEntry(item);
             }
             SaveLocked();
@@ -760,6 +837,8 @@ public sealed class ImportQueue : IDisposable
         Notify(null);
         Wake();
     }
+
+    private PairHold HoldOf(QueueItem item) => item.PairId is { } pair ? _pairHolds.GetValueOrDefault(pair) : PairHold.None;
 
     /// <summary>Pauses the file: a running step stops (an upload keeps its offset) and nothing starts until Resume.</summary>
     private IEnumerable<QueueItem> Of(IReadOnlySet<string>? only) => only is null ? _items : _items.Where(i => only.Contains(i.Id));
@@ -1457,6 +1536,22 @@ public sealed class ImportQueue : IDisposable
             failure = ex;
         }
 
+        if (failure is not null && item.PairId is not null && IsPairFailure is { } ask && await AskAsync().ConfigureAwait(false))
+        {
+            lock (_gate)
+            {
+                step.Status = StepStatus.Pending;
+                step.Attempts = Math.Max(0, step.Attempts - 1);
+                // Should nobody hold it after all, it does not run again at once
+                step.NextAttemptAt = _time.GetUtcNow() + TimeSpan.FromSeconds(30);
+                if (Contains(item)) AppendLog(item, LogLevel.Info, "stopped", $"{StepLogText(step)}: stopped", StepLogKey(step));
+                Finish(item);
+            }
+            Notify(item.Id);
+            Wake();
+            return;
+        }
+
         string? reference = null;
         IReadOnlyList<LogLine>? logSnapshot = null;
         lock (_gate)
@@ -1565,6 +1660,12 @@ public sealed class ImportQueue : IDisposable
             }
         }
 
+        async Task<bool> AskAsync()
+        {
+            try { return await ask(item, failure).ConfigureAwait(false); }
+            catch (Exception) { return false; }
+        }
+
         void Finish(QueueItem i)
         {
             if (step.Kind == ImportStepKind.Encode) i.EncodeRun = null;
@@ -1577,6 +1678,7 @@ public sealed class ImportQueue : IDisposable
             i.Wait = StepWait.None;
             i.Copying = false;
             i.HeldNew = _newPaused && !i.Started;
+            i.PairHold = HoldOf(i);
             // Removed while it ran: its files are free now
             if (!Contains(i)) DeleteWork(new[] { i });
             else _dirty.Add(i);
@@ -1752,6 +1854,7 @@ public sealed class ImportQueue : IDisposable
             }
             if (item.Phase != ItemPhase.Paused) item.Paused = false;
             item.HeldNew = _newPaused && !item.Started;
+            item.PairHold = HoldOf(item);
             ArchiveEarlierLog(item);
             AddEntry(item);
             _schedule.Update(item, _sequence, running: false);

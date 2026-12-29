@@ -1,0 +1,942 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.ToolsCore.Import.Folders;
+using AlUmmahNow.ToolsCore.Import.Sources;
+using Microsoft.Data.Sqlite;
+using Xunit;
+
+namespace AlUmmahNow.ToolsCore.Tests;
+
+/// <summary>Channel folders with real files, the real queue, hash and upload steps, and a site in memory.</summary>
+public class FolderPairsTests
+{
+    private const string Channel = "ch1";
+
+    /// <summary>admin-api's import and the upload proxy: one video per file and channel.</summary>
+    private sealed class Site : HttpMessageHandler
+    {
+        public sealed class Item
+        {
+            public string Id = "", Channel = "", Sha = "", Name = "", Video = "", State = "initiated", Is = "there";
+            public long Size;
+            public JsonNode? Body;
+        }
+
+        private readonly object _gate = new();
+        private readonly Dictionary<string, string> _batches = new();
+        private readonly Dictionary<string, (string Video, long Length, MemoryStream Data)> _uploads = new();
+        private int _next;
+        public readonly List<Item> Items = new();
+        /// <summary>Every upload that was opened as a new video</summary>
+        public readonly List<string> Made = new();
+        public readonly ConcurrentQueue<(string Method, string Path, string Body)> Calls = new();
+        public bool Old;
+        public (HttpStatusCode Status, string Code)? Refuse;
+        /// <summary>Refuse uploads alone</summary>
+        public (HttpStatusCode Status, string Code)? RefuseItems;
+        public HashSet<string> GoneChannels = new();
+
+        public Item Has(string channel, string file, string video = "there", string? sha = null)
+        {
+            var item = new Item { Id = "item-" + ++_next, Channel = channel, Sha = sha ?? Temp.Sha(file), Name = Path.GetFileName(file), Size = new FileInfo(file).Length, Video = "vid-" + _next, State = "uploaded", Is = video };
+            Items.Add(item);
+            return item;
+        }
+
+        public Item? Of(string file, string channel = Channel) => Items.Find(i => i.Channel == channel && i.Sha == Temp.Sha(file));
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var body = request.Content is null ? [] : await request.Content.ReadAsByteArrayAsync(ct);
+            lock (_gate) return Answer(request, body);
+        }
+
+        private static HttpResponseMessage Ok(object result) => FakeHandler.Json(HttpStatusCode.OK, JsonSerializer.Serialize(new { success = true, result }));
+        private static HttpResponseMessage No(HttpStatusCode status, string code, object? item = null) =>
+            FakeHandler.Json(status, JsonSerializer.Serialize(new { success = false, code, error = "Refused", item }));
+        private static object View(Item i) => new { id = i.Id, batchId = "b", videoId = i.Video, state = i.State, error = (string?)null };
+
+        private HttpResponseMessage Answer(HttpRequestMessage request, byte[] body)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var method = request.Method.Method;
+            var parts = path.Split('/');
+            Calls.Enqueue((method, path, method == "PATCH" ? "" : System.Text.Encoding.UTF8.GetString(body)));
+            if (Refuse is { } refuse) return No(refuse.Status, refuse.Code);
+            if (path.StartsWith("/api/admin/import/channels/", StringComparison.Ordinal))
+            {
+                if (Old) return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("404 Not Found") };
+                var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
+                var after = query["after"] ?? "";
+                var limit = int.Parse(query["limit"]!);
+                var all = Items.Where(i => i.Channel == parts[5] && string.CompareOrdinal(i.Sha, after) > 0).OrderBy(i => i.Sha, StringComparer.Ordinal).ToList();
+                var page = all.Take(limit).ToList();
+                return Ok(new
+                {
+                    files = page.Select(i => new { sha256 = i.Sha, fileName = i.Name, fileSize = i.Size, itemId = i.Id, videoId = i.Video, video = i.State == "uploaded" ? i.Is : "unfinished" }),
+                    next = all.Count > limit ? page[^1].Sha : null,
+                });
+            }
+            if (path == "/api/admin/import/batches")
+            {
+                var channel = JsonNode.Parse(body)!["channelId"]!.GetValue<string>();
+                if (GoneChannels.Contains(channel)) return No(HttpStatusCode.NotFound, "channel_not_found");
+                var id = "batch-" + ++_next;
+                _batches[id] = channel;
+                return Ok(new { batch = new { id, channelId = channel, name = "x" } });
+            }
+            if (path.EndsWith("/items", StringComparison.Ordinal))
+            {
+                if (RefuseItems is { } items) return No(items.Status, items.Code);
+                var b = JsonNode.Parse(body)!;
+                var channel = _batches[parts[5]];
+                if (GoneChannels.Contains(channel)) return No(HttpStatusCode.NotFound, "channel_not_found");
+                var sha = b["sha256"]!.GetValue<string>();
+                var item = Items.Find(i => i.Channel == channel && i.Sha == sha);
+                if (item is { State: "uploaded" })
+                {
+                    if (item.Is == "there") return No(HttpStatusCode.Conflict, "already_imported", View(item));
+                    if (item.Is == "deleted" && !Old && b["ifDeleted"]?.GetValue<string>() == "refuse") return No(HttpStatusCode.Conflict, "video_deleted", View(item));
+                }
+                if (item is null) Items.Add(item = new Item { Id = "item-" + ++_next, Channel = channel, Sha = sha });
+                var reused = item is { State: "initiated", Video.Length: > 0 };
+                if (!reused)
+                {
+                    item.Video = "vid-" + ++_next;
+                    Made.Add(b["fileName"]!.GetValue<string>());
+                }
+                (item.Name, item.Size, item.State, item.Is, item.Body) = (b["fileName"]!.GetValue<string>(), b["fileSize"]!.GetValue<long>(), "initiated", "there", b);
+                var upload = _uploads.FirstOrDefault(u => u.Value.Video == item.Video).Key;
+                return Ok(new { item = View(item), upload = new { videoId = item.Video, tusSessionId = "sess", tusUploadId = upload, chunkSize = 100_000, resumable = true, reused } });
+            }
+            if (path.EndsWith("/uploaded", StringComparison.Ordinal))
+            {
+                var item = Items.Find(i => i.Id == parts[5])!;
+                item.State = "uploaded";
+                return Ok(new { item = View(item) });
+            }
+            if (path.EndsWith("/existing-sidecar", StringComparison.Ordinal)) return Ok(new { outcome = "added" });
+            if (path.StartsWith("/api/content/videos/", StringComparison.Ordinal))
+                return Ok(new { status = _uploads.Values.Any(u => u.Video == parts[^1] && u.Data.Length == u.Length) ? "processing" : "uploading", isDeleted = false });
+            if (path == "/api/videos/tus")
+            {
+                var metadata = request.Headers.GetValues("Upload-Metadata").First().Split(',').Select(p => p.Trim().Split(' ')).ToDictionary(p => p[0], p => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(p[1])));
+                var id = "up" + ++_next;
+                _uploads[id] = (metadata["videoId"], long.Parse(request.Headers.GetValues("Upload-Length").First()), new MemoryStream());
+                var created = new HttpResponseMessage(HttpStatusCode.Created);
+                created.Headers.Location = new Uri("/api/videos/tus/" + id, UriKind.Relative);
+                return created;
+            }
+            if (path.StartsWith("/api/videos/tus/", StringComparison.Ordinal) && _uploads.TryGetValue(parts[^1], out var up))
+            {
+                if (method == "PATCH")
+                {
+                    if (up.Data.Length == up.Length) return FakeHandler.Json(HttpStatusCode.Conflict, """{"error":"Upload already completed"}""");
+                    if (long.Parse(request.Headers.GetValues("Upload-Offset").First()) != up.Data.Length) return new HttpResponseMessage(HttpStatusCode.Conflict);
+                    up.Data.Write(body);
+                }
+                var answer = new HttpResponseMessage(method == "HEAD" ? HttpStatusCode.OK : HttpStatusCode.NoContent);
+                answer.Headers.Add("Upload-Offset", up.Data.Length.ToString());
+                return answer;
+            }
+            return No(HttpStatusCode.NotFound, "not_found");
+        }
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        private DateTimeOffset _now = new(2026, 12, 29, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Pass(TimeSpan time) => _now += time;
+    }
+
+    /// <summary>One computer: its folder, its queue and its pairs.</summary>
+    private sealed class Rig : IDisposable
+    {
+        private readonly string _home = Temp.Folder();
+        public readonly string Root = Temp.Folder();
+        public readonly Site Site;
+        public readonly Clock Clock = new();
+        public ImportQueue Queue = null!;
+        public FolderPairs Folders = null!;
+        public readonly ConcurrentQueue<string> Hashed = new();
+        public readonly ConcurrentQueue<Exception> Unexpected = new();
+        /// <summary>Uploads wait here</summary>
+        public TaskCompletionSource? Gate;
+        public Func<QueueItem, Exception?>? FailUpload;
+
+        public Rig(Site? site = null)
+        {
+            Site = site ?? new Site();
+            Open();
+        }
+
+        private sealed class Gated(IImportStep step, Rig rig) : IImportStep
+        {
+            public ImportStepKind Kind => step.Kind;
+            public async Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct)
+            {
+                if (rig.Gate is { } gate) await gate.Task.WaitAsync(ct);
+                if (rig.FailUpload?.Invoke(item) is { } error) throw error;
+                return await step.RunAsync(item, context, ct);
+            }
+        }
+
+        public void Open(Action? beforeAdding = null)
+        {
+            var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("tok"), Site);
+            var source = new SourceAccess(new UnixNetworkPaths(), new SourceFileSystem(), Clock, (_, _) => Task.CompletedTask);
+            var steps = new IImportStep[]
+            {
+                new HashStep(source),
+                new ScriptedStep(ImportStepKind.Encode),
+                new Gated(new UploadStep(api, new TusClient(Site), new Uri("https://videos.api.example"), _ => Task.FromResult<string?>("tok"), source: source), this),
+                new ScriptedStep(ImportStepKind.Attach), new ScriptedStep(ImportStepKind.Transcribe), new ScriptedStep(ImportStepKind.Check), new ScriptedStep(ImportStepKind.Translate),
+                new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail, source), new ExistingSidecarStep(api, ImportStepKind.ExistingCaption, source),
+            };
+            Queue = new ImportQueue(Path.Combine(_home, "queue.json"), steps, time: Clock, backoff: _ => TimeSpan.FromSeconds(10));
+            Folders = new FolderPairs(Path.Combine(_home, "folders.db"), Queue, api, source, Clock)
+            {
+                Ticks = false, WatchFolders = false, Failed = Unexpected.Enqueue,
+            };
+            Folders.Hashing = Hashed.Enqueue;
+            Folders.BeforeAdding = beforeAdding;
+            Folders.Start();
+        }
+
+        public void Close()
+        {
+            Folders.Dispose();
+            Queue.Dispose();
+        }
+
+        public FolderPair Pair(string? folder = null, string channel = Channel, bool subfolders = true, FolderChoices? choices = null) =>
+            Folders.Add(new ImportChannel(channel, "Friday lessons", "friday", null), folder ?? Root, subfolders, choices ?? new());
+
+        public FolderPairView View => Folders.Pairs().Single();
+        public FolderFile File(string path) => Folders.Files(View.Pair.Id, f => f.Path == path).Single();
+        public string At(string name) => Path.Combine(Root, name);
+        public string Bytes(string name, int length, int seed)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(At(name))!);
+            return Temp.Bytes(Root, name, length, seed);
+        }
+
+        /// <summary>Everything that is due now, in the pairs and the queue.</summary>
+        public async Task RunAsync()
+        {
+            for (var round = 0; round < 4; round++)
+            {
+                await Folders.TickAsync();
+                await DrainAsync();
+            }
+            Assert.Empty(Unexpected);
+        }
+
+        public async Task DrainAsync()
+        {
+            if (Gate is not null)
+            {
+                Queue.Pump();
+                await Task.Delay(50);
+                Queue.Pump();
+                return;
+            }
+            while (Queue.Pump() > 0 || Queue.HasRunningSteps) await Task.Delay(2);
+        }
+
+        public async Task PassAsync(TimeSpan time)
+        {
+            Clock.Pass(time);
+            await RunAsync();
+        }
+
+        /// <summary>The first check, and the minute files must stand still.</summary>
+        public async Task SettleAsync()
+        {
+            await RunAsync();
+            await PassAsync(TimeSpan.FromSeconds(61));
+        }
+
+        public Task RegularAsync() => PassAsync(TimeSpan.FromMinutes(16));
+
+        public void Dispose()
+        {
+            Gate?.TrySetResult();
+            Close();
+            foreach (var folder in new[] { Root, _home })
+            {
+                try { Directory.Delete(folder, true); }
+                catch (IOException) { }
+            }
+        }
+    }
+
+    private static string[] Snapshot(string folder) => Directory.EnumerateFileSystemEntries(folder, "*", SearchOption.AllDirectories)
+        .Select(p => File.Exists(p) ? $"{p}|{new FileInfo(p).Length}|{File.GetLastWriteTimeUtc(p):O}|{Temp.Sha(p)}" : p).Order(StringComparer.Ordinal).ToArray();
+
+    [Fact]
+    public async Task The_first_check_shows_what_it_found_and_then_uploads_what_is_new()
+    {
+        using var rig = new Rig();
+        rig.Bytes("new-1.mp4", 5_000, 1);
+        rig.Bytes("deep/er/new-2.mov", 6_000, 2);
+        var there = rig.Bytes("renamed here.mp4", 7_000, 3);
+        rig.Site.Has(Channel, there).Name = "another name.mp4";
+        var deleted = rig.Bytes("deleted.mp4", 8_000, 4);
+        rig.Site.Has(Channel, deleted, "deleted");
+        rig.Bytes("old.wmv", 900, 5);
+        Temp.Write(rig.Root, "empty.mp4", "");
+        rig.Bytes("half.mp4.part", 800, 6);
+        Temp.Write(rig.Root, "notes.txt", "Nothing to do with a video");
+        var before = Snapshot(rig.Root);
+        rig.Pair();
+
+        await rig.RunAsync();
+        var found = rig.View.Pair.Result!;
+        Assert.True(found.First);
+        Assert.Equal(new FolderCount(2, 11_000), found.New);
+        Assert.Equal(new FolderCount(1, 7_000), found.There);
+        Assert.Equal(new FolderCount(1, 8_000), found.Deleted);
+        Assert.Equal(new FolderCount(3, 1_700), found.Unusable);
+        Assert.Equal(["empty", "unfinished", "type"], rig.Folders.Files(rig.View.Pair.Id, f => f.State == FolderFileState.Unusable).Select(f => f.Reason!));
+        // Shown first; files must stand still before they go up
+        Assert.Empty(rig.Site.Made);
+
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["new-1.mp4", "new-2.mov"], rig.Site.Made.Order());
+        Assert.Equal((3, 0, 0, 1), (rig.View.Uploaded, rig.View.Waiting, rig.View.Failed, rig.View.ToDecide));
+        // Only what has the size of something on the channel was read by the check
+        Assert.Equal(["deleted.mp4", "renamed here.mp4"], rig.Hashed.Order());
+        Assert.Equal(before, Snapshot(rig.Root));
+    }
+
+    [Fact]
+    public async Task After_the_first_check_only_new_files_go_up_and_the_channel_is_not_listed()
+    {
+        using var rig = new Rig();
+        rig.Bytes("one.mp4", 5_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        rig.Site.Calls.Clear();
+
+        rig.Bytes("two.mp4", 5_000, 2);
+        await rig.RunAsync();
+        Assert.Equal(["one.mp4"], rig.Site.Made);
+        await rig.RegularAsync();
+        Assert.Equal(["one.mp4"], rig.Site.Made);
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["one.mp4", "two.mp4"], rig.Site.Made);
+        Assert.DoesNotContain(rig.Site.Calls, c => c.Path.Contains("/files"));
+        Assert.Empty(rig.Hashed);
+        await rig.RegularAsync();
+        Assert.Equal(2, rig.Site.Made.Count);
+    }
+
+    [Fact]
+    public async Task Check_now_does_not_wait_for_the_regular_check()
+    {
+        using var rig = new Rig();
+        rig.Pair();
+        await rig.SettleAsync();
+        rig.Bytes("one.mp4", 5_000, 1);
+        await rig.RunAsync();
+        Assert.Equal(0, rig.View.Waiting);
+        rig.Folders.CheckNow(rig.View.Pair.Id);
+        await rig.RunAsync();
+        Assert.Equal(1, rig.View.Waiting);
+    }
+
+    [Fact]
+    public async Task A_file_that_is_still_being_copied_waits_until_it_stands_still()
+    {
+        using var rig = new Rig();
+        rig.Pair();
+        await rig.SettleAsync();
+        for (var part = 1; part <= 4; part++)
+        {
+            rig.Bytes("copy.mp4", part * 1_000, 1);
+            File.SetLastWriteTimeUtc(rig.At("copy.mp4"), rig.Clock.GetUtcNow().UtcDateTime);
+            rig.Folders.CheckNow();
+            await rig.PassAsync(TimeSpan.FromSeconds(61));
+            Assert.Empty(rig.Site.Made);
+        }
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["copy.mp4"], rig.Site.Made);
+        Assert.Equal(4_000, rig.Site.Items.Single().Size);
+    }
+
+    [Fact]
+    public async Task A_download_waits_for_its_real_name_and_an_open_file_until_it_is_let_go()
+    {
+        using var rig = new Rig();
+        rig.Bytes("lesson.mp4.crdownload", 3_000, 1);
+        var open = rig.Bytes("open.mp4", 4_000, 2);
+        rig.Pair();
+        using (new FileStream(open, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await rig.SettleAsync();
+            Assert.Empty(rig.Site.Made);
+        }
+        File.Move(rig.At("lesson.mp4.crdownload"), rig.At("lesson.mp4"));
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["lesson.mp4", "open.mp4"], rig.Site.Made.Order());
+    }
+
+    [Fact]
+    public async Task A_side_file_that_comes_later_is_waited_for()
+    {
+        using var rig = new Rig();
+        rig.Bytes("lesson.mp4", 3_000, 1);
+        rig.Pair();
+        await rig.RunAsync();
+        Temp.Write(rig.Root, "lesson.ar.srt", "1\n00:00:01,000 --> 00:00:02,000\nالحمد لله\n");
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Empty(rig.Site.Made);
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["lesson.mp4"], rig.Site.Made);
+        Assert.Equal("ar", rig.Queue.Items.Single().Video.Captions.Single().Language);
+    }
+
+    [Fact]
+    public async Task A_renamed_or_moved_file_is_not_uploaded_again_and_is_not_read_whole()
+    {
+        using var rig = new Rig();
+        rig.Bytes("lessons/a.mp4", 3_000_000, 1);
+        rig.Bytes("lessons/b.mp4", 3_000_000, 2);
+        var same = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(rig.At("lessons/a.mp4"), same);
+        File.SetLastWriteTimeUtc(rig.At("lessons/b.mp4"), same);
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(2, rig.Site.Made.Count);
+        var a = rig.File("lessons/a.mp4").VideoId;
+
+        // The two have one size and one date: their content says which is which
+        Directory.Move(rig.At("lessons"), rig.At("2026"));
+        File.Move(rig.At("2026/a.mp4"), rig.At("2026/first lesson.mp4"));
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(2, rig.Site.Made.Count);
+        Assert.Equal(a, rig.File("2026/first lesson.mp4").VideoId);
+        Assert.Equal((2, 2), (rig.View.Uploaded, rig.View.Files));
+        Assert.Empty(rig.Hashed);
+        Assert.Equal(2, rig.Queue.Items.Count);
+    }
+
+    [Fact]
+    public async Task A_file_renamed_while_it_waits_in_the_queue_keeps_its_place()
+    {
+        using var rig = new Rig { Gate = new() };
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        var id = rig.Queue.Items.Single().Id;
+        File.Move(rig.At("a.mp4"), rig.At("b.mp4"));
+        await rig.RegularAsync();
+        Assert.Equal((id, rig.At("b.mp4")), (rig.Queue.Items.Single().Id, rig.Queue.Items.Single().Video.Path));
+        rig.Gate.SetResult();
+        rig.Gate = null;
+        await rig.PassAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal(["b.mp4"], rig.Site.Made);
+        Assert.Equal((1, 0, 0), (rig.View.Uploaded, rig.View.Failed, rig.View.ToDecide));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_crash_around_adding_to_the_queue_neither_loses_a_file_nor_uploads_it_twice(bool before)
+    {
+        using var rig = new Rig();
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Bytes("b.mp4", 3_100, 2);
+        rig.Pair();
+        await rig.RunAsync();
+        if (before)
+        {
+            rig.Folders.BeforeAdding = () => throw new OutOfMemoryException("The app ended here");
+            rig.Clock.Pass(TimeSpan.FromSeconds(61));
+            await rig.Folders.TickAsync();
+            Assert.Single(rig.Unexpected);
+            rig.Unexpected.Clear();
+            Assert.Empty(rig.Queue.Items);
+        }
+        else
+        {
+            rig.Gate = new();
+            await rig.PassAsync(TimeSpan.FromSeconds(61));
+            Assert.Equal(2, rig.Queue.Items.Count);
+            rig.Gate = null;
+        }
+        rig.Close();
+        rig.Open();
+        await rig.SettleAsync();
+        Assert.Equal(["a.mp4", "b.mp4"], rig.Site.Made.Order());
+        Assert.Equal((2, 0, 0), (rig.View.Uploaded, rig.View.Waiting, rig.View.ToDecide));
+    }
+
+    [Fact]
+    public async Task A_folder_that_goes_away_is_the_pairs_state_and_goes_on_by_itself()
+    {
+        using var rig = new Rig();
+        rig.Bytes("done.mp4", 3_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        rig.Gate = new();
+        rig.Bytes("a.mp4", 3_100, 2);
+        rig.Bytes("b.mp4", 3_200, 3);
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(2, rig.View.Waiting);
+
+        var elsewhere = rig.Root + "-unplugged";
+        Directory.Move(rig.Root, elsewhere);
+        rig.Gate.SetResult();
+        rig.Gate = null;
+        await rig.DrainAsync();
+        await rig.RunAsync();
+        Assert.Equal(FolderProblem.FolderMissing, rig.View.Problem);
+        Assert.Equal((1, 2, 0, 0), (rig.View.Uploaded, rig.View.Waiting, rig.View.Failed, rig.View.ToDecide));
+        Assert.All(rig.Queue.Items.Where(i => i.Phase != ItemPhase.Done), i =>
+        {
+            Assert.Equal((ItemPhase.Held, true), (i.Phase, i.HeldByFolder));
+            Assert.All(i.Steps.Where(s => s.Kind == ImportStepKind.Upload), s => Assert.Equal((0, StepStatus.Pending), (s.Attempts, s.Status)));
+        });
+        for (var i = 0; i < 20; i++) await rig.PassAsync(TimeSpan.FromMinutes(1));
+        Assert.Equal((1, 2, 0), (rig.View.Uploaded, rig.View.Waiting, rig.View.Failed));
+
+        Directory.Move(elsewhere, rig.Root);
+        await rig.PassAsync(TimeSpan.FromSeconds(31));
+        Assert.Equal(FolderProblem.None, rig.View.Problem);
+        Assert.Equal(["a.mp4", "b.mp4", "done.mp4"], rig.Site.Made.Order());
+        Assert.Equal(3, rig.View.Uploaded);
+    }
+
+    [Fact]
+    public async Task An_empty_answer_from_a_folder_that_had_files_is_not_believed_at_once()
+    {
+        using var rig = new Rig { Gate = new() };
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        File.Move(rig.At("a.mp4"), rig.Root + ".mp4");
+        await rig.RegularAsync();
+        Assert.Equal(FolderProblem.FolderEmpty, rig.View.Problem);
+        Assert.Single(rig.Queue.Items);
+        // It is empty: a second look says the same
+        await rig.PassAsync(TimeSpan.FromSeconds(31));
+        Assert.Equal(FolderProblem.None, rig.View.Problem);
+        Assert.Empty(rig.Queue.Items);
+        File.Delete(rig.Root + ".mp4");
+    }
+
+    [Fact]
+    public async Task A_full_recheck_finds_what_was_missed_and_uploads_nothing_twice()
+    {
+        using var rig = new Rig();
+        foreach (var (name, seed) in new[] { ("fine", 1), ("vanished", 2), ("broken", 3), ("captions", 4), ("info", 5), ("fails", 6) }) rig.Bytes(name + ".mp4", 3_000 + seed, seed);
+        Temp.Write(rig.Root, "info.json", """{"title":"First"}""");
+        rig.FailUpload = item => item.Video.FileName == "fails.mp4" ? new StepFailedException("upload_refused", "Refused", false) : null;
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal((5, 1), (rig.View.Uploaded, rig.View.Failed));
+
+        rig.FailUpload = null;
+        rig.Site.Items.RemoveAll(i => i.Name == "vanished.mp4");
+        rig.Site.Items.Single(i => i.Name == "broken.mp4").Is = "needs_file";
+        Temp.Write(rig.Root, "captions.ar.srt", "1\n00:00:01,000 --> 00:00:02,000\nالحمد لله\n");
+        Temp.Write(rig.Root, "info.json", """{"title":"Second title"}""");
+        rig.Queue.ClearDone();
+        // A regular check leaves all of that alone
+        await rig.RegularAsync();
+        Assert.Equal(5, rig.Site.Made.Count);
+
+        rig.Folders.FullRecheck(rig.View.Pair.Id);
+        await rig.RunAsync();
+        Assert.Equal(["broken.mp4", "captions.mp4", "fine.mp4", "info.mp4", "vanished.mp4", "broken.mp4", "vanished.mp4", "fails.mp4"], rig.Site.Made.Take(5).Order().Concat(rig.Site.Made.Skip(5).Take(3).OrderBy(n => n == "fails.mp4").ThenBy(n => n)));
+        var found = rig.View.Pair.Result!;
+        Assert.False(found.First);
+        Assert.Equal((3, 3, 1, 1), (found.New.Files, found.There.Files, found.SideFiles.Files, found.InfoFiles.Files));
+        Assert.Equal((6, 0, 0), (rig.View.Uploaded, rig.View.Failed, rig.View.Waiting));
+        Assert.Single(rig.Site.Calls, c => c.Path.EndsWith("/existing-sidecar") && c.Path.Contains(rig.File("captions.mp4").ItemId!));
+        // Its text on the site is the site's
+        Assert.True(rig.File("info.mp4").InfoFound);
+        // What the files are is remembered: nothing was read again
+        Assert.Empty(rig.Hashed);
+
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal(8, rig.Site.Made.Count);
+        Assert.Single(rig.Site.Calls, c => c.Path.EndsWith("/existing-sidecar"));
+        Assert.Equal((0, 6), (rig.View.Pair.Result!.New.Files, rig.View.Pair.Result.There.Files));
+    }
+
+    [Fact]
+    public async Task A_video_deleted_on_the_site_comes_back_only_when_a_person_says_so()
+    {
+        using var rig = new Rig();
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Bytes("b.mp4", 3_100, 2);
+        rig.Pair();
+        await rig.SettleAsync();
+        foreach (var item in rig.Site.Items) item.Is = "deleted";
+        await rig.RegularAsync();
+        rig.Folders.FullRecheck();
+        await rig.SettleAsync();
+        Assert.Equal(2, rig.Site.Made.Count);
+        Assert.Equal((2, 0), (rig.View.ToDecide, rig.View.Uploaded));
+
+        rig.Folders.Decide(rig.View.Pair.Id, ["a.mp4"], upload: true);
+        rig.Folders.Decide(rig.View.Pair.Id, ["b.mp4"], upload: false);
+        await rig.SettleAsync();
+        Assert.Equal(["a.mp4", "b.mp4", "a.mp4"], rig.Site.Made);
+        rig.Folders.FullRecheck();
+        await rig.SettleAsync();
+        Assert.Equal((1, 0, 1), (rig.View.Uploaded, rig.View.ToDecide, rig.View.LeftOut));
+        Assert.Equal(3, rig.Site.Made.Count);
+    }
+
+    [Fact]
+    public async Task A_deleted_video_is_also_refused_when_only_the_site_knows_about_it()
+    {
+        using var rig = new Rig();
+        rig.Pair();
+        await rig.SettleAsync();
+        // After the first check: a file that another computer imported and somebody deleted
+        rig.Site.Has(Channel, rig.Bytes("a.mp4", 3_000, 1), "deleted");
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Empty(rig.Site.Made);
+        Assert.Equal((1, 0), (rig.View.ToDecide, rig.View.Failed));
+        Assert.Equal(FolderFileState.Deleted, rig.File("a.mp4").State);
+        Assert.Empty(rig.Queue.Items);
+    }
+
+    [Fact]
+    public async Task A_changed_video_file_is_a_persons_to_decide_and_a_touched_one_is_not()
+    {
+        using var rig = new Rig();
+        rig.Bytes("changed.mp4", 3_000, 1);
+        rig.Bytes("touched.mp4", 3_100, 2);
+        rig.Pair();
+        await rig.SettleAsync();
+        rig.Bytes("changed.mp4", 3_500, 9);
+        File.SetLastWriteTimeUtc(rig.At("touched.mp4"), DateTime.UtcNow.AddHours(1));
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(FolderFileState.Changed, rig.File("changed.mp4").State);
+        Assert.Equal(FolderFileState.OnChannel, rig.File("touched.mp4").State);
+        rig.Folders.FullRecheck();
+        await rig.SettleAsync();
+        Assert.Equal(2, rig.Site.Made.Count);
+        Assert.Equal(1, rig.View.Pair.Result!.Changed.Files);
+
+        rig.Folders.Decide(rig.View.Pair.Id, ["changed.mp4"], upload: true);
+        await rig.SettleAsync();
+        Assert.Equal(3, rig.Site.Items.Count);
+        Assert.Equal((2, 0), (rig.View.Uploaded, rig.View.ToDecide));
+    }
+
+    [Fact]
+    public async Task Two_computers_with_one_folder_upload_each_video_once()
+    {
+        var site = new Site();
+        using var one = new Rig(site);
+        using var two = new Rig(site);
+        for (var i = 0; i < 6; i++)
+        {
+            one.Bytes($"lesson-{i}.mp4", 3_000 + i, i);
+            File.Copy(one.At($"lesson-{i}.mp4"), two.At($"copy {i}.mp4"));
+        }
+        one.Pair();
+        two.Pair();
+        await Task.WhenAll(one.SettleAsync(), two.SettleAsync());
+        await Task.WhenAll(one.RegularAsync(), two.RegularAsync());
+        Assert.Equal(6, site.Made.Count);
+        foreach (var rig in new[] { one, two })
+            foreach (var item in rig.Queue.Items.Where(i => i.Phase != ItemPhase.Done)) Assert.Fail(rig.Queue.LogText(item.Id));
+        // Each went up whole and once, also where both had the same upload open
+        Assert.Equal((6, 6), (one.View.Uploaded, two.View.Uploaded));
+        Assert.Equal((0, 0), (one.View.Failed, two.View.Failed));
+    }
+
+    [Fact]
+    public async Task Twenty_thousand_files_are_checked_by_their_names_alone()
+    {
+        using var rig = new Rig { Gate = new() };
+        const int count = 20_000;
+        for (var i = 0; i < count; i++)
+        {
+            if (i % 500 == 0) Directory.CreateDirectory(rig.At($"set-{i / 500:00}"));
+            File.WriteAllBytes(rig.At($"set-{i / 500:00}/lesson-{i:00000}.mp4"), [1, 2, (byte)i, (byte)(i >> 8)]);
+        }
+        rig.Pair();
+        var watch = Stopwatch.StartNew();
+        await rig.Folders.TickAsync();
+        Assert.Equal(count, rig.View.Pair.Result!.New.Files);
+        Assert.Empty(rig.Hashed);
+        rig.Clock.Pass(TimeSpan.FromSeconds(61));
+        await rig.Folders.TickAsync();
+        Assert.Equal(count, rig.Queue.Items.Count);
+        Assert.Equal(count, rig.View.Waiting);
+        Assert.Empty(rig.Hashed);
+        var first = watch.Elapsed;
+        watch.Restart();
+        rig.Clock.Pass(TimeSpan.FromMinutes(16));
+        await rig.Folders.TickAsync();
+        Assert.Equal(count, rig.Queue.Items.Count);
+        // Generous: it takes seconds, and a machine that does other work must not turn it red
+        Assert.True(first < TimeSpan.FromMinutes(4), $"The first check and adding took {first}");
+        Assert.True(watch.Elapsed < TimeSpan.FromMinutes(1), $"The regular check took {watch.Elapsed}");
+    }
+
+    [Fact]
+    public async Task A_site_from_before_channel_folders_gets_nothing()
+    {
+        using var rig = new Rig();
+        rig.Site.Old = true;
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(FolderProblem.ServerOld, rig.View.Problem);
+        Assert.DoesNotContain(rig.Site.Calls, c => c.Method == "POST");
+        rig.Site.Old = false;
+        await rig.PassAsync(TimeSpan.FromMinutes(16));
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["a.mp4"], rig.Site.Made);
+    }
+
+    [Fact]
+    public async Task What_waited_in_the_queue_waits_until_the_site_said_it_knows_deleted_videos()
+    {
+        using var rig = new Rig { Gate = new() };
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        rig.Close();
+        rig.Gate = null;
+        rig.Site.Items.Clear();
+        rig.Site.Old = true;
+        rig.Open();
+        await rig.SettleAsync();
+        Assert.Empty(rig.Site.Made);
+        Assert.True(rig.Queue.Items.Single().HeldByFolder);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Unauthorized, "unauthorized", FolderProblem.SignedOut)]
+    [InlineData(HttpStatusCode.Forbidden, "forbidden", FolderProblem.NoPermission)]
+    [InlineData(HttpStatusCode.NotFound, "channel_not_found", FolderProblem.ChannelGone)]
+    public async Task A_channel_that_no_longer_takes_files_stops_the_pair_and_not_each_file(HttpStatusCode status, string code, FolderProblem problem)
+    {
+        using var rig = new Rig();
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Bytes("b.mp4", 3_100, 2);
+        rig.Pair();
+        await rig.RunAsync();
+        rig.Site.RefuseItems = (status, code);
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(problem, rig.View.Problem);
+        Assert.Equal((2, 0), (rig.View.Waiting, rig.View.Failed));
+
+        rig.Site.RefuseItems = null;
+        rig.Folders.CheckNow(rig.View.Pair.Id);
+        await rig.PassAsync(TimeSpan.FromSeconds(31));
+        Assert.Equal((FolderProblem.None, 2), (rig.View.Problem, rig.View.Uploaded));
+    }
+
+    [Fact]
+    public async Task A_deleted_channel_is_told_before_a_long_check()
+    {
+        using var rig = new Rig();
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Site.GoneChannels.Add(Channel);
+        var pair = rig.Pair();
+        await rig.RunAsync();
+        Assert.Equal(FolderProblem.ChannelGone, rig.View.Problem);
+        Assert.Equal(0, rig.View.Files);
+        await rig.Folders.EditAsync(pair.Id, new ImportChannel("ch2", "Seerah", null, null), rig.Root, true, new());
+        await rig.SettleAsync();
+        Assert.Equal((FolderProblem.None, "ch2"), (rig.View.Problem, rig.Site.Items.Single().Channel));
+    }
+
+    [Fact]
+    public async Task Another_channel_starts_from_the_first_check_and_leaves_the_old_one_alone()
+    {
+        using var rig = new Rig();
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Site.Has("ch2", rig.Bytes("b.mp4", 3_100, 2));
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        await rig.Folders.EditAsync(pair.Id, new ImportChannel("ch2", "Seerah", null, null), rig.Root, true, new());
+        await rig.RunAsync();
+        Assert.Equal((true, 1, 1), (rig.View.Pair.Result!.First, rig.View.Pair.Result.New.Files, rig.View.Pair.Result.There.Files));
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(2, rig.Site.Items.Count(i => i is { Channel: "ch2", Is: "there" }));
+        Assert.Equal(2, rig.Site.Items.Count(i => i is { Channel: Channel, Is: "there" }));
+        Assert.Equal(2, rig.View.Uploaded);
+    }
+
+    [Fact]
+    public async Task A_paused_pair_holds_what_waits_and_finishes_what_goes_up()
+    {
+        using var rig = new Rig { Gate = new() };
+        for (var i = 0; i < 5; i++) rig.Bytes($"{i}.mp4", 3_000 + i, i);
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(3, rig.Queue.Items.Count(i => i.Phase == ItemPhase.Running));
+        await rig.Folders.PauseAsync(pair.Id);
+        rig.Gate.SetResult();
+        rig.Gate = null;
+        await rig.DrainAsync();
+        Assert.Equal((3, 2), (rig.Queue.Items.Count(i => i.Phase == ItemPhase.Done), rig.Queue.Items.Count(i => i.HeldByFolder)));
+        rig.Bytes("later.mp4", 4_000, 9);
+        await rig.RegularAsync();
+        Assert.Equal((3, 5), (rig.View.Uploaded, rig.View.Files));
+        rig.Folders.Resume(pair.Id);
+        await rig.SettleAsync();
+        Assert.Equal(6, rig.View.Uploaded);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Removing_a_pair_finishes_the_queue_or_empties_it_and_touches_nothing_else(bool finish)
+    {
+        using var rig = new Rig();
+        rig.Bytes("up.mp4", 3_000, 1);
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        rig.Gate = new();
+        rig.Bytes("waits.mp4", 3_100, 2);
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        var before = Snapshot(rig.Root);
+        Assert.Equal(1, rig.Folders.InQueue(pair.Id));
+        await rig.Folders.RemoveAsync(pair.Id, finish);
+        rig.Gate.TrySetResult();
+        rig.Gate = null;
+        await rig.DrainAsync();
+        Assert.Empty(rig.Folders.Pairs());
+        Assert.Equal(finish ? ["up.mp4", "waits.mp4"] : ["up.mp4"], rig.Site.Made.Order());
+        Assert.All(rig.Site.Items, i => Assert.Equal("there", i.Is));
+        Assert.Equal(before, Snapshot(rig.Root));
+        rig.Close();
+        rig.Open();
+        Assert.Empty(rig.Folders.Pairs());
+    }
+
+    [Fact]
+    public async Task What_a_person_takes_out_of_the_queue_stays_out_until_they_say_otherwise()
+    {
+        using var rig = new Rig { Gate = new() };
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        rig.Queue.Remove(rig.Queue.Items.Single().Id);
+        rig.Gate.TrySetResult();
+        rig.Gate = null;
+        await rig.RegularAsync();
+        rig.Folders.FullRecheck();
+        await rig.SettleAsync();
+        Assert.Empty(rig.Site.Made);
+        Assert.Equal((FolderFileState.TakenOut, 1), (rig.File("a.mp4").State, rig.View.ToDecide));
+        rig.Folders.Decide(rig.View.Pair.Id, ["a.mp4"], upload: true);
+        await rig.SettleAsync();
+        Assert.Equal(["a.mp4"], rig.Site.Made);
+    }
+
+    [Fact]
+    public async Task A_folder_that_shares_files_with_another_pair_is_refused()
+    {
+        using var rig = new Rig();
+        Directory.CreateDirectory(rig.At("inner"));
+        var pair = rig.Pair(rig.Root);
+        Assert.Equal((pair.Id, FolderOverlap.Same), (rig.Folders.Overlapping(rig.Root + Path.DirectorySeparatorChar)!.Value.Pair.Id, rig.Folders.Overlapping(rig.Root)!.Value.How));
+        Assert.Equal(FolderOverlap.Inside, rig.Folders.Overlapping(rig.At("inner"))!.Value.How);
+        Assert.Equal(FolderOverlap.Around, rig.Folders.Overlapping(Path.GetDirectoryName(rig.Root)!)!.Value.How);
+        Assert.Null(rig.Folders.Overlapping(rig.Root + "-2"));
+        Assert.Null(rig.Folders.Overlapping(rig.Root, except: pair.Id));
+        if (!OperatingSystem.IsLinux()) Assert.Equal(FolderOverlap.Same, rig.Folders.Overlapping(rig.Root.ToUpperInvariant())!.Value.How);
+        if (!OperatingSystem.IsWindows())
+        {
+            var link = rig.Root + "-link";
+            Directory.CreateSymbolicLink(link, rig.Root);
+            Assert.Equal(FolderOverlap.Inside, rig.Folders.Overlapping(Path.Combine(link, "inner"))!.Value.How);
+            Directory.Delete(link);
+        }
+        Assert.Throws<InvalidOperationException>(() => rig.Pair(rig.At("inner")));
+        await rig.RunAsync();
+    }
+
+    [Fact]
+    public async Task Subfolders_are_left_out_when_the_pair_says_so()
+    {
+        using var rig = new Rig();
+        rig.Bytes("a.mp4", 3_000, 1);
+        rig.Bytes("inner/b.mp4", 3_100, 2);
+        rig.Pair(subfolders: false);
+        await rig.SettleAsync();
+        Assert.Equal(["a.mp4"], rig.Site.Made);
+    }
+
+    [Fact]
+    public async Task The_earlier_folders_are_offered_and_their_uploaded_mark_is_not_believed()
+    {
+        using var rig = new Rig();
+        rig.Bytes("approved.mp4", 3_000, 1);
+        rig.Site.Has(Channel, rig.Bytes("on the channel.mp4", 3_100, 2));
+        var database = Path.Combine(Temp.Folder(), "filescan.db");
+        using (var connection = new SqliteConnection($"Data Source={database};Pooling=False"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            // As the earlier app wrote it: everything approved ends as "Uploaded" (4), though nothing was sent
+            command.CommandText = """
+                CREATE TABLE ChannelWatches (Id TEXT, ChannelName TEXT, WatchPath TEXT, IsActive INTEGER, IncludeSubdirectories INTEGER, CreatedAt TEXT);
+                CREATE TABLE ScannedVideoFiles (Id TEXT, FilePath TEXT, ImportStatus INTEGER);
+                INSERT INTO ChannelWatches VALUES ('1', 'Friday lessons', $folder, 1, 1, '2026-01-01'), ('2', 'Old', '/somewhere/else', 0, 0, '2026-01-02');
+                INSERT INTO ScannedVideoFiles VALUES ('1', $file, 4);
+                """;
+            command.Parameters.AddWithValue("$folder", rig.Root);
+            command.Parameters.AddWithValue("$file", rig.At("approved.mp4"));
+            command.ExecuteNonQuery();
+        }
+        var before = Temp.Sha(database);
+        var offered = rig.Folders.Offered(database);
+        Assert.Equal([new(rig.Root, "Friday lessons", true), new("/somewhere/else", "Old", false)], offered);
+        rig.Folders.Dismiss(offered[1]);
+        Assert.Equal([rig.Root], rig.Folders.Offered(database).Select(w => w.Folder));
+
+        rig.Pair(offered[0].Folder, subfolders: offered[0].Subfolders);
+        Assert.Empty(rig.Folders.Offered(database));
+        await rig.RunAsync();
+        Assert.Equal((1, 1), (rig.View.Pair.Result!.New.Files, rig.View.Pair.Result.There.Files));
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["approved.mp4"], rig.Site.Made);
+        Assert.Equal(before, Temp.Sha(database));
+    }
+
+    [Fact]
+    public async Task The_folder_itself_tells_that_a_file_came()
+    {
+        using var rig = new Rig();
+        rig.Pair();
+        await rig.SettleAsync();
+        rig.Close();
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("tok"), rig.Site);
+        using var queue = new ImportQueue(Path.Combine(Temp.Folder(), "queue.json"), [new ScriptedStep(ImportStepKind.Hash)]);
+        using var folders = new FolderPairs(Path.Combine(Temp.Folder(), "folders.db"), queue, api);
+        folders.Add(new ImportChannel(Channel, "Friday lessons", null, null), rig.Root, true, new());
+        folders.Start();
+        await Temp.WaitUntil(() => folders.Pairs().Single() is { Pair.FirstCheckDone: true, IsChecking: false });
+        rig.Bytes("came.mp4", 3_000, 1);
+        await Temp.WaitUntil(() => folders.Pairs().Single().Waiting == 1);
+        rig.Open();
+    }
+}

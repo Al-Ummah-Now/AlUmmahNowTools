@@ -374,6 +374,28 @@ public sealed class AlreadyImportedException : Exception
     public ImportItemRecord Item { get; }
 }
 
+/// <summary>The file was in the channel and its video was deleted there (<c>409 video_deleted</c>, asked for with <see cref="ItemUploadRequest.RefuseDeleted"/>).</summary>
+public sealed class VideoDeletedException : Exception
+{
+    public VideoDeletedException(ImportItemRecord item) : base("The video of this file was deleted from the channel") => Item = item;
+    public ImportItemRecord Item { get; }
+}
+
+/// <summary>A file that was imported into a channel, by whichever app or computer.</summary>
+/// <param name="Video">there, deleted, needs_file (its bytes did not arrive as sent), unfinished (never uploaded whole) or unknown</param>
+public sealed record ChannelFile(
+    [property: JsonPropertyName("sha256")] string Sha256,
+    [property: JsonPropertyName("fileName")] string FileName,
+    [property: JsonPropertyName("fileSize")] long FileSize,
+    [property: JsonPropertyName("itemId")] string ItemId,
+    [property: JsonPropertyName("videoId")] string? VideoId,
+    [property: JsonPropertyName("video")] string Video);
+
+/// <param name="Next">Ask for the files after this one; null: that was the last page</param>
+public sealed record ChannelFilesPage(
+    [property: JsonPropertyName("files")] IReadOnlyList<ChannelFile> Files,
+    [property: JsonPropertyName("next")] string? Next);
+
 /// <summary>Everything the importer asks admin-api, with the signed-in account's token on each call.</summary>
 public partial class ImportApiClient
 {
@@ -566,6 +588,17 @@ public partial class ImportApiClient
         var upload = result?["upload"]?.Deserialize<UploadSession>(Json);
         if (item is null || upload is null || string.IsNullOrEmpty(upload.TusSessionId)) throw Unreadable();
         return new OpenedItem(item, upload);
+    }
+
+    /// <summary>
+    /// The channel's imported files, by SHA-256. A server from before channel folders answers <see cref="ImportApiException.IsRouteMissing"/>;
+    /// it does not know <see cref="ItemUploadRequest.RefuseDeleted"/> either.
+    /// </summary>
+    public virtual async Task<ChannelFilesPage> ListChannelFilesAsync(string channelId, string? after = null, int limit = 100, CancellationToken ct = default)
+    {
+        var from = after is null ? "" : "&after=" + Uri.EscapeDataString(after);
+        var result = await SendAsync(HttpMethod.Get, $"/api/admin/import/channels/{SafePathSegment(channelId, nameof(channelId))}/files?limit={limit}{from}", null, ct).ConfigureAwait(false);
+        return result?["files"] is null ? throw Unreadable() : result.Deserialize<ChannelFilesPage>(Json) ?? throw Unreadable();
     }
 
     internal async Task<bool> IsVideoUploadedAsync(string videoId, CancellationToken ct)
@@ -1063,6 +1096,7 @@ public partial class ImportApiClient
                     : ErrorField(json, "code") ?? "http_" + (int)response.StatusCode;
                 var message = TextOf(json, "error") ?? TextOf((json as JsonObject)?["error"], "message") ?? response.ReasonPhrase ?? "Request failed";
                 if (response.StatusCode == HttpStatusCode.Conflict && code == "already_imported" && ItemOf(json) is { } item) throw new AlreadyImportedException(item);
+                if (response.StatusCode == HttpStatusCode.Conflict && code == "video_deleted" && ItemOf(json) is { } deleted) throw new VideoDeletedException(deleted);
                 var retryAfter = response.Headers.RetryAfter?.Delta;
                 throw new ImportApiException((int)response.StatusCode, code, message, retryAfter, body: json);
             }
@@ -1079,6 +1113,9 @@ public sealed record ItemUploadRequest(
     UploadFingerprint Fingerprint,
     ImportMetadata Metadata)
 {
+    /// <summary>A file whose video was deleted from the channel is refused (<see cref="VideoDeletedException"/>); else it becomes a new video.</summary>
+    public bool RefuseDeleted { get; init; }
+
     internal Dictionary<string, object?> ToBody()
     {
         var m = Metadata;
@@ -1100,6 +1137,7 @@ public sealed record ItemUploadRequest(
         if (TagRules.Fit(m.Tags).Tags is { Count: > 0 } tags) body["tags"] = string.Join(",", tags);
         if (!string.IsNullOrWhiteSpace(m.Category)) body["category"] = m.Category;
         if (m.Visibility is not null) body["visibility"] = m.Visibility;
+        if (RefuseDeleted) body["ifDeleted"] = "refuse";
         return body;
     }
 

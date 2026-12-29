@@ -104,9 +104,9 @@ public static class FolderScanner
     };
 
     /// <summary>Hidden and system files, and links (a link could point outside the folder, or loop back into it)</summary>
-    private const System.IO.FileAttributes Skipped = System.IO.FileAttributes.Hidden | System.IO.FileAttributes.System | System.IO.FileAttributes.ReparsePoint;
+    internal const System.IO.FileAttributes Skipped = System.IO.FileAttributes.Hidden | System.IO.FileAttributes.System | System.IO.FileAttributes.ReparsePoint;
 
-    private static readonly HashSet<string> AudioTypes = new(StringComparer.OrdinalIgnoreCase)
+    internal static readonly HashSet<string> AudioTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         ".m4a", ".mp3", ".aac", ".opus", ".wav", ".flac",
     };
@@ -115,7 +115,7 @@ public static class FolderScanner
         .Where(culture => LanguagePattern.IsMatch(culture.Name.ToLowerInvariant()))
         .ToDictionary(culture => culture.Name, culture => culture.Name, StringComparer.OrdinalIgnoreCase);
 
-    private static readonly string[] CaptionTypes = { ".vtt", ".srt", ".sbv" };
+    internal static readonly string[] CaptionTypes = { ".vtt", ".srt", ".sbv" };
 
     internal static readonly Dictionary<string, string> ImageTypes = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -126,7 +126,16 @@ public static class FolderScanner
     };
 
     private static readonly string[] ThumbnailWords = { "", "thumbnail", "thumb", "cover" };
-    private const string ThumbnailsFolder = ".thumbs";
+    internal const string ThumbnailsFolder = ".thumbs";
+
+    /// <summary>The language of a dub named after its video (<c>lesson.en.mp4</c>, <c>lesson.en.m4a</c>).</summary>
+    internal static string? DubSuffix(string stem)
+    {
+        var dot = stem.LastIndexOf('.');
+        return dot > 0 && DubCultures.TryGetValue(stem[(dot + 1)..].Replace('_', '-'), out var language)
+            ? language
+            : null;
+    }
 
     public static bool IsVideo(string path) => VideoTypes.ContainsKey(Path.GetExtension(path));
 
@@ -145,7 +154,11 @@ public static class FolderScanner
     private static ScanResult Scan(SourceAccess source, string folder, bool includeSubfolders, string? batchLanguage, CancellationToken ct) =>
         source.Scan(folder, root => ScanRoot(source, root, folder, includeSubfolders, batchLanguage, ct), ct);
 
-    private static ScanResult ScanRoot(SourceAccess source, string root, string folder, bool includeSubfolders, string? batchLanguage, CancellationToken ct)
+    /// <summary>These videos of one folder alone, by name: the side files of the others are not read.</summary>
+    internal static IReadOnlyList<ScannedVideo> ScanFiles(SourceAccess source, string folder, IReadOnlySet<string> names, CancellationToken ct) =>
+        source.Scan(folder, root => ScanRoot(source, root, folder, false, null, ct, names), ct).Videos;
+
+    private static ScanResult ScanRoot(SourceAccess source, string root, string folder, bool includeSubfolders, string? batchLanguage, CancellationToken ct, IReadOnlySet<string>? only = null)
     {
         string Show(string path) => root == folder ? path : Path.Combine(folder, Path.GetRelativePath(root, path));
         var videos = new List<ScannedVideo>();
@@ -161,7 +174,7 @@ public static class FolderScanner
         {
             ct.ThrowIfCancellationRequested();
             var downloads = UnfinishedDownloads.IsIn(dir, root);
-            ScanOne(source, dir, Show, batchLanguage, downloads, videos, unfinished, notes, ct);
+            ScanOne(source, dir, Show, batchLanguage, downloads, videos, unfinished, notes, ct, only);
         }
         return new ScanResult(videos, notes) { Unfinished = unfinished };
     }
@@ -209,7 +222,7 @@ public static class FolderScanner
     private static string Why(Exception ex) => ex is FormatException ? ex.Message : ImportQueue.Describe(ex);
 
     private static void ScanOne(SourceAccess source, string dir, Func<string, string> show, string? batchLanguage,
-        bool downloadFolder, List<ScannedVideo> videos, List<ScannedVideo> unfinished, List<ScanNote> notes, CancellationToken ct)
+        bool downloadFolder, List<ScannedVideo> videos, List<ScannedVideo> unfinished, List<ScanNote> notes, CancellationToken ct, IReadOnlySet<string>? only = null)
     {
         var candidates = new List<(string Path, string Base)>();
         var audioFiles = new List<(string Path, string Base)>();
@@ -287,14 +300,6 @@ public static class FolderScanner
             return null;
         }
 
-        static string? DubSuffix(string stem)
-        {
-            var dot = stem.LastIndexOf('.');
-            return dot > 0 && DubCultures.TryGetValue(stem[(dot + 1)..].Replace('_', '-'), out var language)
-                ? language
-                : null;
-        }
-
         void AddDub(string owner, string language, string path)
         {
             if (!dubs.TryGetValue(owner, out var files)) dubs[owner] = files = new();
@@ -341,7 +346,7 @@ public static class FolderScanner
         foreach (var (video, videoBase, download) in videoFiles)
         {
             ct.ThrowIfCancellationRequested();
-            if (dubPaths.Contains(video)) continue;
+            if (dubPaths.Contains(video) || only?.Contains(Path.GetFileName(video)) == false) continue;
             var info = new FileInfo(video);
             var own = new List<ScanNote>();
             if (orphanPaths.Contains(video)) own.Add(new ScanNote(ScanNoteCode.DubWithoutVideo, info.Name));

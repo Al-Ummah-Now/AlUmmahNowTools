@@ -1,0 +1,149 @@
+using System.Text.Json.Serialization;
+
+namespace AlUmmahNow.ToolsCore.Import.Folders;
+
+/// <summary>A folder on this computer whose videos go to a channel by themselves (wiki TOOLS-FOLDERS).</summary>
+public sealed record FolderPair
+{
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+    public string ChannelId { get; init; } = "";
+    /// <summary>The channel as it was chosen, for showing it without asking the server.</summary>
+    public ImportChannel? Channel { get; init; }
+    public string Folder { get; init; } = "";
+    public bool Subfolders { get; init; } = true;
+    /// <summary>The import page's choices for the videos.</summary>
+    public FolderChoices Choices { get; init; } = new();
+    public bool Paused { get; init; }
+    public DateTimeOffset CreatedAt { get; init; }
+    /// <summary>Everything in the folder was compared with the channel once: only then does anything go up.</summary>
+    public bool FirstCheckDone { get; init; }
+    /// <summary>A full recheck was asked for and has not ended (the app may have closed in between).</summary>
+    public bool FullCheckWanted { get; init; }
+    /// <summary>The server's batch its files are added to; null: none for this channel yet</summary>
+    public string? BatchId { get; init; }
+    public DateTimeOffset? LastCheckAt { get; init; }
+    /// <summary>What the first check or the last full recheck found.</summary>
+    public FolderResult? Result { get; init; }
+}
+
+public sealed record FolderChoices(bool Transcribe = false, string? SpokenLanguage = null, bool Translate = false);
+
+public sealed record FolderCount(int Files, long Bytes)
+{
+    public static readonly FolderCount None = new(0, 0);
+}
+
+/// <param name="First">The pair's first check; false: a full recheck</param>
+public sealed record FolderResult(DateTimeOffset At, bool First, FolderCount New, FolderCount There, FolderCount Unusable,
+    FolderCount Deleted, FolderCount Changed, FolderCount SideFiles, FolderCount InfoFiles);
+
+/// <summary>What a full check found a file to be.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum FolderFound { None, New, There, Unusable, Deleted, Changed }
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum FolderFileState
+{
+    /// <summary>Seen, and it may still be on its way: it waits until its size and date stand still</summary>
+    Arriving,
+    /// <summary>Complete and not on the channel as far as is known: it goes to the queue</summary>
+    New,
+    /// <summary>Written down before the queue gets it, so a crash in between can be told</summary>
+    Queueing,
+    Queued,
+    OnChannel,
+    /// <summary>On the channel, and the file here is another one since: it waits to stand still and is then compared</summary>
+    Changing,
+    Unusable,
+    /// <summary>For a person: its video was deleted from the channel</summary>
+    Deleted,
+    /// <summary>For a person: the file was changed after it was uploaded</summary>
+    Changed,
+    /// <summary>For a person: somebody took it out of the queue before it was uploaded</summary>
+    TakenOut,
+    /// <summary>A person said to leave it</summary>
+    LeftOut,
+}
+
+/// <summary>What the app knows about one file of a pair.</summary>
+public sealed class FolderFile
+{
+    /// <summary>Below the pair's folder, with <c>/</c></summary>
+    public string Path { get; set; } = "";
+    public long Size { get; set; }
+    public long ModifiedMs { get; set; }
+    public FolderFileState State { get; set; }
+    /// <summary>The SHA-256 at this size and date; for <see cref="FolderFileState.Changing"/> and Changed the one that was uploaded</summary>
+    public string? Sha256 { get; set; }
+    /// <summary>The hash of its first and last MiB, to recognise it under another name</summary>
+    public string? Edges { get; set; }
+    public string? QueueId { get; set; }
+    public string? ItemId { get; set; }
+    public string? VideoId { get; set; }
+    /// <summary>The captions, thumbnail and dubs next to it when they were last sent</summary>
+    public string? Side { get; set; }
+    /// <summary>The same as last seen</summary>
+    public string? SideSeen { get; set; }
+    /// <summary>The info files next to it when it was uploaded</summary>
+    public string? Info { get; set; }
+    /// <summary>Unusable: type, empty, unfinished, no_video, not_video or file_denied</summary>
+    public string? Reason { get; set; }
+    /// <summary>It has looked the same since (Unix ms)</summary>
+    public long Since { get; set; }
+    /// <summary>No longer in the folder; what became of it is remembered</summary>
+    public bool Gone { get; set; }
+    /// <summary>A person said to upload it although its video was deleted</summary>
+    public bool AllowDeleted { get; set; }
+    /// <summary>What it was left out from</summary>
+    public FolderFileState? LeftFrom { get; set; }
+    /// <summary>How often the file changed under the queue</summary>
+    public int Tries { get; set; }
+    public FolderFound Found { get; set; }
+    /// <summary>The last full check found other side files, or other info files, than before</summary>
+    public bool SideFound { get; set; }
+    public bool InfoFound { get; set; }
+
+    [JsonIgnore] public bool NeedsDecision => !Gone && State is (FolderFileState.Deleted or FolderFileState.Changed or FolderFileState.TakenOut);
+
+    internal FolderFile Copy() => (FolderFile)MemberwiseClone();
+}
+
+/// <summary>Why a pair is not going on by itself; <see cref="FolderPairs"/> says which of them heal without a person.</summary>
+public enum FolderProblem
+{
+    None,
+    /// <summary>The folder is not there (its drive is)</summary>
+    FolderMissing,
+    DriveGone,
+    ShareAway,
+    FolderDenied,
+    /// <summary>It had files and answers with none: looked at once more before that is believed</summary>
+    FolderEmpty,
+    SignedOut,
+    ChannelGone,
+    NoPermission,
+    /// <summary>The site is from before channel folders: it cannot say which videos were deleted</summary>
+    ServerOld,
+    SiteUnreachable,
+    Unexpected,
+}
+
+public enum FolderWork
+{
+    None,
+    /// <summary>Waits for its turn: two folders are read at once</summary>
+    Queued,
+    Listing,
+    ReadingChannel,
+    Comparing,
+    Adding,
+}
+
+/// <summary>A pair as the page shows it.</summary>
+/// <param name="Waiting">Arriving, new and in the queue, without the failed ones</param>
+/// <param name="Work">What a check does now, with <paramref name="Done"/> of <paramref name="Total"/> (0: not known)</param>
+public sealed record FolderPairView(FolderPair Pair, FolderProblem Problem, FolderWork Work, bool WorkIsFull, long Done, long Total,
+    DateTimeOffset? NextCheckAt, int Files, int Uploaded, int Waiting, int Failed, int ToDecide, int LeftOut, bool Uploading, bool Started)
+{
+    public bool IsChecking => Work != FolderWork.None;
+}
