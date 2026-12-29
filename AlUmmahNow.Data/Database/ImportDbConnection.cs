@@ -46,6 +46,10 @@ namespace AlUmmahNow.Data.Database
                 DataSource = Path.Combine(directory, FileName),
                 // Tools and the scanner write from two processes: a writer waits for the other instead of failing.
                 DefaultTimeout = 60,
+                // Every context opens the file itself. Until Microsoft.Data.Sqlite 10.0.13 the pool can lend one open
+                // connection to two callers that open at the same moment (dotnet/efcore#39008): the second then fails with
+                // "cannot start a transaction within a transaction", or writes inside the first one's transaction.
+                Pooling = false,
             }.ToString();
         }
     }
