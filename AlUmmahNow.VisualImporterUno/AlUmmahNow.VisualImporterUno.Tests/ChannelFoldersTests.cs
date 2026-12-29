@@ -1,0 +1,361 @@
+using System.Globalization;
+using AlUmmahNow.ToolsCore;
+using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.ToolsCore.Import.Folders;
+using AlUmmahNow.ToolsCore.Tenancy;
+using AlUmmahNow.VisualImporterUno.Shell;
+using AlUmmahNow.VisualImporterUno.ViewModels;
+using Xunit;
+
+namespace AlUmmahNow.VisualImporterUno.Tests;
+
+/// <summary>What the app shows of channel folders and does with them; the checks themselves are ToolsCore's FolderPairsTests.</summary>
+[Collection("CultureSensitive")]
+public sealed class ChannelFoldersTests : IDisposable
+{
+    private static readonly ImportChannel Seerah = new("ch_seerah", "Seerah Lessons", "seerah", "amina@example.com", new Dictionary<string, string> { ["ar"] = "دروس السيرة" });
+    private static readonly ImportChannel Fiqh = new("ch_fiqh", "Everyday Fiqh", "fiqh", "yusuf@example.com");
+
+    private readonly DirectoryInfo _root = Directory.CreateTempSubdirectory("aun-channel-folders-");
+    private readonly CultureInfo _culture = CultureInfo.CurrentUICulture;
+    private readonly string? _earlier = Environment.GetEnvironmentVariable("TOOLS_SCANNER_DATA_DIR");
+    private readonly ShellState _shell;
+    private readonly ImportWorkspace _workspace;
+
+    private sealed class SignedOut : IAuthBackend
+    {
+        public string BeginLogin(string redirectUri) => throw new NotSupportedException();
+        public Task<ToolsAccount> CompleteLoginAsync(string redirect) => throw new NotSupportedException();
+        public ToolsAccount? Active() => null;
+        public Task<string?> AccessTokenAsync() => Task.FromResult<string?>(null);
+        public Task SignOutAsync(string userId) => Task.CompletedTask;
+        public void Dispose() { }
+    }
+
+    public ChannelFoldersTests()
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        Environment.SetEnvironmentVariable("TOOLS_SCANNER_DATA_DIR", _root.FullName);
+        _shell = new ShellState(Path.Combine(_root.FullName, "preferences.json"), null, [ToolsBrands.Default], _ => new SignedOut());
+        _workspace = new ImportWorkspace(_shell, new ImportQueue(Path.Combine(_root.FullName, "queue.json"), []), folders: Path.Combine(_root.FullName, "folders.db"));
+    }
+
+    public void Dispose()
+    {
+        _workspace.Dispose();
+        Environment.SetEnvironmentVariable("TOOLS_SCANNER_DATA_DIR", _earlier);
+        CultureInfo.CurrentUICulture = _culture;
+        Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        _root.Delete(recursive: true);
+    }
+
+    private FolderPairs Folders => _workspace.Folders!;
+    private string Folder(params string[] names) => Directory.CreateDirectory(Path.Combine([_root.FullName, .. names])).FullName;
+    private FolderPair Add(ImportChannel channel, string folder) => Folders.Add(channel, folder, true, new FolderChoices(Translate: true));
+
+    private async Task<FolderPairForm> FormAsync(string folder, FolderPair? pair = null, ImportChannel? channel = null)
+    {
+        var form = new FolderPairForm(_workspace, pair) { Folder = folder };
+        if (channel is not null) form.Channel = channel;
+        await form.Checking;
+        return form;
+    }
+
+    private static FolderPair Pair(string id = "p1", bool paused = false, FolderResult? result = null) => new()
+    {
+        Id = id, ChannelId = Seerah.Id, Channel = Seerah, Folder = "/Volumes/Media/" + id, Paused = paused, FirstCheckDone = true, Result = result,
+        LastCheckAt = DateTimeOffset.Now.AddMinutes(-5),
+    };
+
+    private static FolderPairView View(FolderPair? pair = null, FolderProblem problem = FolderProblem.None, FolderWork work = FolderWork.None, bool full = false,
+        long done = 0, long total = 0, int uploaded = 0, int waiting = 0, int failed = 0, int decide = 0, bool uploading = false, bool started = true) =>
+        new(pair ?? Pair(), problem, work, full, done, total, null, uploaded + waiting + failed + decide, uploaded, waiting, failed, decide, 0, uploading, started);
+
+    private static FolderPairRow Row(FolderPairView view, IReadOnlyList<FolderFile>? decide = null, IReadOnlyList<FailedVideo>? failed = null)
+    {
+        var row = new FolderPairRow(view.Pair.Id);
+        row.Show(new FolderSnapshot(view, decide ?? [], [], null, failed ?? [], failed is not null));
+        return row;
+    }
+
+    // ---------------------------------------------------------------- The dialog
+
+    [Fact]
+    public async Task A_folder_needs_a_channel_and_to_be_there()
+    {
+        var form = await FormAsync("");
+        Assert.Equal((true, true, false, ""), (form.Subfolders, form.Translate, form.CanSave, form.FolderError));
+        form.Channel = Seerah;
+        Assert.False(form.CanSave);
+        form.Folder = Path.Combine(_root.FullName, "nowhere");
+        await form.Checking;
+        Assert.False(form.CanSave);
+        Assert.NotEqual("", form.FolderError);
+        form.Folder = $" \"{Folder("Lessons")}\" ";
+        Assert.False(form.CanSave, "not before the folder was looked at");
+        await form.Checking;
+        Assert.Equal((true, ""), (form.CanSave, form.FolderError));
+        Assert.Equal("@seerah\namina@example.com", form.ChannelSummary);
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_or_holds_another_one_is_refused_with_the_reason()
+    {
+        var lessons = Folder("Media", "Lessons");
+        var pair = Add(Seerah, lessons);
+
+        var same = await FormAsync(lessons, channel: Fiqh);
+        Assert.False(same.CanSave);
+        Assert.Contains("already set up for", same.FolderError);
+        Assert.Contains("Seerah Lessons", same.FolderError);
+        var inside = await FormAsync(Folder("Media", "Lessons", "2026"), channel: Fiqh);
+        Assert.False(inside.CanSave);
+        Assert.Contains("inside one that is already set up", inside.FolderError);
+        Assert.Contains(lessons, inside.FolderError);
+        var around = await FormAsync(Folder("Media"), channel: Fiqh);
+        Assert.False(around.CanSave);
+        Assert.Contains("A folder inside this one", around.FolderError);
+        Assert.False(await around.SaveAsync());
+        Assert.Single(Folders.Pairs());
+
+        // Beside it is fine, and so is the pair's own
+        Assert.True((await FormAsync(Folder("Media", "Lessons 2"), channel: Seerah)).CanSave);
+        Assert.True((await FormAsync(lessons, pair)).CanSave);
+    }
+
+    [Fact]
+    public async Task Another_folder_added_meanwhile_is_seen_when_it_is_saved()
+    {
+        var lessons = Folder("Lessons");
+        var form = await FormAsync(lessons, channel: Fiqh);
+        Assert.True(form.CanSave);
+        Add(Seerah, lessons);
+        Assert.False(await form.SaveAsync());
+        Assert.NotEqual("", form.FolderError);
+        Assert.Single(Folders.Pairs());
+    }
+
+    [Fact]
+    public async Task What_is_chosen_is_saved_and_shown_again()
+    {
+        var form = await FormAsync(Folder("Lessons"), channel: Seerah);
+        (form.Subfolders, form.Translate) = (false, false);
+        Assert.True(await form.SaveAsync());
+        var pair = Folders.Pairs().Single().Pair;
+        Assert.Equal((Seerah.Id, false, false), (pair.ChannelId, pair.Subfolders, pair.Choices.Translate));
+
+        var edit = await FormAsync(pair.Folder, pair);
+        Assert.Equal((true, false, false, false), (edit.IsEdit, edit.Subfolders, edit.Translate, edit.OtherChannel));
+        edit.Channel = Fiqh;
+        Assert.True(edit.OtherChannel);
+        Assert.True(await edit.SaveAsync());
+        Assert.Equal(Fiqh.Id, Folders.Pairs().Single().Pair.ChannelId);
+    }
+
+    [Fact]
+    public async Task The_folder_of_a_pair_can_be_away_while_the_pair_is_changed()
+    {
+        var folder = Folder("Drive");
+        var pair = Add(Seerah, folder);
+        Directory.Delete(folder);
+        var form = await FormAsync(folder, pair);
+        form.Translate = false;
+        Assert.True(await form.SaveAsync());
+        Assert.False(Folders.Pairs().Single().Pair.Choices.Translate);
+    }
+
+    // ---------------------------------------------------------------- The page
+
+    [Fact]
+    public async Task The_page_follows_the_folders()
+    {
+        using var _ = _workspace;
+        var page = new ChannelFoldersViewModel(_workspace, null);
+        Assert.Equal((true, false, false), (page.ShowEmpty, page.HasRows, page.CanCheckAll));
+        page.Attach();
+        var pair = Add(Seerah, Folder("Lessons"));
+        var row = Assert.Single(page.Rows);
+        Assert.Equal(("Seerah Lessons", pair.Folder, false), (row.Channel, row.Folder, page.ShowEmpty));
+        await page.PauseAsync(row);
+        Assert.Same(row, Assert.Single(page.Rows));
+        Assert.Equal((true, true, false, "Paused", false), (row.IsPaused, row.CanResume, row.CanPause, row.State, page.CanCheckAll));
+        await page.ResumeAsync(row);
+        Assert.False(row.IsPaused);
+        Assert.False(row.CanShowQueue);
+        await page.RemoveAsync(row, finishQueue: false);
+        Assert.Empty(page.Rows);
+        Assert.True(page.ShowEmpty);
+        page.Detach();
+    }
+
+    [Theory]
+    [InlineData(FolderProblem.DriveGone, false)]
+    [InlineData(FolderProblem.ShareAway, false)]
+    [InlineData(FolderProblem.FolderEmpty, false)]
+    [InlineData(FolderProblem.ChannelGone, true)]
+    [InlineData(FolderProblem.NoPermission, true)]
+    [InlineData(FolderProblem.ServerOld, false)]
+    public void A_folder_that_stopped_says_why_and_offers_one_thing_to_do(FolderProblem problem, bool stops)
+    {
+        var row = Row(View(problem: problem, uploaded: 4));
+        Assert.Equal((stops, !stops, false, stops), (row.IsStopped, row.IsWarning, row.IsOk, row.HasFix));
+        Assert.DoesNotContain("Folders_", row.State + row.Fix);
+        if (stops) Assert.Equal(problem == FolderProblem.ChannelGone ? "Choose another channel" : "Check again", row.Fix);
+        // Paused by a person: that is what it says, and nothing asks for them
+        var paused = Row(View(Pair(paused: true), problem));
+        Assert.Equal((true, false, false, "Paused"), (paused.IsPaused, paused.IsStopped, paused.IsWarning, paused.State));
+    }
+
+    [Fact]
+    public void Every_problem_has_words_in_both_languages()
+    {
+        foreach (var language in new[] { "en", "ar" })
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+            foreach (var problem in Enum.GetValues<FolderProblem>().Where(p => p != FolderProblem.None))
+                Assert.DoesNotContain("Folders_", Row(View(problem: problem)).State);
+            foreach (var work in Enum.GetValues<FolderWork>().Where(w => w != FolderWork.None))
+                Assert.DoesNotContain("Folders_", Row(View(work: work, full: true, done: 3, total: 9)).State);
+        }
+    }
+
+    [Fact]
+    public void A_check_shows_how_far_it_is()
+    {
+        var row = Row(View(work: FolderWork.Comparing, full: true, done: 1_240, total: 2_480));
+        Assert.Equal((true, true, false, 50d), (row.IsBusy, row.ShowProgress, row.ProgressUnknown, row.Progress));
+        Assert.Equal("Full recheck: comparing with the channel, 1,240 of 2,480", row.State);
+        Assert.False(row.CanCheck);
+        // Its turn has not come: no bar that moves
+        var next = Row(View(work: FolderWork.Queued, full: true));
+        Assert.Equal((false, true, false), (next.IsBusy, next.IsWaiting, next.ShowProgress));
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
+        row = Row(View(work: FolderWork.Comparing, full: true, done: 1_240, total: 2_480));
+        Assert.Contains("١٢٤٠ من ٢٤٨٠", row.State);
+        Assert.Equal("دروس السيرة", row.Channel);
+    }
+
+    [Fact]
+    public void Deleted_and_changed_videos_are_asked_about_and_the_failed_ones_can_be_tried_again()
+    {
+        FolderFile File(string path, FolderFileState state) => new() { Path = path, Size = 5_000_000, State = state };
+        var row = Row(View(decide: 3, failed: 5), [File("a.mp4", FolderFileState.Deleted), File("b.mp4", FolderFileState.Deleted), File("c.mp4", FolderFileState.Changed)],
+            Enumerable.Range(1, 5).Select(n => new FailedVideo("q" + n, n + ".mp4", "Why", CanRetry: n != 2)).ToList());
+        Assert.Equal(["Deleted on the site: 2", "Changed since they were uploaded: 1"], row.Decisions.Select(g => g.Title));
+        Assert.Equal((true, "Upload all again", false), (row.Decisions[0].HasAll, row.Decisions[0].YesAll, row.Decisions[1].HasAll));
+        Assert.Equal(["a.mp4", "b.mp4"], row.Decisions[0].Paths);
+        Assert.Equal("Upload again: a.mp4", row.Decisions[0].Files[0].YesName);
+        Assert.Equal((3, true, true), (row.FailedVideos.Count, row.HasMoreFailed, row.CanRetryAll));
+        Assert.Equal(["q1", "q3", "q4", "q5"], row.FailedIds);
+        Assert.Equal("Try again now: 1.mp4", row.FailedVideos[0].RetryName);
+
+        // The same again: the lists stay, and with them where a keyboard is
+        var group = row.Decisions[0];
+        row.Show(new FolderSnapshot(View(decide: 3, uploaded: 9), [File("a.mp4", FolderFileState.Deleted), File("b.mp4", FolderFileState.Deleted), File("c.mp4", FolderFileState.Changed)], [], null, [], true));
+        Assert.Same(group, row.Decisions[0]);
+        Assert.Empty(row.FailedVideos);
+    }
+
+    [Theory]
+    [InlineData(4, 4, 4)]
+    [InlineData(3, 4, 2)]
+    [InlineData(2, 4, 2)]
+    [InlineData(3, 3, 3)]
+    [InlineData(2, 3, 2)]
+    public void Four_figures_are_one_row_or_two_of_two(int fit, int tiles, int columns) => Assert.Equal(columns, TileGrid.Unorphaned(fit, tiles));
+
+    /// <summary>A text whose key says no property stays the English of the page (three captions of the dashboard did).</summary>
+    [Fact]
+    public void Every_named_text_of_a_page_is_in_both_languages()
+    {
+        var app = Path.Combine(Path.GetDirectoryName(Here())!, "..", "AlUmmahNow.VisualImporterUno");
+        var pages = new[] { "Views", "Shell" }.SelectMany(folder => Directory.GetFiles(Path.Combine(app, folder), "*.xaml")).ToList();
+        Assert.NotEmpty(pages);
+        foreach (var language in new[] { "en", "ar" })
+        {
+            var keys = System.Xml.Linq.XDocument.Load(Path.Combine(app, "Strings", language, "Resources.resw")).Descendants("data").Select(d => (string)d.Attribute("name")!)
+                .Where(name => name.Contains('.')).Select(name => name.Split('.')[0]).ToHashSet();
+            Assert.Empty(pages.SelectMany(page => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(page), "x:Uid=\"([^\"]+)\"").Select(m => m.Groups[1].Value))
+                .Distinct().Where(uid => !keys.Contains(uid)).Select(uid => language + " " + uid));
+        }
+
+        static string Here([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+    }
+
+    // ---------------------------------------------------------------- Dashboard and notifications
+
+    [Fact]
+    public void The_dashboard_counts_what_works_and_lists_what_needs_somebody()
+    {
+        using var _ = _workspace;
+        var dashboard = new DashboardViewModel(_workspace, null);
+        Assert.Equal(("–", "–", "–", "0", true), (dashboard.Working, dashboard.Uploaded, dashboard.Waiting, dashboard.NeedsYou, dashboard.HasNoProblems));
+
+        dashboard.Show(new([
+            View(Pair("p1"), uploaded: 1_000, waiting: 7),
+            View(Pair("p2"), FolderProblem.DriveGone, uploaded: 200),
+            View(Pair("p3"), FolderProblem.NoPermission),
+            View(Pair("p4", paused: true), FolderProblem.ChannelGone),
+            View(Pair("p5"), failed: 2, decide: 3),
+        ], FailedByHand: 4));
+        Assert.Equal(("2", "2 of 5 working", "1,200", "7"), (dashboard.Working, dashboard.WorkingCaption, dashboard.Uploaded, dashboard.Waiting));
+        // Two failed, three to decide, one stopped and four added by hand; a drive that is away comes back by itself
+        Assert.Equal("10", dashboard.NeedsYou);
+        Assert.Equal(["p2", "p3", "p5", null], dashboard.Problems.Select(p => p.PairId));
+        Assert.Equal([true, false, false, false], dashboard.Problems.Select(p => p.GoesOn));
+        Assert.Equal("Couldn’t be uploaded: 2\nFor you to decide: 3", dashboard.Problems[2].Text);
+    }
+
+    [Fact]
+    public void A_folder_that_needs_somebody_is_said_once()
+    {
+        var alerts = new FolderAlerts();
+        // What waited already when the app opened is on the pages; a folder that stopped is said
+        Assert.Contains("can’t add videos", Assert.Single(alerts.News([View(Pair("p1"), failed: 2, decide: 1), View(Pair("p2"), FolderProblem.NoPermission)])));
+        Assert.Empty(alerts.News([View(Pair("p1"), failed: 3, decide: 1), View(Pair("p2"), FolderProblem.NoPermission)]));
+        // Away for a while is no news
+        Assert.Empty(alerts.News([View(Pair("p1"), FolderProblem.DriveGone), View(Pair("p2"))]));
+        Assert.Equal("Seerah Lessons\n/Volumes/Media/p1\nCouldn’t be uploaded: 1", Assert.Single(alerts.News([View(Pair("p1"), failed: 1), View(Pair("p2"))])));
+        // Paused: nobody waits for it
+        Assert.Empty(alerts.News([View(Pair("p1"), failed: 1), View(Pair("p2", paused: true), FolderProblem.ChannelGone)]));
+    }
+
+    // ---------------------------------------------------------------- The queue, of one folder
+
+    [Fact]
+    public async Task The_queue_shows_and_acts_on_one_folders_videos()
+    {
+        var (first, second) = (Add(Seerah, Folder("Lessons")), Add(Fiqh, Folder("Circles")));
+        _workspace.Queue.Add([Item("hand"), Item("first-1", first.Id), Item("first-2", first.Id), Item("second", second.Id), Item("hand-done", null, StepStatus.Done), Item("first-done", first.Id, StepStatus.Done)]);
+        using var view = new BulkImportViewModel(_shell, _workspace, dispatcher: null);
+        string[] Shown() => [.. view.QueueRows.Select(row => row.Id)];
+        Assert.Equal([null, "", first.Id, second.Id], view.QueueSources.Select(s => s.PairId));
+        Assert.Equal((true, true, 6), (view.HasQueueSources, view.ShowsEverything, Shown().Length));
+
+        view.ShowFrom(first.Id);
+        Assert.Equal(["first-1", "first-2", "first-done"], Shown());
+        Assert.False(view.ShowsEverything);
+        view.QueueFilter = QueueGroup.InProgress;
+        Assert.Equal(["first-1", "first-2"], Shown());
+        await view.PauseAllCommand.ExecuteAsync(null);
+        Assert.Equal(["first-1", "first-2"], _workspace.Queue.Items.Where(i => i.Phase == ItemPhase.Paused).Select(i => i.Id));
+        view.QueueFilter = QueueGroup.All;
+        await view.ClearFinishedCommand.ExecuteAsync(null);
+        Assert.Null(_workspace.Queue.Find("first-done"));
+        view.ShowFrom("");
+        Assert.Equal(["hand", "hand-done"], Shown());
+        // A folder that is not there any more: everything again
+        view.ShowFrom(second.Id);
+        await Folders.RemoveAsync(second.Id, finishQueue: true);
+        view.ShowFrom("gone");
+        Assert.True(view.ShowsEverything);
+    }
+
+    private QueueItem Item(string name, string? pair = null, StepStatus status = StepStatus.Pending) => new()
+    {
+        Id = name,
+        PairId = pair,
+        Video = new ScannedVideo(Path.Combine(_root.FullName, name + ".mp4"), 16, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = name }, []),
+        Steps = [new StepState { Kind = ImportStepKind.Hash, Status = status }],
+    };
+}

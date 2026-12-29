@@ -5,65 +5,54 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:AlUmmahNow.VisualImporterUno.ViewModels"
     xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell"
-    xmlns:converters="using:AlUmmahNow.VisualImporterUno.Converters"
     Background="Transparent">
-
-    <Page.Resources>
-        <converters:ColorConverter x:Key="ColorConverter"/>
-        <converters:BoolToVisibilityConverter x:Key="BoolToVisibility"/>
-        <converters:StringToVisibilityConverter x:Key="StringToVisibility"/>
-        <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
-    </Page.Resources>
 
     <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="16" Padding="24,8,24,24" MaxWidth="1200" HorizontalAlignment="Stretch">
 
-            <!-- At a glance: the same figures as Watched folders and Approvals -->
+            <!-- At a glance: the same figures as Channel folders -->
             <shell:TileGrid MinItemWidth="190" MaxColumns="4" Spacing="16">
                 <Border Style="{StaticResource ToolsCard}">
                     <StackPanel Spacing="6">
-                        <TextBlock x:Uid="Dashboard_WaitingLabel" Text="Waiting for approval" Style="{StaticResource ToolsLabel}" />
-                        <TextBlock x:Name="WaitingValue" Text="–" Style="{StaticResource ToolsStatValue}" />
-                        <HyperlinkButton x:Name="ReviewLink" Style="{StaticResource ToolsLinkButton}" Padding="0" Click="Approvals_Click" Visibility="Collapsed">
-                            <TextBlock x:Uid="Dashboard_Review" Text="Review them" />
-                        </HyperlinkButton>
-                        <TextBlock x:Name="WaitingHint" Style="{StaticResource ToolsMuted}" />
+                        <TextBlock x:Uid="Dashboard_FoldersLabel" Text="Channel folders" Style="{StaticResource ToolsLabel}" />
+                        <TextBlock Text="{x:Bind ViewModel.Working, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" />
+                        <TextBlock Text="{x:Bind ViewModel.WorkingCaption, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource ToolsCard}">
                     <StackPanel Spacing="6">
-                        <TextBlock x:Uid="Dashboard_ArrivedLabel" Text="Videos arrived" Style="{StaticResource ToolsLabel}" />
-                        <TextBlock x:Name="ArrivedValue" Text="–" Style="{StaticResource ToolsStatValue}" />
-                        <TextBlock x:Name="ArrivedHint" Style="{StaticResource ToolsMuted}" />
+                        <TextBlock x:Uid="Dashboard_UploadedLabel" Text="On the channels" Style="{StaticResource ToolsLabel}" />
+                        <TextBlock Text="{x:Bind ViewModel.Uploaded, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" />
+                        <TextBlock x:Uid="Dashboard_UploadedCaption" Text="Videos from these folders" Style="{StaticResource ToolsMuted}" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource ToolsCard}">
                     <StackPanel Spacing="6">
-                        <TextBlock x:Uid="Dashboard_WatchingLabel" Text="Folders being watched" Style="{StaticResource ToolsLabel}" />
-                        <TextBlock x:Name="WatchingValue" Text="–" Style="{StaticResource ToolsStatValue}" />
-                        <TextBlock x:Name="WatchingHint" Style="{StaticResource ToolsMuted}" />
+                        <TextBlock x:Uid="Dashboard_FolderWaitingLabel" Text="Waiting to upload" Style="{StaticResource ToolsLabel}" />
+                        <TextBlock Text="{x:Bind ViewModel.Waiting, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" />
+                        <TextBlock x:Uid="Dashboard_FolderWaitingCaption" Text="New videos in these folders" Style="{StaticResource ToolsMuted}" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource ToolsCard}">
                     <StackPanel Spacing="6">
-                        <TextBlock x:Uid="Dashboard_ProblemsLabel" Text="Problems" Style="{StaticResource ToolsLabel}" />
-                        <TextBlock Text="{x:Bind ViewModel.ProblemCountText, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" Visibility="{x:Bind ViewModel.HasProblems, Mode=OneWay}" />
-                        <TextBlock x:Uid="Dashboard_ProblemsHint" Text="Each one can be tried again below" Style="{StaticResource ToolsMuted}" Visibility="{x:Bind ViewModel.HasProblems, Mode=OneWay}" />
+                        <TextBlock x:Uid="Dashboard_NeedsYouLabel" Text="Needs you" Style="{StaticResource ToolsLabel}" />
+                        <TextBlock Text="{x:Bind ViewModel.NeedsYou, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" Visibility="{x:Bind ViewModel.HasProblems, Mode=OneWay}" />
+                        <TextBlock x:Uid="Dashboard_NeedsYouCaption" Text="Failed, stopped or yours to decide" Style="{StaticResource ToolsMuted}" Visibility="{x:Bind ViewModel.HasProblems, Mode=OneWay}" />
                         <!-- At zero a word, not a number: «٠» is a small dot and reads as a placeholder -->
-                        <Grid ColumnSpacing="10" Visibility="{x:Bind ViewModel.HasProblems, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                        <Grid ColumnSpacing="10" Visibility="{x:Bind ViewModel.HasNoProblems, Mode=OneWay}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <FontIcon Glyph="&#xE73E;" FontSize="22" Foreground="{ThemeResource FanousSuccessTextBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" x:Uid="Dashboard_ProblemsNone" Text="No problems" Style="{StaticResource ToolsCardTitle}" FontSize="20" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" x:Uid="Dashboard_NeedsYouNone" Text="Nothing" Style="{StaticResource ToolsCardTitle}" FontSize="20" VerticalAlignment="Center" />
                         </Grid>
                     </StackPanel>
                 </Border>
             </shell:TileGrid>
 
             <shell:TileGrid MinItemWidth="320" MaxColumns="2" Spacing="16">
-                <!-- The folder scanner -->
+                <!-- Channel folders -->
                 <Border Style="{StaticResource ToolsCard}">
                     <Grid RowSpacing="14">
                         <Grid.RowDefinitions>
@@ -71,41 +60,25 @@
                             <RowDefinition Height="*"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
+                        <!-- A grid, not a horizontal panel: the title wraps in a narrow window instead of being cut -->
                         <Grid ColumnSpacing="10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border Width="40" Height="40" CornerRadius="20" Background="{ThemeResource FanousBackgroundBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                            <Border Width="40" Height="40" CornerRadius="20" VerticalAlignment="Top" Background="{ThemeResource FanousBackgroundBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1">
                                 <FontIcon Glyph="&#xE8B7;" FontSize="18" Foreground="{ThemeResource FanousPrimaryBrush}" />
                             </Border>
                             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                <TextBlock x:Uid="Dashboard_ScannerHeading" Text="Folder scanner" Style="{StaticResource ToolsLabel}" />
-                                <Grid ColumnSpacing="8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Ellipse Width="9" Height="9" VerticalAlignment="Center">
-                                        <Ellipse.Fill>
-                                            <SolidColorBrush Color="{x:Bind ViewModel.ScannerStatusColor, Mode=OneWay, Converter={StaticResource ColorConverter}}" />
-                                        </Ellipse.Fill>
-                                    </Ellipse>
-                                    <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.ScannerTitle, Mode=OneWay}" Style="{StaticResource ToolsCardTitle}" />
-                                </Grid>
+                                <TextBlock x:Uid="Dashboard_FoldersLabel" Text="Channel folders" Style="{StaticResource ToolsLabel}" />
+                                <TextBlock x:Uid="Dashboard_FoldersTitle" Text="Keep a channel filled from a folder" Style="{StaticResource ToolsCardTitle}" TextWrapping="Wrap" />
                             </StackPanel>
                         </Grid>
-                        <TextBlock Grid.Row="1" Text="{x:Bind ViewModel.ScannerDetail, Mode=OneWay}" Style="{StaticResource ToolsBody}" Visibility="{x:Bind ViewModel.ScannerDetail, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                        <TextBlock Grid.Row="1" x:Uid="Dashboard_FoldersBody" Text="Pick a folder once. Tools uploads its videos to the channel you choose, and each new one that arrives." Style="{StaticResource ToolsBody}" />
                         <shell:WrapRow Grid.Row="2" Spacing="12">
-                            <Button Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.ScannerActionCommand}"
-                                    IsEnabled="{x:Bind ViewModel.CanRunScannerAction, Mode=OneWay}" Visibility="{x:Bind ViewModel.ShowScannerAction, Mode=OneWay}">
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <ProgressRing Width="16" Height="16" Foreground="{ThemeResource FanousOnPrimaryBrush}" IsIndeterminate="{x:Bind ViewModel.SpinnerMovesHere}" Value="100" IsActive="{x:Bind ViewModel.IsScannerBusy, Mode=OneWay}"
-                                                  Visibility="{x:Bind ViewModel.IsScannerBusy, Mode=OneWay, Converter={StaticResource BoolToVisibility}}" />
-                                    <TextBlock Text="{x:Bind ViewModel.ScannerActionText, Mode=OneWay}" />
-                                </StackPanel>
+                            <Button Style="{StaticResource ToolsPrimaryButton}" Click="Folders_Click">
+                                <TextBlock x:Uid="Dashboard_OpenFolders" Text="Open channel folders" />
                             </Button>
-                            <HyperlinkButton x:Uid="Dashboard_ScannerDetails" Content="Scanner details" Style="{StaticResource ToolsLinkButton}" VerticalAlignment="Center" Click="ScannerDetails_Click" />
                         </shell:WrapRow>
                     </Grid>
                 </Border>
@@ -140,73 +113,27 @@
                                 </Button.KeyboardAccelerators>
                                 <TextBlock x:Uid="Dashboard_StartImport" Text="Start new import" />
                             </Button>
-                            <HyperlinkButton x:Uid="Dashboard_WatchedFolders" Content="Watched folders" Style="{StaticResource ToolsLinkButton}" VerticalAlignment="Center" Click="WatchedFolders_Click" />
                         </shell:WrapRow>
                     </Grid>
                 </Border>
             </shell:TileGrid>
 
-            <!-- Scans running now -->
-            <Border Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasActiveOperation, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                <StackPanel Spacing="12">
-                    <TextBlock x:Uid="Dashboard_RunningTitle" Text="Scans running" Style="{StaticResource ToolsCardTitle}" />
-                    <ItemsControl ItemsSource="{x:Bind ViewModel.OngoingOperations}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:OperationInfo">
-                                <Border Style="{StaticResource ToolsInsetCard}" Margin="0,0,0,8">
-                                    <Grid ColumnSpacing="12" RowSpacing="6">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
-                                        <Grid.RowDefinitions>
-                                            <RowDefinition Height="Auto"/>
-                                            <RowDefinition Height="Auto"/>
-                                        </Grid.RowDefinitions>
-                                        <TextBlock Text="{x:Bind Title}" Style="{StaticResource ToolsCardTitle}" FontSize="14" />
-                                        <TextBlock Grid.Column="1" Text="{x:Bind ProgressText, Mode=OneWay}" Style="{StaticResource ToolsLabel}" />
-                                        <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Border>
-
-            <!-- Problems, each with a way forward -->
+            <!-- Problems, each with a way to it -->
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="12">
-                    <Grid ColumnSpacing="12" shell:Narrow.Below="340">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <TextBlock x:Uid="Dashboard_ProblemsTitle" Text="Problems" Style="{StaticResource ToolsCardTitle}" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" shell:Narrow.Under="0" Orientation="Horizontal" Spacing="12" Visibility="{x:Bind ViewModel.HasProblems, Mode=OneWay, Converter={StaticResource BoolToVisibility}}">
-                            <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.RefreshStatusCommand}">
-                                <TextBlock x:Uid="Dashboard_TryAgain" Text="Try again" />
-                            </Button>
-                            <HyperlinkButton x:Uid="Dashboard_SeeAll" Content="See all" Style="{StaticResource ToolsLinkButton}" VerticalAlignment="Center" Click="ScannerDetails_Click" />
-                        </StackPanel>
-                    </Grid>
-
-                    <Grid ColumnSpacing="10" Visibility="{x:Bind ViewModel.HasProblems, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
+                    <TextBlock x:Uid="Dashboard_ProblemsTitle" Text="Problems" Style="{StaticResource ToolsCardTitle}" />
+                    <Grid ColumnSpacing="10" Visibility="{x:Bind ViewModel.HasNoProblems, Mode=OneWay}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <FontIcon Glyph="&#xE73E;" FontSize="16" Foreground="{ThemeResource FanousSuccessTextBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
-                        <TextBlock x:Uid="Dashboard_NoProblems" Grid.Column="1" Text="No problems. If a scan or an import goes wrong, it shows here with a way to try again." Style="{StaticResource ToolsBody}" TextWrapping="Wrap" />
+                        <TextBlock x:Uid="Dashboard_ProblemsEmpty" Grid.Column="1" Text="No problems. If a folder stops or a video can’t be uploaded, it shows here." Style="{StaticResource ToolsBody}" TextWrapping="Wrap" />
                     </Grid>
 
                     <ItemsControl ItemsSource="{x:Bind ViewModel.Problems}">
                         <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ActivityEntry">
+                            <DataTemplate x:DataType="vm:DashboardProblem">
                                 <Border Style="{StaticResource ToolsInsetCard}" Margin="0,0,0,8">
                                     <Grid ColumnSpacing="12">
                                         <Grid.ColumnDefinitions>
@@ -214,16 +141,16 @@
                                             <ColumnDefinition Width="*"/>
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <FontIcon Glyph="{x:Bind Glyph}" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0">
-                                            <FontIcon.Foreground>
-                                                <SolidColorBrush Color="{x:Bind GlyphColor, Converter={StaticResource ColorConverter}}" />
-                                            </FontIcon.Foreground>
-                                        </FontIcon>
+                                        <FontIcon Glyph="&#xE7BA;" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind Stops}" />
+                                        <FontIcon Glyph="&#xE823;" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource FanousTextSecondaryBrush}" Visibility="{x:Bind GoesOn}" />
                                         <StackPanel Grid.Column="1" Spacing="2">
-                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
-                                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource ToolsMuted}" Visibility="{x:Bind HasDetail}" />
+                                            <shell:RightToLeftText Text="{x:Bind Title}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                                            <shell:PathText Path="{x:Bind Folder}" Visibility="{x:Bind HasFolder}" />
+                                            <shell:LinesText Text="{x:Bind Text}" TextStyle="{StaticResource ToolsBody}" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="{x:Bind TimeText}" Style="{StaticResource ToolsMuted}" />
+                                        <HyperlinkButton Grid.Column="2" Style="{StaticResource ToolsLinkButton}" Padding="8,4" VerticalAlignment="Top" Tag="{x:Bind}" Click="Problem_Click" AutomationProperties.Name="{x:Bind ShowName}">
+                                            <TextBlock x:Uid="Dashboard_Show" Text="Show" />
+                                        </HyperlinkButton>
                                     </Grid>
                                 </Border>
                             </DataTemplate>

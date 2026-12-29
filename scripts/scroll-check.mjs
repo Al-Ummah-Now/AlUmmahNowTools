@@ -14,8 +14,9 @@ const [exe, out, filter] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const SHORT = '900x480', NARROW = '420x620', TALL = '420x900', NORMAL = '1280x800';
 const importing = (dialog, more = {}) => ({ TOOLS_DEMO_PAGE: 'import', TOOLS_DEMO_IMPORT_DIALOG: dialog, ...more });
-const asked = (dialog, page = 'dashboard') => ({ TOOLS_DEMO_PAGE: page, TOOLS_DEMO_DIALOG: dialog, TOOLS_DEMO_SCANNER: '1' });
+const asked = (dialog, page = 'dashboard') => ({ TOOLS_DEMO_PAGE: page, TOOLS_DEMO_DIALOG: dialog });
 const owner = (state) => importing('channel', { TOOLS_DEMO_IMPORT_CHANNEL: 'filled', TOOLS_DEMO_ROLE: 'super_admin', TOOLS_DEMO_IMPORT_OWNER: state });
+const folders = (state, more = {}) => ({ TOOLS_DEMO_PAGE: 'ChannelFolders', TOOLS_DEMO_FOLDERS: state, ...more });
 const channel = importing('channel', { TOOLS_DEMO_IMPORT_CHANNEL: 'filled', TOOLS_DEMO_ROLE: 'super_admin' });
 
 /** name, what the app opens, the windows it opens in; `scrolls`: the windows where there must be a bar. */
@@ -31,27 +32,25 @@ const DIALOGS = [
 	['log-history', importing('log-history'), [SHORT, NARROW, NORMAL], [SHORT]],
 	// The file whose log names the caption versions it made, each with its long ID
 	['log-captions', importing('log-history', { TOOLS_DEMO_IMPORT_FILTER: 'Finished', TOOLS_DEMO_IMPORT_ROW: '0' }), [SHORT, NARROW, NORMAL], [SHORT]],
-	['confirm', asked('reject-all', 'ApprovalWorkflow'), ['900x200', NARROW, NORMAL], ['900x200']],
-	['preset', asked('preset', 'ApprovalWorkflow'), ['900x360', NORMAL], ['900x360']],
+	['folder-add', folders('list', { TOOLS_DEMO_FOLDERS_OPEN: 'add-filled' }), [SHORT, NARROW, NORMAL], [SHORT, NARROW]],
+	['folder-taken', folders('list', { TOOLS_DEMO_FOLDERS_OPEN: 'add-overlap' }), [NARROW, NORMAL], []],
+	['folder-edit', folders('list', { TOOLS_DEMO_FOLDERS_OPEN: 'edit' }), [NARROW, NORMAL], []],
+	['folder-remove', folders('list', { TOOLS_DEMO_FOLDERS_OPEN: 'remove' }), ['900x300', NARROW, NORMAL], ['900x300']],
 	['notice', asked('notice'), ['900x360', NORMAL], ['900x360']],
 	['language', asked('language'), ['900x240', NORMAL], ['900x240']],
 	['quit', { TOOLS_DEMO_PAGE: 'import', TOOLS_SCREENSHOT_QUIT: '1' }, ['900x220', NORMAL], ['900x220']],
 ];
-const PAGES = ['Dashboard', 'Import', 'SocialSources', 'WatchManagement', 'ApprovalWorkflow', 'Analytics', 'Widgets', 'ServiceStatus', 'Settings', 'FFmpegSettings']
-	.map((page) => [`page-${page.toLowerCase()}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_SCANNER: '1', TOOLS_DEMO_ROLE: 'super_admin' }, [SHORT, NARROW, NORMAL], []]);
-const page = (name, page, more, sizes = [NARROW]) => PAGES.push([`page-${name}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_SCANNER: '1', TOOLS_DEMO_ROLE: 'super_admin', ...more }, sizes, []]);
+const PAGES = ['Dashboard', 'Import', 'ChannelFolders', 'SocialSources', 'Widgets', 'Settings', 'FFmpegSettings']
+	.map((page) => [`page-${page.toLowerCase()}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_ROLE: 'super_admin' }, [SHORT, NARROW, NORMAL], []]);
+const page = (name, page, more, sizes = [NARROW]) => PAGES.push([`page-${name}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_ROLE: 'super_admin', ...more }, sizes, []]);
 // A page's other states, and names as long as real ones can be
-for (const name of ['Dashboard', 'WatchManagement', 'ApprovalWorkflow', 'Analytics']) page(`${name.toLowerCase()}-long`, name, { TOOLS_DEMO_LONG: '1' }, [NARROW, SHORT, NORMAL]);
+page('dashboard-long', 'Dashboard', { TOOLS_DEMO_LONG: '1' }, [NARROW, SHORT, NORMAL]);
+for (const state of ['empty', 'first', 'result', 'decide', 'failed', 'away', 'stopped', 'many', 'before']) page(`channelfolders-${state}`, 'ChannelFolders', { TOOLS_DEMO_FOLDERS: state }, [NARROW, NORMAL]);
+page('channelfolders-files', 'ChannelFolders', { TOOLS_DEMO_FOLDERS: 'decide', TOOLS_DEMO_FOLDERS_OPEN: 'files' }, [NARROW, NORMAL]);
+for (const state of ['empty', 'stopped']) page(`dashboard-${state}`, 'Dashboard', { TOOLS_DEMO_FOLDERS: state }, [NARROW, NORMAL]);
+page('import-folder', 'Import', { TOOLS_DEMO_FOLDERS: 'list', TOOLS_DEMO_IMPORT_FROM: 'folder' }, [NARROW, NORMAL]);
 for (const state of ['job', 'items', 'takeout', 'add']) page(`socialsources-${state}`, 'SocialSources', { TOOLS_DEMO_SOCIAL: state }, [NARROW, NORMAL]);
-for (const state of ['reconnecting', 'failed', 'off'])
-	for (const name of ['Dashboard', 'ServiceStatus', 'Analytics']) page(`${name.toLowerCase()}-${state}`, name, { TOOLS_DEMO_SCANNER: state });
-page('settings-path', 'Settings', { TOOLS_DEMO_SETTINGS: 'path' });
 page('import-empty', 'import', { TOOLS_DEMO_IMPORT: 'empty' });
-for (const state of ['one', 'template', 'file']) page(`watchmanagement-${state}`, 'WatchManagement', { TOOLS_DEMO_DIALOG: `watch-${state}` });
-page('approvalworkflow-preview', 'ApprovalWorkflow', { TOOLS_DEMO_DIALOG: 'preview', TOOLS_DEMO_LONG: '1' });
-page('approvalworkflow-filters', 'ApprovalWorkflow', { TOOLS_DEMO_DIALOG: 'preset-deleted' });
-page('approvalworkflow-nomatch', 'ApprovalWorkflow', { TOOLS_DEMO_DIALOG: 'none-match' });
-page('approvalworkflow-failed', 'ApprovalWorkflow', { TOOLS_DEMO_APPROVALS: 'failed' });
 PAGES.push(['page-log', importing('log', { TOOLS_DEMO_IMPORT: 'tag-shortened', TOOLS_DEMO_IMPORT_ROW: '0' }), [NORMAL], []]);
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));

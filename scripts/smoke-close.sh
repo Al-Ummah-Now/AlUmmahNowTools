@@ -3,7 +3,7 @@
 # itself the way the platform closes it (TOOLS_SMOKE_CLOSE: close = Window.Close(), quit = the request the close button,
 # Cmd+Q and Dock > Quit make, terminate = the host's own exit), then fails unless
 #   - the process ends within <seconds> of the close, and
-#   - no child process it started (the FileScan service, ffmpeg) is left behind.
+#   - no child process it started (ffmpeg) is left behind.
 # Usage: smoke-close.sh <mode> <seconds> <command...>   (Linux: wrap the command in xvfb-run)
 set -uo pipefail
 mode=$1 seconds=$2; shift 2

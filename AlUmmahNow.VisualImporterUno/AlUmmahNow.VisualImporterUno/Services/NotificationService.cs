@@ -49,16 +49,6 @@ public interface INotificationService
     /// Show an informational notification
     /// </summary>
     Task ShowInfoAsync(string title, string message);
-
-    /// <summary>
-    /// Show a notification when a file is detected
-    /// </summary>
-    Task ShowFileDetectedAsync(string fileName, string channelName, long fileSize);
-
-    /// <summary>
-    /// Show a notification when approval is processed
-    /// </summary>
-    Task ShowApprovalProcessedAsync(string fileName, bool approved, int count = 1);
 }
 
 /// <summary>
@@ -223,35 +213,6 @@ public class NotificationService : INotificationService, IDisposable
             Message = message,
             Type = NotificationType.Info,
             Scenario = "info"
-        });
-    }
-
-    public async Task ShowFileDetectedAsync(string fileName, string channelName, long fileSize)
-    {
-        await EnqueueNotificationAsync(new NotificationItem
-        {
-            Title = Shell.Loc.Get("Notify_FileDetected"),
-            // Names on lines of their own: Arabic and Latin on one line come out in the wrong order on Uno
-            Message = fileName + "\n" + channelName + "\n" + Shell.Loc.Bytes(fileSize),
-            Type = NotificationType.Info,
-            Scenario = "fileDetected",
-            GroupKey = $"file_{channelName}"
-        });
-    }
-
-    public async Task ShowApprovalProcessedAsync(string fileName, bool approved, int count = 1)
-    {
-        var title = count > 1
-            ? Shell.Loc.Format(approved ? "Notify_ApprovedMany" : "Notify_RejectedMany", count)
-            : Shell.Loc.Get(approved ? "Notify_ApprovedOne" : "Notify_RejectedOne");
-        var message = count > 1 ? string.Empty : fileName;
-
-        await EnqueueNotificationAsync(new NotificationItem
-        {
-            Title = title,
-            Message = message,
-            Type = approved ? NotificationType.Success : NotificationType.Warning,
-            Scenario = "approval"
         });
     }
 

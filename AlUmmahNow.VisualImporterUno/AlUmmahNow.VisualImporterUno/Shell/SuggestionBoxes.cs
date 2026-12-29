@@ -31,6 +31,8 @@ internal sealed class SuggestionBoxes
     public static SuggestionBoxes Attach<T, TRow>(AutoSuggestBox box, SuggestionSearch<T, TRow> search, Action<T> choose) where TRow : Suggestion
     {
         var boxes = new SuggestionBoxes(box, search, choice => choose((T)choice));
+        // What is in it already was chosen before
+        if (box.Text.Length > 0) boxes._settled = box.Text;
         // A row that only says something about the search never becomes the text
         box.UpdateTextOnSelect = false;
         box.TextChanged += (_, args) => boxes.TextChanged(args.Reason);

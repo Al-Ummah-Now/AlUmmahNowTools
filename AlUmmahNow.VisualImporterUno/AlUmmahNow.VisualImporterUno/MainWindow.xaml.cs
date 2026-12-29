@@ -59,15 +59,6 @@ namespace AlUmmahNow.VisualImporterUno
         public void NavigateToDashboardView() => Workspace?.NavigateToDashboardView();
         public void NavigateToWidgets() => Workspace?.NavigateToWidgets();
         public void NavigateToSettingsView() => Workspace?.NavigateToSettingsView();
-        public void NavigateToWatchManagementView() => Workspace?.NavigateToWatchManagementView();
-        public void NavigateToApprovalWorkflowView() => Workspace?.NavigateToApprovalWorkflowView();
-        public void NavigateToAnalyticsView() => Workspace?.NavigateToAnalyticsView();
-        public void NavigateToServiceStatusView() => Workspace?.NavigateToServiceStatusView();
-
-        public void UpdateScanProgress(double progressPercentage, string currentOperation, int processedFiles, int totalFiles, int filesFound) =>
-            Workspace?.UpdateScanProgress(progressPercentage, currentOperation, processedFiles, totalFiles, filesFound);
-
-        public void UpdateOperationProgress(double globalProgress, double localProgress, string operation, int processedFiles, int totalFiles, string currentItem) =>
-            Workspace?.UpdateOperationProgress(globalProgress, localProgress, operation, processedFiles, totalFiles, currentItem);
+        public void NavigateToChannelFoldersView() => Workspace?.NavigateToChannelFoldersView();
     }
 }

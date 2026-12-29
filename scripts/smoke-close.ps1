@@ -1,7 +1,7 @@
 # Closing the app quits it (Tools #78), the Windows twin of smoke-close.sh. Starts the installed app in its demo mode with an
 # empty queue, lets it close itself (TOOLS_SMOKE_CLOSE: close = Window.Close(), quit = the request the close button makes,
 # terminate = the host's own exit), then fails unless the process ends within -Seconds of the close and no child process it
-# started (the FileScan service, ffmpeg) is left behind.
+# started (ffmpeg) is left behind.
 param([Parameter(Mandatory)][string]$Exe, [Parameter(Mandatory)][string]$Mode, [int]$Seconds = 20)
 $ErrorActionPreference = 'Stop'
 $work = Join-Path ([IO.Path]::GetTempPath()) ("smoke-close-" + [guid]::NewGuid().ToString('N'))

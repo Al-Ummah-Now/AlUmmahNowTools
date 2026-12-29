@@ -52,12 +52,9 @@
   <ItemGroup>
     <ProjectReference Include="..\..\AlUmmahNow.ToolsCore\AlUmmahNow.ToolsCore.csproj" />
     <ProjectReference Include="..\..\AlUmmahNow.Data\AlUmmahNow.Data.csproj" />
-    <ProjectReference Include="..\..\AlUmmahNow.Importer\AlUmmahNow.Importer.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" />
-    <PackageReference Include="System.Diagnostics.PerformanceCounter" />
     <PackageReference Include="Uno.Toolkit.WinUI" />
 
     <!-- Splunk Logging -->

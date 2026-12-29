@@ -17,8 +17,7 @@
  *  - swapped: the staged file is replaced (same size) before the app closes;
  *  - log-out: the session ends: the work is stopped first, and no update is started (the session would cut it off);
  *  - sigterm: the process is told to end: the work is stopped first, and no update is started;
- * `--busy true`: a step with a child process that is slow to stop is running, and a scanner that ends only when it is killed:
- * both are gone before the updater is started.
+ * `--busy true`: a step with a child process that is slow to stop is running: it is gone before the updater is started.
  *  - restart-fails: Restart now is pressed and the updater does not start: the app starts again by itself, as N;
  *  - second-copy: another copy runs from the same install (as if importing): it must not be ended, so nothing installs;
  *  - yanked: after staging, a newer key list yanks N+1; the app learns it on a check and then closes.
@@ -101,9 +100,9 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const env = { ...process.env, TOOLS_DEMO: '1', TOOLS_DEMO_IMPORT: 'empty', TOOLS_DEMO_LANG: 'en', TOOLS_UPDATE_TEST_ROOT: root.publicKey, TOOLS_UPDATE_TEST_SERVER: `http://127.0.0.1:${server.address().port}`, TOOLS_UPDATE_TEST_LOG: log, TOOLS_UPDATE_TEST_CLOSE: close, TOOLS_DEMO_INSTANCE: join(dir, 'queue'), ...(kase === 'swapped' || kase === 'yanked' ? { TOOLS_UPDATE_TEST_EXIT_MS: '8000' } : {}), ...(kase === 'yanked' ? { TOOLS_UPDATE_TEST_RECHECK: '1' } : {}) };
 if (kase === 'restart-fails') env.TOOLS_UPDATE_TEST_NO_UPDATER = '1';
 const child = [process.execPath, fileURLToPath(new URL('./update-test-child.mjs', import.meta.url))];
-const beats = { step: join(dir, 'step.json'), scanner: join(dir, 'scanner.json') };
+const beats = { step: join(dir, 'step.json') };
 const quiet = { ...env };
-if (busy) Object.assign(env, { TOOLS_UPDATE_TEST_BUSY: '1', TOOLS_UPDATE_TEST_STEP: [...child, 'step', beats.step].join('|'), TOOLS_UPDATE_TEST_SCANNER: [...child, 'scanner', beats.scanner].join('|') });
+if (busy) Object.assign(env, { TOOLS_UPDATE_TEST_BUSY: '1', TOOLS_UPDATE_TEST_STEP: [...child, 'step', beats.step].join('|') });
 const beat = (kind) => {
 	for (let i = 0; i < 20; i++) {
 		try {
@@ -129,11 +128,11 @@ process.on('exit', () => {
 		if (b && alive(b.pid)) process.kill(b.pid, 'SIGKILL');
 	}
 });
-/** The step and the scanner ran, were stopped, and (when there is a hand-over) were gone before it. */
+/** The step ran, was stopped, and (when there is a hand-over) was gone before it. */
 async function workEnded(handedOver) {
 	await sleep(1000);
 	const all = lines();
-	if (!all.includes('busy step=True scanner=True')) fail('the work was not running');
+	if (!all.includes('busy step=True')) fail('the work was not running');
 	if (!all.includes('step stopped')) fail('the app ended before its step had stopped');
 	const over = all.find((l) => l.startsWith('handed over '));
 	if (handedOver !== !!over) fail(handedOver ? 'never handed over' : 'the updater was started');

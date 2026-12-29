@@ -11,7 +11,8 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// <summary>
 /// The check of the boxes that suggest while one types (scripts/suggest-check.mjs), demo only: <c>TOOLS_DEMO_SUGGEST_LOG=file</c>
 /// moves to the page's first such box and writes down whenever its list opens, closes or changes. The script types with the
-/// system's keyboard and reads the file. With the New channel dialog open (<c>TOOLS_DEMO_IMPORT_DIALOG=channel</c>) it is the dialog's.
+/// system's keyboard and reads the file. With the New channel dialog or the one that adds a channel
+/// folder open (<c>TOOLS_DEMO_IMPORT_DIALOG=channel</c>, <c>TOOLS_DEMO_FOLDERS_OPEN=add</c>) it is the dialog's.
 /// </summary>
 internal static class DemoSuggest
 {
@@ -28,7 +29,7 @@ internal static class DemoSuggest
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var focused = false;
         var last = "";
-        var inDialog = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") == "channel";
+        var inDialog = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_DIALOG") == "channel" || Environment.GetEnvironmentVariable("TOOLS_DEMO_FOLDERS_OPEN") == "add";
         var timer = dispatcher.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(30);
         timer.Tick += (_, _) =>
@@ -42,21 +43,8 @@ internal static class DemoSuggest
                 return;
             }
             if (Find<AutoSuggestBox>(dialog ?? root) is not { ActualWidth: > 0 } box)
-            {
-                if (inDialog) return;
-                // Watched folders' box is in the form its first button opens; the Approvals filters are folded
-                if (root is Frame { Content: Views.WatchManagementPage { ViewModel: { IsCreateDialogOpen: false } watch } }) watch.OpenCreateWatchDialogCommand.Execute(null);
-                if (Find<Expander>(root) is { IsExpanded: false } folded) folded.IsExpanded = true;
                 return;
-            }
             var focusRequested = File.Exists(focusRequest);
-            // What the page gets from the scanner while the box is in use
-            if (File.Exists(path + ".refresh"))
-            {
-                File.Delete(path + ".refresh");
-                if (root is Frame { Content: Views.WatchManagementPage watched }) watched.ViewModel.RefreshWatchesCommand.Execute(null);
-                if (root is Frame { Content: Views.ApprovalWorkflowPage waiting }) waiting.ViewModel.RefreshApprovalsCommand.Execute(null);
-            }
             // Typed and Create pressed in one go, before the box has told of its text: no keyboard is reliably that quick
             if (dialog is not null && File.Exists(path + ".create"))
             {
@@ -72,7 +60,7 @@ internal static class DemoSuggest
                 if (focused && !focusRequested) text.SelectAll();
             }
             var items = (box.ItemsSource as IEnumerable)?.Cast<object>().ToList() ?? new List<object>();
-            var state = $"open={(box.IsSuggestionListOpen ? 1 : 0)}\titems={items.Count}\tfocus={FocusManager.GetFocusedElement(box.XamlRoot!)?.GetType().Name}\ttext={box.Text}\tfirst={items.FirstOrDefault()}\trow={Row(box)}\tunder={Under(box)}\tchosen={(dialog is null ? Chosen(root) : Find<ChannelOwnerField>(dialog)?.Picker.Chosen?.Id)}\tdialog={(dialog is null ? 0 : 1)}\tsaid={(dialog is null ? null : Find<ChannelOwnerField>(dialog)?.Picker.Error)}\tfiles={Files(root)}";
+            var state = $"open={(box.IsSuggestionListOpen ? 1 : 0)}\titems={items.Count}\tfocus={Focus(box)}\ttext={box.Text}\tfirst={items.FirstOrDefault()}\trow={Row(box)}\tunder={Under(box)}\tchosen={(dialog is null ? Chosen(root) : Find<FolderPairField>(dialog)?.Form.Channel?.Id ?? Find<ChannelOwnerField>(dialog)?.Picker.Chosen?.Id)}\tdialog={(dialog is null ? 0 : 1)}\tsaid={(dialog is null ? null : Find<ChannelOwnerField>(dialog)?.Picker.Error)}";
             if (state != last)
             {
                 File.AppendAllText(path, $"{clock.ElapsedMilliseconds}\t{state.ReplaceLineEndings(" ")}\n");
@@ -98,6 +86,13 @@ internal static class DemoSuggest
         return null;
     }
 
+    /// <summary>What the keyboard is on: the box's own text is TextBox, another one after it (the folder's) is not.</summary>
+    private static string? Focus(AutoSuggestBox box)
+    {
+        var on = FocusManager.GetFocusedElement(box.XamlRoot!);
+        return on is TextBox && !ReferenceEquals(on, Find<TextBox>(box)) ? "AnotherTextBox" : on?.GetType().Name;
+    }
+
     /// <summary>The middle of the open list's first row, in the window's own pixels: where the script clicks.</summary>
     private static string Row(AutoSuggestBox box)
     {
@@ -106,10 +101,6 @@ internal static class DemoSuggest
         var at = row.TransformToVisual(null).TransformPoint(new Windows.Foundation.Point(row.ActualWidth / 2, row.ActualHeight / 2));
         return FormattableString.Invariant($"{at.X * scale:0},{at.Y * scale:0}");
     }
-
-    /// <summary>What Approvals has and what it lists of it: "" until it has loaded.</summary>
-    private static string? Files(DependencyObject root) =>
-        (root as Frame)?.Content is Views.ApprovalWorkflowPage { ViewModel: { IsLoaded: true } waiting } ? $"{waiting.PendingApprovals.Count}/{waiting.FilteredApprovals.Count}" : null;
 
     private static string? Chosen(DependencyObject root) => (root as Frame)?.Content switch
     {

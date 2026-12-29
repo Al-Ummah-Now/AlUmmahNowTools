@@ -6,12 +6,10 @@
     See https://aka.platform.uno/using-uno-sdk#implicit-packages for more information regarding the Implicit Packages.
   -->
   <ItemGroup>
-    <PackageVersion Include="Microsoft.AspNetCore.SignalR.Client" Version="8.0.11" />
     <!-- The desktop target gets these two from Uno; the WinUI one needs them for the widgets' pictures -->
     <PackageVersion Include="HarfBuzzSharp" Version="8.3.1.1" />
     <PackageVersion Include="SkiaSharp" Version="3.119.2" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux" Version="3.119.2" />
-    <PackageVersion Include="System.Diagnostics.PerformanceCounter" Version="9.0.9" />
     <PackageVersion Include="Uno.Toolkit.WinUI" Version="8.4.2" />
     <!-- In-app updates for builds installed by Velopack (wiki AUN-APP-UPDATES §5) -->
     <PackageVersion Include="Velopack" Version="1.2.161" />

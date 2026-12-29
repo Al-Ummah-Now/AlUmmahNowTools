@@ -353,6 +353,25 @@
                     <shell:LinesText x:Name="AddedText" Text="{x:Bind ViewModel.AddedToQueue, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
                                      AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.AddedToQueue, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                     <TextBlock x:Name="QueueSummaryText" Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                    <!-- Whose files: all, by hand, or a channel folder's. The counts, the filter and the bar are about these alone -->
+                    <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.HasQueueSources, Mode=OneWay}">
+                        <TextBlock x:Uid="Import_FromLabel" Text="From" Style="{StaticResource ToolsLabel}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MaxWidth="520" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="SourceBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueSources}" SelectedItem="{x:Bind ViewModel.QueueSource, Mode=OneWay}" SelectionChanged="SourceBox_SelectionChanged">
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:QueueSource">
+                                        <StackPanel Spacing="1" Padding="0,2">
+                                            <shell:RightToLeftText Text="{x:Bind Name}" TextStyle="{StaticResource ToolsBody}" />
+                                            <TextBlock Text="{x:Bind Folder}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasFolder}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </Grid>
+                    </StackPanel>
                     <!-- Which files are listed; the buttons of the bar act on these alone -->
                     <shell:WrapRow x:Name="QueueFilters" Spacing="8">
                         <RadioButton x:Name="FilterAll" x:Uid="Import_FilterAll" Content="All" GroupName="queue-filter" Style="{StaticResource ToolsFilterChoice}" Tag="All" Checked="QueueFilter_Checked" />

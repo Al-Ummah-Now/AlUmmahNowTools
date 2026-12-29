@@ -10,6 +10,15 @@ public enum QueueGroup
     Finished,
 }
 
+/// <summary>Where files of the queue come from.</summary>
+/// <param name="PairId">The channel folder; null: any, empty: added by hand</param>
+public sealed record QueueSource(string? PairId, string Name, string Folder)
+{
+    public bool HasFolder => Folder.Length > 0;
+    // What a combo box says and is searched by
+    public override string ToString() => Name;
+}
+
 public static class QueueGroups
 {
     /// <summary>What an arrow key chooses from here, round the ends; null for any other key. Left and Right follow the page's direction.</summary>

@@ -46,6 +46,7 @@ public sealed partial class ImportView : Page
             ViewModel.Added += VideosAdded;
             UpdateBars();
             ShowQueueFilter();
+            ShowWhatWasAskedFor();
             if (clock is not null)
             {
                 Console.WriteLine($"import UI attach: {clock.Elapsed.TotalMilliseconds:F0} ms");
@@ -205,6 +206,24 @@ public sealed partial class ImportView : Page
         : ReviewBar.Visibility == Visibility.Collapsed ? null
         : AddButton.IsEnabled ? AddButton
         : GoToQueueLink.Visibility == Visibility.Visible ? GoToQueueLink : null;
+
+    /// <summary>What the page opens on, for the page that sends here: files of a channel folder (empty: added by hand) of one group.</summary>
+    internal static (string Pair, QueueGroup Group)? OpenOn { get; set; }
+
+    private void ShowWhatWasAskedFor()
+    {
+        if (OpenOn is not { } asked) return;
+        OpenOn = null;
+        ViewModel.ShowFrom(asked.Pair);
+        ViewModel.QueueFilter = asked.Group;
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => QueueCard.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false }));
+    }
+
+    private void SourceBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // Null while its list is filled again
+        if (SourceBox.SelectedItem is QueueSource source) ViewModel.QueueSource = source;
+    }
 
     private RadioButton ChosenFilter => ViewModel.QueueFilter switch
     {
@@ -378,6 +397,7 @@ public sealed partial class ImportView : Page
             });
         }
         // Frames of the queue's filter (TOOLS_DEMO_IMPORT_FILTER=NeedsYou|InProgress|Finished)
+        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_FROM") == "folder") ViewModel.ShowFrom(DemoFolders.QueuePairs[0].Id);
         if (Enum.TryParse<QueueGroup>(Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_FILTER"), out var shown)) ViewModel.QueueFilter = shown;
         if (DemoImport.BulkRetry)
         {

@@ -2,11 +2,9 @@ using System.Text.Json;
 using AlUmmahNow.ToolsCore;
 using AlUmmahNow.ToolsCore.Import;
 using AlUmmahNow.ToolsCore.Tenancy;
-using AlUmmahNow.VisualImporterUno.Services;
 using AlUmmahNow.VisualImporterUno.Shell;
 using AlUmmahNow.VisualImporterUno.ViewModels;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace AlUmmahNow.VisualImporterUno.Tests;
@@ -96,27 +94,15 @@ public sealed class BrandTests : IDisposable
     }
 
     [Fact]
-    public async Task The_folder_scanner_stops_for_the_old_brand_and_starts_for_the_new_one()
+    public async Task The_folders_an_earlier_version_watched_are_looked_for_with_the_open_brand()
     {
         var state = Open();
-        state.ScannerDataDirectory.Should().BeNull();
-        var calls = new List<string>();
-        state.Scanner = (() => { calls.Add("stop " + state.Brand.Id); return Task.FromResult(true); }, () => { calls.Add("start " + state.Brand.Id); return Task.CompletedTask; });
+        var standard = state.EarlierFoldersDirectory;
+        standard.Should().NotContain("aun-tenants");
         await state.SwitchBrandAsync("testbrand");
-        calls.Should().Equal("stop default", "start testbrand");
-        state.ScannerDataDirectory.Should().Be(Path.Combine(Path.GetDirectoryName(_path)!, "aun-tenants", "testbrand"));
-    }
-
-    [Fact]
-    public async Task A_scanner_of_another_brand_is_not_used()
-    {
-        await using var host = ScannerTestHost.Build(new ScannerTestState());
-        await host.StartAsync();
-        string? folder = null;
-        await using var manager = new FileScanServiceManager(NullLogger<FileScanServiceManager>.Instance, host.Urls.Single()) { DataDirectory = () => folder };
-        (await manager.EnsureServiceRunningAsync()).Should().BeTrue();
-        folder = "/another/brands";
-        (await manager.EnsureServiceRunningAsync()).Should().BeFalse();
+        state.EarlierFoldersDirectory.Should().Be(Path.Combine(Path.GetDirectoryName(_path)!, "aun-tenants", "testbrand"));
+        await state.SwitchBrandAsync("default");
+        state.EarlierFoldersDirectory.Should().Be(standard);
     }
 
     [Fact]

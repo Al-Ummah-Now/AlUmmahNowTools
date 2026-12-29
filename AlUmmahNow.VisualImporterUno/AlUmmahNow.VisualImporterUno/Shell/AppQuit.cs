@@ -11,7 +11,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// <summary>
 /// Closing the app (Tools #78). The importer is a one-window app: closing its window quits it, on Windows, macOS and
 /// Linux. Uno does nothing when the last window goes (the app kept running with no window on macOS), and nothing stopped
-/// the FileScan service or the host, so every way of leaving comes here:
+/// the host, so every way of leaving comes here:
 /// <list type="bullet">
 /// <item>the window's close button (<c>AppWindow.Closing</c>: cancelled, asked about, then the quit closes it); on Windows, while
 /// there are desktop widgets, it only hides the window, and the tray icon quits;</item>
@@ -20,7 +20,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell;
 /// </list>
 /// When files are being imported the question "Imports are still running" comes first (Esc is Keep running). Quitting
 /// then stops the queue (ffmpeg and the others die with their steps, the queue is saved so the files carry on at the
-/// next start), stops the FileScan service and the host, and asks the app to exit. See <see cref="QuitCoordinator"/>.
+/// next start), stops the host, and asks the app to exit. See <see cref="QuitCoordinator"/>.
 /// </summary>
 internal sealed class AppQuit
 {
@@ -161,22 +161,22 @@ internal sealed class AppQuit
     }
 
     /// <summary>
-    /// Stops what the app started: the queue (running steps, so ffmpeg and the others, the queue saved), then the FileScan
-    /// service, SignalR, the host and the log. Each step has its own limit inside; the coordinator's budget covers all.
+    /// Stops what the app started: the folders' checks and the queue (running steps, so ffmpeg and the others, the queue
+    /// saved), then the host and the log. Each step has its own limit inside; the coordinator's budget covers all.
     /// </summary>
     private async Task StopAsync(CancellationToken ct)
     {
         Log.Information("[Quit] Stopping the work ({Ms} ms after the request)", _since.ElapsedMilliseconds);
-        var ended = false;
         // First, so nothing stays on the desktop or in the tray of an app that is leaving
         Widgets.WidgetService.Current?.End();
+        bool ended;
         try
         {
             ended = await ImportWorkspace.StopForQuitAsync().ConfigureAwait(false);
         }
         finally
         {
-            ended &= await App.Current.ShutdownServicesAsync().ConfigureAwait(false);
+            App.Current.ShutdownServices();
         }
         // Saved all the same; but nothing is installed over what still runs
         if (!ended) throw new InvalidOperationException("something is still running");

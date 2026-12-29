@@ -122,9 +122,6 @@ AlUmmahNow.VisualImporterUno/
 ??? Views/                      # UI Views (XAML) - Traditional & Modern designs
 ??? ViewModels/                 # MVVM ViewModels
 ??? Services/                   # UI-specific services
-???   ??? FileScanSignalRClient.cs # SignalR real-time communication
-???   ??? FileScanServiceManager.cs # Service lifecycle management
-???   ??? FileDiscoveryService.cs   # Local file discovery
 ??? Models/                     # UI models
 ??? Converters/                 # Value converters for XAML binding
 ??? App.xaml.cs                # Application entry point
@@ -136,12 +133,11 @@ AlUmmahNow.VisualImporterUno/
 - ?? MVVM pattern implementation with CommunityToolkit.Mvvm
 - ?? Real-time progress visualization
 - ?? Session management UI
-- ?? SignalR integration for real-time file watching
+- ?? Channel folders: a folder paired with a channel uploads its new videos by itself, inside the app (`AlUmmahNow.ToolsCore/Import/Folders`)
 - ?? Modern and traditional UI designs
 
 **Technology Stack**:
 - Uno Platform 6.3.28 with .NET 9
-- SignalR client for real-time updates
 - Dependency injection with Microsoft.Extensions.Hosting
 - Serilog for logging
 
@@ -351,7 +347,9 @@ PendingApproval:
 }
 ```
 
-**Scanner database**: with no `ConnectionStrings:DefaultConnection`, Tools and the scanner share a SQLite file,
+The service serves the command-line client only. Tools reads the folders set up in its database by earlier versions, and never writes there.
+
+**Scanner database**: with no `ConnectionStrings:DefaultConnection`, the scanner uses a SQLite file,
 `filescan.db`, in the Tools data folder (`%LOCALAPPDATA%\AlUmmahNow\Tools`, `~/.local/share/AlUmmahNow/Tools`,
 or `~/Library/Application Support/AlUmmahNow/Tools` on macOS; `TOOLS_SCANNER_DATA_DIR` overrides the folder).
 Nothing to install. Set a connection string (`ConnectionStrings__DefaultConnection`) only to use a SQL Server on

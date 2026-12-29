@@ -37,7 +37,7 @@ Then the run closes the app to check that closing quits it (Tools #78): `scripts
 `smoke-close.ps1`) starts the app in demo mode with an empty queue and `TOOLS_SMOKE_CLOSE`, so the app closes itself
 after eight seconds (`close`: `Window.Close()`; `quit`: the request the close button, Cmd+Q and Dock > Quit make;
 `terminate`, macOS only: the system's own terminate). The run fails unless the process ends within 8 s of the close (the app's own last-resort exit, 10 s after a clean stop, counts as a failure) and
-no child process it started (the FileScan service, ffmpeg) is still alive.
+no child process it started (ffmpeg) is still alive.
 
 Local pre-encoding uses `libx264`, then `libopenh264`, and probes no hardware encoder. Settings > Encoding >
 **Use hardware encoding (experimental)** (off by default, saved as `HardwareEncoding` in `preferences.json`) puts the

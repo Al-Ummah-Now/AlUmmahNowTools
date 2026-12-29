@@ -41,8 +41,12 @@ public sealed class TileGrid : Panel
     {
         if (double.IsInfinity(width) || width <= 0) return 1;
         var columns = (int)((width + Spacing) / (MinItemWidth + Spacing));
-        return Math.Clamp(columns, 1, Math.Max(1, MaxColumns));
+        columns = Math.Clamp(columns, 1, Math.Max(1, MaxColumns));
+        // One tile alone on a second row looks left over: four are two and two
+        return Unorphaned(columns, Children.Any(GetIsFullWidth) ? 0 : Children.Count(c => c.Visibility == Visibility.Visible));
     }
+
+    internal static int Unorphaned(int columns, int tiles) => columns > 2 && tiles > columns && tiles % columns == 1 ? columns - 1 : columns;
 
     private IEnumerable<List<UIElement>> Rows(int columns)
     {

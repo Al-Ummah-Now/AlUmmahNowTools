@@ -35,7 +35,6 @@ public class FolderPairsTests
         public readonly List<string> Made = new();
         public readonly ConcurrentQueue<(string Method, string Path, string Body)> Calls = new();
         public bool Old;
-        public (HttpStatusCode Status, string Code)? Refuse;
         /// <summary>Refuse uploads alone</summary>
         public (HttpStatusCode Status, string Code)? RefuseItems;
         public HashSet<string> GoneChannels = new();
@@ -66,7 +65,6 @@ public class FolderPairsTests
             var method = request.Method.Method;
             var parts = path.Split('/');
             Calls.Enqueue((method, path, method == "PATCH" ? "" : System.Text.Encoding.UTF8.GetString(body)));
-            if (Refuse is { } refuse) return No(refuse.Status, refuse.Code);
             if (path.StartsWith("/api/admin/import/channels/", StringComparison.Ordinal))
             {
                 if (Old) return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("404 Not Found") };
@@ -594,7 +592,8 @@ public class FolderPairsTests
         rig.Folders.Decide(rig.View.Pair.Id, ["a.mp4"], upload: true);
         rig.Folders.Decide(rig.View.Pair.Id, ["b.mp4"], upload: false);
         await rig.SettleAsync();
-        Assert.Equal(["a.mp4", "b.mp4", "a.mp4"], rig.Site.Made);
+        // The first two go up side by side; the one that was asked for is the third
+        Assert.Equal((3, "a.mp4"), (rig.Site.Made.Count, rig.Site.Made[2]));
         rig.Folders.FullRecheck();
         await rig.SettleAsync();
         Assert.Equal((1, 0, 1), (rig.View.Uploaded, rig.View.ToDecide, rig.View.LeftOut));
