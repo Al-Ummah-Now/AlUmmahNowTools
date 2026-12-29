@@ -950,6 +950,140 @@ public class FolderPairsTests
         Assert.Single(rig.Site.Made);
     }
 
+    /// <summary>What keeps the info files from being read when the date is about to be sent.</summary>
+    private static IDisposable Unreadable(Rig rig, string name, string how)
+    {
+        var info = rig.At(name);
+        if (how == "locked") return new FileStream(info, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        if (how == "half written")
+        {
+            File.WriteAllText(info, "{\"publishAt\":\"20");
+            return new MemoryStream();
+        }
+        var away = rig.Root + " away";
+        Directory.Move(rig.Root, away);
+        return new Back(() => Directory.Move(away, rig.Root));
+    }
+
+    private sealed class Back(Action back) : IDisposable
+    {
+        public void Dispose() => back();
+    }
+
+    [Theory]
+    [InlineData("gone", false)]
+    [InlineData("gone", true)]
+    [InlineData("locked", false)]
+    [InlineData("half written", false)]
+    [InlineData("half written", true)]
+    public async Task What_goes_with_an_upload_needs_no_info_file_to_be_sent(string how, bool scheduled)
+    {
+        using var rig = new Rig { Attaches = true };
+        rig.Close();
+        rig.Open();
+        rig.Bytes("new.mp4", 4_000, 1);
+        // A date to come publishes the video then: without it, it would be public at once
+        Temp.Write(rig.Root, "new.json", scheduled ? """{"publishAt":"2099-01-01T00:00:00Z"}""" : """{"publishAt":"2019-03-04T00:00:00Z"}""");
+        rig.Site.AttachesTaken = 0;
+        rig.Pair();
+        await rig.SettleAsync();
+        var item = rig.Queue.Items.Single();
+        var date = item.Video.Metadata.PublishAt;
+        Assert.StartsWith(scheduled ? "2099" : "2019", date);
+        Assert.Equal((ItemPhase.Failed, ImportStepKind.Attach), (item.Phase, item.CurrentStep!.Kind));
+
+        rig.Site.AttachesTaken = int.MaxValue;
+        using (Unreadable(rig, "new.json", how))
+        {
+            rig.Queue.Retry(item.Id);
+            await rig.DrainAsync();
+            Assert.Equal((ItemPhase.Done, 1), (item.Phase, item.Steps.Single(s => s.Kind == ImportStepKind.Attach).Attempts));
+        }
+        Assert.Equal([date], rig.Site.Attached);
+    }
+
+    [Theory]
+    [InlineData("gone")]
+    [InlineData("locked")]
+    [InlineData("half written")]
+    public async Task A_date_alone_needs_no_info_file_to_be_sent(string how)
+    {
+        using var rig = WithSides();
+        Temp.Write(rig.Root, "there.info.json", """{"id":"abc","title":"Lesson","upload_date":"20190304"}""");
+        rig.Site.DateAnswer = _ => HttpStatusCode.UnprocessableEntity;
+        await rig.RunAsync();
+        var (item, before) = (rig.Queue.Items.Single(), rig.Site.Dates.Count);
+        Assert.Equal(ImportStepKind.ExistingDate, item.CurrentStep!.Kind);
+        rig.Site.DateAnswer = null;
+        using (Unreadable(rig, "there.info.json", how))
+        {
+            rig.Queue.Retry(item.Id);
+            await rig.DrainAsync();
+            Assert.Equal(ItemPhase.Done, item.Phase);
+        }
+        Assert.Equal([March], rig.Site.Dates.Skip(before).Select(d => d.Date));
+    }
+
+    [Fact]
+    public async Task Reading_the_date_again_stops_when_the_video_is_paused()
+    {
+        using var rig = new Rig { Attaches = true };
+        rig.Close();
+        rig.Open();
+        rig.Bytes("new.mp4", 4_000, 1);
+        Temp.Write(rig.Root, "new.json", """{"publishAt":"2019-03-04T00:00:00Z"}""");
+        rig.Site.AttachesTaken = 0;
+        rig.Pair();
+        await rig.SettleAsync();
+        var item = rig.Queue.Items.Single();
+        rig.Site.AttachesTaken = int.MaxValue;
+        var read = rig.Queue.DateNow!;
+        Assert.ThrowsAny<OperationCanceledException>(() => read(item, new CancellationToken(true)));
+
+        var reading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Queue.DateNow = (it, ct) =>
+        {
+            reading.TrySetResult();
+            ct.WaitHandle.WaitOne(TimeSpan.FromSeconds(20));
+            return read(it, ct);
+        };
+        rig.Queue.Retry(item.Id);
+        rig.Queue.Pump();
+        await reading.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        rig.Queue.Pause(item.Id);
+        await Temp.WaitUntil(() => !rig.Queue.HasRunningSteps, 20_000);
+        Assert.Equal((ItemPhase.Paused, 0), (item.Phase, item.Steps.Single(s => s.Kind == ImportStepKind.Attach).Attempts));
+        Assert.Empty(rig.Site.Attached);
+        rig.Queue.DateNow = read;
+        rig.Queue.Resume(item.Id);
+        await rig.DrainAsync();
+        Assert.Equal((ItemPhase.Done, 1), (item.Phase, rig.Site.Attached.Count));
+    }
+
+    [Theory]
+    [InlineData("new.json", """{"title":"Lesson","publishAt":"2099-01-01T00:00:00Z"}""")]
+    [InlineData("metadata.csv", "file,title,publish_at\nnew.mp4,Lesson,2099-01-01T00:00:00Z\n")]
+    public async Task A_schedule_and_a_persons_tags_stay_when_the_date_is_read_again(string name, string text)
+    {
+        using var rig = new Rig { Attaches = true };
+        rig.Close();
+        rig.Open();
+        rig.Bytes("new.mp4", 4_000, 1);
+        Temp.Write(rig.Root, name, text);
+        rig.Site.AttachesTaken = 0;
+        rig.Pair();
+        await rig.SettleAsync();
+        var item = rig.Queue.Items.Single();
+        rig.Queue.SetTags(item.Id, ["chosen"]);
+        var before = item.Video.Metadata;
+        rig.Site.AttachesTaken = int.MaxValue;
+        rig.Queue.Retry(item.Id);
+        await rig.RunAsync();
+        Assert.StartsWith("2099-01-01", before.PublishAt);
+        Assert.Equal([before.PublishAt], rig.Site.Attached);
+        Assert.Equal((ItemPhase.Done, "chosen"), (item.Phase, Assert.Single(item.Video.Metadata.Tags)));
+    }
+
     [Fact]
     public async Task A_retry_alone_sends_a_refused_date_as_it_is_now()
     {
