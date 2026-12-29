@@ -22,6 +22,8 @@ public sealed class ExistingSidecarStep(ImportApiClient api, ImportStepKind kind
         var step = item.CurrentStep!;
         if (Kind == ImportStepKind.ExistingDate)
         {
+            // The info file may have lost it since
+            if (!item.Video.Metadata.HasOriginalDate) return StepResult.Skipped;
             var date = item.Video.Metadata.PublishAt!;
             step.SidecarOutcome = await api.AttachExistingDateAsync(item.ServerItemId, item.Id, date, ct).ConfigureAwait(false);
             context.Log(LogLevel.Info, "sidecar_date_outcome", DateOutcomeText(step.SidecarOutcome), step.SidecarOutcome);

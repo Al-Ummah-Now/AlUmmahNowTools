@@ -58,6 +58,12 @@ public sealed class StepState
     /// <summary>The sidecar's size and modified time when it was refused as unreadable: Retry waits until the file changes.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SourceStat? FailedFile { get; set; }
+    /// <summary>The caption file itself was refused: trying again helps only once it has changed.</summary>
+    [JsonIgnore]
+    internal bool NeedsOtherCaption => this is { Kind: ImportStepKind.ExistingCaption, Status: StepStatus.Failed, LastErrorCode: "invalid_caption", FailedFile: not null }
+        && !ExistingSidecarStep.IsLegacyCueLengthError(LastError);
+    /// <summary>The changed caption file, once there is one (not saved)</summary>
+    [JsonIgnore] internal SourceStat? OtherCaption { get; set; }
     /// <summary>The step is waiting on the server's own work (its transcode), not on a retry</summary>
     public bool WaitingOnServer { get; set; }
     /// <summary>The next server poll was requested by the user and should report its outcome.</summary>
@@ -239,7 +245,8 @@ public sealed class QueueItem
     public StepState? CurrentStep => AlreadyImported
         ? Steps.FirstOrDefault(s => s.Status == StepStatus.Running)
             ?? Steps.Where(s => s.Status == StepStatus.Pending).OrderBy(s => s.NextAttemptAt).FirstOrDefault()
-            ?? Steps.FirstOrDefault(s => s.Status == StepStatus.Failed)
+            // One that can be tried again comes before a caption that waits for another file: that one must not keep Retry from it
+            ?? Steps.Where(s => s.Status == StepStatus.Failed).OrderBy(s => s.NeedsOtherCaption && s.OtherCaption is null).FirstOrDefault()
         : Steps.FirstOrDefault(s => s.Status is StepStatus.Pending or StepStatus.Running or StepStatus.Failed);
     [JsonIgnore] public DateTimeOffset? NextAttemptAt => CurrentStep?.NextAttemptAt;
 
@@ -297,7 +304,7 @@ public sealed class QueueItem
     [JsonIgnore]
     public bool CanRetry => !RetrySourceUnrecorded && (Phase == ItemPhase.RetryWaiting
         || (Phase == ItemPhase.NoVideo && OnDisk is not null)
-        || (Phase == ItemPhase.Failed && (!NeedsOtherFile || OnDisk is not null)));
+        || (Phase == ItemPhase.Failed && (!NeedsOtherFile || OnDisk is not null || CurrentStep is { NeedsOtherCaption: true, OtherCaption: not null })));
 
     // The queue snapshot has no other path to the original video. A recorded path may become available again.
     [JsonIgnore]
@@ -324,6 +331,10 @@ public sealed class QueueItem
     [JsonIgnore]
     public bool Clearable => Phase == ItemPhase.Done && !ThumbnailNotTriedCut;
 
+    /// <summary>The original date of a video on the channel, not sent yet: it waits or failed.</summary>
+    [JsonIgnore]
+    internal StepState? DateToSend => AlreadyImported ? Steps.Find(s => s is { Kind: ImportStepKind.ExistingDate, Status: StepStatus.Pending or StepStatus.Failed }) : null;
+
     [JsonIgnore]
     internal StepState? ThumbnailToResend => AlreadyImported && ServerItemId is not null && Video.ThumbnailPath is not null
         ? Steps.FirstOrDefault(s => s is { Kind: ImportStepKind.ExistingThumbnail, Status: StepStatus.Done, SidecarOutcome: ThumbnailBars.OtherShape or ThumbnailBars.RefusedShape })
@@ -348,10 +359,9 @@ public sealed class QueueItem
     [JsonIgnore]
     public bool NeedsOtherFile => Phase == ItemPhase.NoVideo
         || CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "not_video" }
-        || (CurrentStep is { Kind: ImportStepKind.ExistingCaption, Status: StepStatus.Failed, LastErrorCode: "invalid_caption", FailedFile: not null } caption
-            && !ExistingSidecarStep.IsLegacyCueLengthError(caption.LastError));
+        || CurrentStep is { NeedsOtherCaption: true };
 
-    /// <summary>The other file in its place, once there is one (not saved)</summary>
+    /// <summary>The other video file in its place, once there is one (not saved)</summary>
     [JsonIgnore] internal Sources.SourceStat? OnDisk { get; set; }
 
     /// <summary>
@@ -757,6 +767,12 @@ public sealed class ImportQueue : IDisposable
     /// </summary>
     public Func<QueueItem, Exception, Task<bool>>? IsPairFailure { get; set; }
 
+    /// <summary>
+    /// The publish date that the info files of a channel folder's video say now, asked for right before it is sent: they may have been
+    /// put right since the video was queued. Not known: the item's own stays.
+    /// </summary>
+    internal Func<QueueItem, CancellationToken, (bool Known, string? Date)>? DateNow { get; set; }
+
     /// <summary>The file was renamed or moved: it goes on from there. What it had sent holds, as its content is the same.</summary>
     /// <returns>False: it is not in the queue, or it is done</returns>
     public bool Relocate(string id, ScannedVideo video)
@@ -1007,6 +1023,7 @@ public sealed class ImportQueue : IDisposable
         step.LastErrorCode = null;
         step.ReadError = null;
         step.FailedFile = null;
+        step.OtherCaption = null;
         step.Retryable = null;
         step.WaitingOnServer = false;
         AppendLog(item, LogLevel.Info, "retry", $"Retry: {StepLogText(step)}", StepLogKey(step));
@@ -1086,29 +1103,29 @@ public sealed class ImportQueue : IDisposable
     {
         if (!item.CanRetry || _running.ContainsKey(item.Id)) return false;
         var step = item.CurrentStep;
-        if (item.NeedsOtherFile)
+        if (item.NeedsOtherFile && step is not { NeedsOtherCaption: true })
         {
             if (item.OnDisk is not { } other) return false;
-            if (step is { Kind: ImportStepKind.ExistingCaption, LastErrorCode: "invalid_caption" })
-            {
-                item.OnDisk = null;
-                step.FailedFile = null;
-            }
-            else
-            {
-                TakeOther(item, other);
-                step = item.CurrentStep;
-            }
+            TakeOther(item, other);
+            step = item.CurrentStep;
         }
         if (step is null) return false;
         item.Paused = false;
         if (step.Kind == ImportStepKind.Upload) item.RestartedLostUpload = false;
         Again(item, step);
-        foreach (var dub in item.Steps.Where(dub => dub != step && dub.Kind == ImportStepKind.Dub &&
-            (dub.Status == StepStatus.Failed || dub.Status == StepStatus.Pending && dub.NextAttemptAt is not null && !dub.WaitingOnServer)))
-            Again(item, dub);
+        foreach (var other in item.Steps.Where(s => s != step && StartsWith(item, s)).ToArray()) Again(item, other);
         return true;
     }
+
+    /// <summary>
+    /// A retry of the file also starts this step again: it failed or waits for its next try, and needs no other step. The thumbnail,
+    /// the original date, the captions and the dubs of a video that is on the channel each stand alone, and so does a dub of any video. Every other step
+    /// waits for the one before it.
+    /// </summary>
+    private static bool StartsWith(QueueItem item, StepState step) =>
+        (step.Kind == ImportStepKind.Dub || item.AlreadyImported && step.Kind is ImportStepKind.ExistingThumbnail or ImportStepKind.ExistingDate or ImportStepKind.ExistingCaption)
+        && (step.Status == StepStatus.Failed && (!step.NeedsOtherCaption || step.OtherCaption is not null)
+            || step.Status == StepStatus.Pending && step.NextAttemptAt is not null && !step.WaitingOnServer);
 
     /// <summary>Another file in the same place: nothing that was found out about the one before holds.</summary>
     private static void TakeOther(QueueItem item, Sources.SourceStat other)
@@ -1141,41 +1158,44 @@ public sealed class ImportQueue : IDisposable
     private DateTimeOffset _nextLook;
     private Task _looking = Task.CompletedTask;
 
-    private static (string Path, long Length, long ModifiedMs)? WatchedFile(QueueItem item)
+    /// <summary>The files of the item that wait for another one in their place: refused captions, and the video (no step).</summary>
+    private static IEnumerable<(StepState? Caption, string Path, long Length, long ModifiedMs)> WatchedFiles(QueueItem item)
     {
-        if (item.CurrentStep is { Kind: ImportStepKind.ExistingCaption, Status: StepStatus.Failed, LastErrorCode: "invalid_caption", FailedFile: { } failed, CaptionLanguage: { } lang }
-            && item.Video?.Captions?.FirstOrDefault(c => c.Language == lang) is { } caption)
-            return (caption.Path, failed.Length, failed.ModifiedMs);
+        if (item.AlreadyImported)
+        {
+            foreach (var step in item.Steps.Where(s => s.NeedsOtherCaption))
+            {
+                if (item.Video?.Captions?.FirstOrDefault(c => c.Language == step.CaptionLanguage) is { } caption)
+                    yield return (step, caption.Path, step.FailedFile!.Length, step.FailedFile.ModifiedMs);
+            }
+        }
         if (item.Video is { Path.Length: > 0 } video && (item.Phase == ItemPhase.NoVideo || item.CurrentStep is { Status: StepStatus.Failed, LastErrorCode: "not_video" }))
-            return (video.Path, video.Size, video.LastModifiedMs);
-        return null;
+            yield return (null, video.Path, video.Size, video.LastModifiedMs);
     }
 
     /// <summary>Now and then, for the files that wait for another one in their place.</summary>
     private void LookAtFiles(CancellationToken ct)
     {
         if (LookAtFile is not { } look || !_looking.IsCompleted || _time.GetUtcNow() < _nextLook) return;
-        List<QueueItem> waiting;
-        lock (_gate) waiting = _items.Where(i => i.NeedsOtherFile).ToList();
+        List<(QueueItem Item, (StepState? Caption, string Path, long Length, long ModifiedMs) File)> waiting;
+        lock (_gate) waiting = _items.SelectMany(i => WatchedFiles(i).Select(f => (i, f))).ToList();
         if (waiting.Count == 0) return;
         _nextLook = _time.GetUtcNow() + LookEvery;
         _looking = Task.Run(async () =>
         {
-            foreach (var item in waiting)
+            foreach (var (item, watched) in waiting)
             {
                 try
                 {
-                    (string Path, long Length, long ModifiedMs)? watched;
-                    lock (_gate) watched = WatchedFile(item);
-                    if (watched is null) continue;
-                    var found = await look(watched.Value.Path, ct).ConfigureAwait(false);
+                    var found = await look(watched.Path, ct).ConfigureAwait(false);
                     var changed = false;
                     lock (_gate)
                     {
-                        if (WatchedFile(item) is not { } current || current != watched.Value) continue;
-                        var other = found is { IsLink: false } && (found.Length != current.Length || found.ModifiedMs != current.ModifiedMs) ? found : null;
-                        changed = (other is null) != (item.OnDisk is null);
-                        item.OnDisk = other;
+                        if (!WatchedFiles(item).Contains(watched)) continue;
+                        var other = found is { IsLink: false } && (found.Length != watched.Length || found.ModifiedMs != watched.ModifiedMs) ? found : null;
+                        changed = (other is null) != ((watched.Caption is { } step ? step.OtherCaption : item.OnDisk) is null);
+                        if (watched.Caption is { } caption) caption.OtherCaption = other;
+                        else item.OnDisk = other;
                     }
                     if (changed) Notify(item.Id);
                 }
@@ -1514,6 +1534,12 @@ public sealed class ImportQueue : IDisposable
         StepResult result = StepResult.Done;
         try
         {
+            // An attach whose first part the server has already sends no date any more
+            if (item.PairId is not null && DateNow is { } now && (step.Kind == ImportStepKind.ExistingDate || step.Kind == ImportStepKind.Attach && item.AttachJobs.Count == 0)
+                && now(item, cts.Token) is { Known: true } read && read.Date != item.Video.Metadata.PublishAt)
+            {
+                lock (_gate) item.Video = item.Video with { Metadata = item.Video.Metadata with { PublishAt = read.Date } };
+            }
             result = await _steps[step.Kind].RunAsync(item, context, cts.Token).ConfigureAwait(false);
         }
         catch (StepFailedException ex) when (ex.Code == "no_video")

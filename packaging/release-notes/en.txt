@@ -1,4 +1,3 @@
-New: Channel folders. Link a folder on your computer to a channel, and its videos upload by themselves while the app is open. The first check shows what it found, and after that only new videos go up. A video that is already on the channel is never uploaded twice.
-Full recheck compares a folder with its channel again and lists videos that changed or were deleted on the site, so you can choose what to do.
-Channel folders replaces Watched folders and Approvals, and offers the folders you watched before.
-Videos keep their original date, read from the .info.json file next to them, so the channel lists them in their original order. Videos already on the channel get theirs from a channel folder's first check or full recheck, or when you import the same folder again. Nothing is uploaded again.
+One retry now sends everything of a video that was refused: its captions, thumbnail, original date and dubs. What already arrived is not sent again.
+A caption file that still has a mistake in it no longer stops the rest of the video from being retried. It is sent again once you have corrected the file.
+If you correct the date in a video's info file before it was sent, a channel folder sends the corrected one. A video that already has its original date on the channel keeps it, and the app now says so.

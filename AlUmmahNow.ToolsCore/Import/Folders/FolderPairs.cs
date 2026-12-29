@@ -82,6 +82,7 @@ public sealed partial class FolderPairs : IDisposable
             Hold(live);
         }
         _queue.IsPairFailure = IsPairFailureAsync;
+        _queue.DateNow = DateNow;
         _queue.Changed += QueueChanged;
         Recover();
     }

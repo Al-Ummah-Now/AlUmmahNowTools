@@ -40,6 +40,8 @@ public sealed record FolderResult(DateTimeOffset At, bool First, FolderCount New
     /// <summary>Videos that were on the channel already and got their original date sent since, and those that could not</summary>
     public int Dates { get; init; }
     public int DatesFailed { get; init; }
+    /// <summary>Those the site was sent one for and that kept the date they had there</summary>
+    public int DatesKept { get; init; }
 }
 
 /// <summary>What a full check found a file to be.</summary>

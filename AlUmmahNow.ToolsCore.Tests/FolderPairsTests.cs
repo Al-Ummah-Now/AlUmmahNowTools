@@ -39,9 +39,17 @@ public class FolderPairsTests
         public (HttpStatusCode Status, string Code)? RefuseItems;
         public HashSet<string> GoneChannels = new();
         public bool RefuseCaptions;
+        /// <summary>Refuse captions, thumbnails and original dates</summary>
+        public bool RefuseSides;
+        /// <summary>Refuse what goes with an upload, from this request on</summary>
+        public int AttachesTaken = int.MaxValue;
+        /// <summary>The dates that went with an upload and were taken</summary>
+        public readonly List<string?> Attached = new();
         public int Sides => Calls.Count(c => c.Path.EndsWith("/existing-sidecar", StringComparison.Ordinal));
         /// <summary>How the site answers an original date; null: it takes it</summary>
         public Func<string, HttpStatusCode?>? DateAnswer;
+        /// <summary>As the site does: the first original date it gets stays</summary>
+        private readonly Dictionary<string, string> _dated = new();
         public List<(string Item, string Date)> Dates => Calls.Where(c => c.Path.EndsWith("/existing-sidecar", StringComparison.Ordinal) && c.Body.Contains("publishAt"))
             .Select(c => (c.Path.Split('/')[5], JsonNode.Parse(c.Body)!["publishAt"]!.GetValue<string>())).ToList();
 
@@ -123,11 +131,19 @@ public class FolderPairsTests
                 item.State = "uploaded";
                 return Ok(new { item = View(item) });
             }
+            if (path.EndsWith("/sidecars", StringComparison.Ordinal))
+            {
+                if (Attached.Count >= AttachesTaken) return No(HttpStatusCode.UnprocessableEntity, "refused");
+                Attached.Add(JsonNode.Parse(body)!["publishAt"]?.GetValue<string>());
+                return Ok(new { jobId = "job-" + Attached.Count });
+            }
             if (path.EndsWith("/existing-sidecar", StringComparison.Ordinal))
             {
                 var sent = JsonNode.Parse(body)!;
                 if (sent["publishAt"] is not null && DateAnswer?.Invoke(parts[5]) is { } refused) return No(refused, "refused");
-                return RefuseCaptions && sent["captions"] is not null ? No(HttpStatusCode.UnprocessableEntity, "caption_refused") : Ok(new { outcome = "added" });
+                if (!RefuseSides && sent["publishAt"]?.GetValue<string>() is { } date)
+                    return Ok(new { outcome = _dated.TryAdd(parts[5], date) ? "added" : _dated[parts[5]] == date ? "unchanged" : "kept" });
+                return RefuseSides || RefuseCaptions && sent["captions"] is not null ? No(HttpStatusCode.UnprocessableEntity, "caption_refused") : Ok(new { outcome = "added" });
             }
             if (path.StartsWith("/api/content/videos/", StringComparison.Ordinal))
                 return Ok(new { status = _uploads.Values.Any(u => u.Video == parts[^1] && u.Data.Length == u.Length) ? "processing" : "uploading", isDeleted = false });
@@ -178,6 +194,8 @@ public class FolderPairsTests
         public TaskCompletionSource? Gate;
         private int _atGate;
         public Func<QueueItem, Exception?>? FailUpload;
+        /// <summary>Send what goes with an upload for real</summary>
+        public bool Attaches;
 
         public Rig(Site? site = null)
         {
@@ -210,7 +228,7 @@ public class FolderPairsTests
                 new HashStep(source),
                 new ScriptedStep(ImportStepKind.Encode),
                 new Gated(new UploadStep(api, new TusClient(Site), new Uri("https://videos.api.example"), _ => Task.FromResult<string?>("tok"), source: source), this),
-                new ScriptedStep(ImportStepKind.Attach), new ScriptedStep(ImportStepKind.Transcribe), new ScriptedStep(ImportStepKind.Check), new ScriptedStep(ImportStepKind.Translate),
+                Attaches ? new AttachStep(api, source) : new ScriptedStep(ImportStepKind.Attach), new ScriptedStep(ImportStepKind.Transcribe), new ScriptedStep(ImportStepKind.Check), new ScriptedStep(ImportStepKind.Translate),
                 new ExistingSidecarStep(api, ImportStepKind.ExistingThumbnail, source), new ExistingSidecarStep(api, ImportStepKind.ExistingDate), new ExistingSidecarStep(api, ImportStepKind.ExistingCaption, source),
             };
             Queue = new ImportQueue(Path.Combine(_home, "queue.json"), steps, time: Clock, backoff: _ => TimeSpan.FromSeconds(10));
@@ -555,7 +573,8 @@ public class FolderPairsTests
         await rig.RunAsync();
         await rig.RegularAsync();
         Assert.Equal([(id, March), (id, "2019-03-05T00:00:00.000Z")], rig.Site.Dates);
-        Assert.Equal(1, rig.View.Pair.Result!.Dates);
+        // The site keeps the first one, and the page says so
+        Assert.Equal((0, 1, 0), (rig.View.Pair.Result!.Dates, rig.View.Pair.Result.DatesKept, rig.View.Pair.Result.DatesFailed));
     }
 
     [Fact]
@@ -842,6 +861,111 @@ public class FolderPairsTests
         Assert.Empty(rig.Queue.Items);
         Assert.Equal(0, rig.Site.Sides);
         Assert.Equal((FolderFileState.OnChannel, 0), (rig.File("there.mp4").State, rig.View.ToDecide));
+    }
+
+    [Fact]
+    public async Task A_full_recheck_sends_captions_thumbnail_and_date_again_when_all_were_refused()
+    {
+        using var rig = WithSides();
+        Temp.Write(rig.Root, "there.info.json", """{"id":"abc","title":"Lesson","upload_date":"20190304"}""");
+        rig.Site.RefuseSides = true;
+        await rig.RunAsync();
+        var item = rig.Queue.Items.Single();
+        Assert.Equal(3, item.Steps.Count(s => s.Status == StepStatus.Failed));
+        var sent = rig.Site.Sides;
+        rig.Site.RefuseSides = false;
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal((ItemPhase.Done, sent + 3), (rig.Queue.Items.Single().Phase, rig.Site.Sides));
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal((1, sent + 3), (rig.Queue.Items.Count, rig.Site.Sides));
+        Assert.Empty(rig.Site.Made);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_refused_date_that_was_put_right_since_is_not_sent_as_it_was(bool captionsToo)
+    {
+        using var rig = WithSides();
+        Temp.Write(rig.Root, "there.info.json", """{"id":"abc","title":"Lesson","upload_date":"20190304"}""");
+        rig.Site.DateAnswer = _ => HttpStatusCode.UnprocessableEntity;
+        rig.Site.RefuseCaptions = captionsToo;
+        await rig.RunAsync();
+        Assert.Equal(1, rig.View.Failed);
+        var before = rig.Site.Dates.Count;
+
+        Temp.Write(rig.Root, "there.info.json", """{"id":"abc","title":"Lesson","upload_date":"20190305"}""");
+        (rig.Site.DateAnswer, rig.Site.RefuseCaptions) = (null, false);
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        await rig.RegularAsync();
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal(["2019-03-05T00:00:00.000Z"], rig.Site.Dates.Skip(before).Select(d => d.Date));
+        Assert.Equal((ItemPhase.Done, 0), (rig.Queue.Items.Single().Phase, rig.View.Failed));
+    }
+
+    private const string Fifth = "2019-03-05T00:00:00.000Z";
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task A_date_put_right_after_the_upload_is_the_one_that_is_sent(bool recheck, bool partTaken)
+    {
+        using var rig = new Rig { Attaches = true };
+        rig.Close();
+        rig.Open();
+        rig.Bytes("new.mp4", 4_000, 1);
+        // More captions than one request takes: the first carries the date
+        if (partTaken)
+            foreach (var language in "ar en fr de es it tr ur fa id ms bn hi ru nl pt sv pl uk sw ha so".Split(' ')) Temp.Write(rig.Root, $"new.{language}.srt", Srt);
+        void Info(string day) => Temp.Write(rig.Root, "new.info.json", $$"""{"id":"abc","title":"Lesson","upload_date":"{{day}}"}""");
+        Info("20190304");
+        rig.Site.AttachesTaken = partTaken ? 1 : 0;
+        rig.Pair();
+        await rig.SettleAsync();
+        var item = rig.Queue.Items.Single();
+        Assert.Equal((ItemPhase.Failed, ImportStepKind.Attach), (item.Phase, item.CurrentStep!.Kind));
+        Assert.Equal(partTaken ? [March] : Array.Empty<string?>(), rig.Site.Attached);
+
+        Info("20190305");
+        rig.Site.AttachesTaken = int.MaxValue;
+        if (recheck) rig.Folders.FullRecheck();
+        else rig.Queue.Retry(item.Id);
+        await rig.RunAsync();
+        Assert.Equal(ItemPhase.Done, item.Phase);
+        // A part the site has is not sent again, so its date is not either
+        Assert.Equal(partTaken ? [March, null] : new string?[] { Fifth }, rig.Site.Attached);
+        for (var i = 0; i < 2; i++)
+        {
+            rig.Folders.FullRecheck();
+            await rig.RunAsync();
+        }
+        Assert.All(rig.Site.Dates, d => Assert.Equal(Fifth, d.Date));
+        if (partTaken) Assert.Single(rig.Site.Dates);
+        Assert.Single(rig.Site.Made);
+    }
+
+    [Fact]
+    public async Task A_retry_alone_sends_a_refused_date_as_it_is_now()
+    {
+        using var rig = WithSides();
+        Temp.Write(rig.Root, "there.info.json", """{"id":"abc","title":"Lesson","upload_date":"20190304"}""");
+        rig.Site.RefuseSides = true;
+        await rig.RunAsync();
+        var before = rig.Site.Dates.Count;
+        Temp.Write(rig.Root, "there.info.json", """{"id":"abc","title":"Lesson","upload_date":"20190305"}""");
+        rig.Site.RefuseSides = false;
+        rig.Queue.Retry(rig.Queue.Items.Single().Id);
+        await rig.RunAsync();
+        rig.Folders.FullRecheck();
+        await rig.RunAsync();
+        Assert.Equal([Fifth], rig.Site.Dates.Skip(before).Select(d => d.Date));
+        Assert.Equal(ItemPhase.Done, rig.Queue.Items.Single().Phase);
     }
 
     [Fact]

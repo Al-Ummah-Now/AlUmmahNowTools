@@ -427,6 +427,7 @@ internal static class FolderWords
         if (result.SideFiles.Files > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultSide", result.SideFiles.Files)));
         if (result.InfoFiles.Files > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultInfo", result.InfoFiles.Files)));
         if (result.Dates > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultDates", result.Dates)));
+        if (result.DatesKept > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultDatesKept", result.DatesKept)));
         if (result.DatesFailed > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultDatesFailed", result.DatesFailed)));
         return string.Join("\n", lines);
 
