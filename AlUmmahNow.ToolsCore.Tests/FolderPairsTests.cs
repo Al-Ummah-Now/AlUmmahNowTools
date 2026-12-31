@@ -12,7 +12,7 @@ using Xunit;
 namespace AlUmmahNow.ToolsCore.Tests;
 
 /// <summary>Channel folders with real files, the real queue, hash and upload steps, and a site in memory.</summary>
-public class FolderPairsTests
+public partial class FolderPairsTests
 {
     private const string Channel = "ch1";
 
@@ -26,7 +26,27 @@ public class FolderPairsTests
             public JsonNode? Body;
         }
 
+        /// <summary>A video that was not imported: from the site's own upload page, or from long ago</summary>
+        public sealed class Web
+        {
+            public string Id = "", Channel = FolderPairsTests.Channel, Is = "there";
+            public long? Size;
+            public string? Name, Sha, Edges, Title;
+            public double? Seconds;
+            /// <summary>What the site finds when it reads the original; null: it has none</summary>
+            public string? Original;
+        }
+
         private readonly object _gate = new();
+        public readonly List<Web> Webs = new();
+        /// <summary>The site is from before the list of all videos</summary>
+        public bool NoVideos;
+        /// <summary>How the site answers that list instead</summary>
+        public (HttpStatusCode Status, string Code)? RefuseVideos;
+        /// <summary>So many times it says that it still works on the hashes</summary>
+        public int HashesTake = 1;
+        public readonly List<(string Item, string Sha, string Edges)> Told = new();
+        public int Lists => Calls.Count(c => c.Path.EndsWith("/videos", StringComparison.Ordinal));
         private readonly Dictionary<string, string> _batches = new();
         private readonly Dictionary<string, (string Video, long Length, MemoryStream Data)> _uploads = new();
         private int _next;
@@ -60,6 +80,14 @@ public class FolderPairsTests
             return item;
         }
 
+        /// <summary>The same file, uploaded on the site itself</summary>
+        public Web HasWeb(string file, string? name = null)
+        {
+            var web = new Web { Id = "web-" + ++_next, Size = new FileInfo(file).Length, Name = name ?? Path.GetFileName(file) };
+            Webs.Add(web);
+            return web;
+        }
+
         public Item? Of(string file, string channel = Channel) => Items.Find(i => i.Channel == channel && i.Sha == Temp.Sha(file));
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -81,10 +109,34 @@ public class FolderPairsTests
             Calls.Enqueue((method, path, method == "PATCH" ? "" : System.Text.Encoding.UTF8.GetString(body)));
             if (path.StartsWith("/api/admin/import/channels/", StringComparison.Ordinal))
             {
-                if (Old) return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("404 Not Found") };
+                if (Old || NoVideos && !path.EndsWith("/files", StringComparison.Ordinal)) return new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent("404 Not Found") };
+                if (path.EndsWith("/edge-hashes", StringComparison.Ordinal))
+                {
+                    var asked = JsonNode.Parse(body)!["videoIds"]!.AsArray().Select(v => v!.GetValue<string>()).ToList();
+                    var ready = HashesTake-- <= 0;
+                    return Ok(new { videos = asked.Select(id => Webs.Find(w => w.Id == id && w.Channel == parts[5])?.Original is { } hash
+                        ? ready ? new { videoId = id, state = "known", edgeHash = (string?)hash } : new { videoId = id, state = "pending", edgeHash = (string?)null }
+                        : new { videoId = id, state = "none", edgeHash = (string?)null }) });
+                }
                 var query = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
                 var after = query["after"] ?? "";
                 var limit = int.Parse(query["limit"]!);
+                if (path.EndsWith("/videos", StringComparison.Ordinal))
+                {
+                    if (RefuseVideos is { } refused) return No(refused.Status, refused.Code);
+                    var videos = Items.Where(i => i.Channel == parts[5] && i.Is != "deleted" && i.Video.Length > 0).Select(i => new Web { Id = i.Video, Is = i.State == "uploaded" ? i.Is : "unfinished", Size = i.Size, Name = i.Name })
+                        .Concat(Webs.Where(w => w.Channel == parts[5])).Where(w => string.CompareOrdinal(w.Id, after) > 0).OrderBy(w => w.Id, StringComparer.Ordinal).ToList();
+                    var some = videos.Take(limit).ToList();
+                    return Ok(new
+                    {
+                        videos = some.Select(w => w.Is == "unknown" ? new { videoId = w.Id, video = w.Is } : (object)new
+                        {
+                            videoId = w.Id, video = w.Is, fileSize = w.Size, fileName = w.Name, sha256 = w.Sha, edgeHash = w.Edges, durationSeconds = w.Seconds, title = w.Size is null ? w.Title : null,
+                            hasOriginal = w.Original is not null,
+                        }),
+                        next = videos.Count > limit ? some[^1].Id : null,
+                    });
+                }
                 var all = Items.Where(i => i.Channel == parts[5] && string.CompareOrdinal(i.Sha, after) > 0).OrderBy(i => i.Sha, StringComparer.Ordinal).ToList();
                 var page = all.Take(limit).ToList();
                 return Ok(new
@@ -124,6 +176,12 @@ public class FolderPairsTests
                 (item.Name, item.Size, item.State, item.Is, item.Body) = (b["fileName"]!.GetValue<string>(), b["fileSize"]!.GetValue<long>(), "initiated", "there", b);
                 var upload = _uploads.FirstOrDefault(u => u.Value.Video == item.Video).Key;
                 return Ok(new { item = View(item), upload = new { videoId = item.Video, tusSessionId = "sess", tusUploadId = upload, chunkSize = 100_000, resumable = true, reused } });
+            }
+            if (path.EndsWith("/edge-hash", StringComparison.Ordinal))
+            {
+                var b = JsonNode.Parse(body)!;
+                Told.Add((parts[5], b["sha256"]!.GetValue<string>(), b["edgeHash"]!.GetValue<string>()));
+                return Ok(new { });
             }
             if (path.EndsWith("/uploaded", StringComparison.Ordinal))
             {
@@ -238,7 +296,7 @@ public class FolderPairsTests
             Queue = new ImportQueue(Path.Combine(_home, "queue.json"), steps, time: Clock, backoff: _ => TimeSpan.FromSeconds(10));
             Folders = new FolderPairs(Path.Combine(_home, "folders.db"), Queue, api, source, Clock)
             {
-                Ticks = false, WatchFolders = Watches, Failed = Unexpected.Enqueue,
+                Ticks = false, WatchFolders = Watches, Failed = Unexpected.Enqueue, AskAgainEvery = TimeSpan.FromMilliseconds(5),
             };
             Folders.Hashing = Hashed.Enqueue;
             Folders.BeforeAdding = beforeAdding;
@@ -249,6 +307,16 @@ public class FolderPairsTests
         {
             Folders.Dispose();
             Queue.Dispose();
+        }
+
+        /// <summary>What the app writes down since it compares every file, as if an earlier version had written the rest.</summary>
+        public void ForgetChecked()
+        {
+            using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_home, "folders.db"), Pooling = false }.ToString());
+            db.Open();
+            using var command = db.CreateCommand();
+            command.CommandText = "UPDATE files SET json = CAST(json_remove(CAST(json AS TEXT), '$.checked') AS BLOB)";
+            Assert.True(command.ExecuteNonQuery() > 0);
         }
 
         public FolderPair Pair(string? folder = null, string channel = Channel, bool subfolders = true, FolderChoices? choices = null) =>
@@ -402,22 +470,25 @@ public class FolderPairsTests
     }
 
     [Fact]
-    public async Task After_the_first_check_only_new_files_go_up_and_the_channel_is_not_listed()
+    public async Task After_the_first_check_only_new_files_go_up_and_the_channel_is_asked_only_for_them()
     {
         using var rig = new Rig();
         rig.Bytes("one.mp4", 5_000, 1);
         rig.Pair();
         await rig.SettleAsync();
+        await rig.RegularAsync();
         rig.Site.Calls.Clear();
+        await rig.RegularAsync();
+        Assert.Empty(rig.Site.Calls);
 
-        rig.Bytes("two.mp4", 5_000, 2);
+        rig.Bytes("two.mp4", 5_100, 2);
         await rig.RunAsync();
         Assert.Equal(["one.mp4"], rig.Site.Made);
         await rig.RegularAsync();
         Assert.Equal(["one.mp4"], rig.Site.Made);
         await rig.PassAsync(TimeSpan.FromSeconds(61));
         Assert.Equal(["one.mp4", "two.mp4"], rig.Site.Made);
-        Assert.DoesNotContain(rig.Site.Calls, c => c.Path.Contains("/files"));
+        Assert.Equal(1, rig.Site.Lists);
         Assert.Empty(rig.Hashed);
         await rig.RegularAsync();
         Assert.Equal(2, rig.Site.Made.Count);
@@ -1786,7 +1857,7 @@ public class FolderPairsTests
         rig.Close();
         rig.Open();
         for (var n = 1; n <= 4; n++) rig.Bytes(n + ".mp4", Whole, n);
-        rig.Site.Has(Channel, rig.At("1.mp4"), sha: new string('a', 64));
+        rig.Site.Has(Channel, rig.At("1.mp4"), sha: new string('a', 64)).Name = "another.mp4";
         disk.Stop = ("2.mp4", 3 << 20);
         return (rig, disk, Follow(rig));
     }

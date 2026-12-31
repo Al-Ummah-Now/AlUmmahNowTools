@@ -15,10 +15,16 @@ public sealed record FolderPair
     public FolderChoices Choices { get; init; } = new();
     public bool Paused { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
-    /// <summary>Everything in the folder was compared with the channel once: only then does anything go up.</summary>
+    /// <summary>The folder was compared with the channel's list once: only then does anything go up.</summary>
     public bool FirstCheckDone { get; init; }
     /// <summary>A full recheck was asked for and has not ended (the app may have closed in between).</summary>
     public bool FullCheckWanted { get; init; }
+    /// <summary>That check reads every video whole that may be on the channel: a person asked for it</summary>
+    public bool ReadWhole { get; init; }
+    /// <summary>Of the first check, files the channel may have are still being compared</summary>
+    public bool FirstCheckOpen { get; init; }
+    /// <summary>What the check that has not ended read whole until now, so it goes on counting after a restart</summary>
+    public FolderCount? ReadSoFar { get; init; }
     /// <summary>The server's batch its files are added to; null: none for this channel yet</summary>
     public string? BatchId { get; init; }
     public DateTimeOffset? LastCheckAt { get; init; }
@@ -42,11 +48,19 @@ public sealed record FolderResult(DateTimeOffset At, bool First, FolderCount New
     public int DatesFailed { get; init; }
     /// <summary>Those the site was sent one for and that kept the date they had there</summary>
     public int DatesKept { get; init; }
+    /// <summary>Videos the channel had; null: the site could not say</summary>
+    public int? OnChannel { get; init; }
+    /// <summary>Videos in the folder, without what can't be used</summary>
+    public int InFolder { get; init; }
+    /// <summary>Those the channel may have, for a person to say</summary>
+    public FolderCount Unclear { get; init; } = FolderCount.None;
+    /// <summary>Those that are still being compared</summary>
+    public int Comparing { get; init; }
 }
 
 /// <summary>What a full check found a file to be.</summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
-public enum FolderFound { None, New, There, Unusable, Deleted, Changed }
+public enum FolderFound { None, New, There, Unusable, Deleted, Changed, Unclear }
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum FolderFileState
@@ -70,6 +84,22 @@ public enum FolderFileState
     TakenOut,
     /// <summary>A person said to leave it</summary>
     LeftOut,
+    /// <summary>For a person: a video of the channel looks like it, and nothing can tell for sure</summary>
+    Unclear,
+}
+
+/// <summary>How a file is known to be on the channel when it was not read whole for it.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum MatchedBy
+{
+    /// <summary>By all of its content (or it is not known to be there)</summary>
+    None,
+    /// <summary>The same size and file name</summary>
+    Name,
+    /// <summary>The same size, first and last MiB</summary>
+    Edges,
+    /// <summary>The same size and duration</summary>
+    Duration,
 }
 
 /// <summary>The captions and thumbnail of a video that is on the channel: a full check asks for them to be sent, and queueing them answers it.</summary>
@@ -90,7 +120,17 @@ public sealed class FolderFile
     public long ModifiedMs { get; set; }
     public FolderFileState State { get; set; }
     /// <summary>The SHA-256 at this size and date; for <see cref="FolderFileState.Changing"/> and Changed the one that was uploaded</summary>
+    /// <remarks>Only ever of a file that was read whole: one that was recognised another way has <see cref="Matched"/></remarks>
     public string? Sha256 { get; set; }
+    public MatchedBy Matched { get; set; }
+    /// <summary>The size it was recognised with</summary>
+    public long MatchedSize { get; set; }
+    /// <summary>The channel may have it, and that is being found out: it does not go up meanwhile</summary>
+    public bool InDoubt { get; set; }
+    /// <summary>It was compared with everything the channel has, as it is now, or a person decided: only then does it go up</summary>
+    public bool Checked { get; set; }
+    /// <summary>A person said to upload it although it looks like a video of the channel</summary>
+    public bool UploadAnyway { get; set; }
     /// <summary>The hash of its first and last MiB, to recognise it under another name</summary>
     public string? Edges { get; set; }
     public string? QueueId { get; set; }
@@ -136,7 +176,13 @@ public sealed class FolderFile
     /// </summary>
     [JsonIgnore] public bool IsHeld => !Gone && State == FolderFileState.New && Reason is not null;
 
-    [JsonIgnore] public bool NeedsDecision => !Gone && State is (FolderFileState.Deleted or FolderFileState.Changed or FolderFileState.TakenOut);
+    [JsonIgnore] public bool NeedsDecision => !Gone && State is (FolderFileState.Deleted or FolderFileState.Changed or FolderFileState.TakenOut or FolderFileState.Unclear);
+
+    /// <summary>It waits for the comparison, not for its upload.</summary>
+    [JsonIgnore] public bool IsCompared => !Gone && InDoubt && State is (FolderFileState.Arriving or FolderFileState.New);
+
+    /// <summary>On the channel as far as it could be told without reading all of it.</summary>
+    [JsonIgnore] public bool IsMatched => !Gone && State == FolderFileState.OnChannel && Matched != MatchedBy.None;
 
     internal FolderFile Copy() => (FolderFile)MemberwiseClone();
 }
@@ -155,8 +201,10 @@ public enum FolderProblem
     SignedOut,
     ChannelGone,
     NoPermission,
-    /// <summary>The site is from before channel folders: it cannot say which videos were deleted</summary>
+    /// <summary>The site cannot list every video of a channel, or which were deleted: a video could go up twice</summary>
     ServerOld,
+    /// <summary>The site could not read some of the channel's videos just now, and any file could be one of them</summary>
+    ListIncomplete,
     SiteUnreachable,
     Unexpected,
 }
@@ -168,6 +216,8 @@ public enum FolderWork
     Queued,
     Listing,
     ReadingChannel,
+    /// <summary>Files the channel may have are compared by what little says it</summary>
+    Settling,
     /// <summary>Files are read whole, to see whether the channel has them</summary>
     Comparing,
     /// <summary>Files that changed after they were uploaded are read whole, to see whether their content did</summary>
@@ -186,7 +236,9 @@ public sealed record FolderPairView(FolderPair Pair, FolderProblem Problem, Fold
 {
     /// <summary>Of the waiting ones: held back, as their info files cannot be read</summary>
     public int Held { get; init; }
+    /// <summary>The channel may have these; not among the waiting ones</summary>
+    public int Comparing { get; init; }
     public bool IsChecking => Work != FolderWork.None;
-    /// <summary>Until the first check has compared the folder with its channel, nobody knows what is there, new or to decide</summary>
+    /// <summary>Until the channel's list is here, nobody knows what is there, new or to decide</summary>
     public bool CountsKnown => Pair.FirstCheckDone;
 }

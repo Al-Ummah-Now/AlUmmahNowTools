@@ -4656,7 +4656,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>More for {0}</value>
   </data>
   <data name="Folders_RecheckAll" xml:space="preserve">
-    <value>Full recheck of all folders</value>
+    <value>Full recheck of all folders, reading whole files</value>
   </data>
   <data name="Folders_EmptyTitle.Text" xml:space="preserve">
     <value>No folders yet</value>
@@ -4749,7 +4749,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>{0}: looking through the folder</value>
   </data>
   <data name="Folders_WorkReadingChannel" xml:space="preserve">
-    <value>{0}: reading what the channel has</value>
+    <value>{0}: getting the channel’s videos</value>
   </data>
   <data name="Folders_WorkComparing" xml:space="preserve">
     <value>{0}: reading video {1} of {2} to see if the channel has it, {3} of {4}</value>
@@ -4785,7 +4785,10 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Your account can’t add videos to this channel. Ask for access, then check again.</value>
   </data>
   <data name="Folders_Problem_ServerOld" xml:space="preserve">
-    <value>The site has to be updated first. Nothing from this folder uploads until then.</value>
+    <value>The site can’t list every video of the channel yet, so a video could go up twice. Nothing uploads from this folder until the site is updated. Tools tries again by itself.</value>
+  </data>
+  <data name="Folders_Problem_ListIncomplete" xml:space="preserve">
+    <value>The site couldn’t read some of the channel’s videos just now, and one of them could be in this folder. Nothing new uploads until it can. Tools tries again by itself.</value>
   </data>
   <data name="Folders_Problem_SiteUnreachable" xml:space="preserve">
     <value>The site doesn’t answer. Tools tries again by itself.</value>
@@ -4806,7 +4809,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Show in queue</value>
   </data>
   <data name="Folders_ActionRecheck" xml:space="preserve">
-    <value>Full recheck</value>
+    <value>Full recheck, reading whole files</value>
   </data>
   <data name="Folders_ActionEdit" xml:space="preserve">
     <value>Edit</value>
@@ -4875,7 +4878,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Upload all</value>
   </data>
   <data name="Folders_NoAll" xml:space="preserve">
-    <value>Leave all</value>
+    <value>Leave all out</value>
   </data>
   <data name="Folders_LeftOutTitle" xml:space="preserve">
     <value>Left out: {0}</value>
@@ -4929,10 +4932,10 @@ The posts and videos it already brought stay on the channel.</value>
     <value>About {0} left</value>
   </data>
   <data name="Folders_NoteFirst" xml:space="preserve">
-    <value>Nothing is uploading from this folder yet. New videos are uploaded after this check.</value>
+    <value>Nothing uploads from this folder until the channel’s videos are known.</value>
   </data>
   <data name="Folders_NoteReads" xml:space="preserve">
-    <value>This check only reads your files. New videos are uploaded after it.</value>
+    <value>This check only reads your files. New videos upload at the same time.</value>
   </data>
   <data name="Folders_CountsChecking" xml:space="preserve">
     <value>Checking…</value>
@@ -4954,6 +4957,60 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Folders_ResultWithSize" xml:space="preserve">
     <value>{0} ({1})</value>
+  </data>
+  <data name="Folders_WorkReadingChannelCount" xml:space="preserve">
+    <value>{0}: getting the channel’s videos, {1} so far</value>
+  </data>
+  <data name="Folders_WorkSettling" xml:space="preserve">
+    <value>{0}: comparing videos the channel may already have, {1} of {2}</value>
+  </data>
+  <data name="Folders_WorkSettlingStart" xml:space="preserve">
+    <value>{0}: comparing videos the channel may already have</value>
+  </data>
+  <data name="Folders_NoteWhole" xml:space="preserve">
+    <value>This check reads every video the channel may have from beginning to end. New videos upload at the same time.</value>
+  </data>
+  <data name="Folders_Comparing" xml:space="preserve">
+    <value>Being compared: {0}</value>
+  </data>
+  <data name="Folders_ResultUnclear" xml:space="preserve">
+    <value>For you to decide: {0}</value>
+  </data>
+  <data name="Folders_ResultChannel_One" xml:space="preserve">
+    <value>The channel has {0} video. {1} of the {2} in this folder are already there. {3} to upload.</value>
+  </data>
+  <data name="Folders_ResultChannel_Other" xml:space="preserve">
+    <value>The channel has {0} videos. {1} of the {2} in this folder are already there. {3} to upload.</value>
+  </data>
+  <data name="Folders_ResultComparing" xml:space="preserve">
+    <value>Being compared: {0}</value>
+  </data>
+  <data name="Folders_UnclearTitle" xml:space="preserve">
+    <value>Perhaps already on the channel: {0}</value>
+  </data>
+  <data name="Folders_UnclearBody" xml:space="preserve">
+    <value>The channel has a video that looks like each of these, and nothing shows for sure that it is the same one.</value>
+  </data>
+  <data name="Folders_UnclearYes" xml:space="preserve">
+    <value>Upload</value>
+  </data>
+  <data name="Folders_UnclearNo" xml:space="preserve">
+    <value>Leave out</value>
+  </data>
+  <data name="Folders_UnclearYesAll" xml:space="preserve">
+    <value>Upload all</value>
+  </data>
+  <data name="Folders_MatchedYes" xml:space="preserve">
+    <value>Upload anyway</value>
+  </data>
+  <data name="Folders_Matched_Name" xml:space="preserve">
+    <value>Recognized by its size and file name</value>
+  </data>
+  <data name="Folders_Matched_Edges" xml:space="preserve">
+    <value>Recognized by its size, beginning and end</value>
+  </data>
+  <data name="Folders_Matched_Duration" xml:space="preserve">
+    <value>Recognized by its size and duration</value>
   </data>
   <data name="Folders_ShowFiles" xml:space="preserve">
     <value>Show the files</value>
