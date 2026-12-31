@@ -16,7 +16,7 @@
         <StackPanel Spacing="16" Padding="24,8,24,24" MaxWidth="1200">
 
             <!-- State -->
-            <Border Style="{StaticResource ToolsCard}">
+            <Border x:Name="ProgramsCard" Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="12">
                     <Grid ColumnSpacing="10">
                         <Grid.ColumnDefinitions>
@@ -45,6 +45,7 @@
                             </StackPanel>
                         </Button>
                     </shell:WrapRow>
+                    <shell:AppLinkButton Opens="Settings/EncodingCard" TextKey="Video_EncodingLink" />
                 </StackPanel>
             </Border>
 
@@ -76,7 +77,9 @@
             <!-- Installing them -->
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="12">
-                    <TextBlock x:Uid="Video_InstallTitle" Text="Installing them" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="video-tools">
+                        <TextBlock x:Uid="Video_InstallTitle" Text="Installing them" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock x:Uid="Video_InstallBody" Text="Both programs come in one free package. Run this in a terminal, then choose Find automatically." Style="{StaticResource ToolsBody}" />
                     <Border Style="{StaticResource ToolsInsetCard}">
                         <TextBlock Text="{x:Bind ViewModel.InstallationInstructions, Mode=OneWay}" FlowDirection="LeftToRight" HorizontalAlignment="Left" IsTextSelectionEnabled="True"
@@ -91,7 +94,9 @@
             <!-- Where they are. Last, because Save ends the page: nothing goes below it. -->
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="14">
-                    <TextBlock x:Uid="Video_LocationsTitle" Text="Program locations" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="video-tools:converter">
+                        <TextBlock x:Uid="Video_LocationsTitle" Text="Program locations" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock x:Uid="Video_LocationsBody" Text="Found automatically in most cases. Set them yourself only if the programs are somewhere unusual." Style="{StaticResource ToolsMuted}" />
                     <StackPanel Spacing="6">
                         <TextBlock x:Uid="Video_ConverterLabel" Text="Video converter (ffmpeg)" Style="{StaticResource ToolsLabel}" />

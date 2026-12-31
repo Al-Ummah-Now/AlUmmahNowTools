@@ -45,6 +45,13 @@
     <UnoIcon Include="Assets\Icons\icon.png" Color="#09151E" />
   </ItemGroup>
 
+  <!-- The guide (Guide/GuideBook.cs) and the strings it quotes, in both languages at once -->
+  <ItemGroup>
+    <EmbeddedResource Include="Guide\guide.json" LogicalName="Guide.guide.json" />
+    <EmbeddedResource Include="Strings\en\Resources.resw" LogicalName="Strings.en.resw" />
+    <EmbeddedResource Include="Strings\ar\Resources.resw" LogicalName="Strings.ar.resw" />
+  </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="AlUmmahNow.VisualImporterUno.Tests" />
   </ItemGroup>

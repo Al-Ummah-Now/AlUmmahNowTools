@@ -38,19 +38,15 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     internal BulkImportViewModel(ShellState shell, ImportWorkspace workspace, DispatcherQueue? dispatcher)
     {
         _shell = shell;
-        _encodeHere = shell.BrandPreferences.EncodeHere;
         _workspace = workspace;
+        Choices = new AppChoices(shell, workspace);
+        _transcribeHere = Choices.CanTranscribe;
         QueueRows = new VirtualQueueRows(CreateQueueRow);
         Logs = new ImportQueueLogs(_workspace.Queue, _workspace.Api);
         _dispatcher = dispatcher;
         ChannelSearch = new ChannelSearch(FindChannelsAsync, c => c.LocalizedName, Loc.Get("Import_ChannelNone"), TimeSpan.FromMilliseconds(300), ex => ChannelError = ex is null ? "" : ErrorText(ex));
         foreach (var c in DemoImport.Channels.Where(_ => _workspace.IsDemo)) _channelNames[c.Id] = c.LocalizedName;
         Attach();
-        var settings = _workspace.Queue.Settings;
-        _hashParallel = settings.ParallelFor(ImportStepKind.Hash) - 1;
-        _encodeParallel = settings.ParallelFor(ImportStepKind.Encode) - 1;
-        _uploadParallel = settings.ParallelFor(ImportStepKind.Upload) - 1;
-        _attachParallel = settings.ParallelFor(ImportStepKind.Attach) - 1;
         if (_workspace.IsDemo && !DemoImport.Empty && !DemoImport.DubQueueScene && !DemoImport.LongQueueScene)
         {
             ChannelSearch.Show(DemoImport.Channels);
@@ -60,61 +56,10 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
                 ? FolderScanner.Scan(fixture, true, "en") : DemoImport.Scan());
             UnfinishedShown = DemoImport.State == "unfinished-open";
         }
-        _ = CheckEncodingAsync();
-        SetUpTranscription();
     }
 
-    // ---------------------------------------------------------------- Encoding (TA-12)
-
-    /// <summary>"Encode on this computer", as the admin chose it; remembered.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(EncodeHereShown), nameof(EncodeBody))]
-    private bool _encodeHere;
-
-    /// <summary>How many files in the queue the last change of the switch changed, or empty.</summary>
-    [ObservableProperty]
-    private string _encodeChanged = "";
-
-    /// <summary>Why this computer cannot encode (no ffmpeg, no H.264 encoder), or empty.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasEncodeNote), nameof(CanChooseEncode), nameof(EncodeHereShown), nameof(EncodeBody))]
-    private string _encodeNote = "";
-
-    public bool HasEncodeNote => EncodeNote.Length > 0;
-
-    /// <summary>The switch can be changed only when this computer can encode.</summary>
-    public bool CanChooseEncode => !HasEncodeNote;
-
-    /// <summary>The switch: off when the admin turned it off, and always when this computer cannot encode, so it never contradicts the note under it.</summary>
-    public bool EncodeHereShown
-    {
-        get => EncodeHere && !HasEncodeNote;
-        set
-        {
-            if (value == EncodeHereShown) return;
-            if (CanChooseEncode) ChooseEncode(value);
-            else OnPropertyChanged();
-        }
-    }
-
-    /// <summary>Who encodes, matching the switch.</summary>
-    public string EncodeBody => Loc.Get(EncodeHereShown ? "Import_EncodeBodyHere" : "Import_EncodeBodyServer");
-
-    /// <summary>At once, for every file that is not uploaded yet.</summary>
-    internal void ChooseEncode(bool here)
-    {
-        EncodeHere = here;
-        if (!_workspace.IsDemo) _shell.SetEncodeHere(here);
-        var changed = _workspace.Queue.SetServerEncodes(!here);
-        EncodeChanged = changed == 0 ? "" : Loc.Plural(here ? "Import_EncodeNowHere" : "Import_EncodeNowServer", changed);
-    }
-
-    private async Task CheckEncodingAsync()
-    {
-        var problem = await _workspace.EncodeProblemAsync().ConfigureAwait(true);
-        if (_disposed) return;
-        EncodeNote = problem is null ? "" : Loc.Get("Import_EncodeNote_" + (problem == "ffmpeg_missing" ? "ffmpeg_missing" : "no_encoder"));
-    }
+    /// <summary>Encoding, the speech model and how much runs at once: made in Settings, for every import and channel folder.</summary>
+    public AppChoices Choices { get; }
 
     // ---------------------------------------------------------------- Speech to text (TA-13)
 
@@ -133,73 +78,14 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private int _spokenLanguageIndex;
 
-    /// <summary>The models as the admin reads them ("Most accurate, 1.6 GB"), most accurate first.</summary>
-    public ObservableCollection<string> ModelChoices { get; } = new();
-
-    private IReadOnlyList<SpeechModel> _models = Array.Empty<SpeechModel>();
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ModelStatus))]
-    private int _modelIndex = -1;
-
-    /// <summary>False when this build cannot transcribe: the card says so and offers nothing.</summary>
-    public bool CanTranscribe => _workspace.Transcriber.Available && _models.Count > 0;
-    public bool CannotTranscribe => !CanTranscribe;
-
-    /// <summary>Where whisper runs: the graphics card (its name on its own line) or the processor.</summary>
-    public string DeviceText => _workspace.Transcriber.Device switch
-    {
-        { Gpu: true } d => Loc.WithDetail(Loc.Get("Import_TranscribeDeviceGpu"), d.Name + " (" + d.Backend + ")"),
-        { } => Loc.Get("Import_TranscribeDeviceCpu"),
-        null => "",
-    };
-
-    /// <summary>The chosen model: already here, or downloaded once (its size) the first time it is used.</summary>
-    public string ModelStatus => ModelIndex >= 0 && ModelIndex < _models.Count
-        ? _workspace.Transcriber.InstalledPath(_models[ModelIndex].Id) is not null
-            ? Loc.Get("Import_TranscribeModelHere")
-            : Loc.Get("Import_TranscribeModelDownload")
-        : "";
-
-    private void SetUpTranscription()
-    {
-        try
-        {
-            _models = _workspace.Transcriber.Models;
-        }
-        catch (Exception ex)
-        {
-            // An aun-core without the catalog: the card says this computer cannot transcribe
-            Serilog.Log.Warning(ex, "[Import] No speech model catalog");
-            _models = Array.Empty<SpeechModel>();
-        }
-        foreach (var m in _models) ModelChoices.Add(Loc.Format("Import_TranscribeModelItem", ModelName(m.Id), Loc.Bytes(m.SizeBytes)));
-        var saved = _shell.BrandPreferences.SpeechModel ?? CoreTranscriber.DefaultModel;
-        var index = _models.ToList().FindIndex(m => m.Id == saved);
-        ModelIndex = _models.Count == 0 ? -1 : Math.Max(index, 0);
-        if (!CanTranscribe) TranscribeHere = false;
-    }
-
-    partial void OnModelIndexChanged(int value)
-    {
-        if (value >= 0 && value < _models.Count && !_workspace.IsDemo) _shell.SetSpeechModel(_models[value].Id);
-    }
-
     partial void OnTranscribeHereChanged(bool value)
     {
-        if (value && !CanTranscribe) TranscribeHere = false;
-    }
-
-    /// <summary>A model in plain words: no whisper ids in Arabic lines (Uno reverses mixed runs).</summary>
-    internal static string ModelName(string id)
-    {
-        var text = Loc.Get("ImportModel_" + id);
-        return text == "ImportModel_" + id ? id : text;
+        if (value && !Choices.CanTranscribe) TranscribeHere = false;
     }
 
     /// <summary>The batch's transcription, or null when the admin left it off.</summary>
-    private TranscribeChoice? Transcription() => TranscribeHere && CanTranscribe && ModelIndex >= 0
-        ? new TranscribeChoice(SpokenLanguageIndex switch { 1 => "ar", 2 => "en", _ => null }, _models[ModelIndex].Id)
+    private TranscribeChoice? Transcription() => TranscribeHere && Choices.CanTranscribe && Choices.ModelId is { } model
+        ? new TranscribeChoice(SpokenLanguageIndex switch { 1 => "ar", 2 => "en", _ => null }, model)
         : null;
 
     // ---------------------------------------------------------------- Channel
@@ -542,7 +428,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             var batch = await _workspace.Api.CreateBatchAsync(channel.Id, string.IsNullOrWhiteSpace(name) ? null : name);
             _channelNames[channel.Id] = channel.LocalizedName;
             var now = DateTimeOffset.UtcNow;
-            var serverEncodes = !EncodeHereShown;
+            var serverEncodes = !Choices.EncodeHereShown;
             await Task.Run(() => _workspace.Queue.Add(reviewed.Select((row, index) =>
             {
                 var item = QueueItem.For(row.Video, batch.Id, channel.Id, now.AddMilliseconds(index), serverEncodes, transcribe, translate);
@@ -688,37 +574,6 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _hasFinished;
 
-    /// <summary>The choices for how many run at once, written per language (1 to 8; encodes 1 to 4; uploads 1 to 5).</summary>
-    public IReadOnlyList<string> ParallelChoices { get; } = Enumerable.Range(1, 8).Select(n => Loc.Number(n)).ToList();
-
-    public IReadOnlyList<string> EncodeChoices { get; } = Enumerable.Range(1, QueueSettings.MaxEncodes).Select(n => Loc.Number(n)).ToList();
-
-    public IReadOnlyList<string> UploadChoices { get; } = Enumerable.Range(1, QueueSettings.MaxUploads).Select(n => Loc.Number(n)).ToList();
-
-    // Picker positions: the count less one
-    [ObservableProperty]
-    private int _hashParallel;
-
-    [ObservableProperty]
-    private int _encodeParallel;
-
-    [ObservableProperty]
-    private int _uploadParallel;
-
-    [ObservableProperty]
-    private int _attachParallel;
-
-    partial void OnHashParallelChanged(int value) => SetParallel(ImportStepKind.Hash, value);
-    partial void OnEncodeParallelChanged(int value) => SetParallel(ImportStepKind.Encode, value);
-    partial void OnUploadParallelChanged(int value) => SetParallel(ImportStepKind.Upload, value);
-    partial void OnAttachParallelChanged(int value) => SetParallel(ImportStepKind.Attach, value);
-
-    private void SetParallel(ImportStepKind kind, int index)
-    {
-        if (index < 0) return;
-        _workspace.Queue.SetParallel(kind, index + 1);
-    }
-
     [RelayCommand]
     private Task PauseAllAsync() => RunOnShown(only => _workspace.Queue.PauseAll(only));
 
@@ -748,7 +603,6 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task ClearFinishedAsync()
     {
-        EncodeChanged = "";
         // A chosen folder's alone, as every other button
         var only = From is null ? null : _queueStatuses.Where(entry => entry.Value.Clearable && IsFrom(entry.Value)).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
         await Task.Run(() => _workspace.Queue.ClearDone(only));
@@ -865,7 +719,6 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     /// <summary>Removes these files (after the dialog).</summary>
     public async Task RemoveAllAsync(IReadOnlyCollection<string> files)
     {
-        EncodeChanged = "";
         await Task.Run(() => _workspace.Queue.RemoveAll(files));
         SetQueueSelection(files, false);
     }
@@ -991,7 +844,6 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasThumbnailsToResend));
         OnPropertyChanged(nameof(ResendThumbnailsText));
         if (QueueCount == 0) BulkRetryStatus = "";
-        if (_everything.Count(ItemPhase.Done) + _everything.Count(ItemPhase.NoVideo) == QueueCount) EncodeChanged = "";
         OnPropertyChanged(nameof(ShowEmptyReview));
 
         void Update(QueueItem item)
@@ -1234,7 +1086,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "server_working" => StepLogLine("ImportLog_server_working", Arg(0)),
             // Speech to text here and translation on the server (TA-13); model ids, device names and raw words on their own lines
             "transcribe_off" or "transcribe_sidecar" or "transcribe_unavailable" or "quran_index_wait" or "transcribe_no_audio" or "transcribe_silent" => Loc.Get("ImportLog_" + line.Code),
-            "model_download" => Loc.Format("ImportLog_model_download", ModelName(Arg(0))),
+            "model_download" => Loc.Format("ImportLog_model_download", AppChoices.ModelName(Arg(0))),
             "transcribed" => Loc.WithDetail(
                 Loc.Format("ImportLog_transcribed", LanguageName(Arg(0)), Loc.Plural("ImportCount_segments", Count(Arg(1))), Loc.Plural("ImportCount_quran", Count(Arg(2)))),
                 Arg(3).Length > 0 ? Arg(3) : null),

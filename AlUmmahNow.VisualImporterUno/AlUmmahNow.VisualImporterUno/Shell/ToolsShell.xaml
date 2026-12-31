@@ -257,6 +257,9 @@
                             <FontIcon Glyph="&#xE72E;" FontSize="14" Foreground="{ThemeResource FanousTextMutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
                             <TextBlock x:Uid="SignIn_Footnote" Grid.Column="1" Text="Sign-in opens in your browser. Your password never enters this app." FontSize="13" Foreground="{ThemeResource FanousTextMutedBrush}" TextWrapping="Wrap" />
                         </Grid>
+                        <HyperlinkButton x:Name="SignInHelp" Style="{StaticResource ToolsLinkButton}" HorizontalAlignment="Center" Click="OnHelpClick">
+                            <TextBlock x:Uid="SignIn_Help" Text="Help with signing in" TextWrapping="Wrap" />
+                        </HyperlinkButton>
                     </StackPanel>
                 </Border>
             </ScrollViewer>
@@ -284,10 +287,16 @@
                                 <TextBlock x:Name="GatePrimaryText" Text="" />
                             </Button>
                             <Button x:Uid="Gate_SignOut" Content="Sign out" Style="{StaticResource SecondaryAction}" Click="OnSignOutClick" />
+                            <HyperlinkButton x:Name="GateHelp" Style="{StaticResource ToolsLinkButton}" HorizontalAlignment="Center" Margin="0,6,0,0" Click="OnHelpClick">
+                                <TextBlock x:Uid="SignIn_Help2" Text="Help with signing in" TextWrapping="Wrap" />
+                            </HyperlinkButton>
                         </StackPanel>
                     </StackPanel>
                 </Border>
             </ScrollViewer>
+
+            <!-- The guide for somebody who can't get in: in the app it is a page of its own -->
+            <Grid x:Name="GuideHost" Background="{ThemeResource FanousBackgroundBrush}" Padding="0,20,0,0" Visibility="Collapsed" />
 
             <!-- The app itself, once the account is staff -->
             <ContentControl x:Name="WorkspaceHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Visibility="Collapsed" />

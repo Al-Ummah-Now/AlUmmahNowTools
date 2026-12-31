@@ -226,6 +226,21 @@
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
+    <!-- The question mark that opens the guide (Shell/HelpButton) -->
+    <Style x:Key="ToolsHelpButton" TargetType="Button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{ThemeResource FanousTextMutedBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="16" />
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="Padding" Value="0" />
+        <!-- As tall as the title beside it, so a card with help starts no lower than one without -->
+        <Setter Property="Margin" Value="0,-5,-6,-5" />
+    </Style>
+
     <Style x:Key="ToolsPill" TargetType="Border">
         <Setter Property="CornerRadius" Value="13" />
         <Setter Property="Padding" Value="10,4" />

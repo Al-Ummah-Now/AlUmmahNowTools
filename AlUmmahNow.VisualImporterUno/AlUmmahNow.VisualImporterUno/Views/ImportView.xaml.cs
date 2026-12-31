@@ -411,13 +411,10 @@ public sealed partial class ImportView : Page
                 PageScroll.ChangeView(null, QueueCard.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y + 420, null, true));
             if (DemoImport.State == "bulk-retry-running") await ViewModel.RetrySelectedCommand.ExecuteAsync(null);
         }
-        // Frames of the switch turned off (TOOLS_DEMO_ENCODE=off), with what it changed in the queue
-        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_ENCODE") == "off") ViewModel.ChooseEncode(false);
-        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") is "encode" or "speech" or "log" or "parallel" or "row5" or "review")
+        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") is "encode" or "speech" or "log" or "row5" or "review")
         {
             FrameworkElement part = Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") switch
             {
-                "parallel" => ParallelGrid,
                 "row5" or "log" => QueueCard,
                 "review" => ReviewCard,
                 "speech" => SpeechCard,
@@ -425,7 +422,7 @@ public sealed partial class ImportView : Page
             };
             // The fifth row, the one that is encoded, whatever the rows above it wrap to
             // (log: the first row, for its opened log)
-            var down = part == QueueCard ? (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") == "log" ? 260 : 620) : part == ParallelGrid ? -120 : 0;
+            var down = part == QueueCard ? (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_SCROLL") == "log" ? 260 : 620) : 0;
             PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);
             DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 PageScroll.ChangeView(null, Math.Max(0, part.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, 0)).Y - 8 + down), null, true));
@@ -589,7 +586,7 @@ public sealed partial class ImportView : Page
         Bindings.Update();
     }
 
-    /// <summary>Narrow windows stack each field's button under it, and the four counts under each other.</summary>
+    /// <summary>Narrow windows stack each field's button under it.</summary>
     private void Page_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         var narrow = e.NewSize.Width < NarrowWidth;
@@ -606,16 +603,6 @@ public sealed partial class ImportView : Page
         Grid.SetColumnSpan(AddButton, narrow ? 2 : 1);
         AddButton.HorizontalAlignment = narrow ? HorizontalAlignment.Stretch : HorizontalAlignment.Right;
         UpdateBars();
-        // Two by two, or one column when narrow
-        var boxes = new FrameworkElement[] { HashBox, EncodeBox, UploadBox, AttachBox };
-        while (narrow && ParallelGrid.RowDefinitions.Count < boxes.Length) ParallelGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        ParallelGrid.ColumnDefinitions[1].Width = narrow ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
-        ParallelGrid.ColumnSpacing = narrow ? 0 : 12;
-        for (var i = 0; i < boxes.Length; i++)
-        {
-            Grid.SetRow(boxes[i], narrow ? i : i / 2);
-            Grid.SetColumn(boxes[i], narrow ? 0 : i % 2);
-        }
     }
 
     // ------------------------------------------------------------ Channel

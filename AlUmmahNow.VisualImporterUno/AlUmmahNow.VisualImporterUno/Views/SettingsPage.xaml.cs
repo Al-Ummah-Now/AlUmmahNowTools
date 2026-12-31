@@ -9,17 +9,24 @@ using System;
 
 namespace AlUmmahNow.VisualImporterUno.Views
 {
-    /// <summary>Updates, notifications, encoding, diagnostics and the widgets' pace. Each is applied at once.</summary>
+    /// <summary>Updates, notifications, encoding, speech to text, how much runs at once, diagnostics and the widgets' pace. Each is applied at once.</summary>
     public sealed partial class SettingsPage : Page
     {
         public SettingsViewModel ViewModel { get; }
+
+        /// <summary>For every import and channel folder</summary>
+        public AppChoices Choices { get; } = new(ShellState.Current, ImportWorkspace.Current);
 
         public SettingsPage()
         {
             ViewModel = App.GetService<SettingsViewModel>();
             InitializeComponent();
             Loaded += (_, _) => ConnectUpdates();
-            Loaded += (_, _) => ConnectWidgets();
+            Loaded += (_, _) =>
+            {
+                ConnectWidgets();
+                ShowJumps();
+            };
             Unloaded += (_, _) => DisconnectWidgets();
             Loaded += (_, _) => OpenDemo();
             Unloaded += (_, _) => DisconnectUpdates();
@@ -30,8 +37,26 @@ namespace AlUmmahNow.VisualImporterUno.Views
         {
             DiagnosticsAuto.Header = Loc.Get("Settings_DiagnosticsAuto");
             DiagnosticsAuto.IsOn = ShellState.Current.BrandPreferences.SendDiagnosticLogs;
-            HardwareEncoding.Header = Loc.Get("Settings_HardwareEncoding");
-            HardwareEncoding.IsOn = ShellState.Current.BrandPreferences.HardwareEncoding;
+        }
+
+        /// <summary>One small button per card that is shown, which goes to it.</summary>
+        private void ShowJumps()
+        {
+            JumpRow.Children.Clear();
+            foreach (var (card, title) in new[]
+            {
+                (UpdatesCard, "Update_SettingsTitle"), (NotificationsCard, "Settings_NotificationsTitle/Text"), (EncodingCard, "Settings_EncodingTitle/Text"),
+                (SpeechCard, "Settings_SpeechTitle/Text"), (AtOnceCard, "Settings_AtOnceTitle/Text"), (DiagnosticsCard, "Settings_DiagnosticsTitle/Text"), (WidgetsCard, "Page_Widgets_Title"),
+            })
+            {
+                if (card.Visibility != Visibility.Visible) continue;
+                var jump = new Button
+                {
+                    Content = Loc.Get(title), Style = (Style)Application.Current.Resources["ToolsSecondaryButton"], MinHeight = 32, Padding = new Thickness(12, 0, 12, 0), CornerRadius = new CornerRadius(16), FontSize = 13,
+                };
+                jump.Click += (_, _) => PagePart.Show(card);
+                JumpRow.Children.Add(jump);
+            }
         }
 
         /// <summary>
@@ -43,7 +68,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
             if (ShellState.Current.Demo is null) return;
             var open = Environment.GetEnvironmentVariable("TOOLS_DEMO_SETTINGS");
             if (open is not ("encoding" or "encoding-on" or "widgets" or "widgets-open")) return;
-            if (open == "encoding-on") HardwareEncoding.IsOn = true;
+            if (open == "encoding-on") Choices.HardwareEncoding = true;
             PageContent.Padding = new Thickness(PageContent.Padding.Left, PageContent.Padding.Top, PageContent.Padding.Right, 4000);
             // Again when the window is given its size for the picture
             PageScroll.SizeChanged += (_, _) => ToCard();
@@ -102,12 +127,6 @@ namespace AlUmmahNow.VisualImporterUno.Views
         }
 
         private void WidgetsLink_Click(object sender, RoutedEventArgs e) => WidgetService.Current?.OpenPage(widgets: true);
-
-        private void HardwareEncoding_Toggled(object sender, RoutedEventArgs e)
-        {
-            if (ShellState.Current.BrandPreferences.HardwareEncoding != HardwareEncoding.IsOn)
-                ShellState.Current.SetHardwareEncoding(HardwareEncoding.IsOn);
-        }
 
         private void DiagnosticsAuto_Toggled(object sender, RoutedEventArgs e)
         {
@@ -244,7 +263,5 @@ namespace AlUmmahNow.VisualImporterUno.Views
         {
             if (_updates is { } updates) await UpdateBar.ShowNotesAsync(updates.SettingsView, XamlRoot);
         }
-
-        private void FoldersLink_Click(object sender, RoutedEventArgs e) => (App.Current.MainWindow as MainWindow)?.NavigateToChannelFoldersView();
     }
 }

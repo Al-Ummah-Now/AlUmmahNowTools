@@ -630,12 +630,6 @@
   <data name="Import_RowRemove.Text" xml:space="preserve">
     <value>Remove</value>
   </data>
-  <data name="Import_ParallelTitle.Text" xml:space="preserve">
-    <value>At the same time</value>
-  </data>
-  <data name="Import_ParallelBody.Text" xml:space="preserve">
-    <value>More at once is faster on a fast computer and connection. Encodes go up to 4 and uploads up to 5.</value>
-  </data>
   <data name="Import_ParallelHash.Header" xml:space="preserve">
     <value>Checking files</value>
   </data>
@@ -1503,9 +1497,6 @@
   <data name="Import_EncodeNote_no_encoder" xml:space="preserve">
     <value>The encoding tool (ffmpeg) on this computer can’t make the video format the server needs, so the server encodes these videos. Choose another on the Video tools page.</value>
   </data>
-  <data name="Import_ParallelEncode.Header" xml:space="preserve">
-    <value>Encodes</value>
-  </data>
   <data name="ImportRow_NoVideo" xml:space="preserve">
     <value>This file has no video track and wasn’t sent to the server.</value>
   </data>
@@ -1778,9 +1769,6 @@
   </data>
   <data name="Import_SpokenLanguageEn.Content" xml:space="preserve">
     <value>English</value>
-  </data>
-  <data name="Import_SpeechModelLabel.Text" xml:space="preserve">
-    <value>Speech model</value>
   </data>
   <data name="Import_TranscribeUnavailable.Text" xml:space="preserve">
     <value>This copy of Tools can’t transcribe on this computer, so these videos are imported without a transcript.</value>
@@ -2880,9 +2868,6 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Settings_EncodingTitle.Text" xml:space="preserve">
     <value>Encoding</value>
-  </data>
-  <data name="Settings_HardwareEncoding" xml:space="preserve">
-    <value>Use hardware encoding (experimental)</value>
   </data>
   <data name="Settings_HardwareEncodingHint.Text" xml:space="preserve">
     <value>Off by default. Faster: videos encoded on this computer use its graphics hardware, but the server may encode those files again.</value>
@@ -4673,9 +4658,6 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Folders_RecheckAll" xml:space="preserve">
     <value>Full recheck of all folders</value>
   </data>
-  <data name="Folders_ImportSettings" xml:space="preserve">
-    <value>Encoding and speech settings</value>
-  </data>
   <data name="Folders_EmptyTitle.Text" xml:space="preserve">
     <value>No folders yet</value>
   </data>
@@ -5087,9 +5069,6 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Import_FromLabel.Text" xml:space="preserve">
     <value>From</value>
   </data>
-  <data name="Import_FoldersLink.Text" xml:space="preserve">
-    <value>Channel folders</value>
-  </data>
   <data name="Import_FromNone" xml:space="preserve">
     <value>Nothing from this folder is in the queue.</value>
   </data>
@@ -5121,7 +5100,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>How your channel folders stand, and what needs you.</value>
   </data>
   <data name="Page_Settings_Subtitle" xml:space="preserve">
-    <value>Updates, notifications, encoding and diagnostics.</value>
+    <value>Updates, notifications, encoding, speech to text and diagnostics. Each change is saved at once.</value>
   </data>
   <data name="Dashboard_FoldersLabel.Text" xml:space="preserve">
     <value>Channel folders</value>
@@ -5173,5 +5152,143 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Dashboard_ProblemDecide" xml:space="preserve">
     <value>For you to decide: {0}</value>
+  </data>
+  <data name="Choice_Change" xml:space="preserve">
+    <value>Change in Settings</value>
+  </data>
+  <data name="Choice_EncodingHere" xml:space="preserve">
+    <value>Encoding: on this computer, {0} at a time</value>
+  </data>
+  <data name="Choice_EncodingServer" xml:space="preserve">
+    <value>Encoding: on the server</value>
+  </data>
+  <data name="Choice_EncodingCannot" xml:space="preserve">
+    <value>Encoding: on the server, as this computer can’t encode yet</value>
+  </data>
+  <data name="Choice_Speech" xml:space="preserve">
+    <value>Speech model: {0}</value>
+  </data>
+  <data name="Choice_SpeechCannot" xml:space="preserve">
+    <value>Speech to text: not available on this computer</value>
+  </data>
+  <data name="Choice_Uploads" xml:space="preserve">
+    <value>Uploads at the same time: {0}</value>
+  </data>
+  <data name="Choice_NotifyOn" xml:space="preserve">
+    <value>Notifications when a folder needs you: on</value>
+  </data>
+  <data name="Choice_NotifyOff" xml:space="preserve">
+    <value>Notifications when a folder needs you: off</value>
+  </data>
+  <data name="Folders_ChoicesTitle.Text" xml:space="preserve">
+    <value>Settings used for every folder</value>
+  </data>
+  <data name="Settings_HardwareLabel.Text" xml:space="preserve">
+    <value>Use hardware encoding (experimental)</value>
+  </data>
+  <data name="Settings_EncodesAtOnce.Header" xml:space="preserve">
+    <value>Encodes at the same time</value>
+  </data>
+  <data name="Settings_UsedOn1.Text" xml:space="preserve">
+    <value>Used on:</value>
+  </data>
+  <data name="Settings_UsedOn2.Text" xml:space="preserve">
+    <value>Used on:</value>
+  </data>
+  <data name="Settings_UsedOn3.Text" xml:space="preserve">
+    <value>Used on:</value>
+  </data>
+  <data name="Settings_SpeechTitle.Text" xml:space="preserve">
+    <value>Speech to text</value>
+  </data>
+  <data name="Settings_SpeechBody.Text" xml:space="preserve">
+    <value>Writes captions from what is said in a video, on this computer. Whether a video gets them, and the language spoken in it, are chosen with each import and each channel folder.</value>
+  </data>
+  <data name="Settings_SpeechUnavailable.Text" xml:space="preserve">
+    <value>This copy of Tools can’t turn speech into text on this computer, so videos are uploaded without a transcript.</value>
+  </data>
+  <data name="Settings_SpeechModel.Header" xml:space="preserve">
+    <value>Speech model</value>
+  </data>
+  <data name="Settings_AtOnceTitle.Text" xml:space="preserve">
+    <value>At the same time</value>
+  </data>
+  <data name="Settings_AtOnceBody.Text" xml:space="preserve">
+    <value>How many files Tools works on together. More is faster on a fast computer and connection.</value>
+  </data>
+  <data name="Video_EncodingLink" xml:space="preserve">
+    <value>Encoding settings</value>
+  </data>
+  <data name="Nav_Guide.Content" xml:space="preserve">
+    <value>Guide</value>
+  </data>
+  <data name="Page_Guide_Title" xml:space="preserve">
+    <value>Guide</value>
+  </data>
+  <data name="Page_Guide_Subtitle" xml:space="preserve">
+    <value>What every page, setting and message in Tools means, and what to do.</value>
+  </data>
+  <data name="Guide_Search.PlaceholderText" xml:space="preserve">
+    <value>Search the guide</value>
+  </data>
+  <data name="Guide_All" xml:space="preserve">
+    <value>All topics</value>
+  </data>
+  <data name="Guide_BackToResults" xml:space="preserve">
+    <value>Results</value>
+  </data>
+  <data name="Guide_Compare" xml:space="preserve">
+    <value>Compare them side by side</value>
+  </data>
+  <data name="Guide_How" xml:space="preserve">
+    <value>How it works</value>
+  </data>
+  <data name="Guide_Open" xml:space="preserve">
+    <value>Open {0}</value>
+  </data>
+  <data name="Guide_Default" xml:space="preserve">
+    <value>Default: {0}</value>
+  </data>
+  <data name="Guide_WhatToDo" xml:space="preserve">
+    <value>What to do</value>
+  </data>
+  <data name="Guide_Messages" xml:space="preserve">
+    <value>You may read</value>
+  </data>
+  <data name="Guide_See" xml:space="preserve">
+    <value>Read next</value>
+  </data>
+  <data name="Guide_NeedsWindows" xml:space="preserve">
+    <value>On Windows only</value>
+  </data>
+  <data name="Guide_NeedsSuperAdmin" xml:space="preserve">
+    <value>Shown to super admins only</value>
+  </data>
+  <data name="Guide_HelpAbout" xml:space="preserve">
+    <value>Help: {0}</value>
+  </data>
+  <data name="Guide_NothingFound" xml:space="preserve">
+    <value>Nothing found.</value>
+  </data>
+  <data name="Guide_NothingFoundHint" xml:space="preserve">
+    <value>Try one word of the message you see, in English or Arabic.</value>
+  </data>
+  <data name="Guide_Found_One" xml:space="preserve">
+    <value>{0} result</value>
+  </data>
+  <data name="Guide_Found_Other" xml:space="preserve">
+    <value>{0} results</value>
+  </data>
+  <data name="SignIn_Help.Text" xml:space="preserve">
+    <value>Help with signing in</value>
+  </data>
+  <data name="Guide_IsDefault" xml:space="preserve">
+    <value>Default</value>
+  </data>
+  <data name="SignIn_Help2.Text" xml:space="preserve">
+    <value>Help with signing in</value>
+  </data>
+  <data name="Guide_Close" xml:space="preserve">
+    <value>Close</value>
   </data>
 </root>

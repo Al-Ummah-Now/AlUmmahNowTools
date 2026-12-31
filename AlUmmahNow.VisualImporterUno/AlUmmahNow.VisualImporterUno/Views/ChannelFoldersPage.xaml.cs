@@ -15,11 +15,15 @@ public sealed partial class ChannelFoldersPage : Page
 {
     public ChannelFoldersViewModel ViewModel { get; }
 
+    /// <summary>What the app's settings do with every folder's videos</summary>
+    public AppChoices Choices { get; } = new(ShellState.Current, ImportWorkspace.Current);
+
+    private string Notifications => Loc.Get(App.GetService<Services.INotificationService>().IsEnabled ? "Choice_NotifyOn" : "Choice_NotifyOff");
+
     public ChannelFoldersPage()
     {
         ViewModel = App.GetService<ChannelFoldersViewModel>();
         InitializeComponent();
-        SettingsLink.Content = new TextBlock { Text = Loc.Get("Folders_ImportSettings"), TextWrapping = TextWrapping.Wrap };
         Loaded += (_, _) =>
         {
             IsOpen = true;
@@ -61,8 +65,6 @@ public sealed partial class ChannelFoldersPage : Page
         AllMenu.Items.Clear();
         AllMenu.Items.Add(Item("Folders_RecheckAll", "\uE72C", () => _ = ViewModel.FullRecheckAllAsync(), ViewModel.CanCheckAll));
     }
-
-    private void ImportSettings_Click(object sender, RoutedEventArgs e) => Window?.NavigateToImportView();
 
     // ------------------------------------------------------------ One of them
 

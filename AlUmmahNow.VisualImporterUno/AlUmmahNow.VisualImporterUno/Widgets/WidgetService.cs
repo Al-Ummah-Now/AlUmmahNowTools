@@ -521,7 +521,7 @@ internal sealed class WidgetService : IWidgetCommands
     {
         if (window is not MainWindow main) return;
         if (widgets) main.NavigateToWidgets();
-        else main.NavigateToSettingsView();
+        else main.Open(new AppLink("Settings", "WidgetsCard"));
     });
 
     public void OpenTools(bool widgetsPage) => OnWindow(window =>

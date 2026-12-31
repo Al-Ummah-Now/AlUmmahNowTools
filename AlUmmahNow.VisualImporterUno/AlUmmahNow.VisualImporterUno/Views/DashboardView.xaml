@@ -128,7 +128,9 @@
             <!-- Problems, each with a way to it -->
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="12">
-                    <TextBlock x:Uid="Dashboard_ProblemsTitle" Text="Problems" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="dashboard:problems">
+                        <TextBlock x:Uid="Dashboard_ProblemsTitle" Text="Problems" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <Grid ColumnSpacing="10" Visibility="{x:Bind ViewModel.HasNoProblems, Mode=OneWay}">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />

@@ -4,15 +4,25 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell"
+    xmlns:converters="using:AlUmmahNow.VisualImporterUno.Converters"
     Background="Transparent">
+
+    <Page.Resources>
+        <converters:StringToVisibilityConverter x:Key="StringToVisibility" />
+    </Page.Resources>
 
     <ScrollViewer x:Name="PageScroll" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
         <StackPanel x:Name="PageContent" Spacing="16" Padding="24,8,24,24" MaxWidth="1200" HorizontalAlignment="Stretch">
 
+            <!-- The cards of the page, so none has to be scrolled for -->
+            <shell:WrapRow x:Name="JumpRow" Spacing="8" />
+
             <!-- Updates (wiki AUN-APP-UPDATES §5.3): the automatic switch only where the build can install them -->
             <Border x:Name="UpdatesCard" Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="12">
-                    <TextBlock x:Name="UpdatesTitle" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="updates">
+                        <TextBlock x:Name="UpdatesTitle" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <StackPanel Spacing="2">
                         <TextBlock x:Name="UpdatesVersionLabel" Style="{StaticResource ToolsMuted}" />
                         <TextBlock x:Name="UpdatesVersion" FlowDirection="LeftToRight" HorizontalAlignment="Left" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" FontWeight="SemiBold" />
@@ -46,9 +56,11 @@
             </Border>
 
             <!-- Notifications -->
-            <Border Style="{StaticResource ToolsCard}">
+            <Border x:Name="NotificationsCard" Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="14">
-                    <TextBlock x:Uid="Settings_NotificationsTitle" Text="Notifications" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="notifications">
+                        <TextBlock x:Uid="Settings_NotificationsTitle" Text="Notifications" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -71,25 +83,116 @@
                         </StackPanel>
                         <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.EnableNotificationSound, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.EnableNotifications, Mode=OneWay}" OnContent="" OffContent="" MinWidth="0" />
                     </Grid>
-                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="0" Click="FoldersLink_Click">
-                        <TextBlock x:Uid="Import_FoldersLink" Text="Channel folders" />
-                    </HyperlinkButton>
+                    <shell:AppLinkButton Opens="ChannelFolders" TextKey="Page_ChannelFolders_Title" />
                 </StackPanel>
             </Border>
 
-            <!-- Encoding: opt-in hardware encoders (experimental, off by default) -->
+            <!-- Encoding (TA-12): who encodes, how many at once, and the opt-in hardware encoders. For every import and channel folder -->
             <Border x:Name="EncodingCard" Style="{StaticResource ToolsCard}">
-                <StackPanel Spacing="10">
-                    <TextBlock x:Name="EncodingTitle" x:Uid="Settings_EncodingTitle" Text="Encoding" Style="{StaticResource ToolsCardTitle}" />
-                    <ToggleSwitch x:Name="HardwareEncoding" Toggled="HardwareEncoding_Toggled" OnContent="" OffContent="" MinWidth="0" />
-                    <TextBlock x:Name="HardwareEncodingHint" x:Uid="Settings_HardwareEncodingHint" Text="Off by default. Faster: videos encoded on this computer use its graphics hardware, but the server may encode those files again." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                <StackPanel Spacing="14">
+                    <shell:HelpRow Topic="encoding">
+                        <TextBlock x:Uid="Settings_EncodingTitle" Text="Encoding" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="EncodeLabel" x:Uid="Import_EncodeHere" Text="Encode on this computer" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                            <TextBlock Text="{x:Bind Choices.EncodeBody, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="EncodeHere" Grid.Column="1" IsOn="{x:Bind Choices.EncodeHereShown, Mode=TwoWay}" IsEnabled="{x:Bind Choices.CanChooseEncode, Mode=OneWay}"
+                                      OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" AutomationProperties.LabeledBy="{Binding ElementName=EncodeLabel}" />
+                    </Grid>
+                    <TextBlock Text="{x:Bind Choices.EncodeChanged, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
+                               AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind Choices.EncodeChanged, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                    <shell:LinesText Text="{x:Bind Choices.EncodeNote, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind Choices.HasEncodeNote, Mode=OneWay}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MaxWidth="280" />
+                        </Grid.ColumnDefinitions>
+                        <ComboBox x:Name="EncodesAtOnce" x:Uid="Settings_EncodesAtOnce" Header="Encodes at the same time" HorizontalAlignment="Stretch" ItemsSource="{x:Bind Choices.EncodeChoices}"
+                                  SelectedIndex="{x:Bind Choices.EncodeParallel, Mode=TwoWay}" IsEnabled="{x:Bind Choices.EncodeHereShown, Mode=OneWay}" />
+                    </Grid>
+                    <Grid ColumnSpacing="16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Name="HardwareLabel" x:Uid="Settings_HardwareLabel" Text="Use hardware encoding (experimental)" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                            <TextBlock x:Uid="Settings_HardwareEncodingHint" Text="Off by default. Faster: videos encoded on this computer use its graphics hardware, but the server may encode those files again." Style="{StaticResource ToolsMuted}" />
+                        </StackPanel>
+                        <ToggleSwitch x:Name="HardwareEncoding" Grid.Column="1" IsOn="{x:Bind Choices.HardwareEncoding, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top"
+                                      AutomationProperties.LabeledBy="{Binding ElementName=HardwareLabel}" />
+                    </Grid>
+                    <shell:WrapRow Spacing="16">
+                        <TextBlock x:Uid="Settings_UsedOn1" Text="Used on" Style="{StaticResource ToolsMuted}" VerticalAlignment="Center" />
+                        <shell:AppLinkButton Opens="Import/EncodeCard" TextKey="Page_Import_Title" VerticalAlignment="Center" />
+                        <shell:AppLinkButton Opens="ChannelFolders/ChoicesCard" TextKey="Page_ChannelFolders_Title" VerticalAlignment="Center" />
+                        <shell:AppLinkButton Opens="FFmpegSettings/ProgramsCard" TextKey="Page_FFmpegSettings_Title" VerticalAlignment="Center" />
+                    </shell:WrapRow>
+                </StackPanel>
+            </Border>
+
+            <!-- Speech to text (TA-13): the one model every import and channel folder uses. Whether to transcribe is chosen there -->
+            <Border x:Name="SpeechCard" Style="{StaticResource ToolsCard}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <shell:HelpRow Topic="speech">
+                            <TextBlock x:Uid="Settings_SpeechTitle" Text="Speech to text" Style="{StaticResource ToolsCardTitle}" />
+                        </shell:HelpRow>
+                        <TextBlock x:Uid="Settings_SpeechBody" Text="Writes captions from what is said in a video, on this computer. Whether a video gets them, and the language spoken, are chosen with each import and each channel folder." Style="{StaticResource ToolsMuted}" />
+                    </StackPanel>
+                    <TextBlock x:Uid="Settings_SpeechUnavailable" Text="This copy of Tools can’t turn speech into text on this computer. Videos are uploaded without captions made here." Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}"
+                               Visibility="{x:Bind Choices.CannotTranscribe}" />
+                    <StackPanel Spacing="8" Visibility="{x:Bind Choices.CanTranscribe}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" MaxWidth="440" />
+                            </Grid.ColumnDefinitions>
+                            <ComboBox x:Name="SpeechModel" x:Uid="Settings_SpeechModel" Header="Speech model" HorizontalAlignment="Stretch" ItemsSource="{x:Bind Choices.ModelChoices}" SelectedIndex="{x:Bind Choices.ModelIndex, Mode=TwoWay}" />
+                        </Grid>
+                        <TextBlock Text="{x:Bind Choices.ModelStatus, Mode=OneWay}" Style="{StaticResource ToolsMuted}" AutomationProperties.LiveSetting="Polite" />
+                        <shell:LinesText Text="{x:Bind Choices.DeviceText}" TextStyle="{StaticResource ToolsMuted}" />
+                    </StackPanel>
+                    <shell:WrapRow Spacing="16">
+                        <TextBlock x:Uid="Settings_UsedOn2" Text="Used on" Style="{StaticResource ToolsMuted}" VerticalAlignment="Center" />
+                        <shell:AppLinkButton Opens="Import/SpeechCard" TextKey="Page_Import_Title" VerticalAlignment="Center" />
+                        <shell:AppLinkButton Opens="ChannelFolders/ChoicesCard" TextKey="Page_ChannelFolders_Title" VerticalAlignment="Center" />
+                    </shell:WrapRow>
+                </StackPanel>
+            </Border>
+
+            <!-- How much of the rest runs at once -->
+            <Border x:Name="AtOnceCard" Style="{StaticResource ToolsCard}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <shell:HelpRow Topic="at-once">
+                            <TextBlock x:Uid="Settings_AtOnceTitle" Text="At the same time" Style="{StaticResource ToolsCardTitle}" />
+                        </shell:HelpRow>
+                        <TextBlock x:Uid="Settings_AtOnceBody" Text="How many files Tools works on together. More is faster on a fast computer and connection." Style="{StaticResource ToolsMuted}" />
+                    </StackPanel>
+                    <shell:TileGrid MinItemWidth="180" MaxColumns="3" Spacing="12">
+                        <ComboBox x:Name="ChecksAtOnce" x:Uid="Import_ParallelHash" Header="Checking files" HorizontalAlignment="Stretch" ItemsSource="{x:Bind Choices.ParallelChoices}" SelectedIndex="{x:Bind Choices.HashParallel, Mode=TwoWay}" />
+                        <ComboBox x:Name="UploadsAtOnce" x:Uid="Import_ParallelUpload" Header="Uploads" HorizontalAlignment="Stretch" ItemsSource="{x:Bind Choices.UploadChoices}" SelectedIndex="{x:Bind Choices.UploadParallel, Mode=TwoWay}" />
+                        <ComboBox x:Name="ExtrasAtOnce" x:Uid="Import_ParallelAttach" Header="Captions and extras" HorizontalAlignment="Stretch" ItemsSource="{x:Bind Choices.ParallelChoices}" SelectedIndex="{x:Bind Choices.AttachParallel, Mode=TwoWay}" />
+                    </shell:TileGrid>
+                    <shell:WrapRow Spacing="16">
+                        <TextBlock x:Uid="Settings_UsedOn3" Text="Used on" Style="{StaticResource ToolsMuted}" VerticalAlignment="Center" />
+                        <shell:AppLinkButton Opens="Import/QueueCard" TextKey="Page_Import_Title" VerticalAlignment="Center" />
+                        <shell:AppLinkButton Opens="ChannelFolders/ChoicesCard" TextKey="Page_ChannelFolders_Title" VerticalAlignment="Center" />
+                    </shell:WrapRow>
                 </StackPanel>
             </Border>
 
             <!-- Diagnostics: opt-in scrubbed log bundles stored in R2 (30-day expiry) -->
             <Border x:Name="DiagnosticsCard" Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="10">
-                    <TextBlock x:Name="DiagnosticsTitle" x:Uid="Settings_DiagnosticsTitle" Text="Diagnostics" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="diagnostics">
+                        <TextBlock x:Name="DiagnosticsTitle" x:Uid="Settings_DiagnosticsTitle" Text="Diagnostics" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <ToggleSwitch x:Name="DiagnosticsAuto" Toggled="DiagnosticsAuto_Toggled" OnContent="" OffContent="" MinWidth="0" />
                     <TextBlock x:Name="DiagnosticsAutoHint" x:Uid="Settings_DiagnosticsHint" Text="Off by default. When enabled, failed imports attach a scrubbed log of retries and step events so support can diagnose issues. Local folder paths, drive names, and tokens are stripped before sending, and logs expire after 30 days." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                 </StackPanel>
@@ -98,7 +201,9 @@
             <!-- Desktop widgets: one pace for all of them, applied at once; the rest is on the Widgets page. Only where there are any -->
             <Border x:Name="WidgetsCard" Style="{StaticResource ToolsCard}" Visibility="Collapsed">
                 <StackPanel Spacing="8">
-                    <TextBlock x:Name="WidgetsTitle" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="widgets-look">
+                        <TextBlock x:Name="WidgetsTitle" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock x:Name="WidgetsHint" Style="{StaticResource ToolsBody}" />
                     <Grid>
                         <Grid.ColumnDefinitions>
