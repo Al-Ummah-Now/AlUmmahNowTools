@@ -5,7 +5,7 @@ using AlUmmahNow.VisualImporterUno.ViewModels;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|counted|settled|incomplete|whole|recheck|result|dates|held|decide|failed|away|stopped|paused|many|before</c>):
+/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|counted|settled|matched|incomplete|whole|recheck|result|dates|held|decide|failed|away|stopped|paused|many|before</c>):
 /// no folder is read and nothing is uploaded.
 /// </summary>
 internal static class DemoFolders
@@ -147,6 +147,8 @@ internal static class DemoFolders
             "counted" => [View(Lessons(CountedResult) with { FirstCheckOpen = true, FullCheckWanted = true, LastCheckAt = Now }, uploaded: 298, waiting: 39, uploading: true, work: FolderWork.Settling, full: true, progress: new FolderProgress.Counted(1, 4)) with { Comparing = 3 },
                 View(Circles(), uploaded: 212)],
             "settled" => [View(Lessons(SettledResult), uploaded: 309, waiting: 26, decide: 5, uploading: true)],
+            // All of them answered: what the list shows first
+            "matched" => [View(Lessons(SettledResult with { There = Count(303, 441_935), Unclear = FolderCount.None }), uploaded: 314, waiting: 26, uploading: true)],
             "incomplete" => [View(Circles(), uploaded: 212, problem: FolderProblem.ListIncomplete), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ServerOld)],
             "whole" => [View(Lessons(CountedResult with { First = false, Comparing = 0, New = FolderCount.None, There = Count(340, 498_000) }) with { ReadWhole = true, FullCheckWanted = true }, uploaded: 340, work: FolderWork.Comparing, full: true,
                 progress: new FolderProgress.Reading(140, 340, new(62_001_440_000), new(151_089_901_082), TimeSpan.FromMinutes(24)))],
@@ -172,7 +174,7 @@ internal static class DemoFolders
         return views.Select(view => new FolderSnapshot(view,
             view.ToDecide == 0 ? [] : Scene == "settled" ? Unclear : Decide,
             view.LeftOut > 0 && open.Contains(view.Pair.Id) ? [File("Questions/Rehearsal.mp4", 210, FolderFileState.LeftOut)] : [],
-            open.Contains(view.Pair.Id) ? Scene == "settled" ? Recognized : Listed : null,
+            open.Contains(view.Pair.Id) ? Scene is "settled" or "matched" ? Recognized : Listed : null,
             view.Failed > 0 ? FailedVideos : [],
             view.Waiting + view.Failed > view.Held) { Held = view.Held > 0 ? Held : [] }).ToList();
     }

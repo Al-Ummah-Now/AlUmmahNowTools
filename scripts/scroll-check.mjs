@@ -45,7 +45,7 @@ const PAGES = ['Dashboard', 'Import', 'ChannelFolders', 'SocialSources', 'Widget
 const page = (name, page, more, sizes = [NARROW]) => PAGES.push([`page-${name}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_ROLE: 'super_admin', ...more }, sizes, []]);
 // A page's other states, and names as long as real ones can be
 page('dashboard-long', 'Dashboard', { TOOLS_DEMO_LONG: '1' }, [NARROW, SHORT, NORMAL]);
-for (const state of ['empty', 'first', 'result', 'decide', 'failed', 'away', 'stopped', 'many', 'before']) page(`channelfolders-${state}`, 'ChannelFolders', { TOOLS_DEMO_FOLDERS: state }, [NARROW, NORMAL]);
+for (const state of ['empty', 'first', 'result', 'settled', 'decide', 'failed', 'away', 'stopped', 'many', 'before']) page(`channelfolders-${state}`, 'ChannelFolders', { TOOLS_DEMO_FOLDERS: state }, [NARROW, NORMAL]);
 page('channelfolders-files', 'ChannelFolders', { TOOLS_DEMO_FOLDERS: 'decide', TOOLS_DEMO_FOLDERS_OPEN: 'files' }, [NARROW, NORMAL]);
 for (const state of ['empty', 'stopped']) page(`dashboard-${state}`, 'Dashboard', { TOOLS_DEMO_FOLDERS: state }, [NARROW, NORMAL]);
 page('import-folder', 'Import', { TOOLS_DEMO_FOLDERS: 'list', TOOLS_DEMO_IMPORT_FROM: 'folder' }, [NARROW, NORMAL]);
