@@ -131,7 +131,7 @@ internal static class DemoFolders
             "settled" => [View(Lessons(SettledResult), uploaded: 311, waiting: 27, decide: 2, uploading: true)],
             "incomplete" => [View(Circles(), uploaded: 212, problem: FolderProblem.ListIncomplete), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ServerOld)],
             "whole" => [View(Lessons(CountedResult with { First = false, Comparing = 0, New = FolderCount.None, There = Count(340, 498_000) }) with { ReadWhole = true, FullCheckWanted = true }, uploaded: 340, work: FolderWork.Comparing, full: true,
-                progress: new FolderProgress.Reading(12, 340, new(62_001_440_000), new(151_089_901_082), TimeSpan.FromMinutes(24)))],
+                progress: new FolderProgress.Reading(140, 340, new(62_001_440_000), new(151_089_901_082), TimeSpan.FromMinutes(24)))],
             "recheck" => [View(Lessons(FirstResult), uploaded: 1_171, waiting: 3, work: FolderWork.Listing, full: true, progress: new FolderProgress.Found(860)), View(Circles(), uploaded: 212)],
             "result" => [View(Lessons(FirstResult), uploaded: 1_026, waiting: 148, uploading: true), View(Circles(), uploaded: 212)],
             "dates" => [View(Lessons(FullResult with { Deleted = FolderCount.None, Changed = FolderCount.None }), uploaded: 1_171, waiting: 2, uploading: true), View(Circles(), uploaded: 212)],

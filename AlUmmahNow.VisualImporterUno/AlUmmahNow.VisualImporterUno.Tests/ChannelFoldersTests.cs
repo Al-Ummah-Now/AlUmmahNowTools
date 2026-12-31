@@ -329,7 +329,7 @@ public sealed class ChannelFoldersTests : IDisposable
         static string[] Lines(FolderPairRow row) => row.Result.Replace('\u00A0', ' ').Split('\n');
         var row = Row(view);
         Assert.Equal((true, "298", "39", "Being compared: 3"), (row.CountsKnown, row.OnChannel, row.Waiting, row.Comparing));
-        Assert.Equal("First check: comparing videos the channel may already have, 1 of 4", row.State);
+        Assert.Equal("First check: comparing videos the channel may already have, 1\u00A0of\u00A04", row.State);
         Assert.Equal(["The channel has 512 videos. 298 of the 340 in this folder are already there. 39 (36.3 GB) to upload.", "Being compared: 3"], Lines(row));
         Assert.StartsWith("The channel has 1 video. ", Lines(Row(View(Pair(result: result with { OnChannel = 1 }))))[0]);
         Assert.Equal("", Row(View(Pair(result: result with { Comparing = 0 }))).Comparing);
