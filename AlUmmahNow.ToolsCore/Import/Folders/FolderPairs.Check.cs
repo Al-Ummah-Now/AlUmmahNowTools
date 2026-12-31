@@ -472,6 +472,8 @@ public sealed partial class FolderPairs
     /// <param name="take">Gets each file that could be read, as it was when its reading began, and what it holds</param>
     private async Task ReadEachAsync(Live live, FolderWork work, List<FolderFile> files, (int Files, long Bytes) read, Action<FolderFile, (string Path, long Size, long ModifiedMs), (string Sha256, string Edges)> take, CancellationToken ct)
     {
+        // By name, so a check that goes on after a pause goes on with the file it was at
+        files = files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
         var (done, total, videos) = (read.Bytes, read.Bytes + files.Sum(f => f.Size), read.Files + files.Count);
         var speed = new ReadingSpeed(_time);
         for (var i = 0; i < files.Count; i++)
