@@ -238,16 +238,11 @@ public partial class App : Application
                         // Register notification service
                         services.AddSingleton<INotificationService, NotificationService>();
 
-                        // Register view models with safe initialization
-                        services.AddTransient<BulkImportViewModel>();
-                        services.AddTransient<SocialSourcesViewModel>();
-                        services.AddTransient<ChannelFoldersViewModel>();
-                        services.AddTransient<DashboardViewModel>();
-                        services.AddTransient<SettingsViewModel>();
+                        // What stands behind the pages
+                        Shell.PageModels.Add(services);
 
                         // Register FFmpeg services
                         services.AddSingleton<IFFmpegManagerService, FFmpegManagerService>();
-                        services.AddTransient<FFmpegSettingsViewModel>();
                     });
 
             Host = builder.Build();

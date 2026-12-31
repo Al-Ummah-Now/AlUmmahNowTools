@@ -33,8 +33,8 @@ public sealed partial class ChannelFoldersPage : Page
         Unloaded += (_, _) =>
         {
             IsOpen = false;
-            ViewModel.Detach();
         };
+        PageVisit.Follow(this, PageScroll, Bindings.Update, Bindings.StopTracking, ViewModel.Detach);
     }
 
     /// <summary>It is on screen: what it shows is not said a second time.</summary>

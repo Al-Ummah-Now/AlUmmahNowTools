@@ -615,6 +615,9 @@
   <data name="Import_RowRecheck.Text" xml:space="preserve">
     <value>Recheck</value>
   </data>
+  <data name="Import_RowChannel" xml:space="preserve">
+    <value>Channel: {0}</value>
+  </data>
   <data name="Import_RowPause.Text" xml:space="preserve">
     <value>Pause</value>
   </data>

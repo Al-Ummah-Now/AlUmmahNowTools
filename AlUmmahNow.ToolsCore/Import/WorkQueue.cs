@@ -149,6 +149,9 @@ public sealed class QueueItem
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string BatchId { get; set; } = "";
     public string ChannelId { get; set; } = "";
+    /// <summary>That channel as it was when the file was added, for its name; null: an older app or a channel folder added the file</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImportChannel? Channel { get; set; }
     /// <summary>The channel folder that added the file by itself; null: a person did, on the import page</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? PairId { get; set; }

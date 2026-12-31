@@ -35,6 +35,7 @@ public sealed class ImportWorkspace : IDisposable
         // The token of the session this workspace was made for, and none once the app has moved to another session:
         // a queue must never send one environment's token to another environment's APIs
         var session = Session = shell.Session;
+        Pages = new KeptPages(session, () => shell.Preferences.Language);
         Func<bool> isActive = () => !_disposed && ReferenceEquals(ShellState.Current.Session, session);
         Func<CancellationToken, Task<string?>> token = ct =>
             isActive() ? session.AccessTokenAsync(ct) : Task.FromResult<string?>(null);
@@ -143,6 +144,9 @@ public sealed class ImportWorkspace : IDisposable
 
     /// <summary>The session the workspace belongs to; a new session gets a new workspace.</summary>
     private ToolsSession Session { get; }
+    /// <summary>What was chosen on the pages, while other pages are open</summary>
+    internal KeptPages Pages { get; }
+
     public bool IsDemo { get; }
     public ImportApiClient Api { get; }
 
@@ -310,6 +314,7 @@ public sealed class ImportWorkspace : IDisposable
     public void Dispose()
     {
         _disposed = true;
+        Pages.Dispose();
         // Before the queue: a check adds to it
         Folders?.Dispose();
         Queue.Dispose();

@@ -11,7 +11,7 @@ using AlUmmahNow.Data.Services;
 
 namespace AlUmmahNow.VisualImporterUno.ViewModels
 {
-    public class FFmpegSettingsViewModel : INotifyPropertyChanged
+    public class FFmpegSettingsViewModel : INotifyPropertyChanged, IKeptPage
     {
         private readonly ILogger<FFmpegSettingsViewModel> _logger;
         private readonly IFFmpegManagerService _ffmpegManager;
@@ -47,7 +47,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
             LoadSettings();
 
             // Verify installation on startup
-            _ = VerifyInstallationAsync();
+            _ = VerifyInstallationAsync(keepTyped: true);
         }
 
         public string FFmpegPath
@@ -128,9 +128,21 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
             private set => SetProperty(ref _installationInstructions, value);
         }
 
-        public async Task VerifyInstallationAsync()
+        /// <summary>The programs may have been installed or moved meanwhile. A location that was typed and not saved stays as it was typed.</summary>
+        void IKeptPage.ComeBack() => _ = VerifyInstallationAsync(keepTyped: true);
+
+        void IKeptPage.TakeChoices(object before)
+        {
+            if (before is FFmpegSettingsViewModel old) (FFmpegPath, FFprobePath) = (old.FFmpegPath, old.FFprobePath);
+        }
+
+        public Task VerifyInstallationAsync() => VerifyInstallationAsync(keepTyped: false);
+
+        private async Task VerifyInstallationAsync(bool keepTyped)
         {
             if (IsVerifying) return;
+            var used = (_ffmpegManager.FFmpegPath ?? "", _ffmpegManager.FFprobePath ?? "");
+            bool Typed(string box, string inUse) => keepTyped && box.Length > 0 && box != inUse;
 
             IsVerifying = true;
             StatusTitle = Loc.Get("Video_Checking");
@@ -147,8 +159,8 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels
                 if (status.IsFullyInstalled)
                 {
                     // The path setters clear the message, so they go first
-                    FFmpegPath = status.FFmpegPath ?? "";
-                    FFprobePath = status.FFprobePath ?? "";
+                    if (!Typed(FFmpegPath, used.Item1)) FFmpegPath = status.FFmpegPath ?? "";
+                    if (!Typed(FFprobePath, used.Item2)) FFprobePath = status.FFprobePath ?? "";
                     StatusTitle = Loc.Get("Video_ReadyTitle");
                     StatusMessage = Loc.Get("Video_ReadyBody");
                 }

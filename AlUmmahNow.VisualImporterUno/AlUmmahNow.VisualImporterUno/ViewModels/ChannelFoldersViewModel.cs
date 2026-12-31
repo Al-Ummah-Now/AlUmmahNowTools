@@ -29,7 +29,7 @@ internal sealed record FolderSnapshot(FolderPairView View, IReadOnlyList<FolderF
 /// The Channel folders page (wiki TOOLS-FOLDERS): folders whose videos go to a channel by themselves, how each stands, and what
 /// waits for a person.
 /// </summary>
-public sealed partial class ChannelFoldersViewModel : ObservableObject
+public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPage
 {
     private readonly ImportWorkspace _workspace;
     private readonly Follower<IReadOnlyList<FolderSnapshot>> _follower;
@@ -84,6 +84,16 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject
         _attached = false;
         if (_workspace.Folders is { } folders) folders.Changed -= OnChanged;
         _workspace.Queue.Changed -= OnChanged;
+    }
+
+    void IKeptPage.ComeBack() => ReadBefore();
+
+    void IKeptPage.TakeChoices(object before)
+    {
+        if (before is not ChannelFoldersViewModel old) return;
+        string[] open;
+        lock (old._open) open = [.. old._open];
+        lock (_open) _open.UnionWith(open);
     }
 
     private void OnChanged(string? id) => Refresh();

@@ -636,6 +636,9 @@
   <data name="Import_RowRecheck.Text" xml:space="preserve">
     <value>إعادة الفحص</value>
   </data>
+  <data name="Import_RowChannel" xml:space="preserve">
+    <value>القناة: {0}</value>
+  </data>
   <data name="Import_RowPause.Text" xml:space="preserve">
     <value>إيقاف مؤقت</value>
   </data>
