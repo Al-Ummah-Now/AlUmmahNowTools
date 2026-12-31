@@ -74,6 +74,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
                 Open(new AppLink(Pages.First(p => p.View == _currentView).Key, part));
             DemoSuggest.Start(ContentFrame, DispatcherQueue);
             DemoFocus.Start(this);
+            DemoAway.Start(this, ContentFrame, Select);
         }
 
         public ViewState CurrentView => _currentView;
@@ -89,6 +90,8 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         {
             if (_isClosing || !Has(link.Page)) return false;
             var asked = Pages.First(p => p.Key == link.Page);
+            // To the part, not where the page was left
+            if (link.Part is not null) ImportWorkspace.Current.Pages.SetPlace(asked.Page, 0);
             Select(asked.View);
             if (link.Part is not { } part) return true;
             if (ContentFrame.Content is Page page && page.GetType() == asked.Page) ShowPart(page, part);

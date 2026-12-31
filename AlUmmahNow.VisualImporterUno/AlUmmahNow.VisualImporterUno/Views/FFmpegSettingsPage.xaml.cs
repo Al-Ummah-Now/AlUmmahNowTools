@@ -18,6 +18,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
         {
             ViewModel = App.GetService<FFmpegSettingsViewModel>();
             InitializeComponent();
+            PageVisit.Follow(this, null, Bindings.Update, Bindings.StopTracking);
         }
 
         private async void AutoDetectButton_Click(object sender, RoutedEventArgs e) => await ViewModel.AutoDetectAsync();

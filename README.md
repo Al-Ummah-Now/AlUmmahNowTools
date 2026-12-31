@@ -76,6 +76,8 @@ The app only asks: admin-api `/api/admin/import/sources` (TA-9) stores nothing i
 
 ## The guide
 
+Pages keep what was chosen on them while other pages are open, until sign-out: `Shell/KeptPages.cs`. A new page with choices of its own is registered with `Keep` in `Shell/PageModels.cs` and follows `Shell/PageVisit.cs`. To see leaving and coming back: `TOOLS_DEMO=1 TOOLS_DEMO_PAGE=Import TOOLS_DEMO_AWAY=Dashboard`, with `TOOLS_DEMO_AWAY_LOG=<file>` and `TOOLS_DEMO_AWAY_SCROLL=<px>`.
+
 The **Guide** page explains every page, setting, state and message of the app in English and Arabic, offline. Its text is `Guide/guide.json`; a new control, state or message without an entry there fails `GuideCompleteTests`. How to write one: [docs/GUIDE.md](docs/GUIDE.md). Screenshots: `TOOLS_DEMO=1 TOOLS_DEMO_PAGE=Guide`, with `TOOLS_DEMO_PART=<topic>` or `TOOLS_DEMO_PART=<topic>:<entry>`, or `TOOLS_DEMO_GUIDE_SEARCH=<words_with_underscores>`; over the sign-in screen: `TOOLS_DEMO_STATE=signedout TOOLS_DEMO_DIALOG=guide`.
 
 ## Desktop widgets (Windows)

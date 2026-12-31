@@ -557,7 +557,10 @@
             {
               "id": "channel",
               "name": "@Import_ChannelTitle",
-              "text": ["Every video in this import goes to this one channel.", "كل مرئيات هذا الاستيراد تذهب إلى هذه القناة وحدها."],
+              "text": [
+                "Every video in this import goes to this one channel. It and your other choices stay while you visit other pages, until you sign out or close the app. Videos already in the queue keep the channel they were added for.",
+                "كل مرئيات هذا الاستيراد تذهب إلى هذه القناة وحدها. وتبقى القناة واختياراتك الأخرى حين تنتقل إلى صفحات أخرى، حتى تسجّل الخروج أو تغلق التطبيق. أما المرئيات التي في قائمة الرفع فتبقى على القناة التي أُضيفت إليها."
+              ],
               "covers": ["Import_ChannelBox", "Import_PickChannelFirst", "Import_FolderBox"]
             },
             {
@@ -1059,8 +1062,8 @@
       "icon": "E8FD",
       "title": "@Import_QueueTitle",
       "what": [
-        "Everything that is uploading, waiting or finished, from Import and from channel folders. It is at the bottom of the Import page, works by itself and goes on after a restart.",
-        "كل ما يُرفع أو ينتظر أو اكتمل، من الاستيراد ومن مجلدات القنوات. تجدها أسفل صفحة الاستيراد، وتعمل تلقائيًا وتواصل بعد إعادة التشغيل."
+        "Everything that is uploading, waiting or finished, from Import and from channel folders. It is at the bottom of the Import page, works by itself and goes on after a restart. Under each title is the channel the video goes to.",
+        "كل ما يُرفع أو ينتظر أو اكتمل، من الاستيراد ومن مجلدات القنوات. تجدها أسفل صفحة الاستيراد، وتعمل تلقائيًا وتواصل بعد إعادة التشغيل. وتحت كل عنوان اسم القناة التي يذهب إليها المرئي."
       ],
       "opens": ["Import/QueueCard", "Settings/AtOnceCard"],
       "parts": [

@@ -106,8 +106,8 @@ public sealed partial class BulkImportViewModel
     private async Task LoadTitleAsync(ReviewRow row, string? channelId, CancellationToken ct)
     {
         if (!row.Video.HasPlaceholderTitle || row.LeftReview || ct.IsCancellationRequested) return;
-        // Coming back to the page never asks again for a title already in use, nor replaces what the person wrote in it
-        if (row.TitleAccepted && row.HasTitleSuggestion && row.TitleChannelId == channelId) return;
+        // Coming back to the page never asks again for a title that is there, nor replaces what the person wrote in it
+        if (row.HasTitleSuggestion && row.TitleChannelId == channelId) return;
         if (_workspace.IsDemo)
         {
             if (DemoImport.State == "title-suggestions")

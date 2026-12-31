@@ -15,7 +15,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels;
 /// Retry. The sync itself is a queued, idempotent admin job on the server (retry with backoff, then the DLQ and the
 /// Errors page); the app only asks for it and shows it.
 /// </summary>
-public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposable
+public sealed partial class SocialSourcesViewModel : ObservableObject, IKeptPage, IDisposable
 {
     /// <summary>The admin-api permission for every source call: super admins only.</summary>
     public const string Permission = "import_sources:manage";
@@ -28,16 +28,16 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
     private readonly Dictionary<string, string> _channelNames = new();
     private readonly Dictionary<string, SyncJob> _jobs = new();
     private CancellationTokenSource? _poll;
-    private bool _disposed;
+    private bool _away;
 
-    public SocialSourcesViewModel() : this(ImportWorkspace.Current)
+    public SocialSourcesViewModel() : this(ImportWorkspace.Current, App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread())
     {
     }
 
-    internal SocialSourcesViewModel(ImportWorkspace? workspace)
+    internal SocialSourcesViewModel(ImportWorkspace? workspace, DispatcherQueue? dispatcher = null)
     {
         _workspace = workspace!;
-        _dispatcher = workspace is null ? null : App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread();
+        _dispatcher = dispatcher;
         var isDemo = workspace?.IsDemo == true;
         ChannelSearch = new ChannelSearch(FindChannelsAsync, c => c.Name, Loc.Get("Social_NoChannelFound"), TimeSpan.FromMilliseconds(250),
             ex => ChannelError = ex switch { null => "", ImportApiException known => ErrorText(known), _ => BulkImportViewModel.ErrorText(ex) });
@@ -165,7 +165,7 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
     [RelayCommand]
     public async Task RefreshAsync()
     {
-        if (!IsSuperAdmin || _disposed) return;
+        if (!IsSuperAdmin || _away) return;
         IsLoading = true;
         var channel = SelectedChannel;
         try
@@ -261,7 +261,7 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
     private void SchedulePoll()
     {
         _poll?.Cancel();
-        if (_disposed || _workspace.IsDemo || !Sources.Any(r => r.IsSyncing || r.IsRetrying)) return;
+        if (_away || _workspace.IsDemo || !Sources.Any(r => r.IsSyncing || r.IsRetrying)) return;
         var cts = _poll = new CancellationTokenSource();
         _ = Task.Delay(ActivePoll, cts.Token).ContinueWith(t =>
         {
@@ -448,7 +448,7 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
     /// <summary>Reads the match again every few seconds while its job waits or runs (at most a few minutes; Refresh reads it later).</summary>
     private async Task FollowTakeoutAsync(SourceRow row)
     {
-        for (var i = 0; i < 100 && !_disposed; i++)
+        for (var i = 0; i < 100 && !_away; i++)
         {
             await LoadTakeoutAsync(row).ConfigureAwait(true);
             if (!row.TakeoutJobActive || _workspace.IsDemo) return;
@@ -739,9 +739,33 @@ public sealed partial class SocialSourcesViewModel : ObservableObject, IDisposab
         });
     }
 
+    /// <summary>The page is shown, again perhaps.</summary>
+    public async Task AttachAsync()
+    {
+        _away = false;
+        await RefreshAsync();
+        // A match that was still running when the page was left
+        foreach (var row in Sources.Where(r => r.TakeoutJobActive && !r.TakeoutBusy).ToArray()) _ = FollowTakeoutAsync(row);
+    }
+
+    void IKeptPage.ComeBack()
+    {
+        // Said about what was done on the visit before
+        SetAddedSource(null);
+    }
+
+    void IKeptPage.TakeChoices(object before)
+    {
+        if (before is not SocialSourcesViewModel old) return;
+        SelectedChannel = old.SelectedChannel;
+        (NetworkIndex, ImportModeIndex, ScheduleIndex) = (old.NetworkIndex, old.ImportModeIndex, old.ScheduleIndex);
+        (Address, Label, PermissionBy, PermissionNote) = (old.Address, old.Label, old.PermissionBy, old.PermissionNote);
+    }
+
+    /// <summary>Stops looking for news when the page goes away; what is chosen stays.</summary>
     public void Dispose()
     {
-        _disposed = true;
+        _away = true;
         _poll?.Cancel();
         ChannelSearch.Cancel();
     }

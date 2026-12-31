@@ -66,8 +66,8 @@ public sealed partial class ImportView : Page
             _saySelected?.Stop();
             ViewModel.PropertyChanged -= ViewModelChanged;
             ViewModel.Added -= VideosAdded;
-            ViewModel.Detach();
         };
+        PageVisit.Follow(this, PageScroll, Bindings.Update, Bindings.StopTracking, ViewModel.Detach, () => !_askedFor);
     }
 
     // ------------------------------------------------------------ The bars under the page
@@ -210,8 +210,12 @@ public sealed partial class ImportView : Page
     /// <summary>What the page opens on, for the page that sends here: files of a channel folder (empty: added by hand) of one group.</summary>
     internal static (string Pair, QueueGroup Group)? OpenOn { get; set; }
 
+    /// <summary>It opened on what another page asked for, not where it was left.</summary>
+    private bool _askedFor;
+
     private void ShowWhatWasAskedFor()
     {
+        _askedFor = OpenOn is not null;
         if (OpenOn is not { } asked) return;
         OpenOn = null;
         ViewModel.ShowFrom(asked.Pair);

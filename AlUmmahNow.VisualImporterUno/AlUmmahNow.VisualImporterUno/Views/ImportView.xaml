@@ -398,6 +398,8 @@
                                         </Grid>
                                         <StackPanel Grid.Column="2" Spacing="3">
                                             <shell:RightToLeftText Text="{x:Bind Title}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" ToolTipService.ToolTip="{x:Bind FileName}" />
+                                            <!-- Where it goes: settled when it was added, whatever is chosen above now -->
+                                            <shell:RightToLeftText Text="{x:Bind Channel, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind HasChannel, Mode=OneWay}" />
                                             <TextBlock Text="{x:Bind Status, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" ToolTipService.ToolTip="{x:Bind StatusTip, Mode=OneWay}" />
                                             <ProgressBar Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" Visibility="{x:Bind ShowProgress, Mode=OneWay}" Margin="0,4" />
                                             <ItemsControl ItemsSource="{x:Bind DubChips, Mode=OneWay}" ItemTemplate="{StaticResource DubChipTemplate}" />

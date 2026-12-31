@@ -16,7 +16,7 @@ namespace AlUmmahNow.VisualImporterUno.ViewModels;
 /// The Import page (wiki TOOLS-ADMIN TA-11): pick or make a channel, scan a folder, review what was found, put it in
 /// the work queue, and follow the queue.
 /// </summary>
-public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
+public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, IDisposable
 {
     /// <summary>Spinners turn, except in demo frames, where they are drawn as a still, full ring (a ring caught mid-arc reads as "(" or «ر»).</summary>
     public static bool SpinnersMove => !(ImportWorkspace.IfStarted?.IsDemo ?? false);
@@ -59,7 +59,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>Encoding, the speech model and how much runs at once: made in Settings, for every import and channel folder.</summary>
-    public AppChoices Choices { get; }
+    public AppChoices Choices { get; private set; }
 
     // ---------------------------------------------------------------- Speech to text (TA-13)
 
@@ -414,7 +414,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     [RelayCommand(CanExecute = nameof(CanAdd))]
     private async Task AddToQueueAsync()
     {
-        var channel = SelectedChannel!;
+        // Nothing goes up without a channel, whoever asks
+        if (SelectedChannel is not { } channel) return;
         var chosen = ReviewRows.Where(r => r.IsSelected && r.CanAdd).ToList();
         var reviewed = chosen.Select(row => row.ForQueue(channel.Id)).ToArray();
         IsAdding = true;
@@ -432,6 +433,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             await Task.Run(() => _workspace.Queue.Add(reviewed.Select((row, index) =>
             {
                 var item = QueueItem.For(row.Video, batch.Id, channel.Id, now.AddMilliseconds(index), serverEncodes, transcribe, translate);
+                item.Channel = channel with { OwnerEmail = null };
                 item.AcceptedTitleTarget = row.Target;
                 // Also for a video the server has open from an earlier run, with the tags of its files
                 if (chosen[index].EditedTags is not null) item.TagsRevision = 1;
@@ -504,6 +506,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         var pairs = _workspace.IsDemo ? DemoFolders.QueuePairs : _workspace.Folders?.Pairs().Select(p => p.Pair).ToList() ?? [];
         var sources = pairs.Count == 0 ? [] : new List<QueueSource> { new(null, Loc.Get("Import_FromAll"), ""), new("", Loc.Get("Import_FromHand"), "") };
         sources.AddRange(pairs.Select(p => new QueueSource(p.Id, p.Channel?.LocalizedName ?? "", p.Folder)));
+        foreach (var pair in pairs)
+            if (pair.Channel is { } channel) _channelNames[pair.ChannelId] = channel.LocalizedName;
         if (sources.SequenceEqual(QueueSources)) return;
         var from = From;
         QueueSources.Clear();
@@ -787,8 +791,33 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     private void UpdateQueueRow(QueueItem item, QueueRow row)
     {
         var recentLog = item.Phase is ItemPhase.Failed or ItemPhase.RetryWaiting ? _workspace.Queue.RecentLog(item.Id).Lines : [];
-        row.Update(item, _channelNames.GetValueOrDefault(item.ChannelId), recentLog);
+        row.Update(item, ChannelName(item), recentLog);
         if (row.ShowLog) Logs.Refresh(row);
+    }
+
+    /// <summary>The name of the channel the file goes to, which was settled when it was added: never the one chosen on the page now.</summary>
+    private string? ChannelName(QueueItem item) => item.Channel is { } own && own.Id == item.ChannelId ? own.LocalizedName : _channelNames.GetValueOrDefault(item.ChannelId);
+
+    /// <summary>Files an older app added have only their channel's id: its name is asked once.</summary>
+    private async Task NameChannelsAsync()
+    {
+        var unnamed = _workspace.Queue.Items.Where(item => ChannelName(item) is null).Select(item => item.ChannelId).Distinct().ToArray();
+        var found = false;
+        foreach (var id in unnamed)
+        {
+            try
+            {
+                if (await _workspace.Api.GetChannelNameAsync(id) is not { Length: > 0 } name) continue;
+                _channelNames[id] = name;
+                found = true;
+            }
+            catch (Exception ex) when (ex is ImportApiException or ArgumentException)
+            {
+                // The rows go without; asked again at the next visit
+                break;
+            }
+        }
+        if (found && _attached && !_disposed) SyncQueue();
     }
 
     private readonly Dictionary<string, QueueStatus> _queueStatuses = new();
@@ -1415,6 +1444,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         _workspace.Queue.Changed += OnQueueChanged;
         ReadSources();
         SyncQueue();
+        _ = NameChannelsAsync();
         StartTitleSuggestions();
     }
 
@@ -1425,6 +1455,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         _attached = false;
         StopTitleSuggestions();
         ChannelSearch.Cancel();
+        // About a text that is no longer in the box
+        ChannelError = "";
         _workspace.Queue.Changed -= OnQueueChanged;
         Logs.Close();
     }
@@ -1433,6 +1465,43 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
     {
         Detach();
         _disposed = true;
+    }
+
+    /// <summary>Encoding, the model and how much runs at once may have been changed in Settings meanwhile.</summary>
+    void IKeptPage.ComeBack() => Choices = new AppChoices(_shell, _workspace);
+
+    void IKeptPage.TakeChoices(object before)
+    {
+        if (before is not BulkImportViewModel old) return;
+        SelectedChannel = old.SelectedChannel;
+        (FolderPath, IncludeSubfolders) = (old.FolderPath, old.IncludeSubfolders);
+        (TranscribeHere, TranslateCaptions, SpokenLanguageIndex) = (old.TranscribeHere, old.TranslateCaptions, old.SpokenLanguageIndex);
+        foreach (var (id, name) in old._channelNames) _channelNames.TryAdd(id, name);
+        QueueFilter = old.QueueFilter;
+        ShowFrom(old.From);
+        _ = TakeFoundAsync(old);
+    }
+
+    /// <summary>The videos found, with what was chosen for each. Those that are being added just now go to the queue, not here.</summary>
+    private async Task TakeFoundAsync(BulkImportViewModel old)
+    {
+        if (old.AddToQueueCommand.ExecutionTask is { IsCompleted: false } adding) await adding;
+        if (old.IsScanning)
+        {
+            await ScanCommand.ExecuteAsync(null);
+            return;
+        }
+        ReviewRows.Replace(old.ReviewRows.ToArray().Select(found =>
+        {
+            var row = CreateReviewRow(found.Video);
+            row.TakeChoices(found);
+            return row;
+        }));
+        UnfinishedRows.Replace(old.UnfinishedRows.ToArray());
+        UnfinishedCount = UnfinishedRows.Count;
+        UnfinishedShown = old.UnfinishedShown;
+        SumReview();
+        StartTitleSuggestions();
     }
 }
 
@@ -1488,6 +1557,17 @@ public sealed partial class ReviewRow : ObservableObject
         foreach (var (path, language) in rows.SelectMany(row => row.ChosenLanguages()))
             if (language is not null) chosen.TryAdd(path, language);
         return chosen;
+    }
+
+    /// <summary>What was chosen in the same video's row before.</summary>
+    internal void TakeChoices(ReviewRow before)
+    {
+        RestoreChoices(ChosenByPath([before]));
+        EditedTags = before.EditedTags;
+        IsSelected = before.IsSelected;
+        if (!before.HasTitleSuggestion) return;
+        ShowSuggestion(new(before.SuggestedTitleAr, before.SuggestedTitleEn), before.TitleTarget, before.TitleChannelId);
+        if (before.TitleAccepted && HasTitleSuggestion) AcceptTitleCommand.Execute(null);
     }
 
     /// <summary>Chooses again the languages chosen for these files before a rescan.</summary>
@@ -1727,7 +1807,12 @@ public sealed partial class QueueRow : ObservableObject
     public bool SpinnerMoves => BulkImportViewModel.SpinnersMove;
 
     [ObservableProperty] private IReadOnlyList<string> _dubChips = [];
-    [ObservableProperty] private string _channel = "";
+    /// <summary>"Channel: …", the one the file goes to</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasChannel))]
+    private string _channel = "";
+
+    public bool HasChannel => Channel.Length > 0;
     [ObservableProperty] private string _status = "";
     /// <summary>The retry time in UTC, as the status's tooltip (null when the status names no time)</summary>
     [ObservableProperty] private string? _statusTip;
@@ -1846,7 +1931,7 @@ public sealed partial class QueueRow : ObservableObject
 
     internal void Update(QueueItem item, string? channel, IReadOnlyList<LogLine>? recentLog = null)
     {
-        Channel = channel ?? "";
+        Channel = channel is { Length: > 0 } ? Loc.Format("Import_RowChannel", channel) : "";
         ShowTags(item);
         var step = item.CurrentStep;
         var phase = item.Phase;

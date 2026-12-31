@@ -32,10 +32,10 @@ public sealed partial class SocialSourcesPage : Page
         {
             SetChannelValueDirection();
             KeepLastWords(PageContent);
-            await ViewModel.RefreshAsync();
+            await ViewModel.AttachAsync();
             await OpenDemoAsync();
         };
-        Unloaded += (_, _) => ViewModel.Dispose();
+        PageVisit.Follow(this, PageScroll, Bindings.Update, Bindings.StopTracking, ViewModel.Dispose);
     }
 
     protected override void OnNavigatedTo(NavigationEventArgs e)

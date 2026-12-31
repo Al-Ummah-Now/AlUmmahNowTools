@@ -17,6 +17,7 @@ public sealed partial class ToolsShell : UserControl
     private readonly Func<FrameworkElement> _createWorkspace;
     private FrameworkElement? _workspace;
     private ToolsSession? _workspaceSession;
+    private string? _workspaceAccount;
 
     public ToolsShell(ShellState state, Func<FrameworkElement> createWorkspace)
     {
@@ -139,10 +140,13 @@ public sealed partial class ToolsShell : UserControl
         // Another environment or brand: its pages are made anew, and nothing of the old one's stays on screen. Its session may
         // be past signed out by the time this runs
         if (_workspace != null && !ReferenceEquals(_workspaceSession, session)) CloseWorkspace();
+        // Another account in the same environment, signed in before this ran: nothing the one before chose stays either
+        if (_workspace != null && session.Account is { } now && now.UserId != _workspaceAccount) CloseWorkspace();
         if (staff && _workspace == null)
         {
             _workspace = _createWorkspace();
             _workspaceSession = session;
+            _workspaceAccount = session.Account?.UserId;
             WorkspaceHost.Content = _workspace;
         }
         else if (!staff && _workspace != null && session.State != SessionState.Checking)
@@ -186,6 +190,7 @@ public sealed partial class ToolsShell : UserControl
         (_workspace as IDisposable)?.Dispose();
         _workspace = null;
         _workspaceSession = null;
+        _workspaceAccount = null;
     }
 
     private bool _renderingBrand;
