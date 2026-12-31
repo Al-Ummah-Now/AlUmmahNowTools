@@ -331,6 +331,7 @@ public sealed class ChannelFoldersTests : IDisposable
         Assert.Equal((true, "298", "39", "Being compared with the channel’s videos: 3"), (row.CountsKnown, row.OnChannel, row.Waiting, row.Comparing));
         Assert.Equal("First check: comparing files here with the channel’s videos, 1\u00A0of\u00A04", row.State);
         Assert.Equal(["The channel has 512 videos. 298 of the 340 in this folder are already there. 39 (36.3 GB) to upload.", "Being compared with the channel’s videos: 3"], Lines(row));
+        Assert.Equal("Of those already there, matched only by name and length: 12 (11.2 GB)", Lines(Row(View(Pair(result: result with { ByLength = Of(12) }))))[1]);
         Assert.StartsWith("The channel has 1 video. ", Lines(Row(View(Pair(result: result with { OnChannel = 1 }))))[0]);
         Assert.Equal("", Row(View(Pair(result: result with { Comparing = 0 }))).Comparing);
         Assert.StartsWith("This check reads every video the channel may have", Row(View(Pair() with { ReadWhole = true }, work: FolderWork.Comparing, full: true)).CheckNote);
