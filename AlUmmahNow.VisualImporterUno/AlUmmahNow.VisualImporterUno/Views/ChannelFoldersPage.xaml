@@ -219,7 +219,7 @@
                                     </Border>
                                     <Border Style="{StaticResource ToolsInsetCard}">
                                         <StackPanel Spacing="2">
-                                            <Grid>
+                                            <Grid MinHeight="30">
                                                 <TextBlock Text="{x:Bind Failed, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Visibility="{x:Bind AnyFailed, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
                                                 <TextBlock Text="{x:Bind Failed, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Foreground="{ThemeResource FanousErrorTextBrush}" Visibility="{x:Bind AnyFailed, Mode=OneWay}" />
                                             </Grid>
@@ -228,7 +228,7 @@
                                     </Border>
                                     <Border Style="{StaticResource ToolsInsetCard}">
                                         <StackPanel Spacing="2">
-                                            <Grid>
+                                            <Grid MinHeight="30">
                                                 <TextBlock Text="{x:Bind ToDecide, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Visibility="{x:Bind NoneToDecide, Mode=OneWay}" />
                                                 <TextBlock Text="{x:Bind CountsText, Mode=OneWay}" Style="{StaticResource ToolsBody}" VerticalAlignment="Center" Visibility="{x:Bind CountsKnown, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
                                                 <TextBlock Text="{x:Bind ToDecide, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind AnyToDecide, Mode=OneWay}" />
