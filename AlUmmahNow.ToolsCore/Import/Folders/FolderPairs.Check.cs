@@ -36,7 +36,7 @@ public sealed partial class FolderPairs
             if (full || pair.BatchId is null) await BatchAsync(live, ct).ConfigureAwait(false);
             // From before the listing, so what changes meanwhile is told
             Watch(live);
-            Show(live, FolderWork.Listing, 0, 0);
+            Show(live, FolderWork.Listing);
             var listing = await ListAsync(live, pair, only, ct).ConfigureAwait(false);
             // A share that was just mounted, or a drive that is not there on Linux, answers with nothing
             lock (_gate)
@@ -83,9 +83,9 @@ public sealed partial class FolderPairs
     private static string NameOf(string path) => path[(path.LastIndexOf('/') + 1)..];
     private static string FullPath(FolderPair pair, string path) => Path.Combine(pair.Folder, path.Replace('/', Path.DirectorySeparatorChar));
 
-    private void Show(Live live, FolderWork work, long done, long total)
+    private void Show(Live live, FolderWork work, FolderProgress? progress = null)
     {
-        (live.Work, live.Done, live.Total) = (work, done, total);
+        (live.Work, live.Progress, live.ProgressAt) = (work, progress, _time.GetTimestamp());
         Changed?.Invoke(live.Pair.Id);
     }
 
@@ -98,7 +98,7 @@ public sealed partial class FolderPairs
         var listing = Task.Factory.StartNew(() => FolderLister.List(_source, pair.Folder, pair.Subfolders, only, count =>
         {
             Interlocked.Exchange(ref last, _time.GetTimestamp());
-            if (!token.IsCancellationRequested) Show(live, FolderWork.Listing, count, 0);
+            if (!token.IsCancellationRequested) Show(live, FolderWork.Listing, new FolderProgress.Found(count));
         }, token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
         _ = listing.ContinueWith(t => _ = t.Exception, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted, TaskScheduler.Default);
         while (await Task.WhenAny(listing, Task.Delay(1000, ct)).ConfigureAwait(false) != listing)
@@ -305,7 +305,7 @@ public sealed partial class FolderPairs
     private async Task FullAsync(Live live, FolderListing listing, CancellationToken ct)
     {
         var pair = live.Pair;
-        Show(live, FolderWork.ReadingChannel, 0, 0);
+        Show(live, FolderWork.ReadingChannel);
         var channel = new Dictionary<string, ChannelFile>();
         string? after = null;
         do
@@ -313,7 +313,7 @@ public sealed partial class FolderPairs
             var page = await _api.ListChannelFilesAsync(pair.ChannelId, after, ct: ct).ConfigureAwait(false);
             foreach (var file in page.Files) channel[file.Sha256] = file;
             after = page.Next;
-            Show(live, FolderWork.ReadingChannel, channel.Count, 0);
+            Show(live, FolderWork.ReadingChannel, new FolderProgress.Found(channel.Count));
         } while (after is not null);
         var sizes = channel.Values.Select(f => f.FileSize).ToHashSet();
 
@@ -321,15 +321,19 @@ public sealed partial class FolderPairs
 
         // Only a file of a size the channel has can be on it: the others are read once, by the queue
         List<FolderFile> read;
+        (int Files, long Bytes) before;
         lock (_gate)
         {
             var denied = live.Files.Values.Where(f => f is { Gone: false, State: FolderFileState.Unusable, Reason: "file_denied" }).ToList();
             foreach (var file in denied) Restart(file, _time.GetUtcNow());
             _store.SaveFiles(pair.Id, denied, []);
-            read = live.Files.Values.Where(f => !f.Gone && f.Sha256 is null && sizes.Contains(f.Size)
-                && f.State is FolderFileState.Arriving or FolderFileState.New or FolderFileState.TakenOut or FolderFileState.Deleted or FolderFileState.LeftOut).ToList();
+            var fit = live.Files.Values.Where(f => !f.Gone && sizes.Contains(f.Size)
+                && f.State is FolderFileState.Arriving or FolderFileState.New or FolderFileState.TakenOut or FolderFileState.Deleted or FolderFileState.LeftOut).ToLookup(f => f.Sha256 is null);
+            read = fit[true].ToList();
+            // Read already, by this check before it was stopped or by an earlier one: done, not left out of the count
+            before = (fit[false].Count(), fit[false].Sum(f => f.Size));
         }
-        await HashAsync(live, read, ct).ConfigureAwait(false);
+        await HashAsync(live, read, before, ct).ConfigureAwait(false);
 
         var retry = new List<string>();
         var changed = new List<FolderFile>();
@@ -436,70 +440,102 @@ public sealed partial class FolderPairs
     {
         List<FolderFile> changed;
         lock (_gate) changed = live.Files.Values.Where(f => f.State == FolderFileState.Changing && Still(f)).ToList();
-        var done = 0;
-        foreach (var file in changed)
+        await ReadEachAsync(live, FolderWork.Rereading, changed, live.Reread, (file, seen, read) =>
         {
-            Show(live, FolderWork.Comparing, done++, changed.Count);
-            var (path, size, at) = (file.Path, file.Size, file.ModifiedMs);
-            if (await ReadAsync(live.Pair, path, size, at, ct).ConfigureAwait(false) is not { } read) continue;
             lock (_gate)
             {
-                if (file.State != FolderFileState.Changing || (file.Path, file.Size, file.ModifiedMs) != (path, size, at)) continue;
+                if (file.State != FolderFileState.Changing || (file.Path, file.Size, file.ModifiedMs) != seen) return;
                 if (read.Sha256 == file.Sha256 || (channel?.GetValueOrDefault(read.Sha256) is { Video: "there" }))
                     (file.State, file.Sha256, file.Edges) = (FolderFileState.OnChannel, read.Sha256, read.Edges);
                 else file.State = FolderFileState.Changed;
+                live.Reread = (live.Reread.Files + 1, live.Reread.Bytes + file.Size);
                 _store.SaveFiles(live.Pair.Id, [file], []);
             }
-        }
+        }, ct).ConfigureAwait(false);
+        live.Reread = default;
     }
 
     private bool Still(FolderFile file) => _time.GetUtcNow().ToUnixTimeMilliseconds() - file.Since >= (long)StandsStill.TotalMilliseconds;
 
-    private async Task HashAsync(Live live, List<FolderFile> files, CancellationToken ct)
+    private Task HashAsync(Live live, List<FolderFile> files, (int Files, long Bytes) before, CancellationToken ct) => ReadEachAsync(live, FolderWork.Comparing, files, before, (file, seen, read) =>
     {
-        var (done, total) = (0L, files.Sum(f => f.Size));
-        foreach (var file in files)
+        lock (_gate)
         {
-            Show(live, FolderWork.Comparing, done, total);
-            var (path, size, at) = (file.Path, file.Size, file.ModifiedMs);
-            var before = done;
-            var read = await ReadAsync(live.Pair, path, size, at, ct, part => Show(live, FolderWork.Comparing, before + (long)(size * part), total)).ConfigureAwait(false);
-            done += size;
-            if (read is null) continue;
-            lock (_gate)
+            if ((file.Path, file.Size, file.ModifiedMs) != seen) return;
+            (file.Sha256, file.Edges) = read;
+            _store.SaveFiles(live.Pair.Id, [file], []);
+        }
+    }, ct);
+
+    /// <summary>Reads files whole, one after the other, and says which one it is at and how much of all of them was read.</summary>
+    /// <param name="read">What was read before, when this check goes on from where it was stopped</param>
+    /// <param name="take">Gets each file that could be read, as it was when its reading began, and what it holds</param>
+    private async Task ReadEachAsync(Live live, FolderWork work, List<FolderFile> files, (int Files, long Bytes) read, Action<FolderFile, (string Path, long Size, long ModifiedMs), (string Sha256, string Edges)> take, CancellationToken ct)
+    {
+        var (done, total, videos) = (read.Bytes, read.Bytes + files.Sum(f => f.Size), read.Files + files.Count);
+        var speed = new ReadingSpeed(_time);
+        for (var i = 0; i < files.Count; i++)
+        {
+            var file = files[i];
+            var seen = (file.Path, file.Size, file.ModifiedMs);
+            var (before, number) = (done, read.Files + i + 1);
+            void At(long bytes, bool known = true) =>
+                Show(live, work, new FolderProgress.Reading(number, videos, new(before + bytes), new(total), known ? speed.Left(total - before - bytes) : null));
+            // Another folder's file may be read first, for who knows how long
+            At(HalfReadOf(live, seen)?.Offset ?? 0, known: _hashes.CurrentCount > 0);
+            var holds = await ReadAsync(live, seen.Path, seen.Size, seen.ModifiedMs, ct, part =>
             {
-                if ((file.Path, file.Size, file.ModifiedMs) != (path, size, at)) continue;
-                (file.Sha256, file.Edges) = (read.Value.Sha256, read.Value.Edges);
-                _store.SaveFiles(live.Pair.Id, [file], []);
-            }
+                var bytes = (long)(seen.Size * part);
+                speed.At(before + bytes);
+                At(bytes);
+            }).ConfigureAwait(false);
+            done += seen.Size;
+            // What was not read says nothing about the speed
+            if (holds is { } known) take(file, seen, known);
+            else speed.Restart();
         }
     }
 
+    private const long SayEvery = 64L << 20;
+
     /// <summary>Reads a file whole, one at a time in the app; null: it cannot be read now, or it is being written.</summary>
-    private async Task<(string Sha256, string Edges)?> ReadAsync(FolderPair pair, string path, long size, long modifiedMs, CancellationToken ct, Action<double>? progress = null)
+    /// <remarks>Goes on where it was when the check that read it before was stopped.</remarks>
+    private async Task<(string Sha256, string Edges)?> ReadAsync(Live live, string path, long size, long modifiedMs, CancellationToken ct, Action<double>? progress = null)
     {
+        var pair = live.Pair;
         await _hashes.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             Hashing?.Invoke(path);
-            using var state = new HashSoFar(size, modifiedMs);
+            if (HalfReadOf(live, (path, size, modifiedMs)) is not { } state)
+            {
+                live.ForgetHalfRead();
+                live.HalfRead = (path, state = new HashSoFar(size, modifiedMs));
+            }
             var last = -1.0;
             await using var stream = _source.Open(FullPath(pair, path), size, modifiedMs, null);
-            return await FileHasher.HashAsync(stream, state, progress is null ? null : new Every(part =>
+            var read = await FileHasher.HashAsync(stream, state, progress is null ? null : new Every(part =>
             {
-                if (part - last < 0.01) return;
+                // Often enough for a speed, also of a large file on a slow share
+                if (part - last < 0.01 && (part - last) * size < SayEvery) return;
                 last = part;
                 progress(part);
             }), ct).ConfigureAwait(false);
+            live.ForgetHalfRead();
+            return read;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or StepFailedException)
         {
             // The folder went away with it: that is the pair's
             if (await LookAsync(pair, ct).ConfigureAwait(false) is not null) throw;
+            live.ForgetHalfRead();
             return null;
         }
         finally { _hashes.Release(); }
     }
+
+    private static HashSoFar? HalfReadOf(Live live, (string Path, long Size, long ModifiedMs) file) =>
+        live.HalfRead is { } half && (half.Path, half.State.Size, half.State.ModifiedMs) == file ? half.State : null;
 
     private sealed class Every(Action<double> report) : IProgress<double>
     {
@@ -576,7 +612,7 @@ public sealed partial class FolderPairs
         foreach (var chunk in ready.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Chunk(AddAtOnce))
         {
             ct.ThrowIfCancellationRequested();
-            Show(live, FolderWork.Adding, done, ready.Count);
+            Show(live, FolderWork.Adding, new FolderProgress.Counted(done, ready.Count));
             done += chunk.Length;
             var scanned = new Dictionary<string, ScannedVideo>();
             foreach (var folder in chunk.GroupBy(f => FolderOf(f.Path)))
@@ -691,7 +727,7 @@ public sealed partial class FolderPairs
             foreach (var part in chunk.Where(f => dates.ContainsKey(f.Path)).Chunk(5 * DatesAtOnce))
             {
                 ct.ThrowIfCancellationRequested();
-                Show(live, FolderWork.Dates, done, wanted.Count);
+                Show(live, FolderWork.Dates, new FolderProgress.Counted(done, wanted.Count));
                 done += part.Length;
                 var (sent, kept, refused) = (0, 0, 0);
                 Exception? stop = null;

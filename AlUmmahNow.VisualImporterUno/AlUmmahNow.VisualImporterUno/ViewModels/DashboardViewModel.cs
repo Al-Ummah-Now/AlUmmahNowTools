@@ -42,6 +42,8 @@ public sealed partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private string _uploaded = "";
     [ObservableProperty] private string _waiting = "";
     [ObservableProperty] private string _needsYou = "";
+    /// <summary>Stands where the two counts will be, until one folder is compared with its channel.</summary>
+    [ObservableProperty] private string _countsText = "";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNoProblems))]
@@ -80,8 +82,11 @@ public sealed partial class DashboardViewModel : ObservableObject
         Working = pairs.Count == 0 ? "–" : Loc.Number(working);
         WorkingCaption = pairs.Count == 0 ? Loc.Get("Dashboard_FoldersNone")
             : working == pairs.Count ? Loc.Get("Dashboard_FoldersCaption") : Loc.Format("Dashboard_FoldersOf", working, pairs.Count);
-        Uploaded = pairs.Count == 0 ? "–" : Loc.Number(pairs.Sum(p => (long)p.Uploaded));
-        Waiting = pairs.Count == 0 ? "–" : Loc.Number(pairs.Sum(p => (long)p.Waiting));
+        // Only folders whose first check has compared them with their channel say something about it
+        var known = pairs.Where(p => p.CountsKnown).ToList();
+        string Sum(Func<FolderPairView, long> count) => pairs.Count == 0 ? "–" : known.Count > 0 ? Loc.Number(known.Sum(count)) : "";
+        (Uploaded, Waiting) = (Sum(p => p.Uploaded), Sum(p => p.Waiting));
+        CountsText = pairs.Count == 0 || known.Count > 0 ? "" : FolderWords.NoCounts(pairs.FirstOrDefault(p => !p.Pair.Paused && p.Problem == FolderProblem.None) ?? pairs[0]);
 
         var problems = pairs.Where(p => !p.Pair.Paused && p.Problem != FolderProblem.None || p.Failed > 0 || p.ToDecide > 0).Select(ProblemOf).ToList();
         if (figures.FailedByHand > 0) problems.Add(new(null, Loc.Get("Import_FromHand"), "", Loc.Format("Dashboard_ProblemFailed", figures.FailedByHand), GoesOn: false));

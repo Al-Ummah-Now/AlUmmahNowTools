@@ -191,6 +191,7 @@
                                 <StackPanel Spacing="8">
                                     <TextBlock Text="{x:Bind State, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
                                     <ProgressBar IsIndeterminate="{x:Bind ProgressUnknown, Mode=OneWay}" Value="{x:Bind Progress, Mode=OneWay}" Maximum="100" Visibility="{x:Bind ShowProgress, Mode=OneWay}" />
+                                    <shell:LinesText Text="{x:Bind CheckNote, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind CheckNote, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                                     <Button Style="{StaticResource ToolsPrimaryButton}" Tag="{x:Bind}" Click="Fix_Click" Visibility="{x:Bind HasFix, Mode=OneWay}">
                                         <TextBlock Text="{x:Bind Fix, Mode=OneWay}" TextWrapping="Wrap" />
                                     </Button>
@@ -200,13 +201,19 @@
                                 <shell:TileGrid MinItemWidth="130" MaxColumns="4" Spacing="8">
                                     <Border Style="{StaticResource ToolsInsetCard}">
                                         <StackPanel Spacing="2">
-                                            <TextBlock Text="{x:Bind OnChannel, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" />
+                                            <Grid MinHeight="30">
+                                                <TextBlock Text="{x:Bind OnChannel, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Visibility="{x:Bind CountsKnown, Mode=OneWay}" />
+                                                <TextBlock Text="{x:Bind CountsText, Mode=OneWay}" Style="{StaticResource ToolsBody}" VerticalAlignment="Center" Visibility="{x:Bind CountsKnown, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
+                                            </Grid>
                                             <TextBlock x:Uid="Folders_OnChannel" Text="On the channel" Style="{StaticResource ToolsMuted}" />
                                         </StackPanel>
                                     </Border>
                                     <Border Style="{StaticResource ToolsInsetCard}">
                                         <StackPanel Spacing="2">
-                                            <TextBlock Text="{x:Bind Waiting, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" />
+                                            <Grid MinHeight="30">
+                                                <TextBlock Text="{x:Bind Waiting, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Visibility="{x:Bind CountsKnown, Mode=OneWay}" />
+                                                <TextBlock Text="{x:Bind CountsText, Mode=OneWay}" Style="{StaticResource ToolsBody}" VerticalAlignment="Center" Visibility="{x:Bind CountsKnown, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
+                                            </Grid>
                                             <TextBlock x:Uid="Folders_Waiting" Text="Waiting" Style="{StaticResource ToolsMuted}" />
                                         </StackPanel>
                                     </Border>
@@ -222,7 +229,8 @@
                                     <Border Style="{StaticResource ToolsInsetCard}">
                                         <StackPanel Spacing="2">
                                             <Grid>
-                                                <TextBlock Text="{x:Bind ToDecide, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Visibility="{x:Bind AnyToDecide, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                <TextBlock Text="{x:Bind ToDecide, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Visibility="{x:Bind NoneToDecide, Mode=OneWay}" />
+                                                <TextBlock Text="{x:Bind CountsText, Mode=OneWay}" Style="{StaticResource ToolsBody}" VerticalAlignment="Center" Visibility="{x:Bind CountsKnown, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
                                                 <TextBlock Text="{x:Bind ToDecide, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" FontSize="22" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind AnyToDecide, Mode=OneWay}" />
                                             </Grid>
                                             <TextBlock x:Uid="Folders_ToDecide" Text="For you to decide" Style="{StaticResource ToolsMuted}" />

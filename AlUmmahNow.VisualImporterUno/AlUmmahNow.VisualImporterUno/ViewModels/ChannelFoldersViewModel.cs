@@ -262,6 +262,8 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
     [ObservableProperty] private string _owner = "";
     [ObservableProperty] private string _folder = "";
     [ObservableProperty] private string _state = "";
+    /// <summary>Under the state while a check reads: how long it takes, and that it uploads nothing.</summary>
+    [ObservableProperty] private string _checkNote = "";
     [ObservableProperty] private string _lastCheck = "";
     [ObservableProperty] private string _nextCheck = "";
     [ObservableProperty] private bool _hasNextCheck;
@@ -284,6 +286,12 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
     [ObservableProperty] private string _toDecide = "";
     [ObservableProperty] private bool _anyFailed;
     [ObservableProperty] private bool _anyToDecide;
+    [ObservableProperty] private bool _noneToDecide;
+
+    /// <summary>False before the first check has compared the folder with the channel: 0 would say something that nobody knows yet.</summary>
+    [ObservableProperty] private bool _countsKnown;
+    /// <summary>Stands where the numbers will be.</summary>
+    [ObservableProperty] private string _countsText = "";
 
     [ObservableProperty] private bool _canPause;
     [ObservableProperty] private bool _canResume;
@@ -328,6 +336,7 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
         Owner = view.Pair.Channel?.OwnerEmail ?? "";
         Folder = view.Pair.Folder;
         State = FolderWords.State(view);
+        CheckNote = FolderWords.CheckNote(view);
         var stopped = view.Problem != FolderProblem.None && !FolderPairs.Heals(view.Problem);
         IsPaused = view.Pair.Paused;
         IsStopped = !IsPaused && stopped;
@@ -338,13 +347,15 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
         IsWaiting = !IsPaused && !IsStopped && !IsWarning && !IsBusy && (view.Waiting > 0 || view.IsChecking || !view.Started);
         IsOk = !IsPaused && !IsStopped && !IsWarning && !IsBusy && !IsWaiting;
         ShowProgress = working && !IsPaused;
-        ProgressUnknown = view.Total <= 0;
-        Progress = view.Total > 0 ? Math.Min(100, 100d * view.Done / view.Total) : 0;
+        ProgressUnknown = view.Progress?.Part is null;
+        Progress = 100 * (view.Progress?.Part ?? 0);
         LastCheck = view.Pair.LastCheckAt is { } last ? Loc.Format("Folders_LastCheck", Loc.When(last.LocalDateTime)) : Loc.Get("Folders_LastCheckNever");
         NextCheck = FolderWords.Next(view);
         HasNextCheck = NextCheck.Length > 0;
         (OnChannel, Waiting, Failed, ToDecide) = (Loc.Number(view.Uploaded), Loc.Number(view.Waiting), Loc.Number(view.Failed), Loc.Number(view.ToDecide));
-        (AnyFailed, AnyToDecide) = (view.Failed > 0, view.ToDecide > 0);
+        CountsKnown = view.CountsKnown;
+        CountsText = FolderWords.NoCounts(view);
+        (AnyFailed, AnyToDecide, NoneToDecide) = (view.Failed > 0, CountsKnown && view.ToDecide > 0, CountsKnown && view.ToDecide == 0);
         (CanResume, CanPause) = (IsPaused, !IsPaused);
         CanCheck = !IsPaused && !view.IsChecking && !IsStopped;
         CanShowQueue = shown.InQueue;
@@ -398,7 +409,7 @@ internal static class FolderWords
         if (view.Problem != FolderProblem.None) return Loc.KeepLastWords(Loc.Get("Folders_Problem_" + view.Problem));
         if (view.IsChecking) return Work(view);
         if (view.Uploading) return Loc.Get("Folders_StateUploading");
-        if (!view.Started) return Loc.Get("Folders_StateNotStarted");
+        if (!view.Started || !view.CountsKnown) return Loc.Get("Folders_StateNotStarted");
         if (view.Waiting > 0) return Loc.Get("Folders_StateWaiting");
         if (view.Failed > 0) return Loc.Get("Folders_StateFailed");
         return Loc.Get(view.ToDecide > 0 ? "Folders_StateDecide" : "Folders_StateUpToDate");
@@ -407,16 +418,52 @@ internal static class FolderWords
     private static string Work(FolderPairView view)
     {
         var kind = Loc.Get(!view.WorkIsFull ? "Folders_KindRegular" : view.Pair.FirstCheckDone ? "Folders_KindFull" : "Folders_KindFirst");
-        return view.Work switch
+        // The figures come from the kind of progress, so a size is never written as a number of videos, nor the other way round
+        return (view.Work, view.Progress) switch
         {
-            FolderWork.Queued => Loc.Format("Folders_WorkQueued", kind),
-            FolderWork.Listing => view.Done > 0 ? Loc.Format("Folders_WorkListing", kind, view.Done) : Loc.Format("Folders_WorkListingStart", kind),
-            FolderWork.ReadingChannel => Loc.Format("Folders_WorkReadingChannel", kind),
-            FolderWork.Comparing => view.Total > 0 ? Loc.Format("Folders_WorkComparing", kind, view.Done, view.Total) : Loc.Format("Folders_WorkComparingStart", kind),
-            FolderWork.Dates => Loc.Format("Folders_WorkDates", kind, view.Done, view.Total),
+            (FolderWork.Queued, _) => Loc.Format("Folders_WorkQueued", kind),
+            (FolderWork.Listing, FolderProgress.Found { Files: > 0 } found) => Loc.Format("Folders_WorkListing", kind, found.Files),
+            (FolderWork.Listing, _) => Loc.Format("Folders_WorkListingStart", kind),
+            (FolderWork.ReadingChannel, _) => Loc.Format("Folders_WorkReadingChannel", kind),
+            (FolderWork.Comparing, FolderProgress.Reading reading) => Reading("Folders_WorkComparing", reading),
+            (FolderWork.Comparing, _) => Loc.Format("Folders_WorkComparingStart", kind),
+            (FolderWork.Rereading, FolderProgress.Reading reading) => Reading("Folders_WorkRereading", reading),
+            (FolderWork.Rereading, _) => Loc.Format("Folders_WorkRereadingStart", kind),
+            (FolderWork.Dates, FolderProgress.Counted dates) => Loc.Format("Folders_WorkDates", kind, dates.Done, dates.Total),
+            (FolderWork.Dates, _) => Loc.Format("Folders_WorkDatesStart", kind),
             _ => Loc.Format("Folders_WorkAdding", kind),
         };
+
+        string Reading(string key, FolderProgress.Reading r) => Loc.KeepLastWords(Loc.Format(key, kind, r.Video, r.Videos, Size(r.Done), Size(r.Total)));
+        // A number and its unit stay on one line
+        static string Size(DataSize size) => Loc.Bytes(size.Bytes).Replace(' ', '\u00A0');
     }
+
+    /// <summary>
+    /// What a person wonders about while a check reads for long: whether it uploads already, and when it ends. The first check comes
+    /// before every upload of the folder; a later one may run beside uploads that an earlier one added.
+    /// </summary>
+    public static string CheckNote(FolderPairView view)
+    {
+        if (view.Pair.Paused || view.Problem != FolderProblem.None) return "";
+        var reads = view.Work is FolderWork.Comparing or FolderWork.Rereading;
+        if (!reads && !(view.WorkIsFull && view.Work is FolderWork.Listing or FolderWork.ReadingChannel)) return "";
+        var note = Loc.KeepLastWords(Loc.Get(view.WorkIsFull && !view.Pair.FirstCheckDone ? "Folders_NoteFirst" : "Folders_NoteReads"));
+        return reads && view.Progress is FolderProgress.Reading { Left: { } left } ? Loc.Format("Folders_TimeLeft", TimeLeft(left)) + "\n" + note : note;
+    }
+
+    /// <summary>As exact as an estimate is: minutes, from ten on in fives, and from an hour and a half on whole hours.</summary>
+    private static string TimeLeft(TimeSpan left)
+    {
+        var minutes = left.TotalMinutes;
+        var text = minutes >= 90 ? Loc.Format("Widget_Hours", (long)Math.Round(minutes / 60))
+            : Loc.Format("Widget_Minutes", minutes >= 10 ? 5 * (long)Math.Round(minutes / 5) : (long)Math.Max(1, Math.Ceiling(minutes)));
+        return text.Replace(' ', '\u00A0');
+    }
+
+    /// <summary>In place of counts that are not known yet, or empty.</summary>
+    public static string NoCounts(FolderPairView view) => view.CountsKnown ? ""
+        : Loc.Get(view.Pair.Paused || view.Problem != FolderProblem.None ? "Folders_CountsLater" : "Folders_CountsChecking");
 
     public static string Next(FolderPairView view) => view switch
     {

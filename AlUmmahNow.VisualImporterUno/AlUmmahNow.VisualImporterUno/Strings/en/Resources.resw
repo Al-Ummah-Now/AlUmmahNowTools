@@ -1117,7 +1117,7 @@
     <value>Linux error {0}</value>
   </data>
   <data name="ImportRead_offset" xml:space="preserve">
-    <value>Stopped at byte {0}</value>
+    <value>Stopped after {0} (byte {1})</value>
   </data>
   <data name="ImportPhase_WaitingShare" xml:space="preserve">
     <value>Waiting for the network share…</value>
@@ -1132,7 +1132,7 @@
     <value>Reading through the folder that was chosen</value>
   </data>
   <data name="ImportLog_share_back" xml:space="preserve">
-    <value>The network share answers again; going on from byte {0}</value>
+    <value>The network share answers again; going on after the first {0}</value>
   </data>
   <data name="ImportLog_encode_copy" xml:space="preserve">
     <value>The video tools couldn’t read the file from the share, so it’s copied to this computer first and encoded from the copy</value>
@@ -1141,7 +1141,7 @@
     <value>The video tools couldn’t read the file to its end; trying again</value>
   </data>
   <data name="ImportLog_hash_resumed" xml:space="preserve">
-    <value>The check goes on from byte {0}</value>
+    <value>The check goes on after the first {0}</value>
   </data>
   <data name="ImportLog_sent_check" xml:space="preserve">
     <value>{0} were sent before; they’re checked again</value>
@@ -4770,7 +4770,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>{0}: reading what the channel has</value>
   </data>
   <data name="Folders_WorkComparing" xml:space="preserve">
-    <value>{0}: comparing with the channel, {1} of {2}</value>
+    <value>{0}: reading video {1} of {2} to see if the channel has it, {3} of {4}</value>
   </data>
   <data name="Folders_WorkComparingStart" xml:space="preserve">
     <value>{0}: comparing with the channel</value>
@@ -4933,6 +4933,30 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Folders_ResultInfo" xml:space="preserve">
     <value>Videos whose info file changed: {0}. Their titles and texts on the site stay as they are.</value>
+  </data>
+  <data name="Folders_WorkRereading" xml:space="preserve">
+    <value>{0}: reading video {1} of {2} to see if it changed since it was uploaded, {3} of {4}</value>
+  </data>
+  <data name="Folders_WorkRereadingStart" xml:space="preserve">
+    <value>{0}: reading videos to see if they changed since they were uploaded</value>
+  </data>
+  <data name="Folders_WorkDatesStart" xml:space="preserve">
+    <value>{0}: sending original dates</value>
+  </data>
+  <data name="Folders_TimeLeft" xml:space="preserve">
+    <value>About {0} left</value>
+  </data>
+  <data name="Folders_NoteFirst" xml:space="preserve">
+    <value>Nothing is uploading from this folder yet. New videos are uploaded after this check.</value>
+  </data>
+  <data name="Folders_NoteReads" xml:space="preserve">
+    <value>This check only reads your files. New videos are uploaded after it.</value>
+  </data>
+  <data name="Folders_CountsChecking" xml:space="preserve">
+    <value>Checking…</value>
+  </data>
+  <data name="Folders_CountsLater" xml:space="preserve">
+    <value>Not checked yet</value>
   </data>
   <data name="Folders_WorkDates" xml:space="preserve">
     <value>{0}: sending original dates, {1} of {2}</value>

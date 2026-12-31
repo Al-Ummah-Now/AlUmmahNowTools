@@ -68,8 +68,8 @@ public sealed class ChannelFoldersTests : IDisposable
     };
 
     private static FolderPairView View(FolderPair? pair = null, FolderProblem problem = FolderProblem.None, FolderWork work = FolderWork.None, bool full = false,
-        long done = 0, long total = 0, int uploaded = 0, int waiting = 0, int failed = 0, int decide = 0, bool uploading = false, bool started = true) =>
-        new(pair ?? Pair(), problem, work, full, done, total, null, uploaded + waiting + failed + decide, uploaded, waiting, failed, decide, 0, uploading, started);
+        FolderProgress? progress = null, int uploaded = 0, int waiting = 0, int failed = 0, int decide = 0, bool uploading = false, bool started = true) =>
+        new(pair ?? Pair(), problem, work, full, progress, null, uploaded + waiting + failed + decide, uploaded, waiting, failed, decide, 0, uploading, started);
 
     private static FolderPairRow Row(FolderPairView view, IReadOnlyList<FolderFile>? decide = null, IReadOnlyList<FailedVideo>? failed = null)
     {
@@ -215,7 +215,12 @@ public sealed class ChannelFoldersTests : IDisposable
             foreach (var problem in Enum.GetValues<FolderProblem>().Where(p => p != FolderProblem.None))
                 Assert.DoesNotContain("Folders_", Row(View(problem: problem)).State);
             foreach (var work in Enum.GetValues<FolderWork>().Where(w => w != FolderWork.None))
-                Assert.DoesNotContain("Folders_", Row(View(work: work, full: true, done: 3, total: 9)).State);
+                foreach (var progress in new FolderProgress?[] { null, new FolderProgress.Found(3), new FolderProgress.Counted(3, 9), new FolderProgress.Reading(3, 9, new(5_000), new(9_000), TimeSpan.FromHours(3)) })
+                foreach (var full in new[] { true, false })
+                {
+                    var row = Row(View(work: work, full: full, progress: progress));
+                    Assert.DoesNotContain("Folders_", row.State + row.CheckNote);
+                }
         }
     }
 
@@ -238,17 +243,134 @@ public sealed class ChannelFoldersTests : IDisposable
     [Fact]
     public void A_check_shows_how_far_it_is()
     {
-        var row = Row(View(work: FolderWork.Comparing, full: true, done: 1_240, total: 2_480));
+        var row = Row(View(work: FolderWork.Dates, full: true, progress: new FolderProgress.Counted(1_240, 2_480)));
         Assert.Equal((true, true, false, 50d), (row.IsBusy, row.ShowProgress, row.ProgressUnknown, row.Progress));
-        Assert.Equal("Full recheck: comparing with the channel, 1,240 of 2,480", row.State);
+        Assert.Equal(("Full recheck: sending original dates, 1,240 of 2,480", ""), (row.State, row.CheckNote));
         Assert.False(row.CanCheck);
         // Its turn has not come: no bar that moves
         var next = Row(View(work: FolderWork.Queued, full: true));
         Assert.Equal((false, true, false), (next.IsBusy, next.IsWaiting, next.ShowProgress));
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
-        row = Row(View(work: FolderWork.Comparing, full: true, done: 1_240, total: 2_480));
+        row = Row(View(work: FolderWork.Dates, full: true, progress: new FolderProgress.Counted(1_240, 2_480)));
         Assert.Contains("١٢٤٠ من ٢٤٨٠", row.State);
         Assert.Equal("دروس السيرة", row.Channel);
+    }
+
+    /// <summary>A long check said "… of 151,089,901,082", which nobody could tell was a size.</summary>
+    [Fact]
+    public void A_check_that_reads_files_says_which_video_and_how_much()
+    {
+        var first = Pair() with { FirstCheckDone = false };
+        var reading = new FolderProgress.Reading(12, 340, new(62_001_440_000), new(151_089_901_082));
+        static (string State, string Note) Said(FolderPairView view)
+        {
+            var row = Row(view);
+            return (row.State.Replace('\u00A0', ' '), row.CheckNote.Replace('\u00A0', ' '));
+        }
+
+        Assert.Equal(("First check: reading video 12 of 340 to see if the channel has it, 57.7 GB of 140.7 GB",
+            "Nothing is uploading from this folder yet. New videos are uploaded after this check."), Said(View(first, work: FolderWork.Comparing, full: true, progress: reading)));
+        Assert.Equal(41, Row(View(first, work: FolderWork.Comparing, full: true, progress: reading)).Progress, 0);
+        Assert.Contains("57.7\u00A0GB", Row(View(first, work: FolderWork.Comparing, full: true, progress: reading)).State);
+        Assert.Equal(("Full recheck: reading video 12 of 340 to see if the channel has it, 57.7 GB of 140.7 GB", "This check only reads your files. New videos are uploaded after it."),
+            Said(View(work: FolderWork.Comparing, full: true, progress: reading)));
+        Assert.StartsWith("Check: reading video 12 of 340 to see if it changed since it was uploaded, 57.7 GB of", Said(View(work: FolderWork.Rereading, progress: reading)).State);
+
+        string Left(double minutes) => Said(View(first, work: FolderWork.Comparing, full: true, progress: reading with { Left = TimeSpan.FromMinutes(minutes) })).Note.Split('\n')[0];
+        Assert.Equal(["About 1 minute left", "About 8 minutes left", "About 25 minutes left", "About 90 minutes left", "About 2 hours left", "About 13 hours left"],
+            new[] { 0.2, 7.3, 24, 89, 95, 780 }.Select(Left));
+
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
+        var arabic = Said(View(first, work: FolderWork.Comparing, full: true, progress: reading));
+        Assert.Equal(("الفحص الأول: يُقرأ المرئي ١٢ من ٣٤٠ لمعرفة هل هو على القناة، ٥٧٫٧ غيغابايت من ١٤٠٫٧ غيغابايت", "لا يُرفع شيء من هذا المجلد بعد. تُرفع المرئيات الجديدة بعد هذا الفحص."), arabic);
+        Assert.Equal(["بقي نحو دقيقة", "بقي نحو ٨ دقائق", "بقي نحو ٢٥ دقيقة", "بقي نحو ساعتين"], new[] { 0.2, 7.3, 24, 120 }.Select(Left));
+        foreach (var work in new[] { FolderWork.Comparing, FolderWork.Rereading })
+        {
+            var (state, note) = Said(View(work: work, full: true, progress: reading with { Left = TimeSpan.FromMinutes(24) }));
+            Assert.DoesNotMatch("[A-Za-z0-9]", state + note);
+        }
+    }
+
+    /// <summary>"0 on the channel" stood there for hours while the first check was still finding that out.</summary>
+    [Fact]
+    public void Counts_are_not_zero_before_the_first_check_knows_them()
+    {
+        var first = Pair() with { FirstCheckDone = false };
+        var row = Row(View(first, work: FolderWork.Comparing, full: true, waiting: 340));
+        Assert.Equal((false, "Checking…", false, false), (row.CountsKnown, row.CountsText, row.AnyToDecide, row.NoneToDecide));
+        Assert.Equal("Checking…", Row(View(first, work: FolderWork.Queued, full: true)).CountsText);
+        Assert.Equal("Not checked yet", Row(View(first with { Paused = true })).CountsText);
+        Assert.Equal("Not checked yet", Row(View(first, FolderProblem.DriveGone)).CountsText);
+        row = Row(View(uploaded: 1_171, decide: 1));
+        Assert.Equal((true, "", "1,171", true, false), (row.CountsKnown, row.CountsText, row.OnChannel, row.AnyToDecide, row.NoneToDecide));
+        // A later full recheck keeps what is known
+        Assert.True(Row(View(work: FolderWork.Comparing, full: true)).CountsKnown);
+
+        using var _ = _workspace;
+        var dashboard = new DashboardViewModel(_workspace, null);
+        dashboard.Show(new([View(first, work: FolderWork.Listing, full: true, waiting: 340)], 0));
+        Assert.Equal(("", "", "Checking…"), (dashboard.Uploaded, dashboard.Waiting, dashboard.CountsText));
+        dashboard.Show(new([View(first, work: FolderWork.Listing, full: true, waiting: 340), View(Pair("p2"), uploaded: 212, waiting: 3)], 0));
+        Assert.Equal(("212", "3", ""), (dashboard.Uploaded, dashboard.Waiting, dashboard.CountsText));
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
+        Assert.Equal("جارٍ الفحص…", Row(View(first, work: FolderWork.Comparing, full: true)).CountsText);
+    }
+
+    /// <summary>Another channel starts again from the first check, so the old counts go too.</summary>
+    [Fact]
+    public async Task Another_channel_makes_the_counts_unknown_again()
+    {
+        var pair = Add(Seerah, Folder("Lessons"));
+        await Folders.EditAsync(pair.Id, Fiqh, pair.Folder, true, pair.Choices);
+        Assert.False(Folders.Pairs().Single().CountsKnown);
+    }
+
+    /// <summary>The same from the check itself: two files of the sizes the channel has, read by the real check.</summary>
+    [Theory]
+    [InlineData("en", "reading video 2 of 2", "38.1 MB of 95.4 MB", "40,000,000|100,000,000")]
+    [InlineData("ar", "يُقرأ المرئي ٢ من ٢", "٣٨٫١ ميغابايت من ٩٥٫٤ ميغابايت", "٤٠٠٠٠٠٠٠|١٠٠٠٠٠٠٠٠")]
+    public async Task The_first_check_never_shows_a_raw_size(string language, string video, string size, string raw)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        var culture = CultureInfo.CurrentUICulture;
+        var folder = Folder("Lessons");
+        foreach (var (name, length) in new[] { ("a.mp4", 40_000_000), ("b.mp4", 60_000_000) })
+        {
+            using var file = File.Create(Path.Combine(folder, name));
+            file.SetLength(length);
+        }
+        var source = new AlUmmahNow.ToolsCore.Import.Sources.SourceAccess(new AlUmmahNow.ToolsCore.Import.Sources.UnixNetworkPaths(), new AlUmmahNow.ToolsCore.Import.Sources.SourceFileSystem(), TimeProvider.System, (_, _) => Task.CompletedTask);
+        using var queue = new ImportQueue(Path.Combine(_root.FullName, "own-queue.json"), []);
+        var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("token"), new SameSizes());
+        using var pairs = new FolderPairs(Path.Combine(_root.FullName, "own-folders.db"), queue, api, source);
+        var said = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        pairs.Changed += _ =>
+        {
+            CultureInfo.CurrentUICulture = culture;
+            if (pairs.Pairs() is not [var view]) return;
+            said.Enqueue(FolderWords.State(view).Replace('\u00A0', ' '));
+            if (view.Pair.FirstCheckDone) done.TrySetResult();
+        };
+        pairs.Start();
+        pairs.Add(Seerah, folder, true, new FolderChoices());
+        await done.Task.WaitAsync(TimeSpan.FromSeconds(60));
+
+        Assert.Contains(said, s => s.Contains(video) && s.Contains(size));
+        foreach (var number in raw.Split('|')) Assert.DoesNotContain(said, s => s.Contains(number));
+    }
+
+    /// <summary>A channel with other videos of the same two sizes, so the folder's files are read to tell them apart.</summary>
+    private sealed class SameSizes : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var result = request.RequestUri!.AbsolutePath.EndsWith("/batches", StringComparison.Ordinal)
+                ? "{\"batch\":{\"id\":\"batch-1\",\"channelId\":\"ch_seerah\",\"name\":\"x\"}}"
+                : "{\"files\":[" + string.Join(",", new[] { ("a", 40_000_000), ("b", 60_000_000) }.Select(f =>
+                    $"{{\"sha256\":\"{new string(f.Item1[0], 64)}\",\"fileName\":\"{f.Item1}.mp4\",\"fileSize\":{f.Item2},\"itemId\":\"i{f.Item1}\",\"videoId\":\"v{f.Item1}\",\"video\":\"there\"}}")) + "],\"next\":null}";
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("{\"success\":true,\"result\":" + result + "}", System.Text.Encoding.UTF8, "application/json") });
+        }
     }
 
     [Fact]

@@ -168,7 +168,10 @@ public enum FolderWork
     Queued,
     Listing,
     ReadingChannel,
+    /// <summary>Files are read whole, to see whether the channel has them</summary>
     Comparing,
+    /// <summary>Files that changed after they were uploaded are read whole, to see whether their content did</summary>
+    Rereading,
     Adding,
     /// <summary>Original dates of videos that are on the channel already</summary>
     Dates,
@@ -176,11 +179,14 @@ public enum FolderWork
 
 /// <summary>A pair as the page shows it.</summary>
 /// <param name="Waiting">Arriving, new and in the queue, without the failed ones</param>
-/// <param name="Work">What a check does now, with <paramref name="Done"/> of <paramref name="Total"/> (0: not known)</param>
-public sealed record FolderPairView(FolderPair Pair, FolderProblem Problem, FolderWork Work, bool WorkIsFull, long Done, long Total,
+/// <param name="Work">What a check does now</param>
+/// <param name="Progress">How far that is; null: not known</param>
+public sealed record FolderPairView(FolderPair Pair, FolderProblem Problem, FolderWork Work, bool WorkIsFull, FolderProgress? Progress,
     DateTimeOffset? NextCheckAt, int Files, int Uploaded, int Waiting, int Failed, int ToDecide, int LeftOut, bool Uploading, bool Started)
 {
     /// <summary>Of the waiting ones: held back, as their info files cannot be read</summary>
     public int Held { get; init; }
     public bool IsChecking => Work != FolderWork.None;
+    /// <summary>Until the first check has compared the folder with its channel, nobody knows what is there, new or to decide</summary>
+    public bool CountsKnown => Pair.FirstCheckDone;
 }

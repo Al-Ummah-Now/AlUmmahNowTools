@@ -5,7 +5,12 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="using:AlUmmahNow.VisualImporterUno.ViewModels"
     xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell"
+    xmlns:converters="using:AlUmmahNow.VisualImporterUno.Converters"
     Background="Transparent">
+
+    <Page.Resources>
+        <converters:StringToVisibilityConverter x:Key="StringToVisibility"/>
+    </Page.Resources>
 
     <ScrollViewer HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="16" Padding="24,8,24,24" MaxWidth="1200" HorizontalAlignment="Stretch">
@@ -22,14 +27,16 @@
                 <Border Style="{StaticResource ToolsCard}">
                     <StackPanel Spacing="6">
                         <TextBlock x:Uid="Dashboard_UploadedLabel" Text="On the channels" Style="{StaticResource ToolsLabel}" />
-                        <TextBlock Text="{x:Bind ViewModel.Uploaded, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" />
+                        <TextBlock Text="{x:Bind ViewModel.Uploaded, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" Visibility="{x:Bind ViewModel.Uploaded, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                        <TextBlock Text="{x:Bind ViewModel.CountsText, Mode=OneWay}" Style="{StaticResource ToolsCardTitle}" Visibility="{x:Bind ViewModel.CountsText, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                         <TextBlock x:Uid="Dashboard_UploadedCaption" Text="Videos from these folders" Style="{StaticResource ToolsMuted}" />
                     </StackPanel>
                 </Border>
                 <Border Style="{StaticResource ToolsCard}">
                     <StackPanel Spacing="6">
                         <TextBlock x:Uid="Dashboard_FolderWaitingLabel" Text="Waiting to upload" Style="{StaticResource ToolsLabel}" />
-                        <TextBlock Text="{x:Bind ViewModel.Waiting, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" />
+                        <TextBlock Text="{x:Bind ViewModel.Waiting, Mode=OneWay}" Style="{StaticResource ToolsStatValue}" Visibility="{x:Bind ViewModel.Waiting, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                        <TextBlock Text="{x:Bind ViewModel.CountsText, Mode=OneWay}" Style="{StaticResource ToolsCardTitle}" Visibility="{x:Bind ViewModel.CountsText, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                         <TextBlock x:Uid="Dashboard_FolderWaitingCaption" Text="New videos in these folders" Style="{StaticResource ToolsMuted}" />
                     </StackPanel>
                 </Border>

@@ -1145,7 +1145,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
         // An error number is a name, not a count: never grouped
         if (number.Length > 0) lines.Add(Loc.Format("ImportRead_" + system, Loc.IsArabic ? Loc.ToArabicDigits(number) : number));
         if (text.Length > 0) lines.Add(text);
-        if (offset.Length > 0) lines.Add(Loc.Format("ImportRead_offset", Num(offset)));
+        if (offset.Length > 0) lines.Add(Loc.Format("ImportRead_offset", Bytes(offset), Num(offset)));
         return string.Join("\n", lines);
     }
 
@@ -1200,7 +1200,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IDisposable
             "failed" => Loc.WithDetail(Loc.WithDetail(StepLogLine("ImportLog_failed", Arg(0), Loc.Plural("ImportCount_attempts", Count(Arg(1)))), Loc.WithDetail(ErrorText(Arg(2), Arg(4)), ReadText(Arg(5), Arg(6), Arg(7), Arg(8)))), Reference(Arg(3))),
             // Reading the file itself: a share, a cloud placeholder
             "share_path" or "share_chosen" => Loc.WithDetail(Loc.Get("ImportLog_" + line.Code), Arg(0)),
-            "share_back" or "hash_resumed" => Loc.Format("ImportLog_" + line.Code, Num(0)),
+            "share_back" or "hash_resumed" => Loc.Format("ImportLog_" + line.Code, Bytes(Arg(0))),
             "upload_kept" => Loc.Format("ImportLog_upload_kept", Num(0)),
             "sent_check" => Loc.Format("ImportLog_sent_check", Bytes(Arg(0))),
             "share_tool" => Loc.WithDetail(Loc.Get("ImportLog_share_tool"), Arg(0)),

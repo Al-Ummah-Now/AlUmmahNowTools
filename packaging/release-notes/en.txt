@@ -1,1 +1,1 @@
-When you sign in again, you stay signed in.
+When a channel folder is checked, you see which video is being read and how much of the folder is done, in MB or GB instead of one long number, and the time left when the speed is steady. The page also says that nothing from the folder uploads during its first check. Counts say “Checking…” until that check is done, instead of 0. A pause or a restart no longer loses what was already read.
