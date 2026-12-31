@@ -457,6 +457,9 @@ public interface IMediaTools
     void MarkEncoderFailed(string encoder, bool transientBusy = false) { }
     /// <summary>One decode, one progressive MP4 per rung (<paramref name="outputs"/>, in rung order). Progress 0–1.</summary>
     Task EncodeAsync(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings, IProgress<double> progress, CancellationToken ct);
+    /// <summary>The same, going on from what an encode that was stopped had finished, and keeping what this one finishes.</summary>
+    Task EncodeAsync(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings, KeptEncode kept, IProgress<double> progress, CancellationToken ct) =>
+        EncodeAsync(source, info, rungs, outputs, encoder, settings, progress, ct);
     /// <summary>
     /// Verifies each encoded rung MP4 matches the server's structural prebuilt checks (H.264, yuv420p, rung dimensions,
     /// stereo AAC or absent audio on silent sources, duration within slack, keyframe gaps ≤ GOP×2+0.05) before packaging and uploading.
@@ -565,7 +568,7 @@ public sealed class CoreRenditionPackager : IRenditionPackager
 }
 
 /// <summary>ffprobe and ffmpeg from the paths the app found (the FFmpeg settings page, or the system's).</summary>
-public sealed class FfmpegMediaTools : IMediaTools
+public sealed partial class FfmpegMediaTools : IMediaTools
 {
     private readonly Func<CancellationToken, Task<(string Ffmpeg, string Ffprobe)?>> _locate;
     private readonly TimeProvider _time;
@@ -1138,10 +1141,17 @@ public sealed class FfmpegMediaTools : IMediaTools
         {
             if (folder is not null) File.Delete(Path.Combine(folder, HdrCubes.FileName));
         }
+        await ThrowIfStoppedAsync(ffmpeg, source, info, encoder, code, error, () => IsWholeAsync(info, rungs, outputs, ct), ct).ConfigureAwait(false);
+    }
+
+    /// <summary>What went wrong in an encode that has ended, if anything did.</summary>
+    /// <param name="whole">Whether what was made is as long as the file</param>
+    private async Task ThrowIfStoppedAsync(string ffmpeg, string source, SourceInfo info, string encoder, int code, string error, Func<Task<bool>> whole, CancellationToken ct)
+    {
         var network = await _source.IsNetworkAsync(source, ct).ConfigureAwait(false);
         // It ends well all the same, with what it had: whether it read the file to its end is in what it made. The same words come
         // from a file whose last bytes make no sense
-        if (StoppedLine(source, error, network) is { } line && (code != 0 || !await IsWholeAsync(info, rungs, outputs, ct).ConfigureAwait(false))) throw Stopped(line, source, code);
+        if (StoppedLine(source, error, network) is { } line && (code != 0 || !await whole().ConfigureAwait(false))) throw Stopped(line, source, code);
         // A GPU that has no session free now (NVENC's limit): another encoder here, and this one again in a while
         var busy = code != 0 && H264Encoders.IsHardware(encoder) && H264Encoders.IsRefusedSession(error);
         if (code == 0) return;
@@ -1665,7 +1675,7 @@ public sealed class EncodeStep : IImportStep
         var server = item.EncodeRun ?? item.ServerEncodes;
         // Left to the server after all, or of another file that was in this one's place
         if (server) item.Renditions = null;
-        if (item.Renditions is null) WorkFiles.DeleteFolder(Path.Combine(_workRoot, item.Id), _workRoot, item.Id);
+        if (item.Renditions is null) WorkFiles.DeleteFolder(Path.Combine(_workRoot, item.Id), _workRoot, item.Id, keepParts: !server);
         if (server)
         {
             context.Log(LogLevel.Info, "server_encode_chosen", "Let the server encode was chosen: the server encodes this file");
@@ -1674,17 +1684,22 @@ public sealed class EncodeStep : IImportStep
         // Encoded before the app stopped: kept while every file is still there
         if (item.Renditions is { } done && (done.Sent || done.Files.All(f => File.Exists(Path.Combine(done.Directory, f.Path))))) return StepResult.Done;
         if (item.Sha256 is null || item.FingerprintHash is null) throw new StepFailedException("not_hashed", "The file has not been checked yet", retryable: false);
+        var directory = Path.Combine(_workRoot, item.Id);
+        // What it had encoded when it was stopped, and how far that was
+        var kept = new KeptEncode(directory, $"{item.Sha256} {item.Video.Size.ToString(CultureInfo.InvariantCulture)}", context);
+        kept.Show(0);
         await _source.CheckUnchangedAsync(item.Video, context, ct).ConfigureAwait(false);
         var index = await VideoCheck.ReadIndexAsync(item, _source, context, ct).ConfigureAwait(false);
         if (index == VideoContent.NoVideo) return StepResult.NoVideo;
         if (index == VideoContent.Damaged) throw VideoCheck.Unreadable();
 
-        var directory = Path.Combine(_workRoot, item.Id);
         item.Renditions = null;
         var sourceProbed = false;
+        // Stopped, or to be tried again: what is encoded stays for the next run. Not once it is done, or left to the server
+        var goesOn = false;
         try
         {
-            WorkFiles.DeleteFolder(directory, _workRoot, item.Id);
+            WorkFiles.DeleteFolder(directory, _workRoot, item.Id, keepParts: true);
             var (info, copy) = await ProbeSourceAsync(item, directory, context, ct).ConfigureAwait(false);
             sourceProbed = item.VideoChecked = item.VideoProbed = true;
 
@@ -1716,7 +1731,7 @@ public sealed class EncodeStep : IImportStep
             // same file, so a broken source or a full disk never turns the GPU off. Software encodes run as they always have.
             var tried = new HashSet<string>(StringComparer.Ordinal);
             var pendingBlacklist = new List<string>();
-            var encoder = await _media.PickEncoderAsync(tried, ct).ConfigureAwait(false)
+            var encoder = await kept.PickAsync(tried, failed => _media.PickEncoderAsync(failed, ct)).ConfigureAwait(false)
                 ?? throw new LocalEncodeException("ffmpeg_failed", "This ffmpeg has no H.264 encoder");
             IReadOnlyList<PlannedRung> rungs;
             List<string> names;
@@ -1730,7 +1745,7 @@ public sealed class EncodeStep : IImportStep
                 try
                 {
                     // A copy made for an earlier encoder is gone once that encode ended
-                    (rungs, outputs) = await MakeAsync(item, info, copy is not null && File.Exists(copy) ? copy : null, settings, directory, encoder, context, ct).ConfigureAwait(false);
+                    (rungs, outputs) = await MakeAsync(item, info, copy is not null && File.Exists(copy) ? copy : null, settings, directory, encoder, kept, context, ct).ConfigureAwait(false);
                     if (hardware) await _media.VerifyOutputsAsync(rungs, outputs, info, settings.Ladder, ct).ConfigureAwait(false);
                     names = rungs.Select(r => r.Name).ToList();
                     if (single)
@@ -1742,14 +1757,13 @@ public sealed class EncodeStep : IImportStep
                             // From the top rung, whose sound is the best of them (the same source, encoded once per rung)
                             await PackageSingleAsync(outputs[^1], Path.Combine(directory, AudioRendition(settings)), HlsTrack.Audio, settings, ct).ConfigureAwait(false);
                             names.Add(AudioRendition(settings));
-                            context.Progress(0.9 + (0.1 / steps));
+                            kept.Show(0.9 + (0.1 / steps));
                         }
                         for (var i = 0; i < rungs.Count; i++)
                         {
                             await PackageSingleAsync(outputs[i], Path.Combine(directory, rungs[i].Name), HlsTrack.Video, settings, ct).ConfigureAwait(false);
-                            File.Delete(outputs[i]);
                             if (hardware) FfmpegMediaTools.VerifyPackagedRung(Path.Combine(directory, rungs[i].Name), rungs[i], info, settings.Ladder);
-                            context.Progress(0.9 + (0.1 * (i + 1 + steps - rungs.Count) / steps));
+                            kept.Show(0.9 + (0.1 * (i + 1 + steps - rungs.Count) / steps));
                         }
                     }
                     else
@@ -1757,11 +1771,12 @@ public sealed class EncodeStep : IImportStep
                         for (var i = 0; i < rungs.Count; i++)
                         {
                             await _packager.PackageAsync(outputs[i], Path.Combine(directory, rungs[i].Name), settings.Ladder.SegmentSeconds, ct).ConfigureAwait(false);
-                            File.Delete(outputs[i]);
                             if (hardware) FfmpegMediaTools.VerifyPackagedRung(Path.Combine(directory, rungs[i].Name), rungs[i], info, settings.Ladder);
-                            context.Progress(0.9 + (0.1 * (i + 1) / rungs.Count));
+                            kept.Show(0.9 + (0.1 * (i + 1) / rungs.Count));
                         }
                     }
+                    // Together: until then a stop has all of them to go on from
+                    foreach (var o in outputs) File.Delete(o);
                     foreach (var failed in pendingBlacklist) _media.MarkEncoderFailed(failed, transientBusy: false);
                     break;
                 }
@@ -1785,6 +1800,7 @@ public sealed class EncodeStep : IImportStep
                     }
                     var next = await _media.PickEncoderAsync(tried, ct).ConfigureAwait(false);
                     if (next is null || tried.Contains(next)) throw;
+                    kept.EncoderFailed(tried);
                     context.Log(LogLevel.Warning, "encoder_fallback", $"Hardware encoder {encoder} failed ({ex.Message}); retrying with {next}", encoder, next);
                     encoder = next;
                 }
@@ -1796,6 +1812,7 @@ public sealed class EncodeStep : IImportStep
             {
                 throw new LocalEncodeException("too_large", "The renditions are larger than the server takes");
             }
+            kept.Delete();
             item.Renditions = new RenditionSet
             {
                 Directory = directory,
@@ -1833,9 +1850,14 @@ public sealed class EncodeStep : IImportStep
             if (sourceProbed) _report?.Invoke(ex, item);
             return StepResult.Skipped;
         }
+        catch (Exception)
+        {
+            goesOn = true;
+            throw;
+        }
         finally
         {
-            if (item.Renditions is null) WorkFiles.DeleteFolder(directory, _workRoot, item.Id);
+            if (item.Renditions is null) WorkFiles.DeleteFolder(directory, _workRoot, item.Id, keepParts: goesOn);
             _space.Give(directory);
         }
     }
@@ -1962,7 +1984,7 @@ public sealed class EncodeStep : IImportStep
         (long)(rungs.Sum(r => (double)(r.Maxrate + r.Audio)) / 8 * Math.Max(1, info.Seconds) * 2.2);
 
     /// <summary>Every rung's MP4, as whole as the source: read from where the file is, else from a copy of it.</summary>
-    private async Task<(IReadOnlyList<PlannedRung> Rungs, IReadOnlyList<string> Outputs)> MakeAsync(QueueItem item, SourceInfo info, string? copy, EncodingSettings settings, string directory, string encoder, IStepContext context, CancellationToken ct)
+    private async Task<(IReadOnlyList<PlannedRung> Rungs, IReadOnlyList<string> Outputs)> MakeAsync(QueueItem item, SourceInfo info, string? copy, EncodingSettings settings, string directory, string encoder, KeptEncode kept, IStepContext context, CancellationToken ct)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var time = limit.Token;
@@ -1973,15 +1995,22 @@ public sealed class EncodeStep : IImportStep
             if (UsesSingleFile(settings)) rungs = SharedAudioRungs(rungs, settings.Ladder);
             // What cannot be shown right, or not as the server would, is the server's: before anything is encoded
             if (SdrPlan.For(info.Colour) is { IsHdr: true } hdr) HdrCubes.For(hdr, settings.Ladder);
-            return new Plan(info, rungs, rungs.Select(r => Path.Combine(directory, r.Name + ".mp4")).ToList(), encoder);
+            return new Plan(info, rungs, rungs.Select(r => kept.PathOf(r.Name + ".mp4")).ToList(), encoder);
         }
         // ffmpeg's decoder stopped at a damaged picture, and the file was decoded in another way
         LocalEncodeException? again = null;
         // 90% for the encode, 10% for packaging
         Task Decode(string path, Plan made, SourceDecoding decoding) =>
-            _media.EncodeAsync(path, made.Info with { Decoding = decoding }, made.Rungs, made.Outputs, made.Encoder, settings.Ladder, new DirectProgress(p => context.Progress(p * 0.9)), time);
+            _media.EncodeAsync(path, made.Info with { Decoding = decoding }, made.Rungs, made.Outputs, made.Encoder, settings.Ladder, kept, new DirectProgress(p => kept.Show(p * KeptEncode.EncodeShare)), time);
         async Task<bool> EncodeAsync(string path, Plan made)
         {
+            // Stopped after ffmpeg had met the damaged picture: as it was being read then
+            if (kept.Decoding is { } before and not SourceDecoding.Default && made.Info.Video?.Codec == "vp9")
+            {
+                again = new LocalEncodeException("source_damaged", "Part of this video is damaged") { DecoderStopped = true };
+                await Decode(path, made, before).ConfigureAwait(false);
+                return true;
+            }
             try
             {
                 await Decode(path, made, SourceDecoding.Default).ConfigureAwait(false);
@@ -2011,7 +2040,7 @@ public sealed class EncodeStep : IImportStep
         }
         void Start(Plan made)
         {
-            System.IO.Directory.CreateDirectory(directory);
+            System.IO.Directory.CreateDirectory(kept.Folder);
             var names = string.Join(", ", made.Rungs.Select(r => r.Name));
             context.Log(LogLevel.Info, "encode_plan", $"Encoding {names} with {made.Encoder}", made.Encoder, names);
             if (SdrPlan.For(made.Info.Colour) is { IsHdr: true } hdr)
@@ -2037,7 +2066,6 @@ public sealed class EncodeStep : IImportStep
                 {
                     // The copy is verified against the source hash, so the same probe and plan still apply.
                     if (!await _source.IsNetworkAsync(video.Path, time).ConfigureAwait(false)) throw;
-                    foreach (var output in plan.Outputs) File.Delete(output);
                     if (_space.Take(directory, video.Size + plan.Bytes) != SpaceReservations.Answer.Yes) throw;
                     copy = await CopySourceAsync(item, directory, stopped, context, time).ConfigureAwait(false);
                 }

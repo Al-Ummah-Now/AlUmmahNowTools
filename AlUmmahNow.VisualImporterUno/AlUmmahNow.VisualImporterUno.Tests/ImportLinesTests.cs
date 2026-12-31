@@ -512,6 +512,37 @@ public sealed class ImportLinesTests
         if (number.Length == 0) BulkImportViewModel.LogText(L("ar")).Should().Be(text);
     });
 
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("ar")]
+    public void An_encode_that_begins_again_says_why_and_one_that_goes_on_says_from_where(string culture) => WithCulture(culture, () =>
+    {
+        LogLine L(string code, params string[] args) => new(DateTimeOffset.UtcNow, LogLevel.Info, "fallback", code, args);
+        BulkImportViewModel.LogText(L("encode_continued", "42")).Should().Be(culture == "ar" ? "يستمر الترميز من ٤٢٪" : "Encoding continues from 42%");
+        var said = new HashSet<string>();
+        foreach (var why in new[] { "source", "settings", "encoder", "encoder_failed", "damaged", "not_kept", "unusable" })
+        {
+            var text = BulkImportViewModel.LogText(L("encode_restarted", why));
+            said.Add(text).Should().BeTrue();
+            text.Should().StartWith(culture == "ar" ? "بدأ الترميز من جديد" : "Encoding started over");
+            if (culture == "ar") text.Should().NotMatchRegex("[A-Za-z\u064B-\u065F\u0670]");
+
+            // The row says it for as long as the file encodes
+            var item = QueueItem.For(new ScannedVideo("/v/lesson.mp4", 10, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = "lesson" }, []), "b1", "ch1", DateTimeOffset.UtcNow);
+            item.Steps.First(s => s.Kind == ImportStepKind.Hash).Status = StepStatus.Done;
+            item.Steps.First(s => s.Kind == ImportStepKind.Encode).Status = StepStatus.Running;
+            item.EncodeRestarted = why;
+            var row = new QueueRow(item.Id, "lesson.mp4", "lesson");
+            row.Update(item, null);
+            row.Note.Replace('\u00A0', ' ').Should().Be(text);
+            row.ShowNote.Should().BeTrue();
+            item.Steps.First(s => s.Kind == ImportStepKind.Encode).Status = StepStatus.Done;
+            row.Update(item, null);
+            row.Note.Should().BeEmpty();
+        }
+        BulkImportViewModel.LogText(L("encoder_fallback", "h264_nvenc", "libx264")).Should().Be(BulkImportViewModel.RestartText("encoder_failed"));
+    });
+
     [Fact]
     public void Existing_sidecar_log_lines_show_language_size_and_outcomes_in_English_and_Arabic()
     {

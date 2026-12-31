@@ -116,7 +116,16 @@ jobs:
     - name: Fetch AlUmmahNow.Core
       run: scripts/fetch-core.sh
 
+    - name: Install ffmpeg
+      # The encode tests run the real one, and say so if it is missing
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq ffmpeg
+        ffmpeg -version | head -1
+
     - name: Test ToolsCore with Coverage
+      env:
+        TOOLS_TESTS_NEED_FFMPEG: "1"
       run: |
         dotnet test AlUmmahNow.ToolsCore.Tests/AlUmmahNow.ToolsCore.Tests.csproj \
           --configuration Release \

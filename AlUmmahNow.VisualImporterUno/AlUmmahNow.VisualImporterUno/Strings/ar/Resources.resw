@@ -1809,6 +1809,30 @@
   <data name="ImportLog_encode_plan" xml:space="preserve">
     <value>يُرمَّز هنا بالدقات {0}، باستخدام {1}</value>
   </data>
+  <data name="ImportLog_encode_continued" xml:space="preserve">
+    <value>يستمر الترميز من {0}</value>
+  </data>
+  <data name="ImportRestart_source" xml:space="preserve">
+    <value>بدأ الترميز من جديد لأن الملف تغير</value>
+  </data>
+  <data name="ImportRestart_settings" xml:space="preserve">
+    <value>بدأ الترميز من جديد لأن إعدادات الترميز تغيرت</value>
+  </data>
+  <data name="ImportRestart_encoder" xml:space="preserve">
+    <value>بدأ الترميز من جديد لأن أدوات المرئيات أو طريقة الترميز فيها تغيرت</value>
+  </data>
+  <data name="ImportRestart_encoder_failed" xml:space="preserve">
+    <value>بدأ الترميز من جديد بطريقة أخرى لأن الأولى لم تنجح</value>
+  </data>
+  <data name="ImportRestart_damaged" xml:space="preserve">
+    <value>بدأ الترميز من جديد لتجاوز جزء تالف من هذا المرئي</value>
+  </data>
+  <data name="ImportRestart_not_kept" xml:space="preserve">
+    <value>بدأ الترميز من جديد لأن هذا الإصدار من أدوات المرئيات لا يستطيع المواصلة من حيث توقف</value>
+  </data>
+  <data name="ImportRestart_unusable" xml:space="preserve">
+    <value>بدأ الترميز من جديد لأن ما رمز من قبل لم يعد صالحا</value>
+  </data>
   <data name="ImportLog_decode_again" xml:space="preserve">
     <value>جزء من هذا المرئي تالف، فتوقفت عنده أداة الترميز، ويعاد الترميز بدون الجزء التالف</value>
   </data>

@@ -3,3 +3,5 @@ A channel folder is now compared with every video of its channel, also those upl
 When you go to another page and come back, Import still has the channel, folder, videos and options you chose, and opens where you left it. Before, the channel was empty even while videos were uploading. Social sources, Channel folders and Video tools keep what you chose or typed as well. All of it is cleared when you sign out.
 
 Each video in the queue now shows the channel it goes to.
+
+Encoding on this computer now continues close to where it stopped after a pause, or after the app was closed, updated or crashed. Before, it began again from 0%. If it does have to begin again, for example because the file or the settings changed, the video’s line says why.

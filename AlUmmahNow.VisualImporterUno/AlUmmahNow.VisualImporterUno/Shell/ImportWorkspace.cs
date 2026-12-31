@@ -407,7 +407,7 @@ public sealed class ImportWorkspace : IDisposable
 
 /// <summary>The import's demo data for screenshots (<c>TOOLS_DEMO=1</c>; <c>TOOLS_DEMO_IMPORT=empty</c> for a fresh page, 
 /// <c>paused</c> for the queue after Pause all, <c>resumed</c> with one file resumed after it, <c>paused-new</c> after Pause new uploads, <c>remove-all</c> for its dialog,
-/// <c>share-waiting</c>, <c>share-failed</c> and <c>damaged</c> for a file on a network share, in the fourth row, <c>content</c> for files that are not sent, <c>content-changed</c> once the first two were copied again).</summary>
+/// <c>share-waiting</c>, <c>share-failed</c> and <c>damaged</c> for a file on a network share, in the fourth row, <c>encode-again</c> for an encode that began again, <c>content</c> for files that are not sent, <c>content-changed</c> once the first two were copied again).</summary>
 internal sealed class DemoRetryStep : IImportStep
 {
     public ImportStepKind Kind => ImportStepKind.Upload;
@@ -971,6 +971,7 @@ internal static class DemoImport
         At(items[4], ImportStepKind.Encode, StepStatus.Running);
         S(items[4], ImportStepKind.Encode).Attempts = 1;
         Progress(items[4], 0.38);
+        if (State == "encode-again") items[4].EncodeRestarted = "settings";
         At(items[5], ImportStepKind.Upload, StepStatus.Running);
         S(items[5], ImportStepKind.Upload).Attempts = 1;
         Progress(items[5], 0.64);
