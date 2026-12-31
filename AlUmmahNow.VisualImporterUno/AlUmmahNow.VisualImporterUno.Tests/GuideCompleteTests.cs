@@ -44,7 +44,7 @@ public sealed class GuideCompleteTests
     [
         typeof(SessionState), typeof(SignInFailure), typeof(UpdateStage), typeof(UpdateFailure),
         typeof(ItemPhase), typeof(StepWait), typeof(ImportStepKind), typeof(ScanNoteCode),
-        typeof(FolderProblem), typeof(FolderWork), typeof(FolderFileState), typeof(FolderFound), typeof(SourcePhase),
+        typeof(FolderProblem), typeof(FolderWork), typeof(FolderFileState), typeof(FolderFound), typeof(MatchedBy), typeof(SourcePhase),
         typeof(WidgetKind), typeof(WidgetPreset), typeof(WidgetPace), typeof(WidgetSize), typeof(WidgetProblem), typeof(SectionState), typeof(HealthState), typeof(CostProvenance),
     ];
 
