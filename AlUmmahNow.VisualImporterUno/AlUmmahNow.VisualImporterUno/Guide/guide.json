@@ -224,7 +224,7 @@
                 "Choose {Gate_NotStaffPrimary}, or ask a super admin to give this account access.",
                 "اختر {Gate_NotStaffPrimary}، أو اطلب من المشرف العام منح هذا الحساب الصلاحية."
               ],
-              "covers": ["SessionState.NotStaff", "SessionState.Staff"]
+              "covers": ["ToolsShell.GatePrimary", "Gate_SignOut", "SessionState.NotStaff", "SessionState.Staff"]
             },
             {
               "id": "unreachable",
@@ -566,7 +566,8 @@
               "text": [
                 "Also finds the videos in the folders inside the one you chose.",
                 "يشمل البحث المجلدات الموجودة داخل المجلد الذي اخترته."
-              ]
+              ],
+              "default": ["Off", "متوقف"]
             },
             {
               "id": "transcribe",
@@ -794,7 +795,16 @@
                 "When a video has no real title, only a file name, Tools suggests one from its captions. You can change the suggestion before you accept it. It is used only after you accept it.",
                 "إن لم يكن للمرئي عنوان حقيقي بل اسم ملف فقط، تقترح الأدوات عنوانًا من نص ترجمته. ويمكنك تعديله قبل قبوله، ولا يُستخدم إلا بعد أن تقبله."
               ],
-              "covers": ["ImportView.AcceptTitlesLink", "ImportView.TitleAr", "ImportView.TitleEn", "ImportView.TitleAction"]
+              "covers": [
+                "ImportView.AcceptTitlesLink",
+                "ImportView.SuggestedTitleAr",
+                "ImportView.SuggestedTitleEn",
+                "ImportView.TitleButtonLabel",
+                "ImportTitle_AcceptAll",
+                "ImportTitle_AcceptedAll",
+                "ImportTitle_Arabic",
+                "ImportTitle_English"
+              ]
             },
             {
               "id": "caption-language",
@@ -804,13 +814,13 @@
                 "يظهر حين لا تعرف الأدوات لغة ملف الترجمة. اخترها، وإلا تُرك الملف."
               ],
               "default": "@Import_CaptionChoiceLeaveOut",
-              "covers": ["ImportView.CaptionChoice"]
+              "covers": ["ImportView.SelectedIndex"]
             },
             {
               "id": "tags",
               "name": "@Tags_Title",
               "text": ["Opens the tags of the video. See the page about tags.", "يفتح وسوم المرئي. وتجد شرحها في صفحة الوسوم."],
-              "covers": ["ImportView.TagsButton"]
+              "covers": ["ImportView.TagsLabel"]
             },
             {
               "id": "unfinished",
@@ -819,7 +829,7 @@
                 "Downloads that have not finished are left out. {Import_UnfinishedShow} names them, and this adds one all the same.",
                 "تُترك التنزيلات التي لم تكتمل. يعرضها {Import_UnfinishedShow}، وهذا الزر يضيف واحدًا منها على كل حال."
               ],
-              "covers": ["ImportView.UnfinishedButton"]
+              "covers": ["ImportView.UnfinishedButton", "Import_UnfinishedAddText"]
             },
             {
               "id": "bar",
@@ -848,7 +858,7 @@
                 "Correct the file, or take it out of the folder, then find the videos again.",
                 "صحّح الملف أو أخرجه من المجلد، ثم ابحث عن المرئيات من جديد."
               ],
-              "messages": ["Import_RowHeld", "ImportNote_MetadataUnreadable", "ImportNote_CsvUnreadable"],
+              "messages": ["Import_RowHeld", "ImportNote_ValueUnclear", "ImportNote_MetadataUnreadable", "ImportNote_CsvUnreadable"],
               "covers": ["ScanNoteCode.MetadataUnreadable", "ScanNoteCode.CsvUnreadable", "ScanNoteCode.ValueUnclear"]
             },
             {
@@ -896,7 +906,13 @@
                 "Name it after its video, with the language at the end. See the page about files next to a video.",
                 "سمِّه باسم مرئيّه وفي آخره رمز اللغة. وتجد ذلك في صفحة الملفات بجانب المرئي."
               ],
-              "covers": ["ScanNoteCode.DubWithoutVideo", "ScanNoteCode.DubLanguageTwice", "ScanNoteCode.DubMatchesOriginal"]
+              "messages": ["ImportNote_DubWithoutVideo", "ImportNote_DubMatchesOriginal", "ImportNote_DubLanguageTwice"],
+              "covers": [
+                "ImportNote_DubUsed",
+                "ScanNoteCode.DubWithoutVideo",
+                "ScanNoteCode.DubLanguageTwice",
+                "ScanNoteCode.DubMatchesOriginal"
+              ]
             }
           ]
         },
@@ -941,7 +957,7 @@
                 "ImportTitle_Failed",
                 "ImportTitle_LiveTitleKept"
               ],
-              "covers": ["ImportTitle_BudgetSpent", "ImportTitle_Paused", "ImportTitle_DailyLimit"]
+              "covers": ["ImportTitle_BudgetSpent", "ImportTitle_Paused", "ImportTitle_DailyLimit", "ImportView.RetryTitleCommand"]
             }
           ]
         }
@@ -1137,8 +1153,7 @@
               "text": [
                 "Ticks every file that is shown. You can also tick files one by one.",
                 "يضع علامة على كل ملف معروض. ويمكنك وضع العلامات واحدًا واحدًا."
-              ],
-              "covers": ["ImportView.QueueSelected"]
+              ]
             },
             {
               "id": "retry-selected",
@@ -1236,8 +1251,7 @@
             {
               "id": "row-log",
               "name": "@Import_RowLog",
-              "text": ["Shows what happened to the file, step by step.", "يعرض ما حدث للملف خطوة بخطوة."],
-              "covers": ["ImportView.ToggleLog"]
+              "text": ["Shows what happened to the file, step by step.", "يعرض ما حدث للملف خطوة بخطوة."]
             },
             {
               "id": "row-copy",
@@ -1277,7 +1291,7 @@
             {
               "id": "hash",
               "name": "@ImportStep_Hash",
-              "text": ["Reads the file and asks whether the channel has it already.", "تُقرأ الملف ويُسأل هل هو على القناة."],
+              "text": ["Reads the file and asks whether the channel has it already.", "يُقرأ الملف ويُسأل هل هو على القناة."],
               "covers": ["ImportStepKind.Hash"]
             },
             {
@@ -1575,7 +1589,7 @@
       ],
       "when": ["When a file stopped and the reason isn’t enough.", "حين يتوقف ملف ولا يكفيك السبب المذكور."],
       "opens": ["Import/QueueCard", "Settings/DiagnosticsCard"],
-      "covers": ["ImportView.LogHistory"],
+      "covers": ["ImportView.EarlierAttemptsTitle"],
       "parts": [
         {
           "id": "how",
@@ -2193,6 +2207,10 @@
           "id": "result",
           "kind": "states",
           "title": ["What the result lists", "ما تعرضه النتيجة"],
+          "intro": [
+            "{Folders_ShowFiles} under the result names the files to look at.",
+            "{Folders_ShowFiles} تحت النتيجة يذكر الملفات التي تستحق النظر."
+          ],
           "items": [
             {
               "id": "new",
@@ -2213,7 +2231,7 @@
               "id": "unusable",
               "name": ["Can’t be used", "لا يمكن استخدامها"],
               "text": ["The file can’t be uploaded, and the list says why.", "لا يمكن رفع الملف، وتذكر القائمة السبب."],
-              "covers": ["FolderFound.Unusable", "Folders_ResultUnusable"]
+              "covers": ["ChannelFoldersPage.FilesText", "Folders_HideFiles", "FolderFound.Unusable", "Folders_ResultUnusable"]
             },
             {
               "id": "deleted-changed",
@@ -2275,8 +2293,8 @@
           "kind": "states",
           "title": ["The three questions", "الأسئلة الثلاثة"],
           "intro": [
-            "Under several videos, a button answers for all of them at once.",
-            "تحت المرئيات المتعددة زر يجيب عنها كلها مرة واحدة."
+            "If several videos wait, {Folders_DeletedYesAll}, {Folders_ChangedYesAll} or {Folders_TakenOutYesAll} answers for all of them, and {Folders_NoAll} leaves them all alone.",
+            "وإن انتظرت عدة مرئيات فإن {Folders_DeletedYesAll} أو {Folders_ChangedYesAll} أو {Folders_TakenOutYesAll} يجيب عنها كلها، و{Folders_NoAll} يدعها كلها وشأنها."
           ],
           "items": [
             {
@@ -2290,7 +2308,15 @@
                 "{Folders_DeletedYes} makes it a new video. {Folders_DeletedNo} leaves the file alone.",
                 "{Folders_DeletedYes} يجعله مرئيًا جديدًا. و{Folders_DeletedNo} يدع الملف وشأنه."
               ],
-              "covers": ["FolderFileState.Deleted", "Folders_DeletedTitle", "Folders_DeletedYesAll"]
+              "covers": [
+                "FolderFileState.Deleted",
+                "Folders_DeletedTitle",
+                "ChannelFoldersPage.Yes",
+                "ChannelFoldersPage.No",
+                "ChannelFoldersPage.YesAll",
+                "ChannelFoldersPage.NoAll",
+                "ChannelFoldersPage.More"
+              ]
             },
             {
               "id": "changed",
@@ -2303,7 +2329,7 @@
                 "{Folders_ChangedYes} adds the new one beside the earlier one. {Folders_ChangedNo} keeps things as they are.",
                 "{Folders_ChangedYes} يضيف الجديد بجانب السابق. و{Folders_ChangedNo} يُبقي الأمور كما هي."
               ],
-              "covers": ["FolderFileState.Changed", "Folders_ChangedTitle", "Folders_ChangedYesAll"]
+              "covers": ["FolderFileState.Changed", "Folders_ChangedTitle"]
             },
             {
               "id": "taken-out",
@@ -2316,7 +2342,7 @@
                 "{Folders_TakenOutYes} puts it back in the queue. {Folders_TakenOutNo} leaves it.",
                 "{Folders_TakenOutYes} يعيده إلى القائمة. و{Folders_TakenOutNo} يتركه."
               ],
-              "covers": ["FolderFileState.TakenOut", "Folders_TakenOutTitle", "Folders_TakenOutYesAll"]
+              "covers": ["FolderFileState.TakenOut", "Folders_TakenOutTitle"]
             },
             {
               "id": "left-out",
@@ -2325,7 +2351,7 @@
                 "You said no to these. They stay out, and you can change your mind here.",
                 "قلت لا لهذه. فتبقى متروكة، ويمكنك تغيير رأيك هنا."
               ],
-              "covers": ["FolderFileState.LeftOut", "Folders_LeftOutTitle", "Folders_NoAll"]
+              "covers": ["FolderFileState.LeftOut", "Folders_LeftOutTitle"]
             }
           ]
         },
@@ -2481,7 +2507,7 @@
               "text": ["The channel was deleted from the site.", "حُذفت القناة من الموقع."],
               "do": ["Choose {Folders_FixChannel}. Your files are untouched.", "اختر {Folders_FixChannel}. ولم تُمس ملفاتك."],
               "messages": ["Folders_Problem_ChannelGone"],
-              "covers": ["FolderProblem.ChannelGone"]
+              "covers": ["FolderProblem.ChannelGone", "ChannelFoldersPage.Fix"]
             },
             {
               "id": "no-permission",
@@ -3274,13 +3300,13 @@
                 "تُنزّل الإصدار الجديد في الخلفية وتثبّته عند إغلاق الأدوات. وعند إيقافه تُخبر به وتختار وقت تنزيله."
               ],
               "default": ["On", "مفعّل"],
-              "covers": ["SettingsPage.UpdatesAuto"]
+              "covers": ["SettingsPage.UpdatesAuto", "Update_SettingsOn", "Update_SettingsOff"]
             },
             {
               "id": "check",
               "name": "@Update_SettingsCheckNow",
               "text": ["Asks for a new version now.", "يسأل عن إصدار جديد الآن."],
-              "covers": ["SettingsPage.UpdatesCheckNow"]
+              "covers": ["SettingsPage.UpdatesCheckNow", "Update_SettingsChecking", "Update_SettingsNeverChecked"]
             },
             {
               "id": "action",
@@ -3371,6 +3397,17 @@
           "title": ["What the card says after a check", "ما تقوله البطاقة بعد التحقق"],
           "items": [
             {
+              "id": "found",
+              "name": ["A new version", "إصدار جديد"],
+              "text": ["It is there, on its way, or ready to be installed.", "متوفر أو يُنزَّل أو جاهز للتثبيت."],
+              "do": [
+                "Nothing if updates are automatic. Otherwise use the button under the message.",
+                "لا شيء إن كانت التحديثات تلقائية. وإلا فاستخدم الزر تحت الرسالة."
+              ],
+              "messages": ["Update_SettingsFound", "Update_SettingsDownloading", "Update_SettingsReady", "Update_SettingsBusy"],
+              "covers": ["Update_SettingsAvailable"]
+            },
+            {
               "id": "latest",
               "name": ["Nothing to install", "لا شيء للتثبيت"],
               "text": [
@@ -3456,7 +3493,7 @@
               "name": "@Settings_Sound",
               "text": ["A short sound with each message.", "صوت قصير مع كل رسالة."],
               "default": ["On", "مفعّل"],
-              "covers": ["SettingsPage.EnableNotificationSounds"]
+              "covers": ["SettingsPage.EnableNotificationSound"]
             }
           ]
         },
@@ -4114,6 +4151,79 @@
               "covers": ["WidgetKind.Cloud"]
             }
           ]
+        },
+        {
+          "id": "cost-words",
+          "kind": "states",
+          "title": ["Words beside a cost", "كلمات بجانب التكلفة"],
+          "items": [
+            {
+              "id": "final",
+              "name": "@Widget_Final",
+              "text": ["The amount is settled.", "المبلغ محسوم."],
+              "covers": ["CostProvenance.Final"]
+            },
+            {
+              "id": "measured",
+              "name": "@Widget_Measured",
+              "text": ["Worked out from what was really used.", "محسوب مما استُخدم فعلًا."],
+              "covers": ["CostProvenance.Measured"]
+            },
+            {
+              "id": "estimate",
+              "name": "@Widget_Estimate",
+              "text": ["A calculation. The final amount may differ.", "حساب تقديري، وقد يختلف المبلغ النهائي."],
+              "covers": ["CostProvenance.Estimate"]
+            },
+            {
+              "id": "no-access",
+              "name": "@Widget_NoAccess",
+              "text": ["The site can’t read this figure.", "لا يستطيع الموقع قراءة هذا الرقم."],
+              "do": ["Open the costs page on the admin site to see why.", "افتح صفحة التكاليف في موقع الإدارة لترى السبب."],
+              "covers": ["CostProvenance.NoAccess", "Widget_NotMeasured"]
+            }
+          ]
+        },
+        {
+          "id": "health-words",
+          "kind": "states",
+          "title": ["Words of site health", "كلمات حال الموقع"],
+          "items": [
+            {
+              "id": "working",
+              "name": "@Widget_Health_State_Operational",
+              "text": ["That part of the site is well.", "هذا الجزء من الموقع بخير."],
+              "covers": ["HealthState.Operational"]
+            },
+            {
+              "id": "maintenance",
+              "name": "@Widget_Health_State_Maintenance",
+              "text": ["It is being worked on.", "يجري العمل عليه."],
+              "covers": ["HealthState.Maintenance"]
+            },
+            {
+              "id": "slower",
+              "name": "@Widget_Health_State_Degraded",
+              "text": ["It works, but not as fast or as well as usual.", "يعمل، لكن أبطأ أو أضعف من المعتاد."],
+              "covers": ["HealthState.Degraded"]
+            },
+            {
+              "id": "partly-down",
+              "name": "@Widget_Health_State_Partial",
+              "text": ["Some of it doesn’t work.", "جزء منه لا يعمل."],
+              "covers": ["HealthState.Partial"]
+            },
+            {
+              "id": "down",
+              "name": "@Widget_Health_State_Major",
+              "text": ["It doesn’t work.", "لا يعمل."],
+              "do": [
+                "Double-click the widget to open the status on the site. Uploads wait and go on by themselves.",
+                "انقر الأداة نقرًا مزدوجًا لفتح الحالة على الموقع. وتنتظر عمليات الرفع ثم تُكمل تلقائيًا."
+              ],
+              "covers": ["HealthState.Major"]
+            }
+          ]
         }
       ],
       "see": ["widgets-look", "widgets-states"],
@@ -4157,7 +4267,16 @@
                 "الشاشة التي تظهر عليها إن كان لديك أكثر من واحدة. و{Widgets_Screen_Main} تتبع الشاشة الرئيسية في ويندوز. و{Widgets_Screen_Numbers} يبيّن أيها أي."
               ],
               "default": "@Widgets_Screen_Main",
-              "covers": ["ScreenChoice.NumbersButton"]
+              "covers": [
+                "ScreenChoice.NumbersButton",
+                "Widgets_Screen_Hint",
+                "Widgets_Screen_MainAbout",
+                "Widgets_Screen_Number",
+                "Widgets_Screen_Pixels",
+                "Widgets_Screen_IsMain",
+                "Widgets_Screen_BuiltIn",
+                "Widgets_Screen_Yours"
+              ]
             },
             {
               "id": "size",
