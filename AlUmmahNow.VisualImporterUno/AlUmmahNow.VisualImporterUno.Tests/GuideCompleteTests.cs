@@ -44,7 +44,7 @@ public sealed class GuideCompleteTests
     [
         typeof(SessionState), typeof(SignInFailure), typeof(UpdateStage), typeof(UpdateFailure),
         typeof(ItemPhase), typeof(StepWait), typeof(ImportStepKind), typeof(ScanNoteCode),
-        typeof(FolderProblem), typeof(FolderWork), typeof(FolderFileState), typeof(FolderFound), typeof(MatchedBy), typeof(SourcePhase),
+        typeof(FolderProblem), typeof(FolderWork), typeof(FolderFileState), typeof(FolderFound), typeof(MatchedBy), typeof(Likeness), typeof(SourcePhase),
         typeof(WidgetKind), typeof(WidgetPreset), typeof(WidgetPace), typeof(WidgetSize), typeof(WidgetProblem), typeof(SectionState), typeof(HealthState), typeof(CostProvenance),
     ];
 
@@ -97,7 +97,7 @@ public sealed class GuideCompleteTests
     [Theory]
     [InlineData("ImportError_|ImportEncodeError_|ImportTranscribeError_|ImportTranslateError_|ImportReason_")]
     [InlineData("ImportPhase_|ImportRow_|ImportVerdict_|ImportDrop_|ImportNote_|ImportDub_|Import_EncodeNote|ImportTitle_")]
-    [InlineData("Folders_(Problem|Reason|State|Work|Kind|Note)")]
+    [InlineData("Folders_(Problem|Reason|State|Work|Kind|Note|MayBe|Matched)")]
     [InlineData("SocialError_|SocialReason_|SocialItemNote_|SocialItemState_|SocialJob_|SocialState_")]
     [InlineData("SignIn_Failure|Gate_\\w+Title|Update_Settings(?!Title|Version|LastChecked|Auto)|Widget_\\w+_Title|Video_\\w*(Missing|Broken|Failed|Invalid)|Widgets_Screen_")]
     public void Every_message_is_explained(string family) =>

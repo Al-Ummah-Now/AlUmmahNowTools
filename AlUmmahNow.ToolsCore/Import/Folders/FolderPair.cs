@@ -54,6 +54,8 @@ public sealed record FolderResult(DateTimeOffset At, bool First, FolderCount New
     public int InFolder { get; init; }
     /// <summary>Those the channel may have, for a person to say</summary>
     public FolderCount Unclear { get; init; } = FolderCount.None;
+    /// <summary>Of those that are there: known by their name and length alone</summary>
+    public FolderCount ByLength { get; init; } = FolderCount.None;
     /// <summary>Those that are still being compared</summary>
     public int Comparing { get; init; }
 }
@@ -100,6 +102,29 @@ public enum MatchedBy
     Edges,
     /// <summary>The same size and duration</summary>
     Duration,
+    /// <summary>The same name and length, where the site does not know the size</summary>
+    NameLength,
+    /// <summary>A person said that it is this video</summary>
+    Person,
+}
+
+/// <summary>Why a file may be a video of the channel, so that it does not go up before a person said so.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum Likeness
+{
+    None,
+    /// <summary>The same size, and one of the two does not say how long it is</summary>
+    Size,
+    /// <summary>The same length under another name; the size of the channel's video is not known (nor for those below)</summary>
+    Length,
+    /// <summary>The same name, and nearly the same length</summary>
+    NearLength,
+    /// <summary>The same name and length, and more than one video or file has them</summary>
+    Several,
+    /// <summary>A similar name, and the site does not know how long that video is</summary>
+    NoLength,
+    /// <summary>The file does not say how long it is</summary>
+    FileNoLength,
 }
 
 /// <summary>The captions and thumbnail of a video that is on the channel: a full check asks for them to be sent, and queueing them answers it.</summary>
@@ -131,6 +156,13 @@ public sealed class FolderFile
     public bool Checked { get; set; }
     /// <summary>A person said to upload it although it looks like a video of the channel</summary>
     public bool UploadAnyway { get; set; }
+    /// <summary>How long the video is, by its file; 0: it does not say; null: not read</summary>
+    public double? Seconds { get; set; }
+    /// <summary>For <see cref="FolderFileState.Unclear"/>: why</summary>
+    public Likeness MayBe { get; set; }
+    /// <summary>What the channel's video that it is, or may be, is called there, and how long that is</summary>
+    public string? LikeName { get; set; }
+    public double? LikeSeconds { get; set; }
     /// <summary>The hash of its first and last MiB, to recognise it under another name</summary>
     public string? Edges { get; set; }
     public string? QueueId { get; set; }

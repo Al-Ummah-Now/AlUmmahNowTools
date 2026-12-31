@@ -49,7 +49,7 @@ internal static class DemoFolders
     private static readonly FolderResult FirstResult = new(Now.AddMinutes(-34), true, Count(148, 214_300), Count(1_026, 1_502_000), Count(3, 910), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None) { Dates = 1_019 };
     /// <summary>340 files against a channel of 512 videos: the list alone says it for all but three</summary>
     private static readonly FolderResult CountedResult = new(Now, true, Count(39, 59_400), Count(298, 436_000), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None) { OnChannel = 512, InFolder = 340, Comparing = 3 };
-    private static readonly FolderResult SettledResult = new(Now.AddMinutes(-7), true, Count(38, 57_900), Count(300, 438_900), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None) { OnChannel = 512, InFolder = 340, Unclear = Count(2, 2_610) };
+    private static readonly FolderResult SettledResult = new(Now.AddMinutes(-7), true, Count(37, 56_300), Count(298, 436_000), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None) { OnChannel = 512, InFolder = 340, Unclear = Count(5, 5_935), ByLength = Count(12, 16_840) };
     private static readonly FolderResult FullResult = new(Now.AddMinutes(-12), false, Count(2, 3_120), Count(1_171, 1_713_000), Count(3, 910), Count(2, 2_460), Count(1, 1_310), Count(4, 0), Count(2, 0)) { Dates = 12, DatesKept = 3, DatesFailed = 2 };
 
     private static FolderFile File(string path, int mb, FolderFileState state, FolderFound found = FolderFound.None, string? reason = null, bool side = false, bool info = false) =>
@@ -65,9 +65,25 @@ internal static class DemoFolders
 
     private static readonly FolderFile[] Unclear =
     [
-        File("Fiqh of Zakat/Zakat on trade goods.mp4", 1_270, FolderFileState.Unclear, FolderFound.Unclear),
-        File("Questions/Making up missed prayers.mp4", 1_340, FolderFileState.Unclear, FolderFound.Unclear),
+        Like(File("Fiqh of Zakat/Zakat on trade goods.mp4", 1_270, FolderFileState.Unclear, FolderFound.Unclear), "Trade and its zakat", 2_531, Likeness.Length),
+        Like(File("Questions/Friday questions.mp4", 1_340, FolderFileState.Unclear, FolderFound.Unclear), "Friday questions", 1_804, Likeness.Several),
+        Like(File("Questions/Making up missed prayers.mp4", 1_340, FolderFileState.Unclear, FolderFound.Unclear), "Making up missed prayers", 2_102, Likeness.NearLength, 2_105),
+        Like(File("Seerah/أحكام الهجرة.mp4", 1_105, FolderFileState.Unclear, FolderFound.Unclear), "أحكام الهجرة النبوية", null, Likeness.NoLength),
+        Silent("Recordings/Evening circle.avi", 880),
     ];
+
+    private static FolderFile Silent(string path, int mb)
+    {
+        var file = File(path, mb, FolderFileState.Unclear, FolderFound.Unclear);
+        (file.MayBe, file.Seconds) = (Likeness.FileNoLength, 0);
+        return file;
+    }
+
+    private static FolderFile Like(FolderFile file, string name, int? seconds, Likeness why = Likeness.None, int? here = null)
+    {
+        (file.LikeName, file.LikeSeconds, file.MayBe, file.Seconds) = (name, seconds, why, here ?? seconds ?? 1_640);
+        return file;
+    }
 
     private static FolderFile Matched(string path, int mb, MatchedBy how)
     {
@@ -79,6 +95,8 @@ internal static class DemoFolders
     private static readonly FolderFile[] Recognized =
     [
         File("Fiqh of Prayer/Prostration of forgetfulness.mp4", 1_580, FolderFileState.Queued, FolderFound.New),
+        Like(Matched("Fiqh of Prayer/The night prayer.mp4", 1_410, MatchedBy.NameLength), "The Night Prayer", 2_406),
+        Like(Matched("Seerah/غزوة_بدر (1).mp4", 1_390, MatchedBy.NameLength), "غزوة بدر", 2_318),
         Matched("Fiqh of Fasting/What breaks the fast.mp4", 1_180, MatchedBy.Duration),
         Matched("Fiqh of Fasting/Making up missed days.mp4", 990, MatchedBy.Name),
         Matched("Fiqh of Fasting/The pre-dawn meal.mp4", 1_015, MatchedBy.Edges),
@@ -128,7 +146,7 @@ internal static class DemoFolders
             ],
             "counted" => [View(Lessons(CountedResult) with { FirstCheckOpen = true, FullCheckWanted = true, LastCheckAt = Now }, uploaded: 298, waiting: 39, uploading: true, work: FolderWork.Settling, full: true, progress: new FolderProgress.Counted(1, 4)) with { Comparing = 3 },
                 View(Circles(), uploaded: 212)],
-            "settled" => [View(Lessons(SettledResult), uploaded: 311, waiting: 27, decide: 2, uploading: true)],
+            "settled" => [View(Lessons(SettledResult), uploaded: 309, waiting: 26, decide: 5, uploading: true)],
             "incomplete" => [View(Circles(), uploaded: 212, problem: FolderProblem.ListIncomplete), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ServerOld)],
             "whole" => [View(Lessons(CountedResult with { First = false, Comparing = 0, New = FolderCount.None, There = Count(340, 498_000) }) with { ReadWhole = true, FullCheckWanted = true }, uploaded: 340, work: FolderWork.Comparing, full: true,
                 progress: new FolderProgress.Reading(140, 340, new(62_001_440_000), new(151_089_901_082), TimeSpan.FromMinutes(24)))],

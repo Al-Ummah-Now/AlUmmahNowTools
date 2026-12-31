@@ -343,6 +343,8 @@ public sealed partial class FolderPairs : IDisposable
                 if (from is FolderFileState.Unclear or FolderFileState.OnChannel)
                 {
                     // It looks like a video of the channel, and the person knows that it is another one
+                    FoundNow(live, file, FolderFound.New);
+                    (file.MayBe, file.LikeName, file.LikeSeconds) = (Likeness.None, null, null);
                     (file.UploadAnyway, file.Matched, file.MatchedSize, file.InDoubt) = (true, MatchedBy.None, 0, false);
                     if (file.QueueId is { } side)
                     {
@@ -354,6 +356,11 @@ public sealed partial class FolderPairs : IDisposable
                 (file.AllowDeleted, file.Checked) = (from == FolderFileState.Deleted, true);
                 (file.State, file.LeftFrom, file.ItemId, file.VideoId, file.Side, file.Info, file.Tries) = (FolderFileState.New, null, null, null, null, null, 0);
             }
+            else if (from == FolderFileState.Unclear && file is { State: FolderFileState.Unclear, VideoId: not null })
+            {
+                (file.State, file.Matched, file.MatchedSize, file.MayBe) = (FolderFileState.OnChannel, MatchedBy.Person, file.Size, Likeness.None);
+                FoundNow(live, file, FolderFound.There);
+            }
             else if (file.State != FolderFileState.LeftOut)
             {
                 (file.State, file.LeftFrom) = (FolderFileState.LeftOut, from);
@@ -361,8 +368,29 @@ public sealed partial class FolderPairs : IDisposable
             changed.Add(file);
         }
         _store.SaveFiles(live.Pair.Id, changed, []);
+        _store.SavePair(live.Pair);
         if (upload) live.Wanted = true;
     });
+
+    /// <summary>What a check found a file to be, corrected by a person: the numbers of its result follow.</summary>
+    private static void FoundNow(Live live, FolderFile file, FolderFound now)
+    {
+        if (file.Found == now || file.Found is not (FolderFound.Unclear or FolderFound.There)) return;
+        if (live.Pair.Result is { } result)
+        {
+            FolderCount With(FolderCount count, FolderFound what) => what == now ? new(count.Files + 1, count.Bytes + file.Size)
+                : what == file.Found ? new(Math.Max(0, count.Files - 1), Math.Max(0, count.Bytes - file.Size)) : count;
+            live.Pair = live.Pair with
+            {
+                Result = result with
+                {
+                    New = With(result.New, FolderFound.New), There = With(result.There, FolderFound.There), Unclear = With(result.Unclear, FolderFound.Unclear),
+                    ByLength = file.Matched == MatchedBy.NameLength ? With(result.ByLength, file.Found) : result.ByLength,
+                },
+            };
+        }
+        file.Found = now;
+    }
 
     private void Change(string id, Action<Live> change) => Each(id, change);
 
@@ -921,7 +949,7 @@ public sealed partial class FolderPairs : IDisposable
 
     /// <summary>What was known of its content: it has another one now.</summary>
     private static void Forget(FolderFile file) =>
-        (file.Sha256, file.Edges, file.Matched, file.MatchedSize, file.InDoubt, file.Checked, file.UploadAnyway) = (null, null, MatchedBy.None, 0, false, false, false);
+        (file.Sha256, file.Edges, file.Seconds, file.Matched, file.MatchedSize, file.InDoubt, file.Checked, file.UploadAnyway) = (null, null, null, MatchedBy.None, 0, false, false, false);
 
     private static void Restart(FolderFile file, DateTimeOffset now) => (file.State, file.Since, file.Reason) = (FolderFileState.Arriving, now.ToUnixTimeMilliseconds(), null);
 }

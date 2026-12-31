@@ -2063,8 +2063,8 @@
             },
             {
               "text": [
-                "It compares the two by size and file name, without reading your files. The card then shows how many videos the channel has, how many of this folder are there, and how many will upload.",
-                "ثم تقارن بينهما بالحجم واسم الملف دون قراءة ملفاتك. فتعرض البطاقة كم مرئيًا على القناة، وكم منها في هذا المجلد، وكم سيُرفع."
+                "It compares the two by size and file name, without reading your files. The card then shows how many videos the channel has, how many of this folder are there, and how many will upload. The site doesn’t know the file size of some older videos. If the channel has such videos, Tools also looks at how long your files are, which takes a moment.",
+                "ثم تقارن بينهما بالحجم واسم الملف دون قراءة ملفاتك. فتعرض البطاقة كم مرئيًا على القناة، وكم منها في هذا المجلد، وكم سيُرفع. ولا يعرف الموقع حجم ملفات بعض المرئيات القديمة. فإن كان على القناة شيء منها نظرت الأدوات أيضًا في مدة ملفاتك، وذلك يستغرق لحظات."
               ]
             },
             {
@@ -2072,8 +2072,8 @@
             },
             {
               "text": [
-                "Meanwhile, only files that aren’t clear are compared further: by their beginning and end, or by their duration. A file is read whole only when nothing else can tell.",
-                "وفي أثناء ذلك لا يُقارن أكثر إلا ما لم يتضح أمره: بأول الملف وآخره، أو بمدته. ولا يُقرأ ملف كاملًا إلا إن لم يكفِ غير ذلك."
+                "Meanwhile, only files that aren’t clear are compared further: by their beginning and end, or by their name and length. A file is read whole only when nothing else can tell.",
+                "وفي أثناء ذلك لا يُقارن أكثر إلا ما لم يتضح أمره: بأول الملف وآخره، أو باسمه ومدته. ولا يُقرأ ملف كاملًا إلا إن لم يكفِ غير ذلك."
               ]
             },
             {
@@ -2194,10 +2194,10 @@
             },
             {
               "id": "settling",
-              "name": ["Comparing videos the channel may already have", "مقارنة مرئيات قد تكون على القناة"],
+              "name": ["Comparing files here with the channel’s videos", "مقارنة ملفات المجلد بمرئيات القناة"],
               "text": [
-                "Size and name didn’t settle these. Tools looks at the beginning and end of each file, or at its duration. New videos upload meanwhile.",
-                "لم يكفِ الحجم والاسم لمعرفة هذه. فتنظر الأدوات في أول كل ملف وآخره أو في مدته. وتُرفع المرئيات الجديدة في أثناء ذلك."
+                "Size and file name didn’t settle these. Tools looks at the beginning and end of each file, or at its name and length. New videos upload meanwhile.",
+                "لم يكفِ الحجم والاسم لمعرفة هذه. فتنظر الأدوات في أول كل ملف وآخره أو في اسمه ومدته. وتُرفع المرئيات الجديدة في أثناء ذلك."
               ],
               "do": ["Nothing.", "لا شيء."],
               "covers": ["FolderWork.Settling", "Folders_WorkSettling", "Folders_WorkSettlingStart"]
@@ -2290,8 +2290,8 @@
               "id": "unclear",
               "name": ["For you to decide", "بانتظار قرارك"],
               "text": [
-                "The channel has a video that looks the same, and nothing shows for sure that it is. These wait for your answer.",
-                "على القناة مرئي يشبهها، ولا شيء يؤكد أنه هو نفسه. وتنتظر هذه جوابك."
+                "The channel has a video that may be the same, and nothing shows for sure that it is. These don’t upload until you answer.",
+                "على القناة مرئي قد يكون هو نفسه، ولا شيء يؤكد ذلك. ولا تُرفع هذه حتى تجيب."
               ],
               "covers": ["FolderFound.Unclear", "Folders_ResultUnclear"]
             },
@@ -2368,22 +2368,41 @@
           "kind": "states",
           "title": ["The four questions", "الأسئلة الأربعة"],
           "intro": [
-            "If several videos wait, {Folders_UnclearYesAll}, {Folders_DeletedYesAll} or {Folders_ChangedYesAll} answers for all of them, and {Folders_NoAll} leaves them all alone.",
-            "إن انتظرت عدة مرئيات فإن {Folders_UnclearYesAll} أو {Folders_DeletedYesAll} أو {Folders_ChangedYesAll} يجيب عنها كلها، و{Folders_NoAll} يدعها كلها وشأنها."
+            "If several videos wait, {Folders_UnclearYesAll}, {Folders_DeletedYesAll} or {Folders_ChangedYesAll} answers for all of them. {Folders_UnclearNoAll} says that the channel has them all, and {Folders_NoAll} leaves the others alone.",
+            "إن انتظرت عدة مرئيات فإن {Folders_UnclearYesAll} أو {Folders_DeletedYesAll} أو {Folders_ChangedYesAll} يجيب عنها كلها. و{Folders_UnclearNoAll} يعني أن القناة فيها هذه كلها، و{Folders_NoAll} يدع غيرها وشأنها."
           ],
           "items": [
             {
               "id": "unclear",
               "name": ["Perhaps already on the channel", "قد تكون على القناة من قبل"],
               "text": [
-                "The channel has a video that looks like this one: the same size, or a title like the name of this file. Nothing shows for sure that it is the same video, so Tools asks before it could go up twice.",
-                "على القناة مرئي يشبه هذا: له الحجم نفسه أو عنوان كاسم هذا الملف. ولا شيء يؤكد أنه هو نفسه، فتسألك الأدوات حتى لا يُرفع مرتين."
+                "The channel has a video that may be this one. Under the file you see which video, how long it is, and what is the same: the length, the name or the size. Nothing shows for sure that it is the same video, so Tools asks before it could go up twice.",
+                "على القناة مرئي قد يكون هذا. وترى تحت الملف أي مرئي هو وكم مدته وما المتطابق: المدة أو الاسم أو الحجم. ولا شيء يؤكد أنه هو نفسه، فتسألك الأدوات حتى لا يُرفع مرتين."
               ],
               "do": [
                 "Look at the channel. If the video isn’t there, choose {Folders_UnclearYes}. If it is, choose {Folders_UnclearNo}.",
                 "انظر في القناة. إن لم يكن المرئي فيها فاختر {Folders_UnclearYes}، وإن كان فيها فاختر {Folders_UnclearNo}."
               ],
-              "covers": ["FolderFileState.Unclear", "Folders_UnclearTitle", "Folders_UnclearBody"]
+              "messages": [
+                "Folders_MayBe_Size",
+                "Folders_MayBe_Length",
+                "Folders_MayBe_NearLength",
+                "Folders_MayBe_Several",
+                "Folders_MayBe_NoLength",
+                "Folders_MayBe_FileNoLength"
+              ],
+              "covers": [
+                "FolderFileState.Unclear",
+                "Folders_UnclearTitle",
+                "Folders_UnclearBody",
+                "Likeness.None",
+                "Likeness.Size",
+                "Likeness.Length",
+                "Likeness.NearLength",
+                "Likeness.Several",
+                "Likeness.NoLength",
+                "Likeness.FileNoLength"
+              ]
             },
             {
               "id": "deleted",
@@ -2479,6 +2498,34 @@
               ],
               "messages": ["Folders_Matched_Duration"],
               "covers": ["MatchedBy.Duration"]
+            },
+            {
+              "id": "matched-name-length",
+              "name": ["By name and length", "بالاسم والمدة"],
+              "text": [
+                "The site doesn’t know the file size of some older videos. The name and the length of this file are those of one of them, and nothing else here or there has both. Capital letters, spaces, punctuation and Arabic vowel signs don’t count. These come first in the list.",
+                "لا يعرف الموقع حجم ملفات بعض المرئيات القديمة. واسم هذا الملف ومدته هما اسم أحدها ومدته، ولا يجمعهما شيء آخر هنا أو هناك. ولا يُنظر إلى المسافات وعلامات الترقيم والتشكيل. وتأتي هذه في أول القائمة."
+              ],
+              "do": [
+                "Look them over once. If one is a different video, choose {Folders_MatchedYes} next to it.",
+                "ألقِ عليها نظرة. وإن كان أحدها مرئيًا مختلفًا فاختر {Folders_MatchedYes} بجانبه."
+              ],
+              "messages": ["Folders_Matched_NameLength"],
+              "covers": ["MatchedBy.NameLength", "Folders_ResultByLength", "Folders_ByLengthBody"]
+            },
+            {
+              "id": "matched-person",
+              "name": ["Because you said so", "لأنك قلت ذلك"],
+              "text": [
+                "You answered that this file is already on the channel.",
+                "أجبت بأن هذا الملف موجود على القناة."
+              ],
+              "do": [
+                "If that was a mistake, choose {Folders_MatchedYes} next to it.",
+                "إن كان ذلك خطأ فاختر {Folders_MatchedYes} بجانبه."
+              ],
+              "messages": ["Folders_Matched_Person"],
+              "covers": ["MatchedBy.Person"]
             },
             {
               "id": "matched-edges",

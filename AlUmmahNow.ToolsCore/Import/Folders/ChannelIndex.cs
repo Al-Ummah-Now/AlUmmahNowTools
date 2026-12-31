@@ -20,6 +20,10 @@ internal sealed class ChannelEntry
     /// <summary>The site can find out <see cref="Edges"/></summary>
     public bool HasOriginal { get; init; }
 
+    /// <summary>What it is called, to compare with the names of files</summary>
+    public IReadOnlyList<string>[] Names => _names ??= new[] { VideoNames.Forms(Name), VideoNames.Forms(Title) }.Where(n => n.Count > 0).ToArray();
+    private IReadOnlyList<string>[]? _names;
+
     public bool IsThere => Is == "there";
     /// <summary>One that never arrived whole says nothing about a file here: that is uploaded either way</summary>
     public bool Counts => Is is "there" or "deleted" or "unknown";
@@ -36,7 +40,8 @@ internal sealed class ChannelIndex
     private readonly ILookup<long, ChannelEntry> _bySize;
     private readonly List<ChannelEntry> _noSize;
 
-    public ChannelIndex(IReadOnlyCollection<ChannelFile> files, IReadOnlyCollection<ChannelVideo> videos)
+    /// <param name="ours">Files here that are known to be a video, with all of their content: what the site forgot of it, they say</param>
+    public ChannelIndex(IReadOnlyCollection<ChannelFile> files, IReadOnlyCollection<ChannelVideo> videos, IReadOnlyDictionary<string, FolderFile>? ours = null)
     {
         var entries = new List<ChannelEntry>();
         var imported = files.Where(f => f.VideoId is not null).GroupBy(f => f.VideoId!).ToDictionary(g => g.Key, g => g.OrderBy(f => f.Video == "there" ? 0 : 1).First());
@@ -47,10 +52,11 @@ internal sealed class ChannelIndex
             // The video got another file since: the import is about the earlier one
             if (file is not null && video.FileSize is { } size && size != file.FileSize) file = null;
             if (file is not null) joined.Add(file);
+            var our = (file?.FileSize ?? video.FileSize ?? 0) == 0 ? ours?.GetValueOrDefault(video.VideoId) : null;
             entries.Add(new ChannelEntry
             {
-                VideoId = video.VideoId, ItemId = file?.ItemId, Is = file is { Video: not "unknown" } ? file.Video : video.Video,
-                Size = file?.FileSize ?? video.FileSize ?? 0, Name = NameOf(file?.FileName ?? video.FileName), Sha256 = file?.Sha256 ?? video.Sha256,
+                VideoId = video.VideoId, ItemId = file?.ItemId ?? our?.ItemId, Is = file is { Video: not "unknown" } ? file.Video : video.Video,
+                Size = our?.Size ?? file?.FileSize ?? video.FileSize ?? 0, Name = NameOf(file?.FileName ?? video.FileName ?? our?.Path), Sha256 = file?.Sha256 ?? video.Sha256 ?? our?.Sha256,
                 Edges = video.EdgeHash ?? file?.EdgeHash, Seconds = video.DurationSeconds, Title = video.Title, HasOriginal = video.HasOriginal,
             });
         }
@@ -77,16 +83,9 @@ internal sealed class ChannelIndex
     public ChannelEntry? ByVideo(string? id) => id is null ? null : _byVideo.GetValueOrDefault(id);
     public IEnumerable<ChannelEntry> OfSize(long size) => _bySize[size];
 
-    /// <summary>Videos whose size nobody knows and that are called like this file.</summary>
-    public List<ChannelEntry> Titled(string name)
-    {
-        var bare = Bare(name);
-        return bare.Length == 0 ? [] : _noSize.Where(e => e.Name == NameOf(name) || Bare(e.Name) == bare || Same(e.Title) == bare).ToList();
-    }
+    /// <summary>Videos of which nobody knows how large their file was: any file of the same length could be one of them.</summary>
+    public IReadOnlyList<ChannelEntry> Unsized => _noSize;
 
     /// <summary>A file's name as it is compared: other systems write the same letters in other ways.</summary>
     public static string? NameOf(string? name) => name?[(name.LastIndexOfAny(['/', '\\']) + 1)..].Trim().Normalize(NormalizationForm.FormC);
-
-    private static string Bare(string? name) => Same(Path.GetFileNameWithoutExtension(name));
-    private static string Same(string? text) => (text ?? "").Trim().Normalize(NormalizationForm.FormC).ToLowerInvariant();
 }

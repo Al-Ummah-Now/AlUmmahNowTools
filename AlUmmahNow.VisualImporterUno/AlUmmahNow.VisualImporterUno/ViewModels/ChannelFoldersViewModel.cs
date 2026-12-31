@@ -222,7 +222,7 @@ public sealed partial class FolderFileGroup : ObservableObject
     public bool CanLeave { get; }
     public ObservableCollection<FolderFileRow> Files { get; } = new();
     public string YesAll => _choice.Length > 0 ? Loc.Get($"Folders_{_choice}YesAll") : "";
-    public string NoAll => Loc.Get("Folders_NoAll");
+    public string NoAll => Loc.Get(_choice == "Unclear" ? "Folders_UnclearNoAll" : "Folders_NoAll");
     /// <summary>One file has its own two buttons, which say the same</summary>
     public bool HasAll => _choice.Length > 0 && _all.Count > 1;
     public bool HasNoAll => HasAll && CanLeave;
@@ -239,19 +239,31 @@ public sealed partial class FolderFileGroup : ObservableObject
         foreach (var file in _all.Skip(_shown).Take(count))
             Files.Add(new FolderFileRow(Row, file.Path, string.Join("\n", new[]
                 {
-                    Loc.Bytes(file.Size),
+                    file.LikeName is not null && file.Seconds is > 0 and { } seconds ? Loc.Commas(new[] { Loc.Bytes(file.Size), Loc.Duration(TimeSpan.FromSeconds(seconds)) }) : Loc.Bytes(file.Size),
+                    Like(file),
+                    file.MayBe != Likeness.None ? Loc.Get("Folders_MayBe_" + file.MayBe) : "",
                     file.Reason is { } why ? Loc.Get("Folders_Reason_" + why) : "",
                     file.IsMatched ? Loc.Get("Folders_Matched_" + file.Matched) : "",
                 }.Where(l => l.Length > 0)),
                 // Recognized by little: a person may know better
-                file.IsMatched && file.Matched is MatchedBy.Name or MatchedBy.Duration ? Loc.Get("Folders_MatchedYes") : _choice.Length > 0 ? Loc.Get($"Folders_{_choice}Yes") : "", _choice.Length > 0 && CanLeave ? Loc.Get($"Folders_{_choice}No") : ""));
+                file.IsMatched && file.Matched is not MatchedBy.Edges ? Loc.Get("Folders_MatchedYes") : _choice.Length > 0 ? Loc.Get($"Folders_{_choice}Yes") : "", _choice.Length > 0 && CanLeave ? Loc.Get($"Folders_{_choice}No") : ""));
         _shown = Files.Count;
         More = _all.Count > _shown ? Loc.Format("Folders_ShowMore", _all.Count - _shown) : "";
     }
 
+    /// <summary>The channel's video that a file is, or may be, on lines of its own: a title can be in the other script.</summary>
+    private static string Like(FolderFile file)
+    {
+        if (file.LikeName is not { Length: > 0 } name) return "";
+        var line = file.MayBe == Likeness.None ? "Folders_Like" : "Folders_LikePerhaps";
+        return (file.LikeSeconds is { } seconds ? Loc.Format(line + "Length", Loc.Duration(TimeSpan.FromSeconds(seconds))) : Loc.Get(line)) + "\n" + name;
+    }
+
     /// <summary>The same files with the same facts: the list on the page stays, and with it where a keyboard is.</summary>
     internal bool Same(FolderFileGroup other) => Title == other.Title && _choice == other._choice && CanLeave == other.CanLeave
-        && _all.Select(f => (f.Path, f.Size, f.Reason, f.Matched)).SequenceEqual(other._all.Select(f => (f.Path, f.Size, f.Reason, f.Matched)));
+        && _all.Select(Facts).SequenceEqual(other._all.Select(Facts));
+
+    private static (string, long, string?, MatchedBy, Likeness, string?) Facts(FolderFile f) => (f.Path, f.Size, f.Reason, f.Matched, f.MayBe, f.LikeName);
 }
 
 /// <summary>One pair on the page.</summary>
@@ -494,6 +506,7 @@ internal static class FolderWords
             ? new List<string> { Loc.KeepLastWords(Loc.Format("Folders_ResultChannel", channel, result.There.Files, result.InFolder, Sized(result.New))) }
             // Written down by an earlier version of the app
             : [Line("New", result.New), Line("There", result.There)];
+        if (result.ByLength.Files > 0) lines.Add(Line("ByLength", result.ByLength));
         if (result.Comparing > 0) lines.Add(Loc.Format("Folders_ResultComparing", result.Comparing));
         if (result.Unclear.Files > 0) lines.Add(Line("Unclear", result.Unclear));
         if (result.Unusable.Files > 0) lines.Add(Line("Unusable", result.Unusable));
@@ -517,13 +530,15 @@ internal static class FolderWords
         {
             if (files.Count > 0) groups.Add(new FolderFileGroup(row, Loc.Format(key, files.Count), body, files, choice, shown: 10, canLeave: false));
         }
+        // First: these are the ones a person may want to look over
+        Add("Folders_ResultByLength", listed.Where(f => f.Found == FolderFound.There && f.Matched == MatchedBy.NameLength).ToList(), Loc.Get("Folders_ByLengthBody"));
         Add("Folders_ResultNew", listed.Where(f => f.Found == FolderFound.New).ToList());
         Add("Folders_ResultUnusable", listed.Where(f => f.Found == FolderFound.Unusable).ToList());
         Add("Folders_GroupSide", listed.Where(f => f.SideFound).ToList());
         Add("Folders_GroupInfo", listed.Where(f => f.InfoFound).ToList());
         // There is a way back from every answer
         Add("Folders_LeftOutTitle", leftOut, Loc.Get("Folders_LeftOutBody"), "TakenOut");
-        Add("Folders_ResultThere", listed.Where(f => f.Found == FolderFound.There).ToList());
+        Add("Folders_ResultThere", listed.Where(f => f.Found == FolderFound.There && f.Matched != MatchedBy.NameLength).ToList());
         return groups;
     }
 }
