@@ -44,7 +44,8 @@ public sealed class GuideBook
     public string Text(GuideText? text, bool arabic)
     {
         if (text is null) return "";
-        if (text.Key is { } key) return Label(key, arabic);
+        // On a line of its own, also what the app says in the middle of one ("checking the file")
+        if (text.Key is { } key) return Label(key, arabic) is [var first, .. var rest] ? char.ToUpperInvariant(first) + rest : "";
         return Token.Replace(arabic ? text.Arabic : text.English, m => arabic ? $"«{Label(m.Groups[1].Value, true)}»" : $"“{Label(m.Groups[1].Value, false)}”");
     }
 
