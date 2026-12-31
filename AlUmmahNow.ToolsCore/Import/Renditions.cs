@@ -1676,7 +1676,12 @@ public sealed class EncodeStep : IImportStep
 
     public async Task<StepResult> RunAsync(QueueItem item, IStepContext context, CancellationToken ct)
     {
-        if (item.AlreadyImported) return StepResult.AlreadyUploaded;
+        if (item.AlreadyImported)
+        {
+            // What an encode that was stopped had made
+            if (item.Renditions is null) WorkFiles.DeleteFolder(Path.Combine(_workRoot, item.Id), _workRoot, item.Id);
+            return StepResult.AlreadyUploaded;
+        }
         // The choice this run was started for: one made meanwhile starts it again (ImportQueue)
         var server = item.EncodeRun ?? item.ServerEncodes;
         // Left to the server after all, or of another file that was in this one's place
