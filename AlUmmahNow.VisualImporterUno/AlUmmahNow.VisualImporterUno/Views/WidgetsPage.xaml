@@ -16,7 +16,9 @@
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="14">
                     <StackPanel Spacing="4">
-                        <TextBlock x:Name="StartTitle" Style="{StaticResource ToolsCardTitle}" />
+                        <shell:HelpRow Topic="widgets">
+                            <TextBlock x:Name="StartTitle" Style="{StaticResource ToolsCardTitle}" />
+                        </shell:HelpRow>
                         <TextBlock x:Name="StartHint" Style="{StaticResource ToolsBody}" />
                     </StackPanel>
                     <TextBlock x:Name="RoomNote" Style="{StaticResource ToolsBody}" TextWrapping="Wrap" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite" />
@@ -32,9 +34,11 @@
             <!-- By what they are about; one card per widget with a live preview and its choices (WidgetCard) -->
             <StackPanel x:Name="Groups" Spacing="16" />
 
-            <Border Style="{StaticResource ToolsCard}">
+            <Border x:Name="LookCard" Style="{StaticResource ToolsCard}">
                 <StackPanel x:Name="Choices" Spacing="16">
-                    <TextBlock x:Name="LookTitle" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="widgets-look">
+                        <TextBlock x:Name="LookTitle" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <!-- One choice for all of them, made in Settings -->
                     <Grid ColumnSpacing="16">
                         <Grid.ColumnDefinitions>

@@ -55,6 +55,11 @@ namespace AlUmmahNow.VisualImporterUno
             };
         }
 
+        /// <summary>A page, and the part of it a link names.</summary>
+        internal bool Open(AppLink link) => Workspace?.Open(link) == true;
+
+        internal bool Has(string page) => Workspace?.Has(page) == true;
+
         public void NavigateToImportView() => Workspace?.NavigateToImportView();
         public void NavigateToDashboardView() => Workspace?.NavigateToDashboardView();
         public void NavigateToWidgets() => Workspace?.NavigateToWidgets();

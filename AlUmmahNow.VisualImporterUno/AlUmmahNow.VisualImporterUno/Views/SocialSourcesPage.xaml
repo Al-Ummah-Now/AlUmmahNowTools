@@ -20,7 +20,9 @@
             <!-- Not a super admin: the page says so (admin-api refuses every source call too) -->
             <Border Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.IsNotSuperAdmin}">
                 <StackPanel Spacing="10">
-                    <TextBlock x:Uid="Social_SuperAdminTitle" Text="Social sources are for super admins" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="social-sources">
+                        <TextBlock x:Uid="Social_SuperAdminTitle" Text="Social sources are for super admins" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock x:Uid="Social_SuperAdminBody" Text="Ask a super admin to add, run or change a channel’s social sources." Style="{StaticResource ToolsBody}" />
                 </StackPanel>
             </Border>
@@ -28,7 +30,9 @@
             <!-- The environment's server is from before social sources: the page says so, and Refresh checks again -->
             <Border Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.NotOnServer, Mode=OneWay}">
                 <StackPanel Spacing="10">
-                    <TextBlock x:Uid="Social_NotOnServerTitle" Text="Social sources aren’t on this server yet" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="social-states">
+                        <TextBlock x:Uid="Social_NotOnServerTitle" Text="Social sources aren’t on this server yet" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock x:Uid="Social_NotOnServerBody" Text="This environment runs an earlier release. Social sources appear here once it is updated." Style="{StaticResource ToolsBody}" />
                     <Button Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.RefreshCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
@@ -91,7 +95,9 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="Social_SourcesTitle" Text="Sources" Style="{StaticResource ToolsCardTitle}" />
+                            <shell:HelpRow Topic="social-states">
+                                <TextBlock x:Uid="Social_SourcesTitle" Text="Sources" Style="{StaticResource ToolsCardTitle}" />
+                            </shell:HelpRow>
                             <TextBlock Text="{x:Bind ViewModel.SourcesSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap"
                                        Visibility="{x:Bind ViewModel.SourcesSummary, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                         </StackPanel>
@@ -368,7 +374,9 @@
             <!-- 3. Adding a source: from the owner's connected accounts, or with their recorded permission -->
             <Border x:Name="AddCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.ShowPage, Mode=OneWay}">
                 <StackPanel Spacing="12">
-                    <TextBlock x:Uid="Social_AddTitle" Text="Add a source" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="social-sources">
+                        <TextBlock x:Uid="Social_AddTitle" Text="Add a source" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock x:Uid="Social_AddBody" Text="Imports go only into a channel whose owner allowed it: an account they connected in Studio, or their written permission, recorded here. Each new post on the source becomes a post on the channel." Style="{StaticResource ToolsBody}" />
                     <TextBlock x:Uid="Social_PickChannelFirst" Text="Choose a channel above first." Style="{StaticResource ToolsMuted}" Visibility="{x:Bind ViewModel.ShowPickChannel, Mode=OneWay}" />
 

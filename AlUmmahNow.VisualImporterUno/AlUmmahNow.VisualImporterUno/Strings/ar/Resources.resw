@@ -651,12 +651,6 @@
   <data name="Import_RowRemove.Text" xml:space="preserve">
     <value>إزالة</value>
   </data>
-  <data name="Import_ParallelTitle.Text" xml:space="preserve">
-    <value>في الوقت نفسه</value>
-  </data>
-  <data name="Import_ParallelBody.Text" xml:space="preserve">
-    <value>العدد الأكبر أسرع على جهاز واتصال سريعين. الترميز حتى ٤ والرفع حتى ٥ في آن واحد.</value>
-  </data>
   <data name="Import_ParallelHash.Header" xml:space="preserve">
     <value>فحص الملفات</value>
   </data>
@@ -1635,9 +1629,6 @@
   <data name="Import_EncodeNote_no_encoder" xml:space="preserve">
     <value>أداة الترميز (البرنامج الذي يجهّز المرئي بمقاسات العرض) على هذا الجهاز لا تدعم ما يحتاجه الخادم، فيرمّز الخادم هذه المرئيات. اختر غيرها من صفحة أدوات المرئيات.</value>
   </data>
-  <data name="Import_ParallelEncode.Header" xml:space="preserve">
-    <value>الترميز</value>
-  </data>
   <data name="ImportRow_NoVideo" xml:space="preserve">
     <value>لا يحتوي هذا الملف على مسار مرئي، ولم يُرسل إلى الخادم.</value>
   </data>
@@ -1910,9 +1901,6 @@
   </data>
   <data name="Import_SpokenLanguageEn.Content" xml:space="preserve">
     <value>الإنجليزية</value>
-  </data>
-  <data name="Import_SpeechModelLabel.Text" xml:space="preserve">
-    <value>نموذج الكلام</value>
   </data>
   <data name="Import_TranscribeUnavailable.Text" xml:space="preserve">
     <value>لا تستطيع هذه النسخة من الأدوات تفريغ الكلام على هذا الجهاز، فتُستورد هذه المرئيات بلا تفريغ.</value>
@@ -3081,9 +3069,6 @@
   </data>
   <data name="Settings_EncodingTitle.Text" xml:space="preserve">
     <value>الترميز</value>
-  </data>
-  <data name="Settings_HardwareEncoding" xml:space="preserve">
-    <value>الترميز بعتاد الجهاز (تجريبي)</value>
   </data>
   <data name="Settings_HardwareEncodingHint.Text" xml:space="preserve">
     <value>مُعطّل افتراضيًا. أسرع: تُرمَّز المرئيات على هذا الجهاز بعتاد الرسوميات فيه، لكن قد يعيد الخادم ترميز تلك الملفات.</value>
@@ -5008,9 +4993,6 @@
   <data name="Folders_RecheckAll" xml:space="preserve">
     <value>إعادة فحص كاملة لكل المجلدات</value>
   </data>
-  <data name="Folders_ImportSettings" xml:space="preserve">
-    <value>إعدادات الترميز والكلام</value>
-  </data>
   <data name="Folders_EmptyTitle.Text" xml:space="preserve">
     <value>لا مجلدات بعد</value>
   </data>
@@ -5422,9 +5404,6 @@
   <data name="Import_FromLabel.Text" xml:space="preserve">
     <value>من</value>
   </data>
-  <data name="Import_FoldersLink.Text" xml:space="preserve">
-    <value>مجلدات القنوات</value>
-  </data>
   <data name="Import_FromNone" xml:space="preserve">
     <value>لا شيء من هذا المجلد في القائمة.</value>
   </data>
@@ -5456,7 +5435,7 @@
     <value>حال مجلدات قنواتك، وما يحتاج إليك.</value>
   </data>
   <data name="Page_Settings_Subtitle" xml:space="preserve">
-    <value>التحديثات والإشعارات والترميز والتشخيص.</value>
+    <value>التحديثات والإشعارات والترميز وتفريغ الكلام والتشخيص. يُحفظ كل تغيير فورًا.</value>
   </data>
   <data name="Dashboard_FoldersLabel.Text" xml:space="preserve">
     <value>مجلدات القنوات</value>
@@ -5508,5 +5487,152 @@
   </data>
   <data name="Dashboard_ProblemDecide" xml:space="preserve">
     <value>بانتظار قرارك: {0}</value>
+  </data>
+  <data name="Choice_Change" xml:space="preserve">
+    <value>غيّره في الإعدادات</value>
+  </data>
+  <data name="Choice_EncodingHere" xml:space="preserve">
+    <value>الترميز: على هذا الجهاز، {0} في آن واحد</value>
+  </data>
+  <data name="Choice_EncodingServer" xml:space="preserve">
+    <value>الترميز: على الخادم</value>
+  </data>
+  <data name="Choice_EncodingCannot" xml:space="preserve">
+    <value>الترميز: على الخادم، لأن هذا الجهاز لا يستطيع الترميز بعد</value>
+  </data>
+  <data name="Choice_Speech" xml:space="preserve">
+    <value>نموذج الكلام: {0}</value>
+  </data>
+  <data name="Choice_SpeechCannot" xml:space="preserve">
+    <value>تفريغ الكلام: غير متاح على هذا الجهاز</value>
+  </data>
+  <data name="Choice_Uploads" xml:space="preserve">
+    <value>الرفع في الوقت نفسه: {0}</value>
+  </data>
+  <data name="Choice_NotifyOn" xml:space="preserve">
+    <value>الإشعار حين يحتاج مجلد إليك: مفعّل</value>
+  </data>
+  <data name="Choice_NotifyOff" xml:space="preserve">
+    <value>الإشعار حين يحتاج مجلد إليك: متوقف</value>
+  </data>
+  <data name="Folders_ChoicesTitle.Text" xml:space="preserve">
+    <value>إعدادات تسري على كل المجلدات</value>
+  </data>
+  <data name="Settings_HardwareLabel.Text" xml:space="preserve">
+    <value>الترميز بعتاد الجهاز (تجريبي)</value>
+  </data>
+  <data name="Settings_EncodesAtOnce.Header" xml:space="preserve">
+    <value>عدد ما يُرمَّز في الوقت نفسه</value>
+  </data>
+  <data name="Settings_UsedOn1.Text" xml:space="preserve">
+    <value>يُستخدم في:</value>
+  </data>
+  <data name="Settings_UsedOn2.Text" xml:space="preserve">
+    <value>يُستخدم في:</value>
+  </data>
+  <data name="Settings_UsedOn3.Text" xml:space="preserve">
+    <value>يُستخدم في:</value>
+  </data>
+  <data name="Settings_SpeechTitle.Text" xml:space="preserve">
+    <value>تفريغ الكلام</value>
+  </data>
+  <data name="Settings_SpeechBody.Text" xml:space="preserve">
+    <value>يكتب على هذا الجهاز ما يُقال في المرئي ليكون ترجمةً له. أما هل يُفرَّغ المرئي، ولغة الكلام فيه، فيُختاران مع كل استيراد ومع كل مجلد قناة.</value>
+  </data>
+  <data name="Settings_SpeechUnavailable.Text" xml:space="preserve">
+    <value>لا تستطيع هذه النسخة من الأدوات تفريغ الكلام على هذا الجهاز، فتُرفع المرئيات بلا تفريغ.</value>
+  </data>
+  <data name="Settings_SpeechModel.Header" xml:space="preserve">
+    <value>نموذج الكلام</value>
+  </data>
+  <data name="Settings_AtOnceTitle.Text" xml:space="preserve">
+    <value>في الوقت نفسه</value>
+  </data>
+  <data name="Settings_AtOnceBody.Text" xml:space="preserve">
+    <value>كم ملفًا تعمل عليه الأدوات معًا. العدد الأكبر أسرع على جهاز واتصال سريعين.</value>
+  </data>
+  <data name="Video_EncodingLink" xml:space="preserve">
+    <value>إعدادات الترميز</value>
+  </data>
+  <data name="Nav_Guide.Content" xml:space="preserve">
+    <value>الدليل</value>
+  </data>
+  <data name="Page_Guide_Title" xml:space="preserve">
+    <value>الدليل</value>
+  </data>
+  <data name="Page_Guide_Subtitle" xml:space="preserve">
+    <value>ما تعنيه كل صفحة وإعداد ورسالة في الأدوات، وما عليك فعله.</value>
+  </data>
+  <data name="Guide_Search.PlaceholderText" xml:space="preserve">
+    <value>ابحث في الدليل</value>
+  </data>
+  <data name="Guide_All" xml:space="preserve">
+    <value>كل المواضيع</value>
+  </data>
+  <data name="Guide_BackToResults" xml:space="preserve">
+    <value>النتائج</value>
+  </data>
+  <data name="Guide_Compare" xml:space="preserve">
+    <value>قارن بينهما</value>
+  </data>
+  <data name="Guide_How" xml:space="preserve">
+    <value>كيف يعمل</value>
+  </data>
+  <data name="Guide_Open" xml:space="preserve">
+    <value>افتح {0}</value>
+  </data>
+  <data name="Guide_Default" xml:space="preserve">
+    <value>الافتراضي: {0}</value>
+  </data>
+  <data name="Guide_WhatToDo" xml:space="preserve">
+    <value>ما عليك فعله</value>
+  </data>
+  <data name="Guide_Messages" xml:space="preserve">
+    <value>قد تقرأ</value>
+  </data>
+  <data name="Guide_See" xml:space="preserve">
+    <value>اقرأ أيضًا</value>
+  </data>
+  <data name="Guide_NeedsWindows" xml:space="preserve">
+    <value>على ويندوز فقط</value>
+  </data>
+  <data name="Guide_NeedsSuperAdmin" xml:space="preserve">
+    <value>يظهر للمشرفين العامين فقط</value>
+  </data>
+  <data name="Guide_HelpAbout" xml:space="preserve">
+    <value>مساعدة: {0}</value>
+  </data>
+  <data name="Guide_NothingFound" xml:space="preserve">
+    <value>لا نتائج.</value>
+  </data>
+  <data name="Guide_NothingFoundHint" xml:space="preserve">
+    <value>جرّب كلمة واحدة من الرسالة التي تراها، بالعربية أو الإنجليزية.</value>
+  </data>
+  <data name="Guide_Found_One" xml:space="preserve">
+    <value>نتيجة واحدة</value>
+  </data>
+  <data name="Guide_Found_Two" xml:space="preserve">
+    <value>نتيجتان</value>
+  </data>
+  <data name="Guide_Found_Few" xml:space="preserve">
+    <value>{0} نتائج</value>
+  </data>
+  <data name="Guide_Found_Many" xml:space="preserve">
+    <value>{0} نتيجة</value>
+  </data>
+  <data name="Guide_Found_Other" xml:space="preserve">
+    <value>{0} نتيجة</value>
+  </data>
+  <data name="SignIn_Help.Text" xml:space="preserve">
+    <value>مساعدة في تسجيل الدخول</value>
+  </data>
+  <data name="Guide_IsDefault" xml:space="preserve">
+    <value>الافتراضي</value>
+  </data>
+  <data name="SignIn_Help2.Text" xml:space="preserve">
+    <value>مساعدة في تسجيل الدخول</value>
+  </data>
+  <data name="Guide_Close" xml:space="preserve">
+    <value>إغلاق</value>
   </data>
 </root>

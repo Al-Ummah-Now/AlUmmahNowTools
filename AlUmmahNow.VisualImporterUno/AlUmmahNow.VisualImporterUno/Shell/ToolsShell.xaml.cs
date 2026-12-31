@@ -34,6 +34,11 @@ public sealed partial class ToolsShell : UserControl
         }
         ApplyTheme();
         // Review frames of its questions, once the demo queue is there
+        DemoDialogs.OnLoaded(this, "guide", () =>
+        {
+            OpenGuide();
+            return Task.CompletedTask;
+        });
         DemoDialogs.OnLoaded(this, "language", ChooseLanguageAsync);
         DemoDialogs.OnLoaded(this, "sign-out", () => AskToLeaveAsync(false));
         DemoDialogs.OnLoaded(this, "switch", () => AskToLeaveAsync(true));
@@ -148,8 +153,31 @@ public sealed partial class ToolsShell : UserControl
 
         WorkspaceHost.Visibility = staff ? Visibility.Visible : Visibility.Collapsed;
 
+        // Signed in while reading: the app opens
+        if (staff) CloseGuide();
+
         if (showSignIn) RenderSignIn(session);
         else if (GateView.Visibility == Visibility.Visible) RenderGate(session);
+    }
+
+    private void OnHelpClick(object sender, RoutedEventArgs e) => OpenGuide();
+
+    /// <summary>Over the sign-in screen. Its topics link to no page: there is none to go to yet.</summary>
+    private void OpenGuide()
+    {
+        var guide = new Guide.GuideView { LinksToApp = false, Leave = CloseGuide };
+        guide.Open("sign-in");
+        GuideHost.Children.Clear();
+        GuideHost.Children.Add(guide);
+        GuideHost.Visibility = Visibility.Visible;
+    }
+
+    private void CloseGuide()
+    {
+        if (GuideHost.Visibility == Visibility.Collapsed) return;
+        GuideHost.Visibility = Visibility.Collapsed;
+        GuideHost.Children.Clear();
+        SignInButton.Focus(FocusState.Programmatic);
     }
 
     private void CloseWorkspace()

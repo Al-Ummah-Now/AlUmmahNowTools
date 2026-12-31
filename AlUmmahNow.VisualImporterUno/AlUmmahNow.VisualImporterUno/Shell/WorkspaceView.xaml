@@ -47,6 +47,11 @@
                         <FontIcon Glyph="&#xE8B2;"/>
                     </NavigationViewItem.Icon>
                 </NavigationViewItem>
+                <NavigationViewItem x:Uid="Nav_Guide" Content="Guide" Tag="Guide">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE82D;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
             </NavigationView.MenuItems>
 
             <!-- The page header lives with the page, not in NavigationView.Header, so it inherits the shell font and lines up with the cards -->
@@ -56,7 +61,10 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <StackPanel x:Name="PageHeader" Spacing="4" Margin="24,20,24,12" MaxWidth="1152" HorizontalAlignment="Stretch">
-                    <TextBlock x:Name="PageTitle" Style="{StaticResource ToolsPageTitle}" FontSize="24" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock x:Name="PageTitle" Style="{StaticResource ToolsPageTitle}" FontSize="24" />
+                        <shell:HelpButton x:Name="PageHelp" VerticalAlignment="Center" />
+                    </StackPanel>
                     <TextBlock x:Name="PageSubtitle" Style="{StaticResource ToolsPageSubtitle}" />
                 </StackPanel>
                 <Frame x:Name="ContentFrame" Grid.Row="1" NavigationFailed="ContentFrame_NavigationFailed"/>

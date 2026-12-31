@@ -115,7 +115,9 @@
                         <FontIcon Glyph="&#xE8B7;" FontSize="20" Foreground="{ThemeResource FanousPrimaryBrush}" />
                     </Border>
                     <StackPanel Grid.Column="1" Spacing="6">
-                        <TextBlock x:Uid="Folders_EmptyTitle" Text="No folders yet" Style="{StaticResource ToolsCardTitle}" />
+                        <shell:HelpRow Topic="import-or-folders">
+                            <TextBlock x:Uid="Folders_EmptyTitle" Text="No folders yet" Style="{StaticResource ToolsCardTitle}" />
+                        </shell:HelpRow>
                         <TextBlock x:Uid="Folders_EmptyBody" Text="Choose a folder and the channel its videos go to." Style="{StaticResource ToolsBody}" />
                     </StackPanel>
                 </Grid>
@@ -182,7 +184,9 @@
                                         </Grid>
                                     </Border>
                                     <StackPanel Grid.Column="1" Spacing="3">
-                                        <shell:RightToLeftText Text="{x:Bind Channel, Mode=OneWay}" TextStyle="{StaticResource ToolsCardTitle}" />
+                                        <shell:HelpRow Topic="folder-problems">
+                                            <shell:RightToLeftText Text="{x:Bind Channel, Mode=OneWay}" TextStyle="{StaticResource ToolsCardTitle}" />
+                                        </shell:HelpRow>
                                         <shell:LinesText Text="{x:Bind Owner, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Visibility="{x:Bind Owner, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                                         <shell:PathText Path="{x:Bind Folder, Mode=OneWay}" TextStyle="ToolsBody" Margin="0,4,0,0" />
                                     </StackPanel>
@@ -332,7 +336,18 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <HyperlinkButton x:Name="SettingsLink" Style="{StaticResource ToolsLinkButton}" Click="ImportSettings_Click" />
+            <!-- Chosen in Settings, for every folder and every import -->
+            <Border x:Name="ChoicesCard" Style="{StaticResource ToolsCard}">
+                <StackPanel Spacing="10">
+                    <shell:HelpRow Topic="encoding">
+                        <TextBlock x:Uid="Folders_ChoicesTitle" Text="Settings used for every folder" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
+                    <shell:ChoiceLine Text="{x:Bind Choices.EncodingLine, Mode=OneWay}" Opens="Settings/EncodingCard" />
+                    <shell:ChoiceLine Text="{x:Bind Choices.SpeechLine, Mode=OneWay}" Opens="Settings/SpeechCard" />
+                    <shell:ChoiceLine Text="{x:Bind Choices.UploadsLine, Mode=OneWay}" Opens="Settings/AtOnceCard" />
+                    <shell:ChoiceLine Text="{x:Bind Notifications}" Opens="Settings/NotificationsCard" />
+                </StackPanel>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </Page>

@@ -21,18 +21,21 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             SocialSources,
             Widgets,
             Settings,
-            FFmpegSettings
+            FFmpegSettings,
+            Guide
         }
 
-        private static readonly (ViewState View, Type Page, string Key)[] Pages =
+        /// <summary>Each page by its key in links, and where the guide explains it.</summary>
+        internal static readonly (ViewState View, Type Page, string Key, string? Help)[] Pages =
         {
-            (ViewState.Dashboard, typeof(DashboardView), "Dashboard"),
-            (ViewState.Import, typeof(ImportView), "Import"),
-            (ViewState.ChannelFolders, typeof(ChannelFoldersPage), "ChannelFolders"),
-            (ViewState.SocialSources, typeof(SocialSourcesPage), "SocialSources"),
-            (ViewState.Widgets, typeof(WidgetsPage), "Widgets"),
-            (ViewState.Settings, typeof(SettingsPage), "Settings"),
-            (ViewState.FFmpegSettings, typeof(FFmpegSettingsPage), "FFmpegSettings"),
+            (ViewState.Dashboard, typeof(DashboardView), "Dashboard", "dashboard"),
+            (ViewState.Import, typeof(ImportView), "Import", "import"),
+            (ViewState.ChannelFolders, typeof(ChannelFoldersPage), "ChannelFolders", "channel-folders"),
+            (ViewState.SocialSources, typeof(SocialSourcesPage), "SocialSources", "social-sources"),
+            (ViewState.Widgets, typeof(WidgetsPage), "Widgets", "widgets"),
+            (ViewState.Settings, typeof(SettingsPage), "Settings", "in:settings"),
+            (ViewState.FFmpegSettings, typeof(FFmpegSettingsPage), "FFmpegSettings", "video-tools"),
+            (ViewState.Guide, typeof(GuidePage), AppLink.Guide, null),
         };
 
         private ViewState _currentView = ViewState.Dashboard;
@@ -66,6 +69,9 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             WidgetsItem.Visibility = Widgets.WidgetService.PageShown ? Visibility.Visible : Visibility.Collapsed;
             var start = Pages.FirstOrDefault(p => string.Equals(p.Key, startPage, StringComparison.OrdinalIgnoreCase));
             Select(start.Page == null ? ViewState.Dashboard : start.View);
+            // Frames of one part of a page (TOOLS_DEMO_PART=EncodingCard), as a link shows it
+            if (ShellState.Current.Demo is not null && Environment.GetEnvironmentVariable("TOOLS_DEMO_PART") is { Length: > 0 } part)
+                Open(new AppLink(Pages.First(p => p.View == _currentView).Key, part));
             DemoSuggest.Start(ContentFrame, DispatcherQueue);
             DemoFocus.Start(this);
         }
@@ -77,6 +83,34 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         public void NavigateToSettingsView() => Select(ViewState.Settings);
         public void NavigateToChannelFoldersView() => Select(ViewState.ChannelFolders);
         public void NavigateToWidgets() => Select(ViewState.Widgets);
+
+        /// <summary>The page, at the part the link names; false when this account or this computer doesn't have the page.</summary>
+        internal bool Open(AppLink link)
+        {
+            if (_isClosing || !Has(link.Page)) return false;
+            var asked = Pages.First(p => p.Key == link.Page);
+            Select(asked.View);
+            if (link.Part is not { } part) return true;
+            if (ContentFrame.Content is Page page && page.GetType() == asked.Page) ShowPart(page, part);
+            else ContentFrame.Navigated += OnNavigated;
+            return true;
+
+            void OnNavigated(object sender, NavigationEventArgs e)
+            {
+                ContentFrame.Navigated -= OnNavigated;
+                if (e.Content is Page opened && opened.GetType() == asked.Page) ShowPart(opened, part);
+            }
+        }
+
+        /// <summary>In the guide a part is a topic, on the other pages a card.</summary>
+        private static void ShowPart(Page page, string part)
+        {
+            if (page is GuidePage guide) guide.Open(part);
+            else PagePart.Show(page, part);
+        }
+
+        /// <summary>In the menu for this account and this computer.</summary>
+        internal bool Has(string key) => NavView.MenuItems.OfType<NavigationViewItem>().Any(i => (string?)i.Tag == key && i.Visibility == Visibility.Visible);
 
         private void Select(ViewState view)
         {
@@ -101,16 +135,18 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             _currentView = view;
             PageTitle.Text = Loc.Get($"Page_{page.Key}_Title");
             PageSubtitle.Text = Loc.Get($"Page_{page.Key}_Subtitle");
+            PageHelp.Visibility = page.Help is null ? Visibility.Collapsed : Visibility.Visible;
+            if (page.Help is { } help) PageHelp.Topic = help;
             if (ContentFrame.CurrentSourcePageType == page.Page) return;
             try
             {
                 ContentFrame.Navigate(page.Page);
-                // A page that opens with a text box first (Settings) would otherwise open mid-edit, caret blinking;
+                // A page that opens with a text box first would otherwise open mid-edit, caret blinking, and one with a help button with its tip out;
                 // focus stays with the menu item that opened it
                 DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 {
-                    if (XamlRoot != null && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox or AutoSuggestBox or PasswordBox)
-                        (NavView.SelectedItem as NavigationViewItem)?.Focus(FocusState.Programmatic);
+                    if (XamlRoot != null && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox or AutoSuggestBox or PasswordBox or HelpButton)
+                        QuietFocus.On(NavView.SelectedItem as NavigationViewItem);
                 });
             }
             catch (Exception ex)

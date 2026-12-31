@@ -79,7 +79,9 @@
             <!-- 1. The channel the videos go to -->
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="12">
-                    <TextBlock x:Uid="Import_ChannelTitle" Text="Channel" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="new-channel">
+                        <TextBlock x:Uid="Import_ChannelTitle" Text="Channel" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock x:Uid="Import_ChannelBody" Text="Every video in this import goes to one channel. Find it by name or handle, or make a new one." Style="{StaticResource ToolsBody}" />
                     <Grid x:Name="ChannelRow" ColumnSpacing="12" RowSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -134,7 +136,9 @@
             <!-- 2. The folder -->
             <Border Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="12">
-                    <TextBlock x:Uid="Import_FolderTitle" Text="Folder" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="files">
+                        <TextBlock x:Uid="Import_FolderTitle" Text="Folder" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock x:Uid="Import_FolderBody" Text="Tools finds the videos in it and the caption, chapter, thumbnail and metadata files next to them." Style="{StaticResource ToolsBody}" />
                     <Grid x:Name="FolderRow" ColumnSpacing="8" RowSpacing="8">
                         <Grid.ColumnDefinitions>
@@ -205,35 +209,24 @@
                 </StackPanel>
             </Border>
 
-            <!-- Encoding: on this computer unless the server is asked to (TA-12); for the files to come and those in the queue -->
+            <!-- Who encodes: chosen in Settings for every import and channel folder (AppChoices), said here -->
             <Border x:Name="EncodeCard" Style="{StaticResource ToolsCard}">
                 <StackPanel Spacing="8">
-                    <Grid ColumnSpacing="16">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-                        <StackPanel Spacing="4">
-                            <TextBlock x:Name="EncodeLabel" x:Uid="Import_EncodeHere" Text="Encode on this computer" Style="{StaticResource ToolsCardTitle}" TextWrapping="Wrap" />
-                            <TextBlock Text="{x:Bind ViewModel.EncodeBody, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.EncodeHereShown, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanChooseEncode, Mode=OneWay}"
-                                      OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Top" AutomationProperties.LabeledBy="{Binding ElementName=EncodeLabel}" />
-                    </Grid>
-                    <TextBlock Text="{x:Bind ViewModel.EncodeChanged, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousTextPrimaryBrush}" TextWrapping="Wrap"
-                               AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.EncodeChanged, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
-                    <shell:LinesText Text="{x:Bind ViewModel.EncodeNote, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind ViewModel.HasEncodeNote, Mode=OneWay}" />
+                    <shell:ChoiceLine Text="{x:Bind ViewModel.Choices.EncodingLine, Mode=OneWay}" Opens="Settings/EncodingCard" />
+                    <shell:LinesText Text="{x:Bind ViewModel.Choices.EncodeNote, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind ViewModel.Choices.HasEncodeNote, Mode=OneWay}" />
                 </StackPanel>
             </Border>
 
             <!-- Speech to text: on this computer, Quran as verse references, translated by the server (TA-13). For every video below, so above them -->
             <Border x:Name="SpeechCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasReview, Mode=OneWay}">
                 <StackPanel Spacing="8">
-                    <TextBlock x:Uid="Import_TranscribeTitle" Text="Speech to text and translation" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="speech">
+                        <TextBlock x:Uid="Import_TranscribeTitle" Text="Speech to text and translation" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock x:Uid="Import_TranscribeBody" Text="Tools writes down what is said in each video." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                    <CheckBox x:Uid="Import_TranscribeHere" Content="Transcribe the videos that have no captions" IsChecked="{x:Bind ViewModel.TranscribeHere, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.CanTranscribe, Mode=OneWay}" />
+                    <CheckBox x:Uid="Import_TranscribeHere" Content="Transcribe the videos that have no captions" IsChecked="{x:Bind ViewModel.TranscribeHere, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.Choices.CanTranscribe, Mode=OneWay}" />
                     <TextBlock x:Uid="Import_TranscribeUnavailable" Text="This copy of Tools can't transcribe." Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}"
-                               TextWrapping="Wrap" Visibility="{x:Bind ViewModel.CannotTranscribe, Mode=OneWay}" />
+                               TextWrapping="Wrap" Visibility="{x:Bind ViewModel.Choices.CannotTranscribe, Mode=OneWay}" />
                     <StackPanel Spacing="12" Visibility="{x:Bind ViewModel.TranscribeHere, Mode=OneWay}">
                         <StackPanel Spacing="6">
                             <TextBlock x:Name="SpokenLanguageLabel" x:Uid="Import_SpokenLanguageLabel" Text="What they speak" Style="{StaticResource ToolsLabel}" />
@@ -244,13 +237,7 @@
                                 <ComboBoxItem x:Uid="Import_SpokenLanguageEn" Content="English" />
                             </ComboBox>
                         </StackPanel>
-                        <StackPanel Spacing="6">
-                            <TextBlock x:Name="SpeechModelLabel" x:Uid="Import_SpeechModelLabel" Text="Speech model" Style="{StaticResource ToolsLabel}" />
-                            <ComboBox ItemsSource="{x:Bind ViewModel.ModelChoices}" SelectedIndex="{x:Bind ViewModel.ModelIndex, Mode=TwoWay}" MinWidth="220"
-                                      AutomationProperties.LabeledBy="{Binding ElementName=SpeechModelLabel}" />
-                            <TextBlock Text="{x:Bind ViewModel.ModelStatus, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                        </StackPanel>
-                        <shell:LinesText Text="{x:Bind ViewModel.DeviceText, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}" />
+                        <shell:ChoiceLine Text="{x:Bind ViewModel.Choices.SpeechLine, Mode=OneWay}" Opens="Settings/SpeechCard" />
                     </StackPanel>
                     <CheckBox x:Uid="Import_TranslateCaptions" Content="Ask the server to translate the captions into the site’s other language" IsChecked="{x:Bind ViewModel.TranslateCaptions, Mode=TwoWay}" />
                     <TextBlock x:Uid="Import_TranslateNote" Text="Each translation is a new, machine-made version." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind ViewModel.TranslateCaptions, Mode=OneWay}" />
@@ -260,7 +247,9 @@
             <!-- 3. What the scan found -->
             <Border x:Name="ReviewCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasReview, Mode=OneWay}">
                 <StackPanel Spacing="12">
-                    <TextBlock x:Uid="Import_FoundTitle" Text="Videos found" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="review">
+                        <TextBlock x:Uid="Import_FoundTitle" Text="Videos found" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <TextBlock Text="{x:Bind ViewModel.ReviewSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
                     <shell:WrapRow Spacing="4" Margin="-8,0,0,0">
                         <HyperlinkButton x:Name="SelectAllLink" Style="{StaticResource ToolsLinkButton}" Padding="8,4" Command="{x:Bind ViewModel.SelectAllCommand}">
@@ -349,7 +338,9 @@
             <Border x:Name="QueueCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasQueue, Mode=OneWay}">
                 <StackPanel Spacing="12">
                     <!-- Its buttons are in the bar under the page, so they are at hand however long the queue is -->
-                    <TextBlock x:Uid="Import_QueueTitle" Text="Queue" Style="{StaticResource ToolsCardTitle}" />
+                    <shell:HelpRow Topic="queue">
+                        <TextBlock x:Uid="Import_QueueTitle" Text="Queue" Style="{StaticResource ToolsCardTitle}" />
+                    </shell:HelpRow>
                     <shell:LinesText x:Name="AddedText" Text="{x:Bind ViewModel.AddedToQueue, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}"
                                      AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.AddedToQueue, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                     <TextBlock x:Name="QueueSummaryText" Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
@@ -505,27 +496,7 @@
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
 
-                    <!-- How much runs at once -->
-                    <Border Style="{StaticResource ToolsInsetCard}">
-                        <StackPanel Spacing="10">
-                            <TextBlock x:Uid="Import_ParallelTitle" Text="At the same time" Style="{StaticResource ToolsLabel}" />
-                            <TextBlock x:Uid="Import_ParallelBody" Text="More at once is faster on a fast computer and connection. Encodes go up to 4 and uploads up to 5." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                            <Grid ColumnSpacing="12" RowSpacing="8" x:Name="ParallelGrid">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <ComboBox x:Name="HashBox" x:Uid="Import_ParallelHash" Header="Checking files" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.ParallelChoices}" SelectedIndex="{x:Bind ViewModel.HashParallel, Mode=TwoWay}" />
-                                <ComboBox x:Name="EncodeBox" Grid.Column="1" x:Uid="Import_ParallelEncode" Header="Encodes" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.EncodeChoices}" SelectedIndex="{x:Bind ViewModel.EncodeParallel, Mode=TwoWay}" IsEnabled="{x:Bind ViewModel.EncodeHereShown, Mode=OneWay}" />
-                                <ComboBox x:Name="UploadBox" Grid.Row="1" x:Uid="Import_ParallelUpload" Header="Uploads" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.UploadChoices}" SelectedIndex="{x:Bind ViewModel.UploadParallel, Mode=TwoWay}" />
-                                <ComboBox x:Name="AttachBox" Grid.Row="1" Grid.Column="1" x:Uid="Import_ParallelAttach" Header="Captions and extras" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.ParallelChoices}" SelectedIndex="{x:Bind ViewModel.AttachParallel, Mode=TwoWay}" />
-                            </Grid>
-                        </StackPanel>
-                    </Border>
+                    <shell:ChoiceLine Text="{x:Bind ViewModel.Choices.UploadsLine, Mode=OneWay}" Opens="Settings/AtOnceCard" />
                 </StackPanel>
             </Border>
         </StackPanel>
