@@ -14,7 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Fetched and checksum-verified by scripts/fetch-core.sh into .nuget-local (nuget.config) -->
-    <PackageReference Include="AlUmmahNow.Core" Version="0.4.0-rc.24" />
+    <PackageReference Include="AlUmmahNow.Core" Version="0.4.0-rc.33" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.9" />
     <!-- The app's version (AlUmmahNow.VisualImporterUno/Directory.Packages.props) -->
     <PackageReference Include="SkiaSharp" Version="3.119.2" />
