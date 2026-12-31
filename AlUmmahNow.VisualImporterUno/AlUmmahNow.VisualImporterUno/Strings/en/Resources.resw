@@ -1656,6 +1656,30 @@
   <data name="ImportLog_encode_plan" xml:space="preserve">
     <value>Encoding here at {0}, with {1}</value>
   </data>
+  <data name="ImportLog_encode_continued" xml:space="preserve">
+    <value>Encoding continues from {0}</value>
+  </data>
+  <data name="ImportRestart_source" xml:space="preserve">
+    <value>Encoding started over because the file changed</value>
+  </data>
+  <data name="ImportRestart_settings" xml:space="preserve">
+    <value>Encoding started over because the encoding settings changed</value>
+  </data>
+  <data name="ImportRestart_encoder" xml:space="preserve">
+    <value>Encoding started over because the video tools or their encoder changed</value>
+  </data>
+  <data name="ImportRestart_encoder_failed" xml:space="preserve">
+    <value>Encoding started over with another encoder because the first one failed</value>
+  </data>
+  <data name="ImportRestart_damaged" xml:space="preserve">
+    <value>Encoding started over to leave out a damaged part of this video</value>
+  </data>
+  <data name="ImportRestart_not_kept" xml:space="preserve">
+    <value>Encoding started over because this version of the video tools can’t continue where it stopped</value>
+  </data>
+  <data name="ImportRestart_unusable" xml:space="preserve">
+    <value>Encoding started over because what was encoded before couldn’t be used</value>
+  </data>
   <data name="ImportLog_decode_again" xml:space="preserve">
     <value>Part of this video is damaged. The encoding tool stopped there, so it’s encoding again without the damaged part</value>
   </data>

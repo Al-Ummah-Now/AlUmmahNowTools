@@ -204,6 +204,13 @@ public sealed class QueueItem
     public bool ServerEncodes { get; set; }
     /// <summary>The choice the running encode step was started for (not saved); the queue sets it</summary>
     [JsonIgnore] internal bool? EncodeRun { get; set; }
+
+    /// <summary>
+    /// Why its encode began again from the start, while that encode is not done: source, encoder, encoder_failed, damaged,
+    /// settings, not_kept or unusable. Null: it did not.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EncodeRestarted { get; set; }
     /// <summary>Its upload was opened on the server, or its renditions were: who encodes it is settled</summary>
     public bool UploadOpened { get; set; }
     /// <summary>The renditions encoded here, waiting to be sent (deleted once the server has them)</summary>
@@ -539,6 +546,8 @@ public interface IStepContext
     void Later(TimeSpan delay);
     /// <summary>The step waits for something before it can go on.</summary>
     void Waiting(StepWait wait) { }
+    /// <summary>The encode begins again from the start, and why (<see cref="QueueItem.EncodeRestarted"/>).</summary>
+    void Restarted(string why) { }
     /// <summary>The step copies the file here first: its progress is the copy's.</summary>
     void Copying(bool copying) { }
 }
@@ -1543,9 +1552,14 @@ public sealed partial class ImportQueue : IDisposable
     {
         if (!_sweeps || _swept) return;
         _swept = true;
-        HashSet<string> unfinished;
-        lock (_gate) unfinished = _items.Where(i => i.Renditions is null && !_running.ContainsKey(i.Id)).Select(i => i.Id).ToHashSet();
-        WorkFiles.Sweep(_work.Renditions, unfinished);
+        HashSet<string> unfinished, goOn;
+        lock (_gate)
+        {
+            var items = _items.Where(i => i.Renditions is null && !_running.ContainsKey(i.Id)).ToList();
+            unfinished = items.Select(i => i.Id).ToHashSet();
+            goOn = items.Where(i => !i.ServerEncodes && i.EncodeStep is { Status: StepStatus.Pending or StepStatus.Running or StepStatus.Failed }).Select(i => i.Id).ToHashSet();
+        }
+        WorkFiles.Sweep(_work.Renditions, unfinished, goOn);
     }
 
     private void Wake() => _wake.Writer.TryWrite(0);
@@ -1744,7 +1758,11 @@ public sealed partial class ImportQueue : IDisposable
 
         void Finish(QueueItem i)
         {
-            if (step.Kind == ImportStepKind.Encode) i.EncodeRun = null;
+            if (step.Kind == ImportStepKind.Encode)
+            {
+                i.EncodeRun = null;
+                if (step.Status is StepStatus.Done or StepStatus.Skipped) i.EncodeRestarted = null;
+            }
             // Paused, failed or tried again: an upload that was opened never goes back to the encode
             if (step.Kind == ImportStepKind.Upload && (i.UploadUrl is not null || i.Renditions is { Sent: true } or { StagingId: not null })) i.UploadOpened = true;
             // Not let go of: it has no timer and no handle, and its cancellation may still be running
@@ -1997,6 +2015,12 @@ public sealed partial class ImportQueue : IDisposable
                 _queue._dirty.Add(_item);
                 _queue.SaveLocked();
             }
+        }
+
+        public void Restarted(string why)
+        {
+            _item.EncodeRestarted = why;
+            _queue.Notify(_item.Id);
         }
 
         public void Waiting(StepWait wait)

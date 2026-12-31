@@ -27,13 +27,14 @@ public static class WorkFiles
     public static Action<string>? Skipped { get; set; }
 
     /// <summary>Deletes a file's renditions: <c>root/id</c>, and nothing else.</summary>
-    internal static bool DeleteFolder(string? path, string root, string id)
+    /// <param name="keepParts">All but what a stopped encode goes on from</param>
+    internal static bool DeleteFolder(string? path, string root, string id, bool keepParts = false)
     {
         if (string.IsNullOrEmpty(path) || !Check(path, root, id, id)) return false;
         path = Path.Combine(Path.GetFullPath(root), id);
         try
         {
-            if (Directory.Exists(path)) DeleteTree(new DirectoryInfo(path));
+            if (Directory.Exists(path)) DeleteTree(new DirectoryInfo(path), keepParts && KeptEncode.IsIn(path) ? KeptEncode.FolderName : null);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -64,7 +65,8 @@ public static class WorkFiles
     /// What was left half made: the folders of these files, and every other file's copy of its source (what else is in its folder
     /// may be another environment's queue's).
     /// </summary>
-    internal static void Sweep(string root, IReadOnlySet<string> unfinished)
+    /// <param name="goOn">Of the unfinished, those whose encode goes on from what it finished</param>
+    internal static void Sweep(string root, IReadOnlySet<string> unfinished, IReadOnlySet<string> goOn)
     {
         try
         {
@@ -73,7 +75,7 @@ public static class WorkFiles
                 var id = Path.GetFileName(folder);
                 if (!Id.IsMatch(id)) continue;
                 var path = Path.Combine(root, id);
-                if (unfinished.Contains(id)) DeleteFolder(path, root, id);
+                if (unfinished.Contains(id)) DeleteFolder(path, root, id, keepParts: goOn.Contains(id));
                 else if (Check(path, root, id, id))
                 {
                     foreach (var copy in Directory.EnumerateFiles(path, EncodeStep.CopyName + ".*").ToList())
@@ -94,10 +96,12 @@ public static class WorkFiles
     /// Links are removed themselves, never followed. Not .NET's own recursive delete: on Windows it takes a junction for a
     /// mounted volume, and stops with an error after removing it.
     /// </summary>
-    private static void DeleteTree(DirectoryInfo folder)
+    /// <param name="keep">A folder in it that stays, and it with it</param>
+    private static void DeleteTree(DirectoryInfo folder, string? keep = null)
     {
         foreach (var entry in folder.EnumerateFileSystemInfos("*", new EnumerationOptions { AttributesToSkip = 0, IgnoreInaccessible = false }).ToList())
         {
+            if (keep is not null && entry.Name == keep) continue;
             var link = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
             var directory = (entry.Attributes & FileAttributes.Directory) != 0;
             if (directory && !link) DeleteTree((DirectoryInfo)entry);
@@ -105,7 +109,7 @@ public static class WorkFiles
             else if (directory && OperatingSystem.IsWindows()) Directory.Delete(entry.FullName, recursive: false);
             else File.Delete(entry.FullName);
         }
-        Directory.Delete(folder.FullName, recursive: false);
+        if (keep is null) Directory.Delete(folder.FullName, recursive: false);
     }
 
     /// <summary>Deletes a file's transcript or sound: <c>root/id.json</c> or <c>root/id.wav</c>, and nothing else.</summary>

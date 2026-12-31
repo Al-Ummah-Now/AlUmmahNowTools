@@ -1,0 +1,293 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace AlUmmahNow.ToolsCore.Import;
+
+/// <summary>What an encode is made of. Parts of one are never joined with parts of another.</summary>
+/// <param name="Source">The file, by its bytes</param>
+/// <param name="Settings">Everything ffmpeg is told: the rungs, their rates, the keyframes, the colours</param>
+/// <param name="Encoder">The encoder</param>
+/// <param name="Ffmpeg">The program's version</param>
+/// <param name="Decoding">How the file is read</param>
+public sealed record EncodeKey(string Source, string Settings, string Encoder, string Ffmpeg, SourceDecoding Decoding);
+
+/// <summary>
+/// What an encode has made so far, so that it goes on from there after a pause, or after the app was closed, updated or
+/// crashed. The video is written in parts that each begin with a keyframe, and beside them one line for each frame: its time
+/// and a hash of its picture. An encode that goes on begins at the first frame that is in no finished part, and shows
+/// by those lines that it reads the same pictures there. It lives in <c>root/id/parts</c>, and goes with the file's work folder.
+/// </summary>
+public sealed class KeptEncode
+{
+    /// <summary>The folder in the file's work folder</summary>
+    internal const string FolderName = "parts";
+
+    /// <summary>The encode's share of the step; packaging is the rest</summary>
+    internal const double EncodeShare = 0.9;
+
+    private const string StateName = "kept.json";
+
+    private readonly IStepContext _context;
+    private readonly string _source;
+    private State _state;
+    private double _floor;
+
+    /// <summary>One run of ffmpeg, and how much of it is used: its first parts, and how many frames each has.</summary>
+    internal sealed class Run
+    {
+        public int Number { get; set; }
+        public List<int> Parts { get; set; } = new();
+        public int Frames() => Parts.Sum();
+    }
+
+    internal sealed class State
+    {
+        public EncodeKey? Key { get; set; }
+        /// <summary>The encoder this computer would have begun with, and those that had failed for this file</summary>
+        public string? First { get; set; }
+        public List<string> Tried { get; set; } = new();
+        public List<Run> Runs { get; set; } = new();
+        /// <summary>The run whose parts have not been counted yet: it was running when the state was written</summary>
+        public int? Open { get; set; }
+        public int LastRun { get; set; }
+        /// <summary>The parts reach the end of the file</summary>
+        public bool Ended { get; set; }
+        /// <summary>Every rung is whole, and the parts are gone</summary>
+        public bool Joined { get; set; }
+        /// <summary>This ffmpeg cannot encode in parts: a stopped encode starts again</summary>
+        public bool Whole { get; set; }
+        public double Reached { get; set; }
+    }
+
+    /// <param name="directory">The file's work folder</param>
+    /// <param name="source">The file, by its bytes</param>
+    public KeptEncode(string directory, string source, IStepContext context)
+    {
+        Folder = Path.Combine(directory, FolderName);
+        _source = source;
+        _context = context;
+        _state = Read(Folder) ?? new State();
+        if (_state.Open is { } open && Seconds > 0 && FrameList.Read(FramesPath(open)) is { Frames.Count: > 0 } list)
+        {
+            Reach(EncodeShare * Math.Clamp(list.Time(list.Frames.Count - 1) / Seconds, 0, 1));
+        }
+        _floor = _state.Key?.Source == source && !_state.Whole ? _state.Reached : 0;
+    }
+
+    public string Folder { get; }
+
+    internal string Source => _source;
+
+    internal void Log(LogLevel level, string code, string text, params string[] args) => _context.Log(level, code, text, args);
+
+    /// <summary>How long the encode is, for how far it is; read from the state's own key when it is opened again</summary>
+    internal double Seconds { get => _seconds ??= ReadSeconds(); set => _seconds = value; }
+    private double? _seconds;
+
+    internal State Now => _state;
+
+    /// <summary>What was made so far is of this file, and this is how it was to be read.</summary>
+    internal SourceDecoding? Decoding => _state.Key is { } key && key.Source == _source && !_state.Whole ? key.Decoding : null;
+
+    internal string PathOf(string name) => Path.Combine(Folder, name);
+    internal static string PartName(int run, string rung, int index) => string.Create(CultureInfo.InvariantCulture, $"r{run}-{rung}-{index:00000}.nut");
+    internal static string PartPattern(int run, string rung) => string.Create(CultureInfo.InvariantCulture, $"r{run}-{rung}-%05d.nut");
+    internal static string ListName(int run, string rung) => string.Create(CultureInfo.InvariantCulture, $"r{run}-{rung}.csv");
+    internal static string FramesName(int run) => string.Create(CultureInfo.InvariantCulture, $"r{run}-frames.txt");
+    internal string FramesPath(int run) => PathOf(FramesName(run));
+
+    /// <summary>Shows how far the step is: never less than was shown before it was stopped, unless it starts again (which is said).</summary>
+    public void Show(double fraction) => _context.Progress(Math.Max(_floor, fraction));
+
+    /// <summary>
+    /// The encoder to begin with: the one the parts were made with, when this computer would choose as it did then
+    /// (those that failed for this file are not tried again).
+    /// </summary>
+    /// <param name="pick">The best encoder without these</param>
+    internal async Task<string?> PickAsync(ISet<string> tried, Func<IReadOnlySet<string>, Task<string?>> pick)
+    {
+        var none = new HashSet<string>(StringComparer.Ordinal);
+        var first = await pick(none).ConfigureAwait(false);
+        if (_state.Key is { } key && key.Source == _source && first == _state.First && first != key.Encoder && _state.Tried.Count > 0)
+        {
+            var failed = new HashSet<string>(_state.Tried, StringComparer.Ordinal);
+            if (await pick(failed).ConfigureAwait(false) == key.Encoder)
+            {
+                tried.UnionWith(failed);
+                return key.Encoder;
+            }
+        }
+        if (_state.Key?.Encoder != first)
+        {
+            _state.First = first;
+            _state.Tried = new();
+        }
+        return first;
+    }
+
+    /// <summary>This encoder failed for the file: what it made is no use to the next.</summary>
+    internal void EncoderFailed(IEnumerable<string> tried)
+    {
+        var first = _state.First;
+        // The step says what happened
+        StartAgain("encoder_failed", said: true);
+        (_state.First, _state.Tried) = (first, tried.ToList());
+    }
+
+    /// <summary>Begins or goes on: what is kept of anything else is dropped, and the row says why it starts again.</summary>
+    /// <param name="whole">It is not encoded in parts, so it cannot go on once it is stopped</param>
+    /// <param name="cannot">Why not</param>
+    internal void Begin(EncodeKey key, double seconds, bool whole, string cannot = "not_kept")
+    {
+        if (_state.Key is { } old)
+        {
+            var why = old.Source != key.Source ? "source"
+                : old.Encoder != key.Encoder || old.Ffmpeg != key.Ffmpeg ? "encoder"
+                : old.Decoding != key.Decoding ? "damaged"
+                : old.Settings != key.Settings ? "settings"
+                : whole || _state.Whole ? cannot
+                : null;
+            // Reading it another way has its own line
+            if (why is not null) StartAgain(why, said: why == "damaged");
+        }
+        Seconds = seconds;
+        _state.Key = key;
+        _state.Whole = whole;
+        Directory.CreateDirectory(Folder);
+        Save();
+        Show(0);
+    }
+
+    /// <summary>This encode was already being made in one go.</summary>
+    internal bool IsWhole(EncodeKey key) => _state.Whole && _state.Key == key;
+
+    /// <summary>Drops what was made. The row says why the percentage goes back.</summary>
+    internal void StartAgain(string why, bool said = false)
+    {
+        var shown = _floor > 0 || _state.Reached > 0 || _state.Runs.Count > 0 || _state.Open is not null || _state.Whole;
+        var (first, tried, last) = (_state.First, _state.Tried, _state.LastRun);
+        Delete();
+        _state = new State { First = first, Tried = tried, LastRun = last };
+        _floor = 0;
+        if (!shown) return;
+        _context.Restarted(why);
+        if (!said) _context.Log(LogLevel.Warning, "encode_restarted", "Encoding starts again: " + Reason(why), why);
+        _context.Progress(0);
+    }
+
+    private static string Reason(string why) => why switch
+    {
+        "source" => "the file has changed",
+        "encoder" => "another encoder or ffmpeg version is used",
+        "settings" => "the encoding settings have changed",
+        "not_kept" => "this ffmpeg cannot go on with a stopped encode",
+        _ => "what was encoded before cannot be used",
+    };
+
+    internal void Reach(double fraction)
+    {
+        if (fraction > _state.Reached) _state.Reached = fraction;
+    }
+
+    /// <summary>Written whole or not at all.</summary>
+    internal void Save()
+    {
+        Directory.CreateDirectory(Folder);
+        var path = PathOf(StateName);
+        File.WriteAllText(path + ".new", JsonSerializer.Serialize(new Saved(_state, Seconds)));
+        File.Move(path + ".new", path, overwrite: true);
+    }
+
+    /// <summary>Deletes what no state names: the parts of a run that was cut short, or that another copy of ffmpeg still wrote.</summary>
+    internal void Tidy(IReadOnlySet<string> used)
+    {
+        foreach (var path in Directory.EnumerateFiles(Folder).ToList())
+        {
+            var name = Path.GetFileName(path);
+            if (name == StateName || used.Contains(name)) continue;
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* It is in no list, and goes with the folder */ }
+        }
+    }
+
+    internal void Delete()
+    {
+        // The files the encode made, by name; a folder or a link in there is not ours
+        if (!Directory.Exists(Folder)) return;
+        Tidy(new HashSet<string>());
+        File.Delete(PathOf(StateName));
+    }
+
+    /// <summary>There is something to go on from in this work folder.</summary>
+    internal static bool IsIn(string directory) => File.Exists(Path.Combine(directory, FolderName, StateName));
+
+    private sealed record Saved(State State, double Seconds);
+
+    private double ReadSeconds() => ReadSaved(Folder)?.Seconds ?? 0;
+
+    private static State? Read(string folder) => ReadSaved(folder)?.State;
+
+    private static Saved? ReadSaved(string folder)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<Saved>(File.ReadAllText(Path.Combine(folder, StateName)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>ffmpeg's own list of the frames it gave the encoders: the time and the picture's hash of each.</summary>
+internal sealed class FrameList
+{
+    /// <summary>One unit of the times, in seconds</summary>
+    public double Tick { get; private set; }
+
+    public List<(long Pts, string Hash)> Frames { get; } = new();
+
+    public double Time(int index) => Frames[index].Pts * Tick;
+
+    /// <summary>Null when nothing can be read of it. A last line that was cut short is left out.</summary>
+    public static FrameList? Read(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(file);
+            var list = Parse(reader.ReadToEnd());
+            return list.Tick > 0 ? list : null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    internal static FrameList Parse(string text)
+    {
+        var list = new FrameList();
+        var at = 0;
+        while (text.IndexOf('\n', at) is var end and >= 0)
+        {
+            list.Add(text.AsSpan(at, end - at).Trim());
+            at = end + 1;
+        }
+        return list;
+    }
+
+    private void Add(ReadOnlySpan<char> line)
+    {
+        if (line.StartsWith("#tb 0:", StringComparison.Ordinal))
+        {
+            var parts = line[6..].ToString().Split('/');
+            if (parts.Length == 2 && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && d > 0) Tick = n / d;
+        }
+        if (line.Length == 0 || line[0] == '#') return;
+        // stream, dts, pts, duration, size, hash
+        var cells = line.ToString().Split(',', StringSplitOptions.TrimEntries);
+        if (cells.Length >= 6 && long.TryParse(cells[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pts)) Frames.Add((pts, cells[5]));
+    }
+}

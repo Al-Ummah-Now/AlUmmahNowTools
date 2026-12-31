@@ -601,6 +601,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
             "sent_check" => Loc.Format("ImportLog_sent_check", Bytes(Arg(0))),
             "share_tool" => Loc.WithDetail(Loc.Get("ImportLog_share_tool"), Arg(0)),
             "encode_copy" => Loc.WithDetail(Loc.Get("ImportLog_encode_copy"), Arg(0)),
+            "encode_continued" => Loc.Format("ImportLog_encode_continued", Loc.Percent(Count(Arg(0)))),
+            "encode_restarted" => RestartText(Arg(0)),
+            "encoder_fallback" => RestartText("encoder_failed"),
             "cloud_download" or "decode_again" => Loc.Get("ImportLog_" + line.Code),
             "read_failed" => Loc.WithDetail(Loc.WithDetail(ErrorText(Arg(0), null), ReadText(Arg(1), Arg(2), Arg(3), Arg(4))), Arg(5)),
             "sent" => Loc.Format("ImportLog_sent", Loc.Groups(a.Skip(1).Select(Part))),
@@ -773,6 +776,10 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
     private static string DropText(string code) => code is "too_late" or "not_uploading" or "local_files_missing"
         ? Loc.Get("ImportDrop_" + code)
         : Loc.Get("ImportDrop_refused");
+
+    /// <summary>Why an encode began again from the start (<see cref="QueueItem.EncodeRestarted"/>).</summary>
+    internal static string RestartText(string why) =>
+        Loc.Get("ImportRestart_" + (why is "source" or "settings" or "encoder" or "encoder_failed" or "damaged" or "not_kept" ? why : "unusable"));
 
     /// <summary>What the server did with the file's encoded files, once its processing ran; empty before.</summary>
     internal static string VerdictText(QueueItem item)
@@ -1564,6 +1571,8 @@ public sealed partial class QueueRow : ObservableObject
         // The server's verdict once it has one; before that, a file the server encodes says so
         var verdict = BulkImportViewModel.VerdictText(item);
         var encoding = verdict.Length > 0 ? Loc.KeepLastWords(verdict) : item.ServerEncodes && phase != ItemPhase.Done ? Loc.Get("ImportRow_ServerEncodes") : "";
+        // Its percentage went back: why, for as long as it encodes
+        if (encoding.Length == 0 && kind == ImportStepKind.Encode && item.EncodeRestarted is { } why) encoding = Loc.KeepLastWords(BulkImportViewModel.RestartText(why));
         // and a transcript made here says it is with the server, on a line of its own (TA-13)
         var transcript = item.Transcript is { Sent: true } t ? Loc.Format("ImportRow_TranscriptSent", BulkImportViewModel.LanguageName(t.Language)) : "";
         Note = otherShape.Length == 0 ? encoding : encoding.Length == 0 ? Loc.KeepLastWords(otherShape) : encoding + "\n" + Loc.KeepLastWords(otherShape);

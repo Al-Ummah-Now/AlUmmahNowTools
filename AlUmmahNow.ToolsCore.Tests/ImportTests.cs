@@ -663,12 +663,20 @@ internal sealed class RecordingContext : IStepContext
         Lines.Add((level, text, code));
         Entries.Add((level, code, text, args));
     }
-    public void Progress(double fraction) => LastProgress = fraction;
+    public Action<double>? OnProgress;
+    public void Progress(double fraction)
+    {
+        LastProgress = fraction;
+        OnProgress?.Invoke(fraction);
+    }
     public void Save() => Saves++;
     public TimeSpan? LaterDelay;
     public void Later(TimeSpan delay) => LaterDelay = delay;
     public StepWait Wait;
     public void Waiting(StepWait wait) => Wait = wait;
+    /// <summary>Why the encode began again</summary>
+    public string? Restarted;
+    void IStepContext.Restarted(string why) => Restarted = why;
     public Action<bool>? OnCopying;
     public void Copying(bool copying) => OnCopying?.Invoke(copying);
 }
