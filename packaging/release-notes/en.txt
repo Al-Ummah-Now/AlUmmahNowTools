@@ -1,4 +1,1 @@
-One retry now sends everything of a video that was refused: its captions, thumbnail, original date and dubs. What already arrived is not sent again.
-A caption file that still has a mistake in it no longer stops the rest of the video from being retried. It is sent again once you have corrected the file.
-If you correct the date in a video's info file before it was sent, a channel folder sends the corrected one. A video that already has its original date on the channel keeps it, and the app now says so.
-A video whose info file can't be read, or has a date or visibility the app can't understand, is no longer uploaded without it and made public at once. In a channel folder it waits and every check tries again. In a folder you import yourself it can't be added until the file is corrected. The app says why.
+When you sign in again, you stay signed in.
