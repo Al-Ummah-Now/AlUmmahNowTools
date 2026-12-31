@@ -2,13 +2,16 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace AlUmmahNow.ToolsCore.Import;
 
 /// <summary>
 /// The encode that can be stopped and go on (<see cref="KeptEncode"/>): the same command as <see cref="Arguments"/>, but each
 /// rung's video is written in parts that begin with a keyframe. At the end the parts are joined without encoding them again, and
-/// the sound is made there in one piece from the whole file, so that it has no joins at all.
+/// the sound is made there in one piece from the whole file, so that it has no joins at all. Nothing is joined that is not
+/// known to be right: every part is as it was when ffmpeg finished it, holds the frames the list says, and was encoded with the
+/// same stream header. Whatever is not is encoded again.
 /// </summary>
 public sealed partial class FfmpegMediaTools
 {
@@ -24,7 +27,18 @@ public sealed partial class FfmpegMediaTools
     /// <summary>How many frames must be the same before a run that goes on is trusted (or all there are)</summary>
     private const int FramesToCompare = 10;
 
-    private readonly ConcurrentDictionary<string, Task<bool>> _parts = new(StringComparer.Ordinal);
+    /// <summary>What this ffmpeg can do.</summary>
+    /// <param name="Parts">Encode in parts: 5.1 or later, with the muxers this needs</param>
+    /// <param name="Steady">
+    /// An MP4 of a file with a changing rate gets a steady one, with frames shown again while nothing moves: the default before
+    /// ffmpeg 7.1. A long still stretch keeps its keyframes by it, which the server asks for
+    /// </param>
+    private sealed record Abilities(bool Parts, bool Steady);
+
+    private readonly ConcurrentDictionary<string, Task<Abilities?>> _abilities = new(StringComparer.Ordinal);
+
+    /// <summary>How long ffmpeg may take to say what it can do</summary>
+    internal TimeSpan AskLimit { get; init; } = TimeSpan.FromMinutes(1);
 
     /// <summary>How long a part is, in seconds; the default goes by the video's length</summary>
     internal double? PartSeconds { get; init; }
@@ -38,10 +52,14 @@ public sealed partial class FfmpegMediaTools
         string? device;
         lock (_stateLock) device = _vaapiDevice;
         source = Path.GetFullPath(source);
+        // What ffmpeg did not say in time is as it was when these parts were made
+        var can = await AskAsync(ffmpeg, ct).ConfigureAwait(false) ?? (kept.GoesOn ? new Abilities(true, kept.Now.Steady) : new Abilities(false, false));
+        var version = await VersionAsync(ffmpeg).ConfigureAwait(false);
+        if (version.Length == 0 && kept.GoesOn) version = kept.Now.Key!.Ffmpeg;
         // The whole command but for the names and the place it begins at: a new version of the app that asks for something else begins anew
-        var told = string.Join('\n', PartArguments("", info, rungs, encoder, settings, device, 0, PartLength(info, settings), null));
-        var parts = info.Seconds > 0 && await CanEncodePartsAsync(ffmpeg, ct).ConfigureAwait(false);
-        var key = new EncodeKey(kept.Source, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(told))), encoder, await VersionAsync(ffmpeg).ConfigureAwait(false), info.Decoding);
+        var told = string.Join('\n', PartArguments("", info, rungs, encoder, settings, device, 0, PartLength(info, settings), null, can.Parts ? can.Steady : kept.Now.Steady));
+        var parts = info.Seconds > 0 && can.Parts;
+        var key = new EncodeKey(kept.Source, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(told))), encoder, version, info.Decoding);
         // Parts of this very encode could not be used before: not again
         var refused = parts && kept.IsWhole(key);
         kept.Begin(key, info.Seconds, whole: !parts || refused, refused ? "unusable" : "not_kept");
@@ -50,20 +68,36 @@ public sealed partial class FfmpegMediaTools
             await EncodeAsync(source, info, rungs, outputs, encoder, settings, progress, ct).ConfigureAwait(false);
             return;
         }
-        try
+        for (var first = true; ; first = false)
         {
-            await EncodePartsAsync(ffmpeg, ffprobe, source, info, rungs, outputs, encoder, settings, device, kept, progress, ct).ConfigureAwait(false);
+            try
+            {
+                kept.Now.Steady = can.Steady;
+                await EncodePartsAsync(ffmpeg, ffprobe, source, info, rungs, outputs, encoder, settings, device, can.Steady, kept, progress, ct).ConfigureAwait(false);
+                return;
+            }
+            catch (UnusablePartsException ex) when (first && ex.Again is not null)
+            {
+                // What was kept is no use, but nothing says that parts are not: from the start, in parts
+                kept.StartAgain(ex.Again, detail: ex.Message);
+                kept.Begin(key, info.Seconds, whole: false);
+            }
+            catch (UnusablePartsException ex)
+            {
+                // Never a video with a fault at a join: it is made again in one go, as it always was
+                kept.StartAgain("unusable", detail: ex.Message);
+                kept.Begin(key, info.Seconds, whole: true);
+                break;
+            }
         }
-        catch (UnusablePartsException)
-        {
-            // Never a video with a fault at a join: it is made again in one go, as it always was
-            kept.StartAgain("unusable");
-            kept.Begin(key, info.Seconds, whole: true);
-            await EncodeAsync(source, info, rungs, outputs, encoder, settings, progress, ct).ConfigureAwait(false);
-        }
+        await EncodeAsync(source, info, rungs, outputs, encoder, settings, progress, ct).ConfigureAwait(false);
     }
 
-    private sealed class UnusablePartsException(string why) : Exception(why);
+    /// <param name="again">Why it begins again, when it can do so in parts; null: in one go</param>
+    private sealed class UnusablePartsException(string message, string? again = null) : Exception(message)
+    {
+        public string? Again { get; } = again;
+    }
 
     /// <summary>Where a run goes on: the frame's place in the list, its time, and the times it is counted from.</summary>
     internal sealed record PartStart(double At, double First, double Tick, double Back);
@@ -75,35 +109,46 @@ public sealed partial class FfmpegMediaTools
         return Math.Max(1, Math.Round(seconds / settings.GopSeconds)) * settings.GopSeconds;
     }
 
-    /// <summary>ffmpeg 5.1 or later, with what this needs of it.</summary>
-    private async Task<bool> CanEncodePartsAsync(string ffmpeg, CancellationToken ct)
+    /// <summary>What ffmpeg says it can do; null when it did not answer, which is asked again the next time.</summary>
+    private async Task<Abilities?> AskAsync(string ffmpeg, CancellationToken ct)
     {
         long written = 0;
         try { written = File.GetLastWriteTimeUtc(ffmpeg).Ticks; } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        async Task<bool> Ask()
+        async Task<Abilities?> Ask()
         {
-            using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var limit = new CancellationTokenSource(AskLimit);
             try
             {
                 var muxers = await RunAsync(ffmpeg, ["-hide_banner", "-muxers"], null, limit.Token).ConfigureAwait(false);
                 bool Has(string name) => muxers.Output.Split('\n').Any(l => l.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [_, var n, ..] && n == name);
-                if (!Has("nut") || !Has("segment") || !Has("framehash")) return false;
+                if (!Has("nut") || !Has("segment") || !Has("framehash")) return new Abilities(false, false);
                 var help = await RunAsync(ffmpeg, ["-hide_banner", "-h", "long"], null, limit.Token).ConfigureAwait(false);
-                return help.Output.Contains("-fps_mode", StringComparison.Ordinal);
+                if (!help.Output.Contains("-fps_mode", StringComparison.Ordinal)) return new Abilities(false, false);
+                var version = await RunAsync(ffmpeg, ["-version"], null, limit.Token).ConfigureAwait(false);
+                return version.Code == 0 && version.Output.Length > 0 ? new Abilities(true, IsSteady(version.Output)) : null;
             }
             catch (Exception ex) when (ex is OperationCanceledException or LocalEncodeException)
             {
-                return false;
+                return null;
             }
         }
-        return await _parts.GetOrAdd(ffmpeg + "|" + written.ToString(CultureInfo.InvariantCulture), _ => Ask()).WaitAsync(ct).ConfigureAwait(false);
+        var name = ffmpeg + "|" + written.ToString(CultureInfo.InvariantCulture);
+        var asked = _abilities.GetOrAdd(name, _ => Ask());
+        var said = await asked.WaitAsync(ct).ConfigureAwait(false);
+        if (said is null) _abilities.TryRemove(new KeyValuePair<string, Task<Abilities?>>(name, asked));
+        return said;
     }
+
+    /// <summary>By the library that writes the MP4 (61.7 came with ffmpeg 7.1): a build's own version may be any text.</summary>
+    internal static bool IsSteady(string version) =>
+        Regex.Match(version, @"libavformat\s+(\d+)\.\s*(\d+)", RegexOptions.CultureInvariant) is not { Success: true } m
+        || (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)).CompareTo((61, 7)) < 0;
 
     private static string Seconds(double value) => value.ToString("0.000000", CultureInfo.InvariantCulture);
 
     /// <summary>One run: every rung's video in parts, and the list of the frames. It runs in the parts' folder, so its names have no path.</summary>
     /// <param name="from">Null: from the beginning</param>
-    internal static IReadOnlyList<string> PartArguments(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, string encoder, EncodeLadderSettings settings, string? vaapiDevice, int run, double partSeconds, PartStart? from)
+    internal static IReadOnlyList<string> PartArguments(string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, string encoder, EncodeLadderSettings settings, string? vaapiDevice, int run, double partSeconds, PartStart? from, bool steady)
     {
         // The pictures' own command, with nothing of the sound and its files: one list of options for both ways to encode
         var video = Arguments(source, info with { HasAudio = false }, rungs, rungs.Select(r => r.Name).ToList(), encoder, settings, vaapiDevice).ToList();
@@ -111,13 +156,16 @@ public sealed partial class FfmpegMediaTools
         var graph = video.IndexOf("-filter_complex") + 1;
         var chain = video[graph];
         var before = "";
+        var cut = "";
         double grid = 0;
         if (from is not null)
         {
             var seek = double.IsInfinity(from.Back) ? 0 : Math.Max(0, from.At - from.Back);
             // The file's own times again after a seek, and nothing before the frame it goes on with: a time is rounded to the
             // nearest tick, so that frame may be up to half of one earlier
-            before = $"setpts=PTS+{Seconds(seek)}/TB,trim=start={Seconds(from.At - (from.Tick / 2))},";
+            before = $"setpts=PTS+{Seconds(seek)}/TB,";
+            // Once the frames are chosen by time, one is a whole tick, and half of one would be rounded to the frame before
+            cut = $"trim=start={Seconds(from.At - (from.Tick * (EncodeLadder.CappedFps(info, settings) is not null || steady ? 0.4 : 0.5)))},";
             if (seek > 0)
             {
                 video.InsertRange(input, ["-ss", Seconds(seek)]);
@@ -129,6 +177,10 @@ public sealed partial class FfmpegMediaTools
         }
         // By time, not by what came before: a run that goes on takes the same frames of a 60 fps file as one that never stopped
         if (EncodeLadder.CappedFps(info, settings) is { } fps) before += "fps=" + fps.ToString(CultureInfo.InvariantCulture) + ",";
+        // As the MP4 would have it: the file's own rate, where it says a likely one
+        else if (steady) before += string.Create(CultureInfo.InvariantCulture, $"fps='if(between(source_fps,1,{settings.Video.FpsCap.AboveFps}),source_fps,{settings.Video.FpsCap.Fps})',");
+        // Cut after that: the frame it goes on with may be the one before it, shown again
+        before += cut;
         chain = chain.Replace("[0:v]", "[0:v]" + before, StringComparison.Ordinal);
         // The first rung's pictures as its encoder gets them, for the list
         var end = chain.IndexOf("[v0o]", StringComparison.Ordinal);
@@ -146,8 +198,6 @@ public sealed partial class FfmpegMediaTools
             var end1 = video.IndexOf("-movflags", at);
             var options = video.GetRange(at, end1 - at);
             // -r would choose the frames by what came before; the filter has done it
-            // Below, vfr: each frame at the file's own time, as an MP4 has it by default since ffmpeg 7.1 (before, frames were
-            // shown twice to fill a steady rate)
             if (options.IndexOf("-r:v:0") is var r and >= 0) options.RemoveRange(r, 2);
             if (grid > 0) options = options.Select(o => o.Replace("expr:gte(t,", $"expr:gte(t+{Seconds(grid)},", StringComparison.Ordinal)).ToList();
             args.AddRange(options);
@@ -165,17 +215,19 @@ public sealed partial class FfmpegMediaTools
         return args;
     }
 
-    private async Task EncodePartsAsync(string ffmpeg, string ffprobe, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings, string? device, KeptEncode kept, IProgress<double> progress, CancellationToken ct)
+    private async Task EncodePartsAsync(string ffmpeg, string ffprobe, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, EncodeLadderSettings settings, string? device, bool steady, KeptEncode kept, IProgress<double> progress, CancellationToken ct)
     {
         var state = kept.Now;
         if (state.Joined)
         {
-            if (outputs.All(File.Exists)) return;
-            throw new UnusablePartsException("A joined file is gone");
+            if (outputs.All(o => state.Made.TryGetValue(Path.GetFileName(o), out var size) && File.Exists(o) && new FileInfo(o).Length == size)) return;
+            throw new UnusablePartsException("A joined file is gone or cut short", again: "unusable");
         }
         var hdr = SdrPlan.For(info.Colour) is { IsHdr: true } plan ? HdrCubes.For(plan, settings) : null;
         // What the run that was cut short had finished
         if (state.Open is not null) await CountAsync(ffprobe, rungs, kept, ended: false, ct).ConfigureAwait(false);
+        // Damaged since: from the last good part
+        if (kept.DropDamaged(rungs.Select(r => r.Name)) && state.Runs.Count == 0) throw new UnusablePartsException("The first part is damaged", again: "unusable");
         if (!state.Ended)
         {
             var made = Frames(kept, state.Runs);
@@ -193,7 +245,7 @@ public sealed partial class FfmpegMediaTools
                 var from = next == 0 ? null : new PartStart(beyond[0].Pts * made.Tick, made.Time(0), made.Tick, SeekBack[attempt]);
                 // Reading from the start is the same whatever the distance
                 if (from is not null && !double.IsInfinity(from.Back) && from.Back >= from.At) continue;
-                if (await RunPartsAsync(ffmpeg, source, info, rungs, encoder, settings, device, hdr, kept, from, beyond, progress, ct).ConfigureAwait(false)) break;
+                if (await RunPartsAsync(ffmpeg, source, info, rungs, encoder, settings, device, steady, hdr, kept, from, beyond, progress, ct).ConfigureAwait(false)) break;
             }
             await CountAsync(ffprobe, rungs, kept, ended: true, ct).ConfigureAwait(false);
         }
@@ -202,7 +254,7 @@ public sealed partial class FfmpegMediaTools
     }
 
     /// <returns>False: it did not read the same pictures where it went on, so nothing of it is used</returns>
-    private async Task<bool> RunPartsAsync(string ffmpeg, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, string encoder, EncodeLadderSettings settings, string? device, byte[]? hdr, KeptEncode kept, PartStart? from, List<(long Pts, string Hash)> beyond, IProgress<double> progress, CancellationToken ct)
+    private async Task<bool> RunPartsAsync(string ffmpeg, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, string encoder, EncodeLadderSettings settings, string? device, bool steady, byte[]? hdr, KeptEncode kept, PartStart? from, List<(long Pts, string Hash)> beyond, IProgress<double> progress, CancellationToken ct)
     {
         var state = kept.Now;
         // A number of its own: a copy of ffmpeg that outlived the app may still write the last one's files
@@ -210,7 +262,7 @@ public sealed partial class FfmpegMediaTools
         state.Open = run;
         kept.Save();
         if (hdr is not null) await File.WriteAllBytesAsync(kept.PathOf(HdrCubes.FileName), hdr, ct).ConfigureAwait(false);
-        var args = PartArguments(source, info, rungs, encoder, settings, device, run, PartLength(info, settings), from);
+        var args = PartArguments(source, info, rungs, encoder, settings, device, run, PartLength(info, settings), from, steady);
         OnRun?.Invoke(args);
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -219,6 +271,18 @@ public sealed partial class FfmpegMediaTools
         var compared = from is null;
         var same = true;
         var tail = new FrameTail(kept.FramesPath(run));
+        // Another header: the encoder is not the one that made the others, whatever its name says
+        string? other = null;
+        var gate = new object();
+        void Note()
+        {
+            lock (gate)
+            {
+                if (other is not null) return;
+                other = kept.Note(run, rungs.Select(r => (r.Name, Listed(kept, run, r.Name).Count)));
+                if (other is not null) stop.Cancel();
+            }
+        }
         long furthest = 0;
         void Look(bool ended)
         {
@@ -239,6 +303,7 @@ public sealed partial class FfmpegMediaTools
             }
             if (!line.StartsWith("progress=", StringComparison.Ordinal)) return;
             Look(ended: false);
+            Note();
             if (same && compared && tail.Tick > 0 && tail.Last is { } last)
             {
                 var done = Math.Clamp(last * tail.Tick / info.Seconds, 0, 1);
@@ -252,13 +317,22 @@ public sealed partial class FfmpegMediaTools
         {
             (code, _, error) = await RunAsync(ffmpeg, args, OnLine, stop.Token, kept.Folder).ConfigureAwait(false);
         }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // Those it had just finished
+            Note();
+            throw;
+        }
+        catch (OperationCanceledException)
         {
             if (!same) return false;
+            if (other is not null) throw new UnusablePartsException(other, again: "encoder");
             throw await StalledAsync(source, "ffmpeg", StallLimit, "ffmpeg_failed", ct).ConfigureAwait(false);
         }
         if (from is not null) Look(ended: true);
         else tail.Read();
+        Note();
+        if (same && other is not null) throw new UnusablePartsException(other, again: "encoder");
         // It read nothing at all: a share that is gone says so, and what is kept waits for it
         var nothing = from is not null && tail.First.Count == 0;
         var gone = nothing && StoppedLine(source, error, await _source.IsNetworkAsync(source, ct).ConfigureAwait(false)) is not null;
@@ -286,7 +360,7 @@ public sealed partial class FfmpegMediaTools
         FrameList? all = null;
         foreach (var run in runs)
         {
-            var list = FrameList.Read(kept.FramesPath(run.Number)) ?? throw new UnusablePartsException("A list of frames is gone");
+            var list = FrameList.Read(kept.FramesPath(run.Number)) ?? throw new UnusablePartsException("A list of frames is gone", again: "unusable");
             var count = run.Frames();
             if (list.Frames.Count < count || (all is not null && (all.Tick != list.Tick || all.Frames[^1].Pts >= list.Frames[0].Pts))) throw new UnusablePartsException("The lists of frames do not meet");
             if (all is null)
@@ -299,65 +373,94 @@ public sealed partial class FfmpegMediaTools
         return all ?? new FrameList();
     }
 
-    /// <summary>Counts the frames of the parts the open run finished in every rung, and keeps those parts. The rest of that run is deleted.</summary>
+    /// <summary>Counts the frames of the parts the open run finished in every rung, and keeps those that are proven. The rest of that run is deleted.</summary>
     /// <param name="ended">The run reached the end of the file</param>
     private async Task CountAsync(string ffprobe, IReadOnlyList<PlannedRung> rungs, KeptEncode kept, bool ended, CancellationToken ct)
     {
         var state = kept.Now;
         var number = state.Open!.Value;
-        var list = FrameList.Read(kept.FramesPath(number))?.Frames ?? [];
-        var lines = list.Count;
+        var list = FrameList.Read(kept.FramesPath(number)) ?? new FrameList();
         // The app may have ended before that run was compared with the one before it
-        if (!ended && state.Runs is [.., var before] && !Meets((FrameList.Read(kept.FramesPath(before.Number))?.Frames ?? []).Skip(before.Frames()).Take(1000).ToList(), list)) lines = 0;
-        var counts = await Task.WhenAll(rungs.Select(async rung =>
-        {
-            var parts = Finished(kept, number, rung.Name);
-            return parts == 0 ? [] : await CountPartsAsync(ffprobe, kept, number, rung.Name, parts, ct).ConfigureAwait(false);
-        })).ConfigureAwait(false);
+        if (!ended && state.Runs is [.., var before] && !Meets((FrameList.Read(kept.FramesPath(before.Number))?.Frames ?? []).Skip(before.Frames()).Take(1000).ToList(), list.Frames)) list = new FrameList();
+        var counts = await Task.WhenAll(rungs.Select(rung => CountPartsAsync(ffprobe, kept, number, rung.Name, list, ct))).ConfigureAwait(false);
         var run = new KeptEncode.Run { Number = number };
-        for (var i = 0; i < counts.Min(c => c.Count) && counts[0][i] > 0 && counts.All(c => c[i] == counts[0][i]); i++) run.Parts.Add(counts[0][i]);
-        if (ended && (run.Parts.Count != counts.Max(c => c.Count) || run.Frames() != lines)) throw new UnusablePartsException("The parts do not hold the frames that were encoded");
+        for (var i = 0; i < counts.Min(c => c.Count) && counts.All(c => c[i] == counts[0][i]); i++) run.Parts.Add(counts[0][i]);
+        if (ended && (run.Parts.Count != counts.Max(c => c.Count) || run.Frames() != list.Frames.Count)) throw new UnusablePartsException($"The parts hold {run.Frames()} of the {list.Frames.Count} frames that were encoded");
         // A part is known to be whole by the frame after it. The last one may only have ended because reading the file did
-        while (!ended && run.Parts.Count > 0 && run.Frames() >= lines) run.Parts.RemoveAt(run.Parts.Count - 1);
-        if (run.Parts.Count > 0) state.Runs.Add(run);
+        while (!ended && run.Parts.Count > 0 && run.Frames() >= list.Frames.Count) run.Parts.RemoveAt(run.Parts.Count - 1);
+        if (run.Parts.Count > 0)
+        {
+            state.Runs.Add(run);
+            kept.NoteList(number);
+        }
         state.Open = null;
         state.Ended = ended;
         kept.Save();
         kept.Tidy(state.Runs.SelectMany(r => rungs.SelectMany(rung => r.Parts.Select((_, i) => KeptEncode.PartName(r.Number, rung.Name, i))).Append(KeptEncode.FramesName(r.Number))).ToHashSet(StringComparer.Ordinal));
     }
 
-    /// <summary>How many parts ffmpeg says it finished, and that are there.</summary>
-    private static int Finished(KeptEncode kept, int run, string rung)
+    /// <summary>The parts ffmpeg says it finished, in order: when each begins and ends.</summary>
+    private static List<(double Start, double End)> Listed(KeptEncode kept, int run, string rung)
     {
+        var parts = new List<(double, double)>();
         try
         {
             using var file = new FileStream(kept.PathOf(KeptEncode.ListName(run, rung)), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(file);
-            var said = reader.ReadToEnd().Count(c => c == '\n');
-            var there = 0;
-            while (there < said && File.Exists(kept.PathOf(KeptEncode.PartName(run, rung, there)))) there++;
-            return there;
+            var text = reader.ReadToEnd();
+            // A last line that is being written has no end yet
+            foreach (var line in text[..(text.LastIndexOf('\n') + 1)].Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (line.Split(',') is not [var name, var start, var end] || name != KeptEncode.PartName(run, rung, parts.Count)
+                    || !double.TryParse(start, NumberStyles.Float, CultureInfo.InvariantCulture, out var from) || !double.TryParse(end, NumberStyles.Float, CultureInfo.InvariantCulture, out var to)) break;
+                parts.Add((from - Offset, to - Offset));
+            }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return 0;
+            // It has finished none
         }
+        return parts;
     }
 
-    /// <summary>The frames in each part, read once in one go: each part's times are moved to a stretch of their own.</summary>
-    private static async Task<List<int>> CountPartsAsync(string ffprobe, KeptEncode kept, int run, string rung, int parts, CancellationToken ct)
+    /// <summary>
+    /// A time in a part, for a list of files to join, in millionths of a second and just after the part's first frame. Said for
+    /// each part, because ffmpeg's own guess of where a file begins is wrong for one of a few frames.
+    /// </summary>
+    private static long InPart(double time) => (long)Math.Ceiling((time + Offset) * 1_000_000) + 1;
+
+    private static string Micros(long value) => string.Create(CultureInfo.InvariantCulture, $"{value / 1_000_000}.{value % 1_000_000:000000}");
+
+    /// <summary>The frames in each part, up to the first part that is not as ffmpeg finished it or that has not every frame of its stretch of the list.</summary>
+    private static async Task<List<int>> CountPartsAsync(string ffprobe, KeptEncode kept, int run, string rung, FrameList list, CancellationToken ct)
     {
+        var counts = new List<int>();
+        var parts = Listed(kept, run, rung);
+        var good = 0;
+        while (good < parts.Count && kept.IsAsFinished(KeptEncode.PartName(run, rung, good))) good++;
+        if (good == 0 || list.Frames.Count == 0) return counts;
+        // All in one go: each part's times are moved to a stretch of their own
         const int stretch = 10_000;
+        // The first part's own start is not in ffmpeg's list
+        var begins = Enumerable.Range(0, good).Select(i => InPart(i == 0 ? list.Time(0) : parts[i].Start)).ToList();
         var name = $"count-{run}-{rung}.txt";
-        await File.WriteAllLinesAsync(kept.PathOf(name), Enumerable.Range(0, parts).SelectMany(i => new[] { "file " + KeptEncode.PartName(run, rung, i), "duration " + stretch }).Prepend("ffconcat version 1.0"), ct).ConfigureAwait(false);
+        await File.WriteAllLinesAsync(kept.PathOf(name), begins.SelectMany((at, i) => new[] { "file " + KeptEncode.PartName(run, rung, i), "inpoint " + Micros(at), "duration " + stretch }).Prepend("ffconcat version 1.0"), ct).ConfigureAwait(false);
         var (_, output, _) = await RunAsync(ffprobe, ["-v", "error", "-f", "concat", "-i", name, "-select_streams", "v:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0"], null, ct, kept.Folder).ConfigureAwait(false);
-        var counts = new int[parts];
-        foreach (var time in Times(output))
+        var times = Times(output).ToLookup(t => (int)Math.Floor((t + 1) / stretch));
+        var at = 0;
+        for (var i = 0; i < good; i++)
         {
-            var part = (int)Math.Floor((time + 1) / stretch);
-            if (part >= 0 && part < parts) counts[part]++;
+            var own = times[i].Select(t => t - ((double)i * stretch) + (begins[i] / 1_000_000.0) - Offset).Order().ToList();
+            if (own.Count == 0 || at + own.Count > list.Frames.Count) break;
+            var from = at;
+            if (own.Where((t, f) => Math.Abs(t - list.Time(from + f)) > 0.001).Any()) break;
+            at += own.Count;
+            // The next frame is one that this part should have (its end is only as good as the last frame's length)
+            var next = i + 1 < parts.Count ? parts[i + 1].Start : parts[i].End;
+            if (at < list.Frames.Count && list.Time(at) < next - 0.001) break;
+            counts.Add(own.Count);
         }
-        return [.. counts];
+        return counts;
     }
 
     private static IEnumerable<double> Times(string output)
@@ -370,14 +473,15 @@ public sealed partial class FfmpegMediaTools
     private async Task JoinAsync(string ffmpeg, string ffprobe, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, KeptEncode kept, CancellationToken ct)
     {
         var state = kept.Now;
+        if (kept.DropDamaged(rungs.Select(r => r.Name))) throw new UnusablePartsException("A part was damaged while the others were made", again: "unusable");
         var frames = Frames(kept, state.Runs);
         if (frames.Frames.Count == 0) throw new LocalEncodeException("ffmpeg_failed", "ffmpeg encoded no pictures");
         // Where each part begins, to the microsecond; each length from those, so that rounding does not add up
-        var starts = new List<double>();
+        var starts = new List<long>();
         var at = 0;
         foreach (var part in state.Runs.SelectMany(r => r.Parts))
         {
-            starts.Add(Math.Round(frames.Time(at), 6));
+            starts.Add(InPart(frames.Time(at)));
             at += part;
         }
         var sound = info.HasAudio && rungs.Any(r => r.Audio > 0);
@@ -389,11 +493,11 @@ public sealed partial class FfmpegMediaTools
             var i = 0;
             foreach (var name in state.Runs.SelectMany(r => r.Parts.Select((_, p) => KeptEncode.PartName(r.Number, rung.Name, p))))
             {
-                list.Append("file ").Append(name).Append('\n');
-                if (++i < starts.Count) list.Append("duration ").Append(Seconds(starts[i] - starts[i - 1])).Append('\n');
+                list.Append("file ").Append(name).Append("\ninpoint ").Append(Micros(starts[i])).Append('\n');
+                if (++i < starts.Count) list.Append("duration ").Append(Micros(starts[i] - starts[i - 1])).Append('\n');
             }
             await File.WriteAllTextAsync(kept.PathOf(rung.Name + ".txt"), list.ToString(), ct).ConfigureAwait(false);
-            args.AddRange(["-itsoffset", Seconds(starts[0]), "-f", "concat", "-i", rung.Name + ".txt"]);
+            args.AddRange(["-itsoffset", Seconds(frames.Time(0)), "-f", "concat", "-i", rung.Name + ".txt"]);
         }
         var made = rungs.Select(r => kept.PathOf(r.Name + ".joined.mp4")).ToList();
         for (var i = 0; i < rungs.Count; i++)
@@ -427,7 +531,16 @@ public sealed partial class FfmpegMediaTools
         }
         await ThrowIfStoppedAsync(ffmpeg, source, info, encoder, code, error, () => IsWholeAsync(info, rungs, made, ct), ct).ConfigureAwait(false);
         await Task.WhenAll(made.Select(path => CheckJoinedAsync(ffprobe, path, frames, ct))).ConfigureAwait(false);
-        for (var i = 0; i < made.Count; i++) File.Move(made[i], outputs[i], overwrite: true);
+        for (var i = 0; i < made.Count; i++)
+        {
+            // On the disk before the parts are gone
+            using (var file = new FileStream(made[i], FileMode.Open, FileAccess.ReadWrite))
+            {
+                file.Flush(flushToDisk: true);
+                state.Made[Path.GetFileName(outputs[i])] = file.Length;
+            }
+            File.Move(made[i], outputs[i], overwrite: true);
+        }
         state.Joined = true;
         kept.Reach(KeptEncode.EncodeShare);
         kept.Save();

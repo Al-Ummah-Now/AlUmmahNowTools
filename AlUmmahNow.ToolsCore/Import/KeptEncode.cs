@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace AlUmmahNow.ToolsCore.Import;
@@ -57,6 +58,14 @@ public sealed class KeptEncode
         /// <summary>This ffmpeg cannot encode in parts: a stopped encode starts again</summary>
         public bool Whole { get; set; }
         public double Reached { get; set; }
+        /// <summary>Frames are shown again to keep a steady rate, as this ffmpeg does by itself</summary>
+        public bool Steady { get; set; }
+        /// <summary>Each part's bytes, and each counted list's, as they were when they were finished</summary>
+        public Dictionary<string, string> Hashes { get; set; } = new();
+        /// <summary>Each rung's stream header, which the MP4 has once for all its parts</summary>
+        public Dictionary<string, string> Headers { get; set; } = new();
+        /// <summary>The joined files' sizes</summary>
+        public Dictionary<string, long> Made { get; set; } = new();
     }
 
     /// <param name="directory">The file's work folder</param>
@@ -85,6 +94,9 @@ public sealed class KeptEncode
     private double? _seconds;
 
     internal State Now => _state;
+
+    /// <summary>There are parts of this file to go on from.</summary>
+    internal bool GoesOn => _state.Key is { } key && key.Source == _source && !_state.Whole;
 
     /// <summary>What was made so far is of this file, and this is how it was to be read.</summary>
     internal SourceDecoding? Decoding => _state.Key is { } key && key.Source == _source && !_state.Whole ? key.Decoding : null;
@@ -142,7 +154,7 @@ public sealed class KeptEncode
         if (_state.Key is { } old)
         {
             var why = old.Source != key.Source ? "source"
-                : old.Encoder != key.Encoder || old.Ffmpeg != key.Ffmpeg ? "encoder"
+                : old.Encoder != key.Encoder || (old.Ffmpeg != key.Ffmpeg && old.Ffmpeg.Length > 0) ? "encoder"
                 : old.Decoding != key.Decoding ? "damaged"
                 : old.Settings != key.Settings ? "settings"
                 : whole || _state.Whole ? cannot
@@ -162,7 +174,8 @@ public sealed class KeptEncode
     internal bool IsWhole(EncodeKey key) => _state.Whole && _state.Key == key;
 
     /// <summary>Drops what was made. The row says why the percentage goes back.</summary>
-    internal void StartAgain(string why, bool said = false)
+    /// <param name="detail">What was found, for the log</param>
+    internal void StartAgain(string why, bool said = false, string? detail = null)
     {
         var shown = _floor > 0 || _state.Reached > 0 || _state.Runs.Count > 0 || _state.Open is not null || _state.Whole;
         var (first, tried, last) = (_state.First, _state.Tried, _state.LastRun);
@@ -171,7 +184,7 @@ public sealed class KeptEncode
         _floor = 0;
         if (!shown) return;
         _context.Restarted(why);
-        if (!said) _context.Log(LogLevel.Warning, "encode_restarted", "Encoding starts again: " + Reason(why), why);
+        if (!said) _context.Log(LogLevel.Warning, "encode_restarted", "Encoding starts again: " + Reason(why) + (detail is null ? "" : $" ({detail})"), why);
         _context.Progress(0);
     }
 
@@ -189,12 +202,90 @@ public sealed class KeptEncode
         if (fraction > _state.Reached) _state.Reached = fraction;
     }
 
+    /// <summary>Remembers the parts that were just finished, as they are on the disk now.</summary>
+    /// <returns>What is wrong when a part's stream header is not that of the parts before it; null when all is well</returns>
+    internal string? Note(int run, IEnumerable<(string Rung, int Parts)> finished)
+    {
+        var noted = false;
+        try
+        {
+            foreach (var (rung, parts) in finished)
+            {
+                for (var i = 0; i < parts; i++)
+                {
+                    if (_state.Hashes.ContainsKey(PartName(run, rung, i))) continue;
+                    var bytes = File.ReadAllBytes(PathOf(PartName(run, rung, i)));
+                    if (Header(bytes) is not { } header) continue;
+                    if (!_state.Headers.TryAdd(rung, header) && _state.Headers[rung] != header) return $"{rung}: the encoder writes another stream header than before";
+                    _state.Hashes[PartName(run, rung, i)] = Convert.ToHexStringLower(SHA256.HashData(bytes));
+                    noted = true;
+                }
+            }
+            if (noted) Save();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // What is not remembered is encoded again
+        }
+        return null;
+    }
+
+    internal void NoteList(int run) => _state.Hashes[FramesName(run)] = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(FramesPath(run))));
+
+    /// <summary>The file has the bytes it had when it was finished.</summary>
+    internal bool IsAsFinished(string name)
+    {
+        try
+        {
+            return _state.Hashes.TryGetValue(name, out var hash) && hash == Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(PathOf(name))));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>Drops the first part that is not as it was finished, and all after it. True: there was one.</summary>
+    internal bool DropDamaged(IEnumerable<string> rungs)
+    {
+        var names = rungs.ToList();
+        for (var r = 0; r < _state.Runs.Count; r++)
+        {
+            var run = _state.Runs[r];
+            var good = IsAsFinished(FramesName(run.Number)) ? run.Parts.TakeWhile((_, i) => names.All(n => IsAsFinished(PartName(run.Number, n, i)))).Count() : 0;
+            if (good == run.Parts.Count) continue;
+            run.Parts.RemoveRange(good, run.Parts.Count - good);
+            _state.Runs.RemoveRange(good == 0 ? r : r + 1, _state.Runs.Count - (good == 0 ? r : r + 1));
+            _state.Ended = false;
+            Save();
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// What a part says of its stream before its first frame: the encoder's own header (its settings, and x264's version), the
+    /// size and the unit of the times. Null when there is none.
+    /// </summary>
+    private static string? Header(byte[] part)
+    {
+        var end = part.AsSpan().IndexOf(FirstFrame);
+        return end > 0 ? Convert.ToHexStringLower(SHA256.HashData(part.AsSpan(0, end))) : null;
+    }
+
+    /// <summary>NUT's mark of a sync point, which every file has before its first frame</summary>
+    private static ReadOnlySpan<byte> FirstFrame => [0x4E, 0x4B, 0xE4, 0xAD, 0xEE, 0xCA, 0x45, 0x69];
+
     /// <summary>Written whole or not at all.</summary>
     internal void Save()
     {
         Directory.CreateDirectory(Folder);
         var path = PathOf(StateName);
-        File.WriteAllText(path + ".new", JsonSerializer.Serialize(new Saved(_state, Seconds)));
+        using (var file = new FileStream(path + ".new", FileMode.Create, FileAccess.Write))
+        {
+            JsonSerializer.Serialize(file, new Saved(_state, Seconds));
+            file.Flush(flushToDisk: true);
+        }
         File.Move(path + ".new", path, overwrite: true);
     }
 

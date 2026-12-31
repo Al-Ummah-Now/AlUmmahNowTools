@@ -54,6 +54,15 @@ public sealed class EncodeContinuesTests
             "60 fps" => ("a.mp4", [.. Video("60"), .. sound, .. h264]),
             "no sound" => ("a.mkv", [.. Video("24"), "-c:v", "libx264", "-preset", "ultrafast"]),
             "hdr" => ("a.mkv", [.. Video("25"), .. sound, "-vf", "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv", "-c:v", "ffv1", "-g", "25", "-c:a", "aac"]),
+            // Slides, and clips whose last part is one frame or two, or that are one frame in all
+            "slides" => ("a.mp4", [.. Video("1", 40), .. sound, .. h264]),
+            "one frame" => ("a.mp4", [.. Video("30"), "-frames:v", "1", "-c:v", "libx264"]),
+            "481 frames" => ("a.mp4", [.. Video("30"), .. sound, "-frames:v", "481", .. h264]),
+            "482 frames" => ("a.mp4", [.. Video("30"), .. sound, "-frames:v", "482", .. h264]),
+            // A recorded screen on which nothing moves for 9 s, or 13
+            "still" => ("a.mp4", [.. Video("30", 40), .. sound, "-vf", "select='lt(t,6.3)+between(t,15.7,20.1)+gt(t,33)'", "-fps_mode", "vfr", .. h264]),
+            // The same at 60 fps for 1.2 s, over the place where the second part ends
+            "still at 60 fps" => ("a.mp4", [.. Video("60"), .. sound, "-vf", "select='not(between(t,7.5,8.7))'", "-fps_mode", "vfr", .. h264]),
             "long" => ("a.mp4", ["-f", "lavfi", "-i", "testsrc2=s=320x180:r=10:d=1800", "-f", "lavfi", "-i", "sine=d=1800", .. h264]),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
@@ -75,12 +84,13 @@ public sealed class EncodeContinuesTests
         public double Parts = 4;
         public string Ffmpeg = "ffmpeg";
         public KeptEncode? Last;
+        public TimeSpan AskLimit = TimeSpan.FromMinutes(1);
 
         public async Task<IReadOnlyList<string>> Encode(string source, double? stopAt = null, double? speed = null, Action<KeptEncode>? atStop = null, string? work = null)
         {
             var ffmpeg = speed is { } times ? Slow(times) : Ffmpeg;
             var plain = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((Ffmpeg, "ffprobe")));
-            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((ffmpeg, "ffprobe"))) { PartSeconds = Parts, OnRun = Runs.Add };
+            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((ffmpeg, "ffprobe"))) { PartSeconds = Parts, OnRun = Runs.Add, AskLimit = AskLimit };
             var info = await plain.ProbeAsync(source, default);
             var rungs = Planned(info, Ladder);
             var kept = Last = new KeptEncode(work ?? Work, Sha, Context);
@@ -101,16 +111,29 @@ public sealed class EncodeContinuesTests
             return outputs;
         }
 
-        /// <summary>The encode as it is without parts</summary>
-        public async Task<IReadOnlyList<string>> Whole(string source)
+        /// <summary>Every part is made, and the join is stopped.</summary>
+        public async Task StopAtJoin(string source)
         {
-            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((OwnTimes(), "ffprobe")));
+            var runs = 0;
+            using var stop = new CancellationTokenSource();
+            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((Ffmpeg, "ffprobe"))) { PartSeconds = Parts, OnRun = _ => { if (++runs == 2) stop.Cancel(); } };
+            var info = await tools.ProbeAsync(source, default);
+            var rungs = Planned(info, Ladder);
+            var kept = Last = new KeptEncode(Work, Sha, Context);
+            var outputs = rungs.Select(r => kept.PathOf(r.Name + ".mp4")).ToList();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tools.EncodeAsync(source, info, rungs, outputs, Encoder, Ladder, kept, new Now(_ => { }), stop.Token));
+        }
+
+        /// <summary>The encode as it is without parts</summary>
+        public async Task<IReadOnlyList<string>> Whole(string source, bool verify = true)
+        {
+            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>(("ffmpeg", "ffprobe")));
             var info = await tools.ProbeAsync(source, default);
             var rungs = Planned(info, Ladder);
             var dir = Temp.Folder();
             var outputs = rungs.Select(r => Path.Combine(dir, r.Name + ".mp4")).ToList();
             await tools.EncodeAsync(source, info, rungs, outputs, Encoder, Ladder, new Now(_ => { }), default);
-            await tools.VerifyOutputsAsync(rungs, outputs, info, Ladder, default);
+            if (verify) await tools.VerifyOutputsAsync(rungs, outputs, info, Ladder, default);
             return outputs;
         }
 
@@ -123,29 +146,22 @@ public sealed class EncodeContinuesTests
             for (var i = 0; i < outputs.Count; i++) Assert.Null(info.Missing(await tools.ProbeAsync(outputs[i], default), rungs[i].Audio > 0));
         }
 
+        /// <summary>What was said when it began again</summary>
+        public string Again => string.Join("; ", Context.Entries.Where(e => e.Code == "encode_restarted").Select(e => e.Text).Append(Context.Restarted).Where(t => t is not null));
+
         public string[] Codes => Context.Lines.Select(l => l.Code).ToArray();
 
-        /// <summary>
-        /// Each frame at the file's own time, as an MP4 has it since ffmpeg 7.1. Before that its default was a steady rate, with
-        /// frames shown twice to fill it. (Where frames are left out, <c>-r</c> asks for a steady rate itself.)
-        /// </summary>
-        private static string OwnTimes()
+        /// <summary>An ffmpeg that does something else for some of its arguments</summary>
+        public static string Script(string cases)
         {
             var path = Path.Combine(Temp.Folder(), "ffmpeg");
-            File.WriteAllText(path, """
-                #!/bin/sh
-                case " $* " in *" -r:v:0 "*) exec ffmpeg "$@" ;; esac
-                for a; do
-                  shift
-                  [ "$a" = -movflags ] && set -- "$@" -fps_mode vfr
-                  set -- "$@" "$a"
-                done
-                exec ffmpeg "$@"
-
-                """.ReplaceLineEndings("\n"));
+            File.WriteAllText(path, $"#!/bin/sh\ncase \"$*\" in\n{cases}\nesac\nexec ffmpeg \"$@\"\n");
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             return path;
         }
+
+        /// <summary>The names of the parts of a run that ffmpeg finished, of the first rung</summary>
+        public List<string> PartsOf(int run) => Directory.EnumerateFiles(Last!.Folder, $"r{run}-*.nut").Order().GroupBy(f => Path.GetFileName(f).Split('-')[1]).First().ToList();
 
         public static string Slow(double times)
         {
@@ -180,12 +196,16 @@ public sealed class EncodeContinuesTests
         return (Of(2), Of(1));
     }
 
+    private static bool Steady => FfmpegMediaTools.IsSteady(Run("ffmpeg", "-version"));
+
     private static void Same(IReadOnlyList<string> whole, IReadOnlyList<string> joined, bool sameTimes = true)
     {
         Assert.Equal(whole.Count, joined.Count);
         for (var i = 0; i < whole.Count; i++)
         {
             var (a, b) = (Packets(whole[i], "v:0"), Packets(joined[i], "v:0"));
+            // Before 7.1, ffmpeg may show the last frame once more after the end
+            if (Steady && a.Count == b.Count + 1) a.RemoveAt(a.Count - 1);
             if (sameTimes)
             {
                 Assert.Equal(a.Count, b.Count);
@@ -224,8 +244,8 @@ public sealed class EncodeContinuesTests
         Same(await whole, joined, sameTimes: kind != "60 fps");
         await rig.Verify(source, joined);
         Assert.Equal(2, rig.Codes.Count(c => c == "encode_continued"));
-        Assert.DoesNotContain("encode_restarted", rig.Codes);
-        Assert.Null(rig.Context.Restarted);
+        Assert.Equal("", rig.Again);
+        Assert.Equal("", rig.Again);
         NeverBack(rig.Shown);
         // Only what was missing was encoded
         Assert.True(rig.Last!.Now.Runs.Count >= 2);
@@ -285,15 +305,7 @@ public sealed class EncodeContinuesTests
         if (!HasFfmpeg) return;
         var source = Make("late picture");
         var rig = new Rig();
-        // Every part is made, and the join is stopped
-        var kept = 0;
-        using var stop = new CancellationTokenSource();
-        var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>(("ffmpeg", "ffprobe"))) { PartSeconds = 4, OnRun = _ => { if (++kept == 2) stop.Cancel(); } };
-        var info = await tools.ProbeAsync(source, default);
-        var rungs = Planned(info, rig.Ladder);
-        var state = new KeptEncode(rig.Work, rig.Sha, rig.Context);
-        var outputs = rungs.Select(r => state.PathOf(r.Name + ".mp4")).ToList();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tools.EncodeAsync(source, info, rungs, outputs, "libx264", rig.Ladder, state, new Now(_ => { }), stop.Token));
+        await rig.StopAtJoin(source);
 
         var joined = await rig.Encode(source);
         Assert.DoesNotContain(rig.Runs, r => r.Contains("framehash"));
@@ -373,6 +385,194 @@ public sealed class EncodeContinuesTests
         Same(await rig.Whole(source), made);
     }
 
+    /// <summary>One rung, so that no other tells how many frames a part should have</summary>
+    private static Rig OneRung() => new() { Ladder = Tests.Ladder.Settings.Ladder with { Rungs = Tests.Ladder.Settings.Ladder.Rungs.Take(1).ToList() } };
+
+    [Theory]
+    [InlineData("cut short")]
+    [InlineData("cut short and not noticed by its hash")]
+    [InlineData("a page of zeros")]
+    public async Task A_part_that_was_damaged_is_encoded_again_and_what_was_before_it_is_kept(string how)
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("no sound");
+        var rig = OneRung();
+        await rig.Encode(source, stopAt: 0.75, speed: 8);
+        var parts = rig.PartsOf(1);
+        Assert.True(parts.Count >= 4, $"{parts.Count} parts");
+        var bytes = File.ReadAllBytes(parts[1]);
+        if (how == "a page of zeros") Array.Clear(bytes, bytes.Length / 2 / 4096 * 4096, 4096);
+        else bytes = bytes[..(bytes.Length * 8 / 10)];
+        File.WriteAllBytes(parts[1], bytes);
+        if (how.EndsWith("hash", StringComparison.Ordinal))
+        {
+            // As if it had been so from the first: its frames' times tell
+            rig.Last!.Now.Hashes[Path.GetFileName(parts[1])] = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+            rig.Last.Save();
+        }
+        var joined = await rig.Encode(source);
+        Assert.Equal([1, 2], rig.Last!.Now.Runs.Select(r => r.Number));
+        Assert.Single(rig.Last.Now.Runs[0].Parts);
+        Assert.Equal("", rig.Again);
+        NeverBack(rig.Shown);
+        var whole = await rig.Whole(source);
+        Same(whole, joined);
+        Assert.True(Likeness(joined[0], whole[0]).Worst > 30);
+    }
+
+    [Fact]
+    public async Task A_part_damaged_after_all_were_made_is_encoded_again()
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("no sound");
+        var rig = OneRung();
+        // Every part is made, and the join is stopped
+        await rig.StopAtJoin(source);
+        Assert.True(rig.Last!.Now.Ended);
+        var part = rig.PartsOf(1)[2];
+        File.WriteAllBytes(part, File.ReadAllBytes(part)[..^3000]);
+        var joined = await rig.Encode(source);
+        Assert.Equal(2, rig.Last!.Now.Runs[0].Parts.Count);
+        Assert.Equal("", rig.Again);
+        Same(await rig.Whole(source), joined);
+    }
+
+    [Fact]
+    public async Task Parts_of_another_encoder_by_the_same_name_are_never_joined()
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("no sound");
+        var rig = new Rig();
+        await rig.Encode(source, stopAt: 0.5, speed: 8);
+        // The driver, or the encoder's library, is another now: ffmpeg says the same of itself, and the streams' headers differ
+        rig.Ffmpeg = Rig.Script("""
+            *framehash*) for a; do shift; [ "$a" = -sc_threshold:v:0 ] && set -- "$@" -coder:v:0 vlc; set -- "$@" "$a"; done;;
+            """);
+        rig.Runs.Clear();
+        var made = await rig.Encode(source);
+        Assert.Equal("encoder", rig.Context.Restarted);
+        // It was seen by the first part, and the encode that began again is in parts too
+        Assert.Contains(rig.Context.Entries, e => e.Code == "encode_restarted" && e.Text.Contains("stream header", StringComparison.Ordinal));
+        Assert.False(rig.Last!.Now.Whole);
+        await rig.Verify(source, made);
+        Assert.True(Likeness(made[^1], (await rig.Whole(source))[^1]).Worst > 30);
+    }
+
+    [Theory]
+    [InlineData("slides")]
+    [InlineData("one frame")]
+    [InlineData("481 frames")]
+    [InlineData("482 frames")]
+    [InlineData("still")]
+    public async Task Parts_of_a_few_frames_are_joined_as_well(string kind)
+    {
+        if (!HasFfmpeg) return;
+        var source = Make(kind);
+        var rig = new Rig();
+        if (kind != "one frame") await rig.Encode(source, stopAt: 0.4, speed: 8);
+        var joined = await rig.Encode(source);
+        Assert.Equal("", rig.Again);
+        Assert.True(rig.Last!.Now.Joined);
+        // Since 7.1 a stretch this still has no keyframes, in one go or in parts
+        var whole = await rig.Whole(source, verify: kind != "still");
+        Same(whole, joined);
+        Assert.True(Likeness(joined[^1], whole[^1]).Worst > 30);
+    }
+
+    [Fact]
+    public async Task Above_30_fps_it_goes_on_in_a_still_stretch()
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("still at 60 fps");
+        var rig = new Rig();
+        await rig.Encode(source, stopAt: 0.45, speed: 8);
+        // The run ended in or after the stretch, and its last whole part ends in it
+        Assert.Equal(2, rig.PartsOf(1).Count(f => rig.Last!.Now.Hashes.ContainsKey(Path.GetFileName(f))));
+        var joined = await rig.Encode(source);
+        Assert.Contains("encode_continued", rig.Codes);
+        Assert.Equal("", rig.Again);
+        Assert.Equal(2, rig.Last!.Now.Runs.Count);
+        Assert.Equal(Length * 30, Packets(joined[^1], "v:0").Count);
+        await rig.Verify(source, joined);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Where_ffmpeg_keeps_a_steady_rate_a_still_stretch_keeps_its_keyframes(bool stopped)
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("still");
+        // ffmpeg 7.0 and earlier, by what it says of itself
+        var rig = new Rig { Ffmpeg = Rig.Script("-version) echo 'ffmpeg version 7.0.2'; echo 'libavformat    61.  1.100 / 61.  1.100'; exit 0;;") };
+        if (stopped)
+        {
+            var slow = Path.Combine(Temp.Folder(), "ffmpeg");
+            File.WriteAllText(slow, File.ReadAllText(rig.Ffmpeg).Replace("exec ffmpeg", "exec ffmpeg -stats_period 0.05 -readrate 8", StringComparison.Ordinal));
+            File.SetUnixFileMode(slow, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            (var normal, rig.Ffmpeg) = (rig.Ffmpeg, slow);
+            await rig.Encode(source, stopAt: 0.5);
+            rig.Ffmpeg = normal;
+        }
+        var joined = await rig.Encode(source);
+        Assert.Equal("", rig.Again);
+        if (stopped) Assert.Contains("encode_continued", rig.Codes);
+        var keys = Packets(joined[^1], "v:0").Where(p => p.Key).Select(p => p.Time).ToList();
+        Assert.True(keys.Zip(keys.Skip(1), (a, b) => b - a).Max() <= 4.05);
+        await rig.Verify(source, joined);
+    }
+
+    [Theory]
+    [InlineData("libavformat    59. 16.100 / 59. 16.100", true)]
+    [InlineData("libavformat    61.  1.100 / 61.  1.100", true)]
+    [InlineData("libavformat    61.  7.100 / 61.  7.100", false)]
+    [InlineData("libavformat    62.  3.100 / 62.  3.100", false)]
+    [InlineData("", true)]
+    public void The_steady_rate_goes_by_the_library_that_writes_the_file(string version, bool steady) =>
+        Assert.Equal(steady, FfmpegMediaTools.IsSteady(version));
+
+    [Theory]
+    [InlineData("*-version*) exit 1;;")]
+    [InlineData("*-muxers*) sleep 4; exit 1;;")]
+    public async Task An_ffmpeg_too_busy_to_say_what_it_is_costs_nothing(string silent)
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("no sound");
+        var rig = new Rig();
+        await rig.Encode(source, stopAt: 0.5, speed: 8);
+        rig.Ffmpeg = Rig.Script(silent);
+        rig.AskLimit = TimeSpan.FromSeconds(2);
+        var joined = await rig.Encode(source);
+        Assert.Contains("encode_continued", rig.Codes);
+        Assert.Equal("", rig.Again);
+        Same(await rig.Whole(source), joined);
+    }
+
+    [Fact]
+    public async Task A_joined_file_that_was_cut_short_is_not_used()
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("no sound");
+        var rig = new Rig();
+        var made = await rig.Encode(source);
+        File.WriteAllBytes(made[0], File.ReadAllBytes(made[0])[..^1000]);
+        made = await rig.Encode(source);
+        Assert.Equal("unusable", rig.Context.Restarted);
+        Same(await rig.Whole(source), made);
+    }
+
+    [Fact]
+    public async Task A_file_the_site_turns_out_to_have_leaves_nothing_behind()
+    {
+        if (!HasFfmpeg) return;
+        var rig = new StepRig(Make("late picture"));
+        await rig.Pause(0.5);
+        Assert.True(rig.OnDisk > 0);
+        rig.Item.AlreadyImported = true;
+        Assert.Equal(StepResult.AlreadyUploaded, await rig.Run());
+        Assert.False(Directory.Exists(rig.Folder));
+    }
+
     [Fact]
     public async Task A_share_that_stops_half_way_costs_only_what_was_not_finished()
     {
@@ -421,11 +621,11 @@ public sealed class EncodeContinuesTests
         File.SetUnixFileMode(gone, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         rig.Ffmpeg = gone;
         Assert.Equal("source_read", (await Assert.ThrowsAsync<LocalEncodeException>(() => rig.Encode(source))).Code);
-        Assert.Null(rig.Context.Restarted);
+        Assert.Equal("", rig.Again);
 
         rig.Ffmpeg = "ffmpeg";
         Same(await rig.Whole(source), await rig.Encode(source));
-        Assert.Null(rig.Context.Restarted);
+        Assert.Equal("", rig.Again);
     }
 
     [Fact]
@@ -443,7 +643,7 @@ public sealed class EncodeContinuesTests
         var joined = await rig.Encode(source);
         Assert.Equal([1, 3], rig.Last!.Now.Runs.Select(r => r.Number));
         Same(await rig.Whole(source), joined);
-        Assert.Null(rig.Context.Restarted);
+        Assert.Equal("", rig.Again);
     }
 
     [Fact]
