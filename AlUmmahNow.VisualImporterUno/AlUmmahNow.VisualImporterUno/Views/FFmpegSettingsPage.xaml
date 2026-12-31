@@ -28,17 +28,18 @@
                     </Grid>
                     <shell:LinesText Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" />
                     <shell:WrapRow Spacing="12">
-                        <!-- Once the programs work, finding them again isn't the next step; checking is still offered -->
+                        <!-- Once the programs work, finding them again isn't the next step; checking is still offered. Both keep the keyboard
+                             while they work: else it goes to the first menu item, whose tip comes out -->
                         <Button Style="{StaticResource ToolsPrimaryButton}" Click="AutoDetectButton_Click"
                                 Visibility="{x:Bind ViewModel.IsInstalled, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}"
-                                IsEnabled="{x:Bind ViewModel.IsAutoDetecting, Mode=OneWay, Converter={StaticResource InverseBoolConverter}}">
+                                AllowFocusWhenDisabled="True" IsEnabled="{x:Bind ViewModel.IsAutoDetecting, Mode=OneWay, Converter={StaticResource InverseBoolConverter}}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <ProgressRing Width="16" Height="16" Foreground="{ThemeResource FanousOnPrimaryBrush}" IsActive="{x:Bind ViewModel.IsAutoDetecting, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsAutoDetecting, Mode=OneWay}" />
                                 <TextBlock x:Uid="Video_Detect" Text="Find automatically" />
                             </StackPanel>
                         </Button>
                         <Button Style="{StaticResource ToolsSecondaryButton}" Click="VerifyButton_Click"
-                                IsEnabled="{x:Bind ViewModel.IsVerifying, Mode=OneWay, Converter={StaticResource InverseBoolConverter}}">
+                                AllowFocusWhenDisabled="True" IsEnabled="{x:Bind ViewModel.IsVerifying, Mode=OneWay, Converter={StaticResource InverseBoolConverter}}">
                             <StackPanel Orientation="Horizontal" Spacing="8">
                                 <ProgressRing Width="16" Height="16" IsActive="{x:Bind ViewModel.IsVerifying, Mode=OneWay}" Visibility="{x:Bind ViewModel.IsVerifying, Mode=OneWay}" />
                                 <TextBlock x:Uid="Video_Verify" Text="Check again" />

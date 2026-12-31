@@ -12,7 +12,6 @@ internal static class PagePart
     /// <summary>How long the outline stays.</summary>
     private static readonly TimeSpan Marked = TimeSpan.FromSeconds(3);
 
-    /// <param name="top">What goes to the top; the keyboard goes there too</param>
     public static void Show(FrameworkElement page, string part)
     {
         if (page.IsLoaded) Soon();
