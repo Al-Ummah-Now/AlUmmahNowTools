@@ -1168,7 +1168,7 @@
     <value>خطأ لينكس {0}</value>
   </data>
   <data name="ImportRead_offset" xml:space="preserve">
-    <value>توقفت القراءة عند البايت {0}</value>
+    <value>توقفت القراءة بعد {0} (البايت {1})</value>
   </data>
   <data name="ImportPhase_WaitingShare" xml:space="preserve">
     <value>في انتظار مجلد الشبكة…</value>
@@ -1183,7 +1183,7 @@
     <value>القراءة عبر المجلد المختار</value>
   </data>
   <data name="ImportLog_share_back" xml:space="preserve">
-    <value>عاد مجلد الشبكة إلى الاستجابة، وتُستأنف القراءة من البايت {0}</value>
+    <value>عاد مجلد الشبكة إلى الاستجابة، وتُستأنف القراءة بعد أول {0}</value>
   </data>
   <data name="ImportLog_encode_copy" xml:space="preserve">
     <value>لم تتمكن أدوات المرئيات من قراءة الملف من المجلد المشترك، فيُنسخ إلى هذا الجهاز أولًا ويُرمّز من النسخة</value>
@@ -1192,7 +1192,7 @@
     <value>لم تتمكن أدوات المرئيات من قراءة الملف إلى آخره، وتُعاد المحاولة</value>
   </data>
   <data name="ImportLog_hash_resumed" xml:space="preserve">
-    <value>يُستأنف الفحص من البايت {0}</value>
+    <value>يُستأنف الفحص بعد أول {0}</value>
   </data>
   <data name="ImportLog_sent_check" xml:space="preserve">
     <value>أُرسل {0} من قبل، ويُعاد فحصه</value>
@@ -5105,7 +5105,7 @@
     <value>{0}: يُقرأ ما على القناة</value>
   </data>
   <data name="Folders_WorkComparing" xml:space="preserve">
-    <value>{0}: المقارنة بما على القناة، {1} من {2}</value>
+    <value>{0}: يُقرأ المرئي {1} من {2} لمعرفة هل هو على القناة، {3} من {4}</value>
   </data>
   <data name="Folders_WorkComparingStart" xml:space="preserve">
     <value>{0}: المقارنة بما على القناة</value>
@@ -5268,6 +5268,30 @@
   </data>
   <data name="Folders_ResultInfo" xml:space="preserve">
     <value>مرئيات تغيّر ملف بياناتها: {0}. تبقى عناوينها ونصوصها على الموقع كما هي.</value>
+  </data>
+  <data name="Folders_WorkRereading" xml:space="preserve">
+    <value>{0}: يُقرأ المرئي {1} من {2} لمعرفة هل تغيّر بعد رفعه، {3} من {4}</value>
+  </data>
+  <data name="Folders_WorkRereadingStart" xml:space="preserve">
+    <value>{0}: تُقرأ المرئيات لمعرفة هل تغيّرت بعد رفعها</value>
+  </data>
+  <data name="Folders_WorkDatesStart" xml:space="preserve">
+    <value>{0}: يجري إرسال التواريخ الأصلية</value>
+  </data>
+  <data name="Folders_TimeLeft" xml:space="preserve">
+    <value>بقي نحو {0}</value>
+  </data>
+  <data name="Folders_NoteFirst" xml:space="preserve">
+    <value>لا يُرفع شيء من هذا المجلد بعد. تُرفع المرئيات الجديدة بعد هذا الفحص.</value>
+  </data>
+  <data name="Folders_NoteReads" xml:space="preserve">
+    <value>هذا الفحص يقرأ ملفاتك فقط، وتُرفع المرئيات الجديدة بعده.</value>
+  </data>
+  <data name="Folders_CountsChecking" xml:space="preserve">
+    <value>جارٍ الفحص…</value>
+  </data>
+  <data name="Folders_CountsLater" xml:space="preserve">
+    <value>لم يُفحص بعد</value>
   </data>
   <data name="Folders_WorkDates" xml:space="preserve">
     <value>{0}: يجري إرسال التواريخ الأصلية، {1} من {2}</value>

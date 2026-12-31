@@ -36,8 +36,8 @@ internal static class DemoFolders
     };
 
     private static FolderPairView View(FolderPair pair, int uploaded = 0, int waiting = 0, int failed = 0, int decide = 0, int leftOut = 0, bool uploading = false,
-        FolderProblem problem = FolderProblem.None, FolderWork work = FolderWork.None, bool full = false, long done = 0, long total = 0, bool started = true) =>
-        new(pair, problem, work, full, done, total, work == FolderWork.None && (problem == FolderProblem.None || FolderPairs.Heals(problem)) ? Now.AddMinutes(6) : null, uploaded + waiting + failed + decide + leftOut,
+        FolderProblem problem = FolderProblem.None, FolderWork work = FolderWork.None, bool full = false, FolderProgress? progress = null, bool started = true) =>
+        new(pair, problem, work, full, progress, work == FolderWork.None && (problem == FolderProblem.None || FolderPairs.Heals(problem)) ? Now.AddMinutes(6) : null, uploaded + waiting + failed + decide + leftOut,
             uploaded, waiting, failed, decide, leftOut, uploading, started);
 
     private static FolderPair Lessons(FolderResult? result = null) => Pair("pair_lessons", 0, "/Volumes/Media/Lessons", result);
@@ -98,10 +98,11 @@ internal static class DemoFolders
             "empty" => [],
             "first" =>
             [
-                View(Lessons() with { FirstCheckDone = false, LastCheckAt = null }, work: FolderWork.Comparing, full: true, done: 1_240, total: 3_812),
+                View(Lessons() with { FirstCheckDone = false, LastCheckAt = null }, work: FolderWork.Comparing, full: true,
+                    progress: new FolderProgress.Reading(12, 340, new(62_001_440_000), new(151_089_901_082), TimeSpan.FromMinutes(24))),
                 View(Circles() with { FirstCheckDone = false, LastCheckAt = null }, work: FolderWork.Queued, full: true),
             ],
-            "recheck" => [View(Lessons(FirstResult), uploaded: 1_171, waiting: 3, work: FolderWork.Listing, full: true, done: 860), View(Circles(), uploaded: 212)],
+            "recheck" => [View(Lessons(FirstResult), uploaded: 1_171, waiting: 3, work: FolderWork.Listing, full: true, progress: new FolderProgress.Found(860)), View(Circles(), uploaded: 212)],
             "result" => [View(Lessons(FirstResult), uploaded: 1_026, waiting: 148, uploading: true), View(Circles(), uploaded: 212)],
             "dates" => [View(Lessons(FullResult with { Deleted = FolderCount.None, Changed = FolderCount.None }), uploaded: 1_171, waiting: 2, uploading: true), View(Circles(), uploaded: 212)],
             "held" => [View(Circles(), uploaded: 212, waiting: 3) with { Held = 3 }, View(Lessons(), uploaded: 1_174)],

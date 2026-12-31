@@ -196,6 +196,8 @@ public class FolderPairsTests
         public Func<QueueItem, Exception?>? FailUpload;
         /// <summary>Send what goes with an upload for real</summary>
         public bool Attaches;
+        /// <summary>Files are read through these</summary>
+        public ISourceFileSystem Disk = new SourceFileSystem();
         /// <summary>The folder is watched for real</summary>
         public bool Watches;
 
@@ -224,7 +226,7 @@ public class FolderPairsTests
         public void Open(Action? beforeAdding = null)
         {
             var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("tok"), Site);
-            var source = new SourceAccess(new UnixNetworkPaths(), new SourceFileSystem(), Clock, (_, _) => Task.CompletedTask);
+            var source = new SourceAccess(new UnixNetworkPaths(), Disk, Clock, (_, _) => Task.CompletedTask);
             var steps = new IImportStep[]
             {
                 new HashStep(source),
@@ -306,6 +308,56 @@ public class FolderPairsTests
             {
                 try { Directory.Delete(folder, true); }
                 catch (IOException) { }
+            }
+        }
+    }
+
+    /// <summary>The real disk, which tells how much was read of each file and can stand still in the middle of one.</summary>
+    private sealed class CountingDisk : ISourceFileSystem
+    {
+        private readonly SourceFileSystem _disk = new();
+        public readonly ConcurrentDictionary<string, long> Read = new();
+        /// <summary>From here on, a read of this file waits until it is given up</summary>
+        public (string Name, long At)? Stop;
+        public TaskCompletionSource Stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public SourceStat Stat(string path) => _disk.Stat(path);
+        public bool RootAnswers(string path) => _disk.RootAnswers(path);
+        public bool FolderExists(string path) => _disk.FolderExists(path);
+        public OpenedSource Open(string path)
+        {
+            var opened = _disk.Open(path);
+            return opened with { Stream = new Counted(this, Path.GetFileName(path), opened.Stream) };
+        }
+
+        private sealed class Counted(CountingDisk disk, string name, Stream inner) : Stream
+        {
+            public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+            {
+                if (disk.Stop is { } stop && stop.Name == name && inner.Position >= stop.At)
+                {
+                    disk.Stopped.TrySetResult();
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                var count = await inner.ReadAsync(buffer, ct);
+                disk.Read.AddOrUpdate(name, count, (_, before) => before + count);
+                return count;
+            }
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken ct) => ReadAsync(buffer.AsMemory(offset, count), ct).AsTask();
+            public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
+            public override bool CanRead => true;
+            public override bool CanSeek => true;
+            public override bool CanWrite => false;
+            public override long Length => inner.Length;
+            public override long Position { get => inner.Position; set => inner.Position = value; }
+            public override void Flush() { }
+            public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing) inner.Dispose();
+                base.Dispose(disposing);
             }
         }
     }
@@ -1720,5 +1772,135 @@ public class FolderPairsTests
         rig.Bytes("came.mp4", 3_000, 1);
         await Temp.WaitUntil(() => folders.Pairs().Single().Waiting == 1);
         rig.Open();
+    }
+
+    // ---------------------------------------------------------------- How far a reading is
+
+    private const int Whole = 6_000_000;
+
+    /// <summary>Four files of a size the channel has with another content, so each is read whole. The second one stops in the middle.</summary>
+    private static (Rig Rig, CountingDisk Disk, ConcurrentQueue<FolderProgress.Reading> Told) FourToRead()
+    {
+        var disk = new CountingDisk();
+        var rig = new Rig { Disk = disk };
+        rig.Close();
+        rig.Open();
+        for (var n = 1; n <= 4; n++) rig.Bytes(n + ".mp4", Whole, n);
+        rig.Site.Has(Channel, rig.At("1.mp4"), sha: new string('a', 64));
+        disk.Stop = ("2.mp4", 3 << 20);
+        return (rig, disk, Follow(rig));
+    }
+
+    private static ConcurrentQueue<FolderProgress.Reading> Follow(Rig rig)
+    {
+        var told = new ConcurrentQueue<FolderProgress.Reading>();
+        rig.Folders.Changed += _ =>
+        {
+            if (rig.Folders.Pairs() is [{ Progress: FolderProgress.Reading reading }]) told.Enqueue(reading);
+        };
+        return told;
+    }
+
+    private static void GoesOnlyForward(IReadOnlyCollection<FolderProgress.Reading> told, int videos, long bytes)
+    {
+        Assert.NotEmpty(told);
+        Assert.All(told, r => Assert.Equal((videos, bytes), (r.Videos, r.Total.Bytes)));
+        Assert.Equal(told.Select(r => r.Done.Bytes).Order(), told.Select(r => r.Done.Bytes));
+        Assert.Equal(told.Select(r => r.Video).Order(), told.Select(r => r.Video));
+    }
+
+    [Fact]
+    public async Task A_pause_keeps_how_far_a_reading_was_and_the_file_goes_on_from_there()
+    {
+        var (rig, disk, told) = FourToRead();
+        using var _ = rig;
+        var pair = rig.Pair();
+        var check = rig.Folders.TickAsync();
+        await disk.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await rig.Folders.PauseAsync(pair.Id);
+        await check;
+        Assert.Equal((2, 4), (told.Last().Video, told.Last().Videos));
+
+        disk.Stop = null;
+        var before = told.Count;
+        rig.Folders.Resume(pair.Id);
+        await rig.RunAsync();
+        Assert.True(rig.View.CountsKnown);
+        Assert.Equal(2, told.Skip(before).First().Video);
+        Assert.True(told.Skip(before).First().Done.Bytes >= Whole + (3 << 20), "not from the beginning of the second file");
+        GoesOnlyForward(told, 4, 4L * Whole);
+        Assert.Equal(4, told.Last().Video);
+        // Once through, and its first and last MiB; the end of the check opens it once more
+        Assert.InRange(disk.Read["2.mp4"], Whole, Whole + (3 << 20));
+        Assert.All(rig.Folders.Files(pair.Id, _ => true), f => Assert.Equal(Temp.Sha(rig.At(f.Path)), f.Sha256));
+    }
+
+    [Fact]
+    public async Task A_restart_counts_the_files_that_were_read_before_it()
+    {
+        var (rig, disk, told) = FourToRead();
+        using var _ = rig;
+        rig.Pair();
+        var check = rig.Folders.TickAsync();
+        await disk.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        rig.Close();
+        await check;
+        disk.Stop = null;
+        rig.Open();
+        var after = Follow(rig);
+        await rig.RunAsync();
+        Assert.Equal((2, 4), (after.First().Video, told.First().Videos));
+        // The second file is read again from its beginning: how far it was is known only while the app is open
+        Assert.Equal(Whole, after.First().Done.Bytes);
+        GoesOnlyForward(after, 4, 4L * Whole);
+        Assert.Single(rig.Hashed, "1.mp4");
+    }
+
+    [Fact]
+    public async Task A_file_that_was_replaced_during_the_pause_is_read_from_its_beginning()
+    {
+        var (rig, disk, _) = FourToRead();
+        using var __ = rig;
+        var pair = rig.Pair();
+        var check = rig.Folders.TickAsync();
+        await disk.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await rig.Folders.PauseAsync(pair.Id);
+        await check;
+        disk.Stop = null;
+        rig.Bytes("2.mp4", Whole, 99);
+        File.SetLastWriteTimeUtc(rig.At("2.mp4"), DateTime.UtcNow.AddMinutes(-3));
+        rig.Folders.Resume(pair.Id);
+        await rig.RunAsync();
+        Assert.Equal(Temp.Sha(rig.At("2.mp4")), rig.File("2.mp4").Sha256);
+    }
+
+    [Fact]
+    public async Task Changed_files_that_are_read_again_keep_their_count_across_a_pause()
+    {
+        var disk = new CountingDisk();
+        using var rig = new Rig { Disk = disk };
+        rig.Close();
+        rig.Open();
+        for (var n = 1; n <= 3; n++) rig.Bytes(n + ".mp4", Whole, n);
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        await rig.RegularAsync();
+        Assert.Equal(3, rig.View.Uploaded);
+        for (var n = 1; n <= 3; n++) File.SetLastWriteTimeUtc(rig.At(n + ".mp4"), DateTime.UtcNow.AddMinutes(-n));
+        rig.Clock.Pass(TimeSpan.FromMinutes(16));
+        await rig.RunAsync();
+        disk.Stop = ("2.mp4", 3 << 20);
+        disk.Stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var told = Follow(rig);
+        rig.Clock.Pass(TimeSpan.FromSeconds(61));
+        var check = rig.Folders.TickAsync();
+        await disk.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        await rig.Folders.PauseAsync(pair.Id);
+        await check;
+        disk.Stop = null;
+        rig.Folders.Resume(pair.Id);
+        await rig.RunAsync();
+        GoesOnlyForward(told, 3, 3L * Whole);
+        Assert.Equal((3, 0), (rig.View.Uploaded, rig.View.ToDecide));
     }
 }

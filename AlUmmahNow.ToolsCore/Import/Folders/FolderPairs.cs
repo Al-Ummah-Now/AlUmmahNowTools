@@ -54,7 +54,18 @@ public sealed partial class FolderPairs : IDisposable
         public bool Network;
         public FolderWork Work;
         public bool WorkIsFull;
-        public long Done, Total;
+        public FolderProgress? Progress;
+        public long ProgressAt;
+        /// <summary>The file a check was reading when it was stopped, as far as it came; kept while the app is open</summary>
+        public (string Path, HashSoFar State)? HalfRead;
+        /// <summary>Changed files that were read by a check which was stopped before it had read them all</summary>
+        public (int Files, long Bytes) Reread;
+
+        public void ForgetHalfRead()
+        {
+            HalfRead?.State.Dispose();
+            HalfRead = null;
+        }
         public Task Running = Task.CompletedTask;
         public CancellationTokenSource? Cancel;
         public FileSystemWatcher? Watcher;
@@ -137,7 +148,9 @@ public sealed partial class FolderPairs : IDisposable
             else if (file.NeedsDecision) decide++;
             else if (file.State == FolderFileState.LeftOut) left++;
         }
-        return new FolderPairView(live.Pair, live.Problem, live.Work, live.WorkIsFull, live.Done, live.Total, NextOf(live), files, uploaded, waiting, failed, decide, left, uploading, _run is not null) { Held = held };
+        // A reading that stands still has no known end
+        var progress = live.Progress is FolderProgress.Reading { Left: not null } reading && _time.GetElapsedTime(live.ProgressAt) > ReadingSpeed.Slice ? reading with { Left = null } : live.Progress;
+        return new FolderPairView(live.Pair, live.Problem, live.Work, live.WorkIsFull, progress, NextOf(live), files, uploaded, waiting, failed, decide, left, uploading, _run is not null) { Held = held };
     }
 
     /// <summary>The pair's files a filter wants, by path.</summary>
@@ -200,6 +213,11 @@ public sealed partial class FolderPairs : IDisposable
                 Result = otherChannel ? null : before.Result,
             };
             _store.SavePair(live.Pair);
+            if (otherChannel || otherFolder)
+            {
+                live.ForgetHalfRead();
+                live.Reread = default;
+            }
             if (otherChannel || otherFolder || before.Choices != choices || before.Subfolders != subfolders)
             {
                 var changed = new List<FolderFile>();
@@ -273,6 +291,7 @@ public sealed partial class FolderPairs : IDisposable
         lock (_gate)
         {
             live.Removed = true;
+            live.ForgetHalfRead();
             Unwatch(live);
             _live.Remove(live);
             _store.RemovePair(id);
@@ -380,7 +399,11 @@ public sealed partial class FolderPairs : IDisposable
         _disposed = true;
         StopAsync().GetAwaiter().GetResult();
         _queue.Changed -= QueueChanged;
-        lock (_gate) _store.Dispose();
+        lock (_gate)
+        {
+            foreach (var live in _live) live.ForgetHalfRead();
+            _store.Dispose();
+        }
     }
 
     private async Task LoopAsync(CancellationToken ct)
@@ -439,7 +462,7 @@ public sealed partial class FolderPairs : IDisposable
                 var cancel = live.Cancel = CancellationTokenSource.CreateLinkedTokenSource(run.Token);
                 live.Work = FolderWork.Queued;
                 live.WorkIsFull = !live.Pair.FirstCheckDone || live.Pair.FullCheckWanted;
-                (live.Done, live.Total) = (0, 0);
+                live.Progress = null;
                 live.Running = Task.Run(() => RunAsync(live, cancel.Token));
             }
         }
