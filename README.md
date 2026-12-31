@@ -74,6 +74,10 @@ The **Social sources** page (wiki TOOLS-ADMIN TA-13) is shown only to accounts h
 
 The app only asks: admin-api `/api/admin/import/sources` (TA-9) stores nothing itself, api-videos runs one queued, idempotent `import.source-sync` admin job per source (retry with backoff, then the DLQ and the admin **Errors** page with Retry), and jobs are read and retried through `/api/content/jobs`. Screenshots: `TOOLS_DEMO=1 TOOLS_DEMO_ROLE=super_admin TOOLS_DEMO_PAGE=SocialSources`, with `TOOLS_DEMO_SOCIAL=job|items|add|remove|all|empty`.
 
+## The guide
+
+The **Guide** page explains every page, setting, state and message of the app in English and Arabic, offline. Its text is `Guide/guide.json`; a new control, state or message without an entry there fails `GuideCompleteTests`. How to write one: [docs/GUIDE.md](docs/GUIDE.md). Screenshots: `TOOLS_DEMO=1 TOOLS_DEMO_PAGE=Guide`, with `TOOLS_DEMO_PART=<topic>` or `TOOLS_DEMO_PART=<topic>:<entry>`, or `TOOLS_DEMO_GUIDE_SEARCH=<words_with_underscores>`; over the sign-in screen: `TOOLS_DEMO_STATE=signedout TOOLS_DEMO_DIALOG=guide`.
+
 ## Desktop widgets (Windows)
 
 The **Desktop widgets** page puts live widgets on the Windows desktop. There are twelve, each small, medium or large; the large size has the second layer (comparisons, averages, the busiest day, lists):

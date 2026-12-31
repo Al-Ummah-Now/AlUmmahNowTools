@@ -1,1 +1,5 @@
 When a channel folder is checked, you see which video is being read and how much of the folder is done, in MB or GB instead of one long number, and the time left when the speed is steady. The page also says that nothing from the folder uploads during its first check. Counts say “Checking…” until that check is done, instead of 0. A pause or a restart no longer loses what was already read.
+
+Settings now has everything about encoding and speech to text in one place: where videos are encoded, how many at a time, the speech model, and how many files upload together. Import and Channel folders show what is chosen, with a link to the exact setting. Your choices stay as they were.
+
+A guide is now part of the app, in English and Arabic, and works without a connection. It explains every page, setting and message, and what to do about each, starting with the difference between Import and Channel folders. Search it, or choose the question mark beside any title.
