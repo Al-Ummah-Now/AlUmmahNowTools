@@ -22,7 +22,9 @@ public sealed partial class FolderPairs
         HashSet<string>? only = null;
         lock (_gate)
         {
-            full = live.WorkIsFull = !pair.FirstCheckDone || pair.FullCheckWanted;
+            live.WorkIsFull = !pair.FirstCheckDone || pair.FullCheckWanted;
+            // One that is still comparing has the channel's list already
+            full = live.WorkIsFull && live.Channel is null;
             whole = full || live.Wanted || live.Stirred || live.NextCheck is not { } next || _time.GetUtcNow() >= next;
             // Only to see whether files stand still: their own folders
             if (!whole) only = live.Files.Values.Where(f => !f.Gone && f.State is FolderFileState.Arriving or FolderFileState.Changing).Select(f => FolderOf(f.Path)).ToHashSet();
@@ -50,34 +52,38 @@ public sealed partial class FolderPairs
             }
 
             await CompareAsync(live, listing, only, ct).ConfigureAwait(false);
+            lock (_gate) TakeUncheckedBack(live);
             if (full) await FullAsync(live, listing, ct).ConfigureAwait(false);
-            else await ChangedFilesAsync(live, null, ct).ConfigureAwait(false);
+            else await NewFilesAsync(live, listing, ct).ConfigureAwait(false);
             await QueueAsync(live, listing, ct).ConfigureAwait(false);
             await DatesAsync(live, listing, ct).ConfigureAwait(false);
+            lock (_gate)
+            {
+                var now = _time.GetUtcNow();
+                if (whole)
+                {
+                    live.Took = _time.GetElapsedTime(started);
+                    live.NextCheck = now + Longer(live.Network || (live.Watcher is null && WatchFolders) ? NetworkEvery : RegularEvery, live.Took * 10);
+                }
+                live.Pair = live.Pair with { LastCheckAt = now };
+                if (!live.Removed) _store.SavePair(live.Pair);
+            }
+            // What can take long comes last, and gives way to what goes up
+            await SlowAsync(live, listing, ct).ConfigureAwait(false);
             finished = true;
         }
         finally
         {
             lock (_gate)
-            {
-                if (finished)
-                {
-                    var now = _time.GetUtcNow();
-                    if (whole)
-                    {
-                        live.Took = _time.GetElapsedTime(started);
-                        live.NextCheck = now + Longer(live.Network || (live.Watcher is null && WatchFolders) ? NetworkEvery : RegularEvery, live.Took * 10);
-                    }
-                    live.Pair = live.Pair with { LastCheckAt = now };
-                    if (!live.Removed) _store.SavePair(live.Pair);
-                }
-                else live.Wanted = true;
-            }
+                if (!finished) live.Wanted = true;
         }
     }
 
     /// <summary>A folder that had files answers with none: not believed until a second look says the same.</summary>
     private sealed class FolderEmptyException() : DirectoryNotFoundException("The folder is empty");
+
+    /// <summary>The site named videos of the channel that it could not read.</summary>
+    private sealed class ListIncompleteException() : Exception("The channel's list is not complete");
 
     private static string FolderOf(string path) => path.LastIndexOf('/') is var at and > 0 ? path[..at] : "";
     private static string NameOf(string path) => path[(path.LastIndexOf('/') + 1)..];
@@ -197,7 +203,8 @@ public sealed partial class FolderPairs
             // An unfinished download took the place of what was there, or it is still unusable
             if (file.State == FolderFileState.Unusable && file.Reason == reason && same) return back;
             if (file.State is not (FolderFileState.Unusable or FolderFileState.Arriving or FolderFileState.New)) return back;
-            (file.State, file.Reason, file.Size, file.ModifiedMs, file.Sha256, file.Edges) = (FolderFileState.Unusable, reason, video.Size, video.ModifiedMs, null, null);
+            (file.State, file.Reason, file.Size, file.ModifiedMs) = (FolderFileState.Unusable, reason, video.Size, video.ModifiedMs);
+            Forget(file);
             return true;
         }
         if (same && file.State is (FolderFileState.Arriving or FolderFileState.Changing))
@@ -239,11 +246,12 @@ public sealed partial class FolderPairs
                 return true;
             case FolderFileState.Deleted or FolderFileState.TakenOut when !same:
                 // Another file than the one that was left out: it is asked about again
-                (file.State, file.LeftFrom, file.Sha256, file.Edges) = (from, null, null, null);
+                (file.State, file.LeftFrom) = (from, null);
+                Forget(file);
                 (file.Size, file.ModifiedMs, file.SideSeen) = (video.Size, video.ModifiedMs, video.Near);
                 return true;
             case FolderFileState.Unusable when !same || file.Reason is "empty" or "unfinished" or "type":
-            case FolderFileState.Arriving or FolderFileState.New when !same:
+            case FolderFileState.Arriving or FolderFileState.New or FolderFileState.Unclear when !same:
                 Take(video);
                 return true;
         }
@@ -253,7 +261,11 @@ public sealed partial class FolderPairs
 
         void Take(ListedVideo v)
         {
-            if (!same) (file.Sha256, file.Edges) = (null, null);
+            if (!same)
+            {
+                Forget(file);
+                file.LeftFrom = null;
+            }
             (file.Size, file.ModifiedMs, file.SideSeen) = (v.Size, v.ModifiedMs, v.Near);
             Restart(file, now);
         }
@@ -301,127 +313,6 @@ public sealed partial class FolderPairs
 
     // ---------------------------------------------------------------- Against the channel
 
-    /// <summary>Everything against the channel's own list: only what a file's content is comes from memory.</summary>
-    private async Task FullAsync(Live live, FolderListing listing, CancellationToken ct)
-    {
-        var pair = live.Pair;
-        Show(live, FolderWork.ReadingChannel);
-        var channel = new Dictionary<string, ChannelFile>();
-        string? after = null;
-        do
-        {
-            var page = await _api.ListChannelFilesAsync(pair.ChannelId, after, ct: ct).ConfigureAwait(false);
-            foreach (var file in page.Files) channel[file.Sha256] = file;
-            after = page.Next;
-            Show(live, FolderWork.ReadingChannel, new FolderProgress.Found(channel.Count));
-        } while (after is not null);
-        var sizes = channel.Values.Select(f => f.FileSize).ToHashSet();
-
-        await ChangedFilesAsync(live, channel, ct).ConfigureAwait(false);
-
-        // Only a file of a size the channel has can be on it: the others are read once, by the queue
-        List<FolderFile> read;
-        (int Files, long Bytes) before;
-        lock (_gate)
-        {
-            var denied = live.Files.Values.Where(f => f is { Gone: false, State: FolderFileState.Unusable, Reason: "file_denied" }).ToList();
-            foreach (var file in denied) Restart(file, _time.GetUtcNow());
-            _store.SaveFiles(pair.Id, denied, []);
-            var fit = live.Files.Values.Where(f => !f.Gone && sizes.Contains(f.Size)
-                && f.State is FolderFileState.Arriving or FolderFileState.New or FolderFileState.TakenOut or FolderFileState.Deleted or FolderFileState.LeftOut).ToLookup(f => f.Sha256 is null);
-            read = fit[true].ToList();
-            // Read already, by this check before it was stopped or by an earlier one: done, not left out of the count
-            before = (fit[false].Count(), fit[false].Sum(f => f.Size));
-        }
-        await HashAsync(live, read, before, ct).ConfigureAwait(false);
-
-        var retry = new List<string>();
-        var changed = new List<FolderFile>();
-        var edited = new Dictionary<string, MetadataCsv?>();
-        lock (_gate)
-        {
-            foreach (var file in live.Files.Values)
-            {
-                if (file.Gone)
-                {
-                    if (file.Found != FolderFound.None || file.SideFound || file.InfoFound || file.SideSend != SideSend.None || file.DateWanted) changed.Add(file);
-                    (file.Found, file.SideFound, file.InfoFound, file.SideSend, file.DateWanted) = (FolderFound.None, false, false, SideSend.None, false);
-                    continue;
-                }
-                changed.Add(file);
-                var known = file.Sha256 is { } sha && channel.TryGetValue(sha, out var there) ? there : null;
-                var onChannel = known?.Video == "there";
-                switch (file.State)
-                {
-                    case FolderFileState.OnChannel when known is null or { Video: "needs_file" or "unfinished" } && file.QueueId is null:
-                        // It never got there whole, or the channel does not know it
-                        (file.State, file.ItemId, file.VideoId) = (FolderFileState.New, null, null);
-                        break;
-                    case FolderFileState.OnChannel when known is { Video: "deleted" }:
-                    case FolderFileState.Arriving or FolderFileState.New when known is { Video: "deleted" } && !file.AllowDeleted:
-                        file.State = FolderFileState.Deleted;
-                        (file.ItemId, file.VideoId) = (known.ItemId, known.VideoId);
-                        break;
-                    case FolderFileState.OnChannel or FolderFileState.Arriving or FolderFileState.New or FolderFileState.Deleted or FolderFileState.TakenOut when onChannel:
-                    case FolderFileState.LeftOut when onChannel && file.LeftFrom != FolderFileState.Changed:
-                        // Another video than the one that got its date
-                        if ((file.ItemId, file.VideoId) != (known!.ItemId, known.VideoId)) (file.DateInfo, file.DateSent) = (null, null);
-                        (file.State, file.LeftFrom, file.ItemId, file.VideoId) = (FolderFileState.OnChannel, null, known.ItemId, known.VideoId);
-                        break;
-                    case FolderFileState.Queued when _queue.Find(file.QueueId ?? "") is { Phase: ItemPhase.Failed } failed:
-                        file.Tries = 0;
-                        retry.Add(failed.Id);
-                        break;
-                }
-                if (file.State is not (FolderFileState.New or FolderFileState.Unusable)) file.Reason = null;
-                file.Found = file.State switch
-                {
-                    FolderFileState.OnChannel or FolderFileState.Changing => FolderFound.There,
-                    FolderFileState.Unusable => FolderFound.Unusable,
-                    FolderFileState.Deleted => FolderFound.Deleted,
-                    FolderFileState.Changed => FolderFound.Changed,
-                    FolderFileState.LeftOut or FolderFileState.TakenOut => FolderFound.None,
-                    _ => FolderFound.New,
-                };
-                (file.SideFound, file.InfoFound, file.SideSend, file.DateWanted) = (false, false, SideSend.None, false);
-                if (file.State != FolderFileState.OnChannel || !listing.Videos.TryGetValue(file.Path, out var video)) continue;
-                if (video.Side == "") file.Side = "";
-                else if (file.Side != video.Side) (file.SideFound, file.SideSend) = (true, SideSend.Wanted);
-                var info = InfoOf(pair, listing, video, edited);
-                file.InfoFound = file.Info is not null && file.Info != info;
-                file.Info = info;
-                (file.DateWanted, file.DateTries) = (file.ItemId is not null && info.Length > 0 && info != file.DateInfo, 0);
-                // One that waits in the queue reads the info files again when it is sent
-                if (file.DateWanted && _queue.Find(file.QueueId ?? "")?.DateToSend is not null) file.DateWanted = false;
-            }
-            _store.SaveFiles(pair.Id, changed, []);
-            FolderCount Count(Func<FolderFile, bool> which)
-            {
-                var (files, bytes) = (0, 0L);
-                foreach (var file in live.Files.Values)
-                {
-                    if (file.Gone || !which(file)) continue;
-                    files++;
-                    bytes += file.Size;
-                }
-                return new FolderCount(files, bytes);
-            }
-            FolderCount Found(FolderFound found) => Count(f => f.Found == found);
-            live.Pair = live.Pair with
-            {
-                Result = new FolderResult(_time.GetUtcNow(), !live.Pair.FirstCheckDone, Found(FolderFound.New), Found(FolderFound.There), Found(FolderFound.Unusable),
-                    Found(FolderFound.Deleted), Found(FolderFound.Changed), Count(f => f.SideFound), Count(f => f.InfoFound)),
-                FirstCheckDone = true,
-                FullCheckWanted = false,
-            };
-            _store.SavePair(live.Pair);
-        }
-        // Also one that failed on its captions alone
-        retry.AddRange(_queue.Items.Where(i => i.PairId == pair.Id && i.Phase == ItemPhase.Failed && !retry.Contains(i.Id)).Select(i => i.Id));
-        if (retry.Count > 0) _queue.RetryMany(retry);
-        Changed?.Invoke(pair.Id);
-    }
-
     /// <summary>The info files next to a video, and its own row of the folder's table: another video's row does not count.</summary>
     private static string InfoOf(FolderPair pair, FolderListing listing, ListedVideo video, Dictionary<string, MetadataCsv?> tables)
     {
@@ -434,38 +325,6 @@ public sealed partial class FolderPairs
         }
         return table?.For(NameOf(video.Path)) is { } row ? FolderLister.Hash(video.Info + JsonSerializer.Serialize(row)) : video.Info;
     }
-
-    /// <summary>Files that changed after they were uploaded and stand still now: the same content, or a person's to decide.</summary>
-    private async Task ChangedFilesAsync(Live live, Dictionary<string, ChannelFile>? channel, CancellationToken ct)
-    {
-        List<FolderFile> changed;
-        lock (_gate) changed = live.Files.Values.Where(f => f.State == FolderFileState.Changing && Still(f)).ToList();
-        await ReadEachAsync(live, FolderWork.Rereading, changed, live.Reread, (file, seen, read) =>
-        {
-            lock (_gate)
-            {
-                if (file.State != FolderFileState.Changing || (file.Path, file.Size, file.ModifiedMs) != seen) return;
-                if (read.Sha256 == file.Sha256 || (channel?.GetValueOrDefault(read.Sha256) is { Video: "there" }))
-                    (file.State, file.Sha256, file.Edges) = (FolderFileState.OnChannel, read.Sha256, read.Edges);
-                else file.State = FolderFileState.Changed;
-                live.Reread = (live.Reread.Files + 1, live.Reread.Bytes + file.Size);
-                _store.SaveFiles(live.Pair.Id, [file], []);
-            }
-        }, ct).ConfigureAwait(false);
-        live.Reread = default;
-    }
-
-    private bool Still(FolderFile file) => _time.GetUtcNow().ToUnixTimeMilliseconds() - file.Since >= (long)StandsStill.TotalMilliseconds;
-
-    private Task HashAsync(Live live, List<FolderFile> files, (int Files, long Bytes) before, CancellationToken ct) => ReadEachAsync(live, FolderWork.Comparing, files, before, (file, seen, read) =>
-    {
-        lock (_gate)
-        {
-            if ((file.Path, file.Size, file.ModifiedMs) != seen) return;
-            (file.Sha256, file.Edges) = read;
-            _store.SaveFiles(live.Pair.Id, [file], []);
-        }
-    }, ct);
 
     /// <summary>Reads files whole, one after the other, and says which one it is at and how much of all of them was read.</summary>
     /// <param name="read">What was read before, when this check goes on from where it was stopped</param>
@@ -603,7 +462,7 @@ public sealed partial class FolderPairs
         lock (_gate)
         {
             ready = live.Files.Values.Where(f => !f.Gone && listing.Videos.ContainsKey(f.Path)
-                && (f.State == FolderFileState.New || (f.State == FolderFileState.Arriving && Still(f)) || (f is { State: FolderFileState.OnChannel, SideSend: SideSend.Wanted, ItemId: not null, QueueId: null }))).ToList();
+                && (f is { Checked: true, InDoubt: false } && (f.State == FolderFileState.New || f.State == FolderFileState.Arriving && Still(f)) || (f is { State: FolderFileState.OnChannel, SideSend: SideSend.Wanted, ItemId: not null, QueueId: null }))).ToList();
         }
         if (ready.Count == 0) return;
         var batch = await BatchAsync(live, ct).ConfigureAwait(false);

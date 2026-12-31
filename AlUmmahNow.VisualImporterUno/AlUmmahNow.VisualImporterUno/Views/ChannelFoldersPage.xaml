@@ -242,6 +242,9 @@
                                     </Border>
                                 </shell:TileGrid>
 
+                                <!-- The few the channel may have: they wait, the others do not -->
+                                <TextBlock Text="{x:Bind Comparing, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Visibility="{x:Bind Comparing, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+
                                 <!-- What could not be uploaded, why, and another try -->
                                 <Border Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind AnyFailed, Mode=OneWay}">
                                     <StackPanel Spacing="4">

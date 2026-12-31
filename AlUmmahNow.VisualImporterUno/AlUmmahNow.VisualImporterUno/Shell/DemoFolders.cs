@@ -5,7 +5,7 @@ using AlUmmahNow.VisualImporterUno.ViewModels;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|recheck|result|dates|held|decide|failed|away|stopped|paused|many|before</c>):
+/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|counted|settled|incomplete|whole|recheck|result|dates|held|decide|failed|away|stopped|paused|many|before</c>):
 /// no folder is read and nothing is uploaded.
 /// </summary>
 internal static class DemoFolders
@@ -47,6 +47,9 @@ internal static class DemoFolders
     private static FolderCount Count(int files, long mb) => new(files, mb * Mb);
 
     private static readonly FolderResult FirstResult = new(Now.AddMinutes(-34), true, Count(148, 214_300), Count(1_026, 1_502_000), Count(3, 910), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None) { Dates = 1_019 };
+    /// <summary>340 files against a channel of 512 videos: the list alone says it for all but three</summary>
+    private static readonly FolderResult CountedResult = new(Now, true, Count(39, 59_400), Count(298, 436_000), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None) { OnChannel = 512, InFolder = 340, Comparing = 3 };
+    private static readonly FolderResult SettledResult = new(Now.AddMinutes(-7), true, Count(38, 57_900), Count(300, 438_900), FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None, FolderCount.None) { OnChannel = 512, InFolder = 340, Unclear = Count(2, 2_610) };
     private static readonly FolderResult FullResult = new(Now.AddMinutes(-12), false, Count(2, 3_120), Count(1_171, 1_713_000), Count(3, 910), Count(2, 2_460), Count(1, 1_310), Count(4, 0), Count(2, 0)) { Dates = 12, DatesKept = 3, DatesFailed = 2 };
 
     private static FolderFile File(string path, int mb, FolderFileState state, FolderFound found = FolderFound.None, string? reason = null, bool side = false, bool info = false) =>
@@ -58,6 +61,28 @@ internal static class DemoFolders
         File("Fiqh of Zakat/Who may receive zakat.mp4", 1_220, FolderFileState.Deleted, FolderFound.Deleted),
         File("Fiqh of Fasting/Intention and its time.mp4", 1_310, FolderFileState.Changed, FolderFound.Changed),
         File("Questions/Combining prayers while travelling.mp4", 640, FolderFileState.TakenOut),
+    ];
+
+    private static readonly FolderFile[] Unclear =
+    [
+        File("Fiqh of Zakat/Zakat on trade goods.mp4", 1_270, FolderFileState.Unclear, FolderFound.Unclear),
+        File("Questions/Making up missed prayers.mp4", 1_340, FolderFileState.Unclear, FolderFound.Unclear),
+    ];
+
+    private static FolderFile Matched(string path, int mb, MatchedBy how)
+    {
+        var file = File(path, mb, FolderFileState.OnChannel, FolderFound.There);
+        (file.Matched, file.MatchedSize) = (how, file.Size);
+        return file;
+    }
+
+    private static readonly FolderFile[] Recognized =
+    [
+        File("Fiqh of Prayer/Prostration of forgetfulness.mp4", 1_580, FolderFileState.Queued, FolderFound.New),
+        Matched("Fiqh of Fasting/What breaks the fast.mp4", 1_180, MatchedBy.Duration),
+        Matched("Fiqh of Fasting/Making up missed days.mp4", 990, MatchedBy.Name),
+        Matched("Fiqh of Fasting/The pre-dawn meal.mp4", 1_015, MatchedBy.Edges),
+        File("Fiqh of Purification/Lesson 01.mp4", 913, FolderFileState.OnChannel, FolderFound.There),
     ];
 
     private static readonly FolderFile[] Held =
@@ -98,10 +123,15 @@ internal static class DemoFolders
             "empty" => [],
             "first" =>
             [
-                View(Lessons() with { FirstCheckDone = false, LastCheckAt = null }, work: FolderWork.Comparing, full: true,
-                    progress: new FolderProgress.Reading(12, 340, new(62_001_440_000), new(151_089_901_082), TimeSpan.FromMinutes(24))),
+                View(Lessons() with { FirstCheckDone = false, LastCheckAt = null }, work: FolderWork.ReadingChannel, full: true, progress: new FolderProgress.Found(300)),
                 View(Circles() with { FirstCheckDone = false, LastCheckAt = null }, work: FolderWork.Queued, full: true),
             ],
+            "counted" => [View(Lessons(CountedResult) with { FirstCheckOpen = true, FullCheckWanted = true, LastCheckAt = Now }, uploaded: 298, waiting: 39, uploading: true, work: FolderWork.Settling, full: true, progress: new FolderProgress.Counted(1, 4)) with { Comparing = 3 },
+                View(Circles(), uploaded: 212)],
+            "settled" => [View(Lessons(SettledResult), uploaded: 311, waiting: 27, decide: 2, uploading: true)],
+            "incomplete" => [View(Circles(), uploaded: 212, problem: FolderProblem.ListIncomplete), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ServerOld)],
+            "whole" => [View(Lessons(CountedResult with { First = false, Comparing = 0, New = FolderCount.None, There = Count(340, 498_000) }) with { ReadWhole = true, FullCheckWanted = true }, uploaded: 340, work: FolderWork.Comparing, full: true,
+                progress: new FolderProgress.Reading(12, 340, new(62_001_440_000), new(151_089_901_082), TimeSpan.FromMinutes(24)))],
             "recheck" => [View(Lessons(FirstResult), uploaded: 1_171, waiting: 3, work: FolderWork.Listing, full: true, progress: new FolderProgress.Found(860)), View(Circles(), uploaded: 212)],
             "result" => [View(Lessons(FirstResult), uploaded: 1_026, waiting: 148, uploading: true), View(Circles(), uploaded: 212)],
             "dates" => [View(Lessons(FullResult with { Deleted = FolderCount.None, Changed = FolderCount.None }), uploaded: 1_171, waiting: 2, uploading: true), View(Circles(), uploaded: 212)],
@@ -122,9 +152,9 @@ internal static class DemoFolders
             _ => [View(Lessons(), uploaded: 1_174), View(Circles(), uploaded: 212, waiting: 7, uploading: true), View(Recitations(), uploaded: 640, problem: FolderProblem.DriveGone)],
         };
         return views.Select(view => new FolderSnapshot(view,
-            view.ToDecide > 0 ? Decide : [],
+            view.ToDecide == 0 ? [] : Scene == "settled" ? Unclear : Decide,
             view.LeftOut > 0 && open.Contains(view.Pair.Id) ? [File("Questions/Rehearsal.mp4", 210, FolderFileState.LeftOut)] : [],
-            open.Contains(view.Pair.Id) ? Listed : null,
+            open.Contains(view.Pair.Id) ? Scene == "settled" ? Recognized : Listed : null,
             view.Failed > 0 ? FailedVideos : [],
             view.Waiting + view.Failed > view.Held) { Held = view.Held > 0 ? Held : [] }).ToList();
     }

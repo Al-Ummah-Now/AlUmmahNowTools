@@ -4991,7 +4991,7 @@
     <value>المزيد عن {0}</value>
   </data>
   <data name="Folders_RecheckAll" xml:space="preserve">
-    <value>إعادة فحص كاملة لكل المجلدات</value>
+    <value>إعادة فحص كاملة لكل المجلدات بقراءة الملفات كلها</value>
   </data>
   <data name="Folders_EmptyTitle.Text" xml:space="preserve">
     <value>لا مجلدات بعد</value>
@@ -5084,7 +5084,7 @@
     <value>{0}: يُقرأ المجلد</value>
   </data>
   <data name="Folders_WorkReadingChannel" xml:space="preserve">
-    <value>{0}: يُقرأ ما على القناة</value>
+    <value>{0}: تُجلب قائمة مرئيات القناة</value>
   </data>
   <data name="Folders_WorkComparing" xml:space="preserve">
     <value>{0}: يُقرأ المرئي {1} من {2} لمعرفة هل هو على القناة، {3} من {4}</value>
@@ -5120,7 +5120,10 @@
     <value>لا يستطيع حسابك إضافة مرئيات إلى هذه القناة. اطلب الصلاحية ثم افحص من جديد.</value>
   </data>
   <data name="Folders_Problem_ServerOld" xml:space="preserve">
-    <value>يجب تحديث الموقع أولًا. لا يُرفع شيء من هذا المجلد قبل ذلك.</value>
+    <value>لا يستطيع الموقع بعد عرض مرئيات القناة كلها، فقد يُرفع مرئي مرتين. لا يُرفع شيء من هذا المجلد حتى يُحدَّث الموقع. يعيد التطبيق المحاولة تلقائيًا.</value>
+  </data>
+  <data name="Folders_Problem_ListIncomplete" xml:space="preserve">
+    <value>تعذرت على الموقع الآن قراءة بعض مرئيات القناة، وقد يكون أحدها في هذا المجلد. لا يُرفع شيء جديد حتى يتمكن من ذلك. يعيد التطبيق المحاولة تلقائيًا.</value>
   </data>
   <data name="Folders_Problem_SiteUnreachable" xml:space="preserve">
     <value>الموقع لا يستجيب. تحاول الأدوات مجددًا تلقائيًا.</value>
@@ -5141,7 +5144,7 @@
     <value>أظهرها في القائمة</value>
   </data>
   <data name="Folders_ActionRecheck" xml:space="preserve">
-    <value>إعادة فحص كاملة</value>
+    <value>إعادة فحص كاملة بقراءة الملفات كلها</value>
   </data>
   <data name="Folders_ActionEdit" xml:space="preserve">
     <value>تعديل</value>
@@ -5264,10 +5267,10 @@
     <value>بقي نحو {0}</value>
   </data>
   <data name="Folders_NoteFirst" xml:space="preserve">
-    <value>لا يُرفع شيء من هذا المجلد بعد. تُرفع المرئيات الجديدة بعد هذا الفحص.</value>
+    <value>لا يُرفع شيء من هذا المجلد حتى تُعرف مرئيات القناة.</value>
   </data>
   <data name="Folders_NoteReads" xml:space="preserve">
-    <value>هذا الفحص يقرأ ملفاتك فقط، وتُرفع المرئيات الجديدة بعده.</value>
+    <value>هذا الفحص يقرأ ملفاتك فقط، وتُرفع المرئيات الجديدة في أثنائه.</value>
   </data>
   <data name="Folders_CountsChecking" xml:space="preserve">
     <value>جارٍ الفحص…</value>
@@ -5289,6 +5292,57 @@
   </data>
   <data name="Folders_ResultWithSize" xml:space="preserve">
     <value>{0} ({1})</value>
+  </data>
+  <data name="Folders_WorkReadingChannelCount" xml:space="preserve">
+    <value>{0}: تُجلب قائمة مرئيات القناة، عددها حتى الآن: {1}</value>
+  </data>
+  <data name="Folders_WorkSettling" xml:space="preserve">
+    <value>{0}: تُقارن المرئيات التي قد تكون على القناة، {1} من {2}</value>
+  </data>
+  <data name="Folders_WorkSettlingStart" xml:space="preserve">
+    <value>{0}: تُقارن المرئيات التي قد تكون على القناة</value>
+  </data>
+  <data name="Folders_NoteWhole" xml:space="preserve">
+    <value>يقرأ هذا الفحص كل مرئي قد يكون على القناة من أوله إلى آخره، وتُرفع المرئيات الجديدة في أثنائه.</value>
+  </data>
+  <data name="Folders_Comparing" xml:space="preserve">
+    <value>قيد المقارنة: {0}</value>
+  </data>
+  <data name="Folders_ResultUnclear" xml:space="preserve">
+    <value>بانتظار قرارك: {0}</value>
+  </data>
+  <data name="Folders_ResultChannel_Other" xml:space="preserve">
+    <value>مرئيات القناة: {0}. في هذا المجلد {2}، منها على القناة {1}. للرفع: {3}.</value>
+  </data>
+  <data name="Folders_ResultComparing" xml:space="preserve">
+    <value>قيد المقارنة: {0}</value>
+  </data>
+  <data name="Folders_UnclearTitle" xml:space="preserve">
+    <value>قد تكون على القناة من قبل: {0}</value>
+  </data>
+  <data name="Folders_UnclearBody" xml:space="preserve">
+    <value>على القناة مرئي يشبه كل واحد من هذه، ولا شيء يؤكد أنه هو نفسه.</value>
+  </data>
+  <data name="Folders_UnclearYes" xml:space="preserve">
+    <value>ارفعه</value>
+  </data>
+  <data name="Folders_UnclearNo" xml:space="preserve">
+    <value>اتركه</value>
+  </data>
+  <data name="Folders_UnclearYesAll" xml:space="preserve">
+    <value>ارفع الكل</value>
+  </data>
+  <data name="Folders_MatchedYes" xml:space="preserve">
+    <value>ارفعه مع ذلك</value>
+  </data>
+  <data name="Folders_Matched_Name" xml:space="preserve">
+    <value>عُرف من حجمه واسم ملفه</value>
+  </data>
+  <data name="Folders_Matched_Edges" xml:space="preserve">
+    <value>عُرف من حجمه وأوله وآخره</value>
+  </data>
+  <data name="Folders_Matched_Duration" xml:space="preserve">
+    <value>عُرف من حجمه ومدته</value>
   </data>
   <data name="Folders_ShowFiles" xml:space="preserve">
     <value>أظهر الملفات</value>

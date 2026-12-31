@@ -237,15 +237,21 @@ public sealed partial class FolderFileGroup : ObservableObject
     public void ShowMore(int count = 50)
     {
         foreach (var file in _all.Skip(_shown).Take(count))
-            Files.Add(new FolderFileRow(Row, file.Path, Loc.Bytes(file.Size) + (file.Reason is { } why ? "\n" + Loc.Get("Folders_Reason_" + why) : ""),
-                _choice.Length > 0 ? Loc.Get($"Folders_{_choice}Yes") : "", _choice.Length > 0 && CanLeave ? Loc.Get($"Folders_{_choice}No") : ""));
+            Files.Add(new FolderFileRow(Row, file.Path, string.Join("\n", new[]
+                {
+                    Loc.Bytes(file.Size),
+                    file.Reason is { } why ? Loc.Get("Folders_Reason_" + why) : "",
+                    file.IsMatched ? Loc.Get("Folders_Matched_" + file.Matched) : "",
+                }.Where(l => l.Length > 0)),
+                // Recognized by little: a person may know better
+                file.IsMatched && file.Matched is MatchedBy.Name or MatchedBy.Duration ? Loc.Get("Folders_MatchedYes") : _choice.Length > 0 ? Loc.Get($"Folders_{_choice}Yes") : "", _choice.Length > 0 && CanLeave ? Loc.Get($"Folders_{_choice}No") : ""));
         _shown = Files.Count;
         More = _all.Count > _shown ? Loc.Format("Folders_ShowMore", _all.Count - _shown) : "";
     }
 
     /// <summary>The same files with the same facts: the list on the page stays, and with it where a keyboard is.</summary>
     internal bool Same(FolderFileGroup other) => Title == other.Title && _choice == other._choice && CanLeave == other.CanLeave
-        && _all.Select(f => (f.Path, f.Size, f.Reason)).SequenceEqual(other._all.Select(f => (f.Path, f.Size, f.Reason)));
+        && _all.Select(f => (f.Path, f.Size, f.Reason, f.Matched)).SequenceEqual(other._all.Select(f => (f.Path, f.Size, f.Reason, f.Matched)));
 }
 
 /// <summary>One pair on the page.</summary>
@@ -290,6 +296,8 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
 
     /// <summary>False before the first check has compared the folder with the channel: 0 would say something that nobody knows yet.</summary>
     [ObservableProperty] private bool _countsKnown;
+    /// <summary>The few files the channel may have, while that is found out; empty: none.</summary>
+    [ObservableProperty] private string _comparing = "";
     /// <summary>Stands where the numbers will be.</summary>
     [ObservableProperty] private string _countsText = "";
 
@@ -355,6 +363,7 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
         (OnChannel, Waiting, Failed, ToDecide) = (Loc.Number(view.Uploaded), Loc.Number(view.Waiting), Loc.Number(view.Failed), Loc.Number(view.ToDecide));
         CountsKnown = view.CountsKnown;
         CountsText = FolderWords.NoCounts(view);
+        Comparing = view.Comparing > 0 && CountsKnown ? Loc.Format("Folders_Comparing", view.Comparing) : "";
         (AnyFailed, AnyToDecide, NoneToDecide) = (view.Failed > 0, CountsKnown && view.ToDecide > 0, CountsKnown && view.ToDecide == 0);
         (CanResume, CanPause) = (IsPaused, !IsPaused);
         CanCheck = !IsPaused && !view.IsChecking && !IsStopped;
@@ -374,7 +383,7 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
             foreach (var video in failed) FailedVideos.Add(video);
         }
 
-        Replace(Decisions, new[] { (FolderFileState.Deleted, "Deleted"), (FolderFileState.Changed, "Changed"), (FolderFileState.TakenOut, "TakenOut") }
+        Replace(Decisions, new[] { (FolderFileState.Unclear, "Unclear"), (FolderFileState.Deleted, "Deleted"), (FolderFileState.Changed, "Changed"), (FolderFileState.TakenOut, "TakenOut") }
             .Select(kind => (Kind: kind.Item2, Files: shown.Decide.Where(f => f.State == kind.Item1).ToList()))
             .Where(g => g.Files.Count > 0)
             .Select(g => new FolderFileGroup(this, Loc.Format($"Folders_{g.Kind}Title", g.Files.Count), Loc.Get($"Folders_{g.Kind}Body"), g.Files, g.Kind)).ToList());
@@ -417,13 +426,16 @@ internal static class FolderWords
 
     private static string Work(FolderPairView view)
     {
-        var kind = Loc.Get(!view.WorkIsFull ? "Folders_KindRegular" : view.Pair.FirstCheckDone ? "Folders_KindFull" : "Folders_KindFirst");
+        var kind = Loc.Get(!view.WorkIsFull ? "Folders_KindRegular" : IsFirst(view) ? "Folders_KindFirst" : "Folders_KindFull");
         // The figures come from the kind of progress, so a size is never written as a number of videos, nor the other way round
         return (view.Work, view.Progress) switch
         {
             (FolderWork.Queued, _) => Loc.Format("Folders_WorkQueued", kind),
             (FolderWork.Listing, FolderProgress.Found { Files: > 0 } found) => Loc.Format("Folders_WorkListing", kind, found.Files),
             (FolderWork.Listing, _) => Loc.Format("Folders_WorkListingStart", kind),
+            (FolderWork.ReadingChannel, FolderProgress.Found { Files: > 0 } found) => Loc.Format("Folders_WorkReadingChannelCount", kind, found.Files),
+            (FolderWork.Settling, FolderProgress.Counted settled) => Loc.Format("Folders_WorkSettling", kind, settled.Done, settled.Total),
+            (FolderWork.Settling, _) => Loc.Format("Folders_WorkSettlingStart", kind),
             (FolderWork.ReadingChannel, _) => Loc.Format("Folders_WorkReadingChannel", kind),
             (FolderWork.Comparing, FolderProgress.Reading reading) => Reading("Folders_WorkComparing", reading),
             (FolderWork.Comparing, _) => Loc.Format("Folders_WorkComparingStart", kind),
@@ -439,16 +451,18 @@ internal static class FolderWords
         static string Size(DataSize size) => Loc.Bytes(size.Bytes).Replace(' ', '\u00A0');
     }
 
+    private static bool IsFirst(FolderPairView view) => !view.Pair.FirstCheckDone || view.Pair.FirstCheckOpen;
+
     /// <summary>
-    /// What a person wonders about while a check reads for long: whether it uploads already, and when it ends. The first check comes
-    /// before every upload of the folder; a later one may run beside uploads that an earlier one added.
+    /// What a person wonders about while a check reads for long: whether it uploads already, and when it ends. Nothing goes up until
+    /// the channel's list is here; from then on what is new does, beside the check.
     /// </summary>
     public static string CheckNote(FolderPairView view)
     {
         if (view.Pair.Paused || view.Problem != FolderProblem.None) return "";
         var reads = view.Work is FolderWork.Comparing or FolderWork.Rereading;
         if (!reads && !(view.WorkIsFull && view.Work is FolderWork.Listing or FolderWork.ReadingChannel)) return "";
-        var note = Loc.KeepLastWords(Loc.Get(view.WorkIsFull && !view.Pair.FirstCheckDone ? "Folders_NoteFirst" : "Folders_NoteReads"));
+        var note = Loc.KeepLastWords(Loc.Get(view.WorkIsFull && !view.Pair.FirstCheckDone ? "Folders_NoteFirst" : view.WorkIsFull && view.Pair.ReadWhole ? "Folders_NoteWhole" : "Folders_NoteReads"));
         return reads && view.Progress is FolderProgress.Reading { Left: { } left } ? Loc.Format("Folders_TimeLeft", TimeLeft(left)) + "\n" + note : note;
     }
 
@@ -473,10 +487,15 @@ internal static class FolderWords
         { NextCheckAt: { } at } => Loc.Format("Folders_NextCheck", Loc.When(at.LocalDateTime)),
     };
 
-    /// <summary>One line for each thing that was found; new and there always, also when there is none.</summary>
+    /// <summary>How the folder and the channel compare, and a line for each other thing that was found.</summary>
     public static string Result(FolderResult result)
     {
-        var lines = new List<string> { Line("New", result.New), Line("There", result.There) };
+        var lines = result.OnChannel is { } channel
+            ? new List<string> { Loc.KeepLastWords(Loc.Format("Folders_ResultChannel", channel, result.There.Files, result.InFolder, Sized(result.New))) }
+            // Written down by an earlier version of the app
+            : [Line("New", result.New), Line("There", result.There)];
+        if (result.Comparing > 0) lines.Add(Loc.Format("Folders_ResultComparing", result.Comparing));
+        if (result.Unclear.Files > 0) lines.Add(Line("Unclear", result.Unclear));
         if (result.Unusable.Files > 0) lines.Add(Line("Unusable", result.Unusable));
         if (result.Deleted.Files > 0) lines.Add(Line("Deleted", result.Deleted));
         if (result.Changed.Files > 0) lines.Add(Line("Changed", result.Changed));
@@ -487,8 +506,8 @@ internal static class FolderWords
         if (result.DatesFailed > 0) lines.Add(Loc.KeepLastWords(Loc.Format("Folders_ResultDatesFailed", result.DatesFailed)));
         return string.Join("\n", lines);
 
-        static string Line(string what, FolderCount count) => Loc.Format("Folders_Result" + what,
-            count.Files == 0 ? Loc.Number(0) : Loc.Format("Folders_ResultWithSize", Loc.Number(count.Files), Loc.Bytes(count.Bytes)));
+        static string Line(string what, FolderCount count) => Loc.Format("Folders_Result" + what, Sized(count));
+        static string Sized(FolderCount count) => count.Files == 0 ? Loc.Number(0) : Loc.Format("Folders_ResultWithSize", Loc.Number(count.Files), Loc.Bytes(count.Bytes).Replace(' ', '\u00A0'));
     }
 
     public static IReadOnlyList<FolderFileGroup> Groups(FolderPairRow row, IReadOnlyList<FolderFile> listed, IReadOnlyList<FolderFile> leftOut)

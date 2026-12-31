@@ -389,7 +389,38 @@ public sealed record ChannelFile(
     [property: JsonPropertyName("fileSize")] long FileSize,
     [property: JsonPropertyName("itemId")] string ItemId,
     [property: JsonPropertyName("videoId")] string? VideoId,
-    [property: JsonPropertyName("video")] string Video);
+    [property: JsonPropertyName("video")] string Video)
+{
+    /// <summary>The hash of its first and last MiB (<see cref="FileHasher"/>), where the site has it</summary>
+    [JsonPropertyName("edgeHash")] public string? EdgeHash { get; init; }
+}
+
+/// <summary>A video of a channel, however it was uploaded, with what is known of its file.</summary>
+/// <param name="Video">there, needs_file, unfinished or unknown: the site could not read it just now, and says nothing more about it</param>
+public sealed record ChannelVideo(
+    [property: JsonPropertyName("videoId")] string VideoId,
+    [property: JsonPropertyName("video")] string Video)
+{
+    [JsonPropertyName("fileSize")] public long? FileSize { get; init; }
+    [JsonPropertyName("fileName")] public string? FileName { get; init; }
+    [JsonPropertyName("edgeHash")] public string? EdgeHash { get; init; }
+    [JsonPropertyName("sha256")] public string? Sha256 { get; init; }
+    [JsonPropertyName("durationSeconds")] public double? DurationSeconds { get; init; }
+    /// <summary>Only where the size is not known</summary>
+    [JsonPropertyName("title")] public string? Title { get; init; }
+    /// <summary>The site can find out <see cref="EdgeHash"/> (<see cref="ImportApiClient.AskEdgeHashesAsync"/>)</summary>
+    [JsonPropertyName("hasOriginal")] public bool HasOriginal { get; init; }
+}
+
+public sealed record ChannelVideosPage(
+    [property: JsonPropertyName("videos")] IReadOnlyList<ChannelVideo> Videos,
+    [property: JsonPropertyName("next")] string? Next);
+
+/// <param name="State">known, pending (ask again) or none</param>
+public sealed record EdgeHashAnswer(
+    [property: JsonPropertyName("videoId")] string VideoId,
+    [property: JsonPropertyName("state")] string State,
+    [property: JsonPropertyName("edgeHash")] string? EdgeHash);
 
 /// <param name="Next">Ask for the files after this one; null: that was the last page</param>
 public sealed record ChannelFilesPage(
@@ -600,6 +631,31 @@ public partial class ImportApiClient
         var result = await SendAsync(HttpMethod.Get, $"/api/admin/import/channels/{SafePathSegment(channelId, nameof(channelId))}/files?limit={limit}{from}", null, ct).ConfigureAwait(false);
         return result?["files"] is null ? throw Unreadable() : result.Deserialize<ChannelFilesPage>(Json) ?? throw Unreadable();
     }
+
+    /// <summary>Every video of the channel, by id. A site from before this list answers <see cref="ImportApiException.IsRouteMissing"/>.</summary>
+    public virtual async Task<ChannelVideosPage> ListChannelVideosAsync(string channelId, string? after = null, int limit = 100, CancellationToken ct = default)
+    {
+        var from = after is null ? "" : "&after=" + Uri.EscapeDataString(after);
+        var result = await SendAsync(HttpMethod.Get, $"/api/admin/import/channels/{SafePathSegment(channelId, nameof(channelId))}/videos?limit={limit}{from}", null, ct).ConfigureAwait(false);
+        return result?["videos"] is null ? throw Unreadable() : result.Deserialize<ChannelVideosPage>(Json) ?? throw Unreadable();
+    }
+
+    /// <summary>Most videos one request may ask about</summary>
+    public const int EdgeHashesMost = 100;
+
+    /// <summary>
+    /// The hashes of the first and last MiB of the channel's own originals. What the site does not know yet it works out meanwhile:
+    /// the same request again brings it.
+    /// </summary>
+    public virtual async Task<IReadOnlyList<EdgeHashAnswer>> AskEdgeHashesAsync(string channelId, IReadOnlyCollection<string> videoIds, CancellationToken ct = default)
+    {
+        var result = await SendAsync(HttpMethod.Post, $"/api/admin/import/channels/{SafePathSegment(channelId, nameof(channelId))}/edge-hashes", new { videoIds }, ct).ConfigureAwait(false);
+        return result?["videos"].Deserialize<List<EdgeHashAnswer>>(Json) ?? throw Unreadable();
+    }
+
+    /// <summary>Tells the site the hash of an imported file it has none for, after that file was read whole here.</summary>
+    public virtual Task TellEdgeHashAsync(string itemId, string sha256, string edgeHash, CancellationToken ct = default) =>
+        SendAsync(HttpMethod.Post, $"/api/admin/import/items/{SafePathSegment(itemId, nameof(itemId))}/edge-hash", new { sha256, edgeHash }, ct);
 
     internal async Task<bool> IsVideoUploadedAsync(string videoId, CancellationToken ct)
     {
