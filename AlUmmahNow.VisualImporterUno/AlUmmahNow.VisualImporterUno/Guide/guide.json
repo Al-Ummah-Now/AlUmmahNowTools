@@ -62,8 +62,8 @@
                 "تعرض الأدوات المرئيات التي وجدتها، ولا يُرفع شيء حتى تضيفها إلى القائمة."
               ],
               "b": [
-                "Tools checks the whole folder against the channel once. Nothing from the folder uploads during this first check.",
-                "تقارن الأدوات المجلد كله بالقناة مرة واحدة. ولا يُرفع شيء من المجلد أثناء هذا الفحص الأول."
+                "Tools compares the whole folder with the channel. What the channel doesn’t have starts to upload right away, without asking you.",
+                "تقارن الأدوات المجلد كله بالقناة. ثم يبدأ فورًا رفع ما ليس على القناة دون أن تُسأل."
               ]
             },
             {
@@ -75,8 +75,8 @@
               "name": ["Videos already on the channel", "مرئيات موجودة على القناة"],
               "a": ["Recognized when each file is checked, and not uploaded twice.", "تُعرف عند فحص كل ملف، ولا تُرفع مرتين."],
               "b": [
-                "Recognized in the first check, before anything is added to the queue.",
-                "تُعرف في الفحص الأول قبل إضافة أي شيء إلى القائمة."
+                "Recognized as soon as the channel’s list is loaded. Files that aren’t clear are compared further, and you decide about any that stay unclear.",
+                "تُعرف فور تحميل قائمة القناة. وما لم يتضح أمره يُقارن أكثر، وما بقي غير واضح فالقرار فيه لك."
               ]
             }
           ]
@@ -1810,8 +1810,8 @@
       "icon": "E8B7",
       "title": "@Page_ChannelFolders_Title",
       "what": [
-        "Link a folder on this computer to a channel. Tools checks everything in it once, uploads what the channel doesn’t have, and then uploads each new video by itself.",
-        "اربط مجلدًا على هذا الجهاز بقناة. تفحص الأدوات كل ما فيه مرة واحدة، وترفع ما ليس على القناة، ثم ترفع كل مرئي جديد تلقائيًا."
+        "Link a folder on this computer to a channel. Tools compares everything in it with the channel, uploads what the channel doesn’t have, and then uploads each new video by itself.",
+        "اربط مجلدًا على هذا الجهاز بقناة. تقارن الأدوات كل ما فيه بالقناة، وترفع ما ليس عليها، ثم ترفع كل مرئي جديد تلقائيًا."
       ],
       "when": [
         "When the same folder keeps getting videos for the same channel.",
@@ -1842,8 +1842,8 @@
             },
             {
               "text": [
-                "The first check starts at once. Its videos upload after it is finished.",
-                "يبدأ الفحص الأول فورًا، وتُرفع المرئيات بعد انتهائه."
+                "The first check starts at once. New videos start to upload as soon as the channel’s list is loaded.",
+                "يبدأ الفحص الأول فورًا، ويبدأ رفع المرئيات الجديدة فور تحميل قائمة القناة."
               ]
             }
           ]
@@ -1930,8 +1930,8 @@
               "id": "full",
               "name": "@Folders_ActionRecheck",
               "text": [
-                "Compares the whole folder with the channel again. See the page about checks.",
-                "يقارن المجلد كله بالقناة من جديد. وتجد شرحه في صفحة الفحص."
+                "Compares the whole folder with the channel again, and reads files from beginning to end. See the page about checks.",
+                "يقارن المجلد كله بالقناة من جديد، ويقرأ الملفات من أولها إلى آخرها. وتجد شرحه في صفحة الفحص."
               ]
             },
             {
@@ -1956,10 +1956,10 @@
         {
           "id": "counts",
           "kind": "options",
-          "title": ["The four numbers", "الأرقام الأربعة"],
+          "title": ["The numbers of a folder", "أرقام المجلد"],
           "intro": [
-            "During the first check they are not known yet, and the card says so.",
-            "لا تُعرف أثناء الفحص الأول، وتذكر البطاقة ذلك."
+            "They are not known until the channel’s list is loaded, and the card says so. After that they show at once.",
+            "لا تُعرف حتى تُحمَّل قائمة القناة، وتذكر البطاقة ذلك. ثم تظهر مباشرة."
           ],
           "items": [
             {
@@ -1985,6 +1985,15 @@
               "id": "decide",
               "name": "@Folders_ToDecide",
               "text": ["Videos that wait for your answer.", "مرئيات تنتظر جوابك."]
+            },
+            {
+              "id": "comparing",
+              "name": ["Being compared", "قيد المقارنة"],
+              "text": [
+                "Videos the channel may already have. They don’t upload until that is clear. The line goes away when none is left.",
+                "مرئيات قد تكون على القناة من قبل. فلا تُرفع حتى يتضح ذلك. ويختفي السطر حين لا يبقى منها شيء."
+              ],
+              "covers": ["Folders_Comparing"]
             }
           ]
         },
@@ -2039,27 +2048,36 @@
           "kind": "steps",
           "title": ["The first check", "الفحص الأول"],
           "intro": [
-            "It happens once, right after you link a folder. Nothing from the folder is uploaded while it runs.",
-            "يحدث مرة واحدة بعد ربط المجلد مباشرة. ولا يُرفع شيء من المجلد أثناءه."
+            "It happens once, right after you link a folder. Nothing uploads until the channel’s list is loaded. After that, new videos upload while the check goes on.",
+            "يحدث مرة واحدة بعد ربط المجلد مباشرة. ولا يُرفع شيء حتى تُحمَّل قائمة القناة. وبعد ذلك تُرفع المرئيات الجديدة والفحص مستمر."
           ],
           "items": [
             {
               "text": ["Tools lists the files in the folder.", "تقرأ الأدوات قائمة الملفات في المجلد."]
             },
             {
-              "text": ["It reads the list of videos the channel already has.", "ثم تقرأ قائمة المرئيات الموجودة على القناة."]
-            },
-            {
               "text": [
-                "Only files that might be on the channel, because a video there has the same size, are read in full to be sure. This is the long part, and the card shows which video it is at and about how long is left.",
-                "ثم تقرأ كاملةً الملفات التي قد تكون على القناة لأن مرئيًا هناك له الحجم نفسه، لتتأكد. وهذا أطول جزء، وتعرض البطاقة المرئي الذي وصلت إليه وكم بقي تقريبًا."
+                "It gets the list of every video on the channel, however it was uploaded: on the website, in Studio, from YouTube or with Tools.",
+                "ثم تجلب قائمة كل مرئيات القناة أيًّا كانت طريقة رفعها: من الموقع أو الاستوديو أو يوتيوب أو الأدوات."
               ]
             },
             {
               "text": [
-                "Videos the channel has are marked. The others are new, and are added to the upload queue when the check is finished.",
-                "تُعلَّم المرئيات الموجودة على القناة. وما عداها جديد يُضاف إلى قائمة الرفع حين ينتهي الفحص."
+                "It compares the two by size and file name, without reading your files. The card then shows how many videos the channel has, how many of this folder are there, and how many will upload.",
+                "ثم تقارن بينهما بالحجم واسم الملف دون قراءة ملفاتك. فتعرض البطاقة كم مرئيًا على القناة، وكم منها في هذا المجلد، وكم سيُرفع."
               ]
+            },
+            {
+              "text": ["What is new starts to upload right away.", "يبدأ رفع الجديد فورًا."]
+            },
+            {
+              "text": [
+                "Meanwhile, only files that aren’t clear are compared further: by their beginning and end, or by their duration. A file is read whole only when nothing else can tell.",
+                "وفي أثناء ذلك لا يُقارن أكثر إلا ما لم يتضح أمره: بأول الملف وآخره، أو بمدته. ولا يُقرأ ملف كاملًا إلا إن لم يكفِ غير ذلك."
+              ]
+            },
+            {
+              "text": ["What is still unclear waits for you, under {Folders_ToDecide}.", "وما بقي غير واضح ينتظرك تحت {Folders_ToDecide}."]
             }
           ]
         },
@@ -2070,8 +2088,8 @@
           "items": [
             {
               "text": [
-                "Nothing is lost. Files that were read are remembered one by one, and the check goes on with the rest the next time you open Tools.",
-                "لا يضيع شيء. يُحفظ كل ملف قُرئ، ويُكمل الفحص الباقي حين تفتح الأدوات من جديد."
+                "Nothing is lost. The next time you open Tools it gets the channel’s list again and goes on. A file that was read whole isn’t read again.",
+                "لا يضيع شيء. حين تفتح الأدوات من جديد تجلب قائمة القناة وتُكمل. ولا يُقرأ من جديد ملف قُرئ كاملًا."
               ]
             },
             {
@@ -2088,8 +2106,8 @@
               "id": "kind-first",
               "name": "@Folders_KindFirst",
               "text": [
-                "Once, when a folder is linked or gets another channel. Compares everything.",
-                "مرة واحدة عند ربط المجلد أو تغيير قناته. ويقارن كل شيء."
+                "Once, when a folder is linked or gets another channel. It compares everything, and reads only what isn’t clear.",
+                "مرة واحدة عند ربط المجلد أو تغيير قناته. ويقارن كل شيء، ولا يقرأ إلا ما لم يتضح أمره."
               ],
               "covers": ["Folders_NoteFirst"]
             },
@@ -2097,8 +2115,8 @@
               "id": "kind-regular",
               "name": "@Folders_KindRegular",
               "text": [
-                "Looks only for what is new or changed, so it is quick. It runs when something arrives in the folder, and every 15 minutes in any case; every 5 minutes for a network folder.",
-                "يبحث عن الجديد والمتغيّر فقط، فهو سريع. ويعمل حين يصل شيء إلى المجلد، وكل ١٥ دقيقة على كل حال، وكل ٥ دقائق لمجلد الشبكة."
+                "Looks only for what is new or changed, so it is quick. New files are compared with a recent list of the channel before they upload. It runs when something arrives in the folder, and every 15 minutes in any case; every 5 minutes for a network folder.",
+                "يبحث عن الجديد والمتغيّر فقط، فهو سريع. وتُقارن الملفات الجديدة بقائمة حديثة للقناة قبل رفعها. ويعمل حين يصل شيء إلى المجلد، وكل ١٥ دقيقة على كل حال، وكل ٥ دقائق لمجلد الشبكة."
               ],
               "covers": ["Folders_NoteReads"]
             },
@@ -2106,9 +2124,10 @@
               "id": "kind-full",
               "name": "@Folders_KindFull",
               "text": [
-                "Only when you ask for it, or after you choose another folder. Compares the whole folder with the channel again, as the first check did.",
-                "لا يعمل إلا حين تطلبه أو بعد اختيار مجلد آخر. ويقارن المجلد كله بالقناة من جديد كما فعل الفحص الأول."
-              ]
+                "Compares the whole folder with the channel again. When you ask for it, every video the channel may have is read from beginning to end, unless it was read before. This is the surest check and can take long. New videos upload meanwhile. After you choose another folder it runs by itself, without reading everything.",
+                "يقارن المجلد كله بالقناة من جديد. وحين تطلبه يُقرأ كل مرئي قد يكون على القناة من أوله إلى آخره إن لم يُقرأ من قبل. وهو أدق فحص، وقد يطول. وتُرفع المرئيات الجديدة في أثنائه. ويعمل وحده بعد اختيار مجلد آخر دون قراءة كل شيء."
+              ],
+              "covers": ["Folders_NoteWhole"]
             }
           ]
         },
@@ -2117,14 +2136,20 @@
           "kind": "steps",
           "title": ["When to ask for a full recheck", "متى تطلب إعادة فحص كاملة"],
           "intro": [
-            "Open {Folders_More} on the folder and choose {Folders_ActionRecheck}. You don’t need it for new videos: those are found by themselves.",
-            "افتح {Folders_More} عند المجلد واختر {Folders_ActionRecheck}. ولا تحتاج إليه للمرئيات الجديدة، فهي تُكتشف تلقائيًا."
+            "Open {Folders_More} on the folder and choose {Folders_ActionRecheck}. You don’t need it for new videos: those are found by themselves, and compared with the channel first.",
+            "افتح {Folders_More} عند المجلد واختر {Folders_ActionRecheck}. ولا تحتاج إليه للمرئيات الجديدة، فهي تُكتشف تلقائيًا وتُقارن بالقناة أولًا."
           ],
           "items": [
             {
               "text": [
-                "Videos were added to the channel, or deleted from it, in another way.",
-                "أُضيفت مرئيات إلى القناة أو حُذفت منها بطريقة أخرى."
+                "Videos were deleted from the channel, and you want Tools to know.",
+                "حُذفت مرئيات من القناة وتريد أن تعرف الأدوات ذلك."
+              ]
+            },
+            {
+              "text": [
+                "Videos were recognized without being read whole, and you want to be certain.",
+                "عُرفت مرئيات دون قراءتها كاملة وتريد التأكد."
               ]
             },
             {
@@ -2159,17 +2184,30 @@
             },
             {
               "id": "reading-channel",
-              "name": ["Reading what the channel has", "قراءة ما على القناة"],
-              "text": ["Tools asks the site for the list of videos on this channel.", "تطلب الأدوات من الموقع قائمة مرئيات هذه القناة."],
+              "name": ["Getting the channel’s videos", "جلب قائمة مرئيات القناة"],
+              "text": [
+                "Tools asks the site for every video on this channel. The number grows as they arrive.",
+                "تطلب الأدوات من الموقع كل مرئيات هذه القناة، ويزيد العدد كلما وصل منها شيء."
+              ],
               "do": ["Nothing.", "لا شيء."],
-              "covers": ["FolderWork.ReadingChannel", "Folders_WorkReadingChannel"]
+              "covers": ["FolderWork.ReadingChannel", "Folders_WorkReadingChannel", "Folders_WorkReadingChannelCount"]
+            },
+            {
+              "id": "settling",
+              "name": ["Comparing videos the channel may already have", "مقارنة مرئيات قد تكون على القناة"],
+              "text": [
+                "Size and name didn’t settle these. Tools looks at the beginning and end of each file, or at its duration. New videos upload meanwhile.",
+                "لم يكفِ الحجم والاسم لمعرفة هذه. فتنظر الأدوات في أول كل ملف وآخره أو في مدته. وتُرفع المرئيات الجديدة في أثناء ذلك."
+              ],
+              "do": ["Nothing.", "لا شيء."],
+              "covers": ["FolderWork.Settling", "Folders_WorkSettling", "Folders_WorkSettlingStart"]
             },
             {
               "id": "comparing",
               "name": ["Reading a video to see if the channel has it", "قراءة مرئي لمعرفة هل هو على القناة"],
               "text": [
-                "The long part of a first or full check: whole files are read, one at a time. The line shows which one, how much is read and about how long is left.",
-                "أطول جزء في الفحص الأول أو الكامل: تُقرأ الملفات كاملة واحدًا بعد الآخر. ويبيّن السطر أيها يُقرأ وكم قُرئ وكم بقي تقريبًا."
+                "The long part of a full recheck: whole files are read, one at a time. A first check does this only for a file that nothing else can settle. The line shows which one, how much is read and about how long is left.",
+                "أطول جزء في إعادة الفحص الكاملة: تُقرأ الملفات كاملة واحدًا بعد الآخر. ولا يفعل الفحص الأول ذلك إلا لملف لم يكفِ غيره لمعرفته. ويبيّن السطر أيها يُقرأ وكم قُرئ وكم بقي تقريبًا."
               ],
               "do": ["Let it run, or close Tools and go on later.", "دعه يعمل، أو أغلق الأدوات وأكمل لاحقًا."],
               "covers": ["FolderWork.Comparing", "Folders_WorkComparing", "Folders_WorkComparingStart", "Folders_TimeLeft"]
@@ -2187,7 +2225,10 @@
             {
               "id": "adding",
               "name": ["Adding new videos to the queue", "إضافة المرئيات الجديدة إلى القائمة"],
-              "text": ["The check is done, and what is new starts to upload.", "انتهى الفحص ويبدأ رفع الجديد."],
+              "text": [
+                "What is new goes into the upload queue. Files that aren’t clear yet are compared after that.",
+                "يدخل الجديد قائمة الرفع. ثم تُقارن الملفات التي لم يتضح أمرها."
+              ],
               "do": ["Nothing.", "لا شيء."],
               "covers": ["FolderWork.Adding", "Folders_WorkAdding"]
             },
@@ -2213,6 +2254,15 @@
           ],
           "items": [
             {
+              "id": "compare",
+              "name": ["The channel and the folder", "القناة والمجلد"],
+              "text": [
+                "The first line says how many videos the channel has, how many of this folder are already there, and how many are to upload. It counts videos uploaded in any way, not only with Tools.",
+                "يبيّن السطر الأول كم مرئيًا على القناة، وكم منها في هذا المجلد، وكم للرفع. ويشمل ما رُفع بأي طريقة لا بالأدوات وحدها."
+              ],
+              "covers": ["Folders_ResultChannel"]
+            },
+            {
               "id": "new",
               "name": ["New", "جديدة"],
               "text": ["Not on the channel. These upload.", "ليست على القناة، وهذه تُرفع."],
@@ -2222,10 +2272,28 @@
               "id": "there",
               "name": ["Already on the channel", "موجودة على القناة"],
               "text": [
-                "The same video is there, so it isn’t uploaded again, even when its name is different.",
-                "المرئي نفسه موجود هناك، فلا يُرفع من جديد ولو اختلف اسمه."
+                "The same video is there, so it isn’t uploaded again, even when its name is different. Under each file you see how it was recognized. The page about decisions explains this.",
+                "المرئي نفسه موجود هناك، فلا يُرفع من جديد ولو اختلف اسمه. وترى تحت كل ملف كيف عُرف. وتجد شرح ذلك في صفحة القرارات."
               ],
               "covers": ["FolderFound.There", "Folders_ResultThere"]
+            },
+            {
+              "id": "being-compared",
+              "name": ["Being compared", "قيد المقارنة"],
+              "text": [
+                "The channel may have these, and Tools is still finding out. They don’t upload meanwhile. The numbers change as each one is settled.",
+                "قد تكون هذه على القناة، وما زالت الأدوات تتحقق. ولا تُرفع في أثناء ذلك. وتتغيّر الأرقام كلما عُرف أحدها."
+              ],
+              "covers": ["Folders_ResultComparing"]
+            },
+            {
+              "id": "unclear",
+              "name": ["For you to decide", "بانتظار قرارك"],
+              "text": [
+                "The channel has a video that looks the same, and nothing shows for sure that it is. These wait for your answer.",
+                "على القناة مرئي يشبهها، ولا شيء يؤكد أنه هو نفسه. وتنتظر هذه جوابك."
+              ],
+              "covers": ["FolderFound.Unclear", "Folders_ResultUnclear"]
             },
             {
               "id": "unusable",
@@ -2274,7 +2342,14 @@
         "إعادة فحص",
         "بطيء",
         "تكرار",
-        "كم يستغرق"
+        "كم يستغرق",
+        "compare",
+        "being compared",
+        "already on the channel",
+        "size",
+        "قيد المقارنة",
+        "مقارنة",
+        "الحجم"
       ]
     },
     {
@@ -2291,12 +2366,25 @@
         {
           "id": "questions",
           "kind": "states",
-          "title": ["The three questions", "الأسئلة الثلاثة"],
+          "title": ["The four questions", "الأسئلة الأربعة"],
           "intro": [
-            "If several videos wait, {Folders_DeletedYesAll}, {Folders_ChangedYesAll} or {Folders_TakenOutYesAll} answers for all of them, and {Folders_NoAll} leaves them all alone.",
-            "وإن انتظرت عدة مرئيات فإن {Folders_DeletedYesAll} أو {Folders_ChangedYesAll} أو {Folders_TakenOutYesAll} يجيب عنها كلها، و{Folders_NoAll} يدعها كلها وشأنها."
+            "If several videos wait, {Folders_UnclearYesAll}, {Folders_DeletedYesAll} or {Folders_ChangedYesAll} answers for all of them, and {Folders_NoAll} leaves them all alone.",
+            "إن انتظرت عدة مرئيات فإن {Folders_UnclearYesAll} أو {Folders_DeletedYesAll} أو {Folders_ChangedYesAll} يجيب عنها كلها، و{Folders_NoAll} يدعها كلها وشأنها."
           ],
           "items": [
+            {
+              "id": "unclear",
+              "name": ["Perhaps already on the channel", "قد تكون على القناة من قبل"],
+              "text": [
+                "The channel has a video that looks like this one: the same size, or a title like the name of this file. Nothing shows for sure that it is the same video, so Tools asks before it could go up twice.",
+                "على القناة مرئي يشبه هذا: له الحجم نفسه أو عنوان كاسم هذا الملف. ولا شيء يؤكد أنه هو نفسه، فتسألك الأدوات حتى لا يُرفع مرتين."
+              ],
+              "do": [
+                "Look at the channel. If the video isn’t there, choose {Folders_UnclearYes}. If it is, choose {Folders_UnclearNo}.",
+                "انظر في القناة. إن لم يكن المرئي فيها فاختر {Folders_UnclearYes}، وإن كان فيها فاختر {Folders_UnclearNo}."
+              ],
+              "covers": ["FolderFileState.Unclear", "Folders_UnclearTitle", "Folders_UnclearBody"]
+            },
             {
               "id": "deleted",
               "name": ["Deleted on the site", "حُذفت من الموقع"],
@@ -2342,7 +2430,7 @@
                 "{Folders_TakenOutYes} puts it back in the queue. {Folders_TakenOutNo} leaves it.",
                 "{Folders_TakenOutYes} يعيده إلى القائمة. و{Folders_TakenOutNo} يتركه."
               ],
-              "covers": ["FolderFileState.TakenOut", "Folders_TakenOutTitle"]
+              "covers": ["FolderFileState.TakenOut", "Folders_TakenOutTitle", "Folders_TakenOutYesAll"]
             },
             {
               "id": "left-out",
@@ -2352,6 +2440,69 @@
                 "قلت لا لهذه. فتبقى متروكة، ويمكنك تغيير رأيك هنا."
               ],
               "covers": ["FolderFileState.LeftOut", "Folders_LeftOutTitle"]
+            }
+          ]
+        },
+        {
+          "id": "recognized",
+          "kind": "states",
+          "title": ["Recognized as already on the channel", "مرئيات عُرف أنها على القناة"],
+          "intro": [
+            "Tools doesn’t upload these, and you don’t have to do anything. Choose {Folders_ShowFiles} to see how each one was recognized. If one is a different video after all, you can still upload it.",
+            "لا ترفع الأدوات هذه، وليس عليك شيء. اختر {Folders_ShowFiles} لترى كيف عُرف كل منها. وإن كان أحدها مرئيًا مختلفًا فما زال بإمكانك رفعه."
+          ],
+          "items": [
+            {
+              "id": "matched-name",
+              "name": ["By size and file name", "بالحجم واسم الملف"],
+              "text": [
+                "One video on the channel and one file here have exactly the same size and name. The file wasn’t read.",
+                "مرئي واحد على القناة وملف واحد هنا لهما الحجم والاسم نفسهما تمامًا. ولم يُقرأ الملف."
+              ],
+              "do": [
+                "If it is a different video, choose {Folders_MatchedYes} next to it.",
+                "إن كان مرئيًا مختلفًا فاختر {Folders_MatchedYes} بجانبه."
+              ],
+              "messages": ["Folders_Matched_Name"],
+              "covers": ["MatchedBy.Name"]
+            },
+            {
+              "id": "matched-duration",
+              "name": ["By size and duration", "بالحجم والمدة"],
+              "text": [
+                "The size is exactly the same, and the duration is too, to about a second.",
+                "الحجم هو نفسه تمامًا، والمدة هي نفسها بفارق ثانية تقريبًا."
+              ],
+              "do": [
+                "If it is a different video, choose {Folders_MatchedYes} next to it.",
+                "إن كان مرئيًا مختلفًا فاختر {Folders_MatchedYes} بجانبه."
+              ],
+              "messages": ["Folders_Matched_Duration"],
+              "covers": ["MatchedBy.Duration"]
+            },
+            {
+              "id": "matched-edges",
+              "name": ["By size, beginning and end", "بالحجم وأول الملف وآخره"],
+              "text": [
+                "The size, the beginning and the end of the file are exactly the same. This is as good as certain, so there is no button.",
+                "الحجم وأول الملف وآخره متطابقة تمامًا. وهذا في حكم المؤكد فلا زر له."
+              ],
+              "do": [
+                "Nothing. A full recheck reads the whole file if you want to be certain.",
+                "لا شيء. وإعادة الفحص الكاملة تقرأ الملف كله إن أردت التأكد."
+              ],
+              "messages": ["Folders_Matched_Edges"],
+              "covers": ["MatchedBy.Edges"]
+            },
+            {
+              "id": "matched-whole",
+              "name": ["Nothing is said under the file", "لا يُذكر شيء تحت الملف"],
+              "text": [
+                "The whole file was compared, or it was uploaded from this folder. It is certain.",
+                "قورن الملف كله أو رُفع من هذا المجلد. فالأمر مؤكد."
+              ],
+              "do": ["Nothing.", "لا شيء."],
+              "covers": ["MatchedBy.None"]
             }
           ]
         },
@@ -2428,7 +2579,24 @@
         }
       ],
       "see": ["folder-checks", "folder-problems", "files"],
-      "words": ["decide", "deleted", "changed", "removed", "left out", "private", "قرار", "محذوف", "متغيّر", "متروك"]
+      "words": [
+        "decide",
+        "deleted",
+        "changed",
+        "removed",
+        "left out",
+        "private",
+        "قرار",
+        "محذوف",
+        "متغيّر",
+        "متروك",
+        "upload anyway",
+        "recognized",
+        "perhaps",
+        "already on the channel",
+        "ارفعه مع ذلك",
+        "مكرر"
+      ]
     },
     {
       "id": "folder-problems",
@@ -2597,12 +2765,23 @@
               "id": "server-old",
               "name": ["The site has to be updated", "يجب تحديث الموقع"],
               "text": [
-                "This environment runs an older version that can’t tell which videos were deleted.",
-                "تعمل هذه البيئة بإصدار أقدم لا يعرف المرئيات المحذوفة."
+                "This environment runs an older version that can’t list every video of the channel, so a video could go up twice. Nothing uploads from the folder until then.",
+                "تعمل هذه البيئة بإصدار أقدم لا يعرض مرئيات القناة كلها، فقد يُرفع مرئي مرتين. ولا يُرفع شيء من المجلد حتى يُحدَّث."
               ],
               "do": ["Nothing. It goes on after the site’s update.", "لا شيء. يُستكمل العمل بعد تحديث الموقع."],
               "messages": ["Folders_Problem_ServerOld"],
               "covers": ["FolderProblem.ServerOld"]
+            },
+            {
+              "id": "list-incomplete",
+              "name": ["Some of the channel’s videos can’t be read", "تعذّرت قراءة بعض مرئيات القناة"],
+              "text": [
+                "The site couldn’t say what some of the channel’s videos are, and one of them could be in your folder. Nothing new uploads until it can. What is already uploading goes on. Tools tries again by itself.",
+                "لم يستطع الموقع معرفة بعض مرئيات القناة، وقد يكون أحدها في مجلدك. فلا يُرفع شيء جديد حتى يستطيع. ويستمر ما بدأ رفعه. وتعيد الأدوات المحاولة تلقائيًا."
+              ],
+              "do": ["Nothing. If it stays for hours, tell the team.", "لا شيء. وإن استمر ساعات فأخبر الفريق."],
+              "messages": ["Folders_Problem_ListIncomplete"],
+              "covers": ["FolderProblem.ListIncomplete"]
             },
             {
               "id": "unreachable",
