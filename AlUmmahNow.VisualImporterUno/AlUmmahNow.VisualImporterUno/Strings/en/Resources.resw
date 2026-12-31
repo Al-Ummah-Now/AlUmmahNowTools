@@ -4962,7 +4962,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>{0}: getting the channel’s videos, {1} so far</value>
   </data>
   <data name="Folders_WorkSettling" xml:space="preserve">
-    <value>{0}: comparing videos the channel may already have, {1} of {2}</value>
+    <value>{0}: comparing videos the channel may already have, {1} of {2}</value>
   </data>
   <data name="Folders_WorkSettlingStart" xml:space="preserve">
     <value>{0}: comparing videos the channel may already have</value>

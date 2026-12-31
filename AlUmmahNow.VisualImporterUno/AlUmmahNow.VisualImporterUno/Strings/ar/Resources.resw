@@ -5297,7 +5297,7 @@
     <value>{0}: تُجلب قائمة مرئيات القناة، عددها حتى الآن: {1}</value>
   </data>
   <data name="Folders_WorkSettling" xml:space="preserve">
-    <value>{0}: تُقارن المرئيات التي قد تكون على القناة، {1} من {2}</value>
+    <value>{0}: تُقارن المرئيات التي قد تكون على القناة، {1} من {2}</value>
   </data>
   <data name="Folders_WorkSettlingStart" xml:space="preserve">
     <value>{0}: تُقارن المرئيات التي قد تكون على القناة</value>
