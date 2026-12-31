@@ -23,6 +23,8 @@ public partial class FolderPairsTests
         {
             public string Id = "", Channel = "", Sha = "", Name = "", Video = "", State = "initiated", Is = "there";
             public long Size;
+            /// <summary>The list of all videos knows neither its size nor its name</summary>
+            public bool Bare;
             public JsonNode? Body;
         }
 
@@ -124,7 +126,7 @@ public partial class FolderPairsTests
                 if (path.EndsWith("/videos", StringComparison.Ordinal))
                 {
                     if (RefuseVideos is { } refused) return No(refused.Status, refused.Code);
-                    var videos = Items.Where(i => i.Channel == parts[5] && i.Is != "deleted" && i.Video.Length > 0).Select(i => new Web { Id = i.Video, Is = i.State == "uploaded" ? i.Is : "unfinished", Size = i.Size, Name = i.Name })
+                    var videos = Items.Where(i => i.Channel == parts[5] && i.Is != "deleted" && i.Video.Length > 0).Select(i => new Web { Id = i.Video, Is = i.State == "uploaded" ? i.Is : "unfinished", Size = i.Bare ? null : i.Size, Name = i.Bare ? null : i.Name })
                         .Concat(Webs.Where(w => w.Channel == parts[5])).Where(w => string.CompareOrdinal(w.Id, after) > 0).OrderBy(w => w.Id, StringComparer.Ordinal).ToList();
                     var some = videos.Take(limit).ToList();
                     return Ok(new
@@ -310,12 +312,22 @@ public partial class FolderPairsTests
         }
 
         /// <summary>What the app writes down since it compares every file, as if an earlier version had written the rest.</summary>
-        public void ForgetChecked()
+        public void ForgetChecked() => Rewrite("files", "'$.checked'");
+
+        /// <summary>As the version before left a first check that it had not finished: what was read is saved with each file, and no result.</summary>
+        public void HalfDoneBefore()
+        {
+            Rewrite("files", "'$.checked', '$.inDoubt', '$.matched', '$.matchedSize', '$.found'");
+            Rewrite("pairs", "'$.result', '$.firstCheckOpen', '$.readWhole', '$.fullCheckWanted'", "'$.firstCheckDone', json('false')");
+        }
+
+        private void Rewrite(string table, string without, string? with = null)
         {
             using var db = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_home, "folders.db"), Pooling = false }.ToString());
             db.Open();
             using var command = db.CreateCommand();
-            command.CommandText = "UPDATE files SET json = CAST(json_remove(CAST(json AS TEXT), '$.checked') AS BLOB)";
+            var json = $"json_remove(CAST(json AS TEXT), {without})";
+            command.CommandText = $"UPDATE {table} SET json = CAST({(with is null ? json : $"json_set({json}, {with})")} AS BLOB)";
             Assert.True(command.ExecuteNonQuery() > 0);
         }
 
