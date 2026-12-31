@@ -300,6 +300,109 @@ public partial class FolderPairsTests
     }
 
     [Fact]
+    public async Task A_first_check_an_earlier_version_left_half_done_gives_its_numbers_at_once_and_reads_nothing_again()
+    {
+        var (rig, disk) = Counting();
+        using var _ = rig;
+        // Under other names, so that only their content says it
+        for (var n = 1; n <= 4; n++) rig.Site.Has(Channel, rig.Bytes($"{n}.mp4", 5 * Mib + n, n)).Name = $"first {n}.mp4";
+        for (var n = 5; n <= 6; n++) rig.Site.Has(Channel, rig.Bytes($"{n}.mp4", 5 * Mib + n, n));
+        rig.Bytes("new.mp4", 4 * Mib, 9);
+        disk.Stop = ("3.mp4", 3 * Mib);
+        rig.Pair();
+        var check = rig.Folders.TickAsync();
+        await disk.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        rig.Close();
+        await check;
+        rig.HalfDoneBefore();
+        rig.Hashed.Clear();
+        disk.Read.Clear();
+        disk.Stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Open();
+        Assert.False(rig.View.Pair.FirstCheckDone);
+        Assert.Equal(2, rig.Folders.Files(rig.View.Pair.Id, f => f.Sha256 is not null).Count);
+
+        // It stands still at the third file again: the numbers are there by then
+        check = rig.Folders.TickAsync();
+        await disk.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(rig.View.CountsKnown);
+        Assert.Equal((4, 1, 2, 0), Found(rig));
+        Assert.Equal(["3.mp4"], rig.Hashed);
+        rig.Close();
+        await check;
+        disk.Stop = null;
+        rig.Open();
+        await rig.SettleAsync();
+        Assert.Equal((6, 0, 0), (rig.View.Pair.Result!.There.Files, rig.View.Comparing, rig.View.ToDecide));
+        Assert.Equal(["new.mp4"], rig.Site.Made);
+        Assert.DoesNotContain(rig.Hashed, f => f is not ("3.mp4" or "4.mp4"));
+        Assert.All(new[] { "1.mp4", "2.mp4", "5.mp4", "6.mp4" }, f => Assert.False(disk.Read.ContainsKey(f), f));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task What_an_earlier_version_uploaded_stays_on_the_channel(bool recheck)
+    {
+        using var rig = new Rig();
+        for (var n = 1; n <= 4; n++) rig.Bytes($"{n}.mp4", 5_000 + n, n);
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(4, rig.Site.Made.Count);
+        var id = rig.View.Pair.Id;
+        rig.Close();
+        rig.ForgetChecked();
+        rig.Hashed.Clear();
+        // The site knows less of three of them by now: no size and no name, and of one not even that it was imported
+        rig.Site.Of(rig.At("2.mp4"))!.Bare = true;
+        rig.Site.Of(rig.At("3.mp4"))!.Name = "";
+        var gone = rig.Site.Of(rig.At("4.mp4"))!;
+        rig.Site.Items.Remove(gone);
+        rig.Site.Webs.Add(new() { Id = gone.Video });
+        rig.Open();
+        if (recheck) rig.Folders.FullRecheck();
+        await rig.SettleAsync();
+        await rig.RegularAsync();
+        Assert.All(rig.Folders.Files(id, _ => true), f => Assert.Equal((FolderFileState.OnChannel, false), (f.State, f.InDoubt)));
+        Assert.Equal((4, 4, 0, 0), (rig.Site.Made.Count, rig.View.Uploaded, rig.View.Waiting, rig.View.ToDecide));
+        Assert.Empty(rig.Hashed);
+        if (recheck) Assert.Equal((4, 0, 0, 0), Found(rig));
+    }
+
+    [Fact]
+    public async Task While_the_list_has_gaps_uploads_that_were_going_carry_on_and_it_recovers_by_itself()
+    {
+        using var rig = new Rig { Gate = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        for (var n = 1; n <= 6; n++) rig.Bytes($"going {n}.mp4", 5_000 + n, n);
+        rig.Pair();
+        await rig.SettleAsync();
+        // Some go up, and the others wait for their turn
+        Assert.Equal(6, rig.Queue.Items.Count);
+        Assert.Contains(rig.Queue.Items, i => i.Phase == ItemPhase.Running);
+        var web = rig.Site.HasWeb(rig.Bytes("on the site.mp4", 7_000, 7));
+        web.Is = "unknown";
+        rig.Bytes("later.mp4", 8_000, 8);
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal((FolderProblem.ListIncomplete, 6), (rig.View.Problem, rig.Queue.Items.Count));
+
+        rig.Gate.SetResult();
+        rig.Gate = null;
+        await rig.DrainAsync();
+        for (var n = 0; n < 5; n++) await rig.PassAsync(TimeSpan.FromMinutes(3));
+        Assert.Equal(FolderProblem.ListIncomplete, rig.View.Problem);
+        Assert.Equal(Enumerable.Range(1, 6).Select(n => $"going {n}.mp4"), rig.Site.Made.Order());
+        Assert.Equal(6, rig.View.Uploaded);
+
+        web.Is = "there";
+        await rig.PassAsync(TimeSpan.FromMinutes(3));
+        Assert.Equal(FolderProblem.None, rig.View.Problem);
+        Assert.Equal(7, rig.Site.Made.Count);
+        Assert.Contains("later.mp4", rig.Site.Made);
+        Assert.Equal(MatchedBy.Name, rig.File("on the site.mp4").Matched);
+    }
+
+    [Fact]
     public async Task What_is_new_goes_up_while_the_doubtful_ones_are_still_read()
     {
         var (rig, disk) = Counting();

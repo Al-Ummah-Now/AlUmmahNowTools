@@ -186,6 +186,8 @@ public sealed partial class FolderPairs
             }
             if (there.Counts && (there.Size == 0 || there.Size == file.MatchedSize)) return;
         }
+        // It was uploaded from here, and the site no longer says of what file the video is
+        else if (file.State == FolderFileState.OnChannel && index.ByVideo(file.VideoId) is { IsThere: true, Sha256: null } video && (video.Size == 0 || video.Size == file.Size)) return;
         // A changed file that was left: the channel has the earlier one
         if (file is { State: FolderFileState.LeftOut, LeftFrom: FolderFileState.Changed }) return;
         var may = MayBe(file, index);
