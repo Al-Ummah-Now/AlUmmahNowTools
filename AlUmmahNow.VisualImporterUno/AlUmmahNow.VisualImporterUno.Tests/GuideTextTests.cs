@@ -40,6 +40,14 @@ public sealed class GuideTextTests
         static IEnumerable<string> Quoted(string text) => Token.Matches(text).Select(m => m.Groups[1].Value);
     }
 
+    /// <summary>Some of the app's strings are the middle of a line there ("checking the file").</summary>
+    [Fact]
+    public void Titles_and_names_start_with_a_capital()
+    {
+        Book.Topics.SelectMany(t => t.Items.Select(i => i.Name).Append(t.Title)).OfType<GuideText>()
+            .Select(t => Book.Text(t, false)).Where(t => char.IsLower(t[0])).Should().BeEmpty();
+    }
+
     /// <summary>Latin words and digits come out in the wrong order in an Arabic line, and Arabic numbers are never grouped.</summary>
     [Fact]
     public void Arabic_lines_are_all_Arabic()

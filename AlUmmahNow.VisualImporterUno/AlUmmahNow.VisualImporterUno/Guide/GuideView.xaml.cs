@@ -55,10 +55,10 @@ public sealed partial class GuideView : UserControl
     }
 
     /// <summary>Topics have buttons that open the pages they describe.</summary>
-    public bool LinksToApp { get; init; } = true;
+    public bool LinksToApp { get; set; } = true;
 
     /// <summary>Closes the guide where it is not a page of the menu; without it there is no button for that.</summary>
-    public Action? Leave { get; init; }
+    public Action? Leave { get; set; }
 
     /// <summary>Where a link leads: "topic", "topic:entry", "topic:part" or "in:section".</summary>
     public void Open(string part)
