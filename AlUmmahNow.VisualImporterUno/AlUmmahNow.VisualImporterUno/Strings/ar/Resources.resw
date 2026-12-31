@@ -5273,7 +5273,7 @@
     <value>هذا الفحص يقرأ ملفاتك فقط، وتُرفع المرئيات الجديدة في أثنائه.</value>
   </data>
   <data name="Folders_CountsChecking" xml:space="preserve">
-    <value>جارٍ الفحص…</value>
+    <value>تُقارن بمرئيات القناة</value>
   </data>
   <data name="Folders_CountsLater" xml:space="preserve">
     <value>لم يُفحص بعد</value>
@@ -5297,16 +5297,16 @@
     <value>{0}: تُجلب قائمة مرئيات القناة، عددها حتى الآن: {1}</value>
   </data>
   <data name="Folders_WorkSettling" xml:space="preserve">
-    <value>{0}: تُقارن المرئيات التي قد تكون على القناة، {1} من {2}</value>
+    <value>{0}: تُقارن ملفات المجلد بمرئيات القناة، {1} من {2}</value>
   </data>
   <data name="Folders_WorkSettlingStart" xml:space="preserve">
-    <value>{0}: تُقارن المرئيات التي قد تكون على القناة</value>
+    <value>{0}: تُقارن ملفات المجلد بمرئيات القناة</value>
   </data>
   <data name="Folders_NoteWhole" xml:space="preserve">
     <value>يقرأ هذا الفحص كل مرئي قد يكون على القناة من أوله إلى آخره، وتُرفع المرئيات الجديدة في أثنائه.</value>
   </data>
   <data name="Folders_Comparing" xml:space="preserve">
-    <value>قيد المقارنة: {0}</value>
+    <value>قيد المقارنة بمرئيات القناة: {0}</value>
   </data>
   <data name="Folders_ResultUnclear" xml:space="preserve">
     <value>بانتظار قرارك: {0}</value>
@@ -5315,19 +5315,19 @@
     <value>مرئيات القناة: {0}. في هذا المجلد {2}، منها على القناة {1}. للرفع: {3}.</value>
   </data>
   <data name="Folders_ResultComparing" xml:space="preserve">
-    <value>قيد المقارنة: {0}</value>
+    <value>قيد المقارنة بمرئيات القناة: {0}</value>
   </data>
   <data name="Folders_UnclearTitle" xml:space="preserve">
     <value>قد تكون على القناة من قبل: {0}</value>
   </data>
   <data name="Folders_UnclearBody" xml:space="preserve">
-    <value>على القناة مرئي يشبه كل واحد من هذه، ولا شيء يؤكد أنه هو نفسه.</value>
+    <value>قد يكون كل ملف من هذه مرئيًا على القناة من قبل، ولا شيء يؤكد ذلك. ولن يُرفع أي منها حتى تجيب.</value>
   </data>
   <data name="Folders_UnclearYes" xml:space="preserve">
     <value>ارفعه</value>
   </data>
   <data name="Folders_UnclearNo" xml:space="preserve">
-    <value>اتركه</value>
+    <value>موجود على القناة</value>
   </data>
   <data name="Folders_UnclearYesAll" xml:space="preserve">
     <value>ارفع الكل</value>
@@ -5343,6 +5343,51 @@
   </data>
   <data name="Folders_Matched_Duration" xml:space="preserve">
     <value>عُرف من حجمه ومدته</value>
+  </data>
+  <data name="Folders_UnclearNoAll" xml:space="preserve">
+    <value>كلها موجودة على القناة</value>
+  </data>
+  <data name="Folders_ResultByLength" xml:space="preserve">
+    <value>عُرفت من الاسم والمدة: {0}</value>
+  </data>
+  <data name="Folders_ByLengthBody" xml:space="preserve">
+    <value>لا يعرف الموقع حجم ملفات هذه المرئيات القديمة. الاسم والمدة متطابقان، ولا يجمعهما شيء آخر هنا أو هناك. ولن تُرفع.</value>
+  </data>
+  <data name="Folders_Matched_NameLength" xml:space="preserve">
+    <value>عُرف من اسمه ومدته</value>
+  </data>
+  <data name="Folders_Matched_Person" xml:space="preserve">
+    <value>قلت إنه موجود على القناة</value>
+  </data>
+  <data name="Folders_Like" xml:space="preserve">
+    <value>على القناة:</value>
+  </data>
+  <data name="Folders_LikeLength" xml:space="preserve">
+    <value>على القناة، ومدته {0}:</value>
+  </data>
+  <data name="Folders_LikePerhaps" xml:space="preserve">
+    <value>لعله هذا المرئي على القناة:</value>
+  </data>
+  <data name="Folders_LikePerhapsLength" xml:space="preserve">
+    <value>لعله هذا المرئي على القناة، ومدته {0}:</value>
+  </data>
+  <data name="Folders_MayBe_Size" xml:space="preserve">
+    <value>حجم الملف نفسه، ومدة أحدهما غير معروفة.</value>
+  </data>
+  <data name="Folders_MayBe_Length" xml:space="preserve">
+    <value>المدة نفسها والاسم مختلف.</value>
+  </data>
+  <data name="Folders_MayBe_NearLength" xml:space="preserve">
+    <value>الاسم نفسه، والمدة تختلف بضع ثوانٍ.</value>
+  </data>
+  <data name="Folders_MayBe_Several" xml:space="preserve">
+    <value>أكثر من مرئي أو ملف له هذا الاسم وهذه المدة.</value>
+  </data>
+  <data name="Folders_MayBe_NoLength" xml:space="preserve">
+    <value>الاسم متشابه، ولا يعرف الموقع مدة المرئي الذي لديه.</value>
+  </data>
+  <data name="Folders_MayBe_FileNoLength" xml:space="preserve">
+    <value>لا يذكر هذا الملف مدته، فلا يمكن مقارنته بالمرئيات القديمة على القناة.</value>
   </data>
   <data name="Folders_ShowFiles" xml:space="preserve">
     <value>أظهر الملفات</value>

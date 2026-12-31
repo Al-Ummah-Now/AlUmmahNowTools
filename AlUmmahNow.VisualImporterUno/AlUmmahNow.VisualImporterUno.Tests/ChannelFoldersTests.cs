@@ -300,8 +300,8 @@ public sealed class ChannelFoldersTests : IDisposable
         var first = Pair() with { FirstCheckDone = false };
         var row = Row(View(first, work: FolderWork.ReadingChannel, full: true, waiting: 340, progress: new FolderProgress.Found(300)));
         Assert.Equal(("First check: getting the channel’s videos, 300 so far", "Nothing uploads from this folder until the channel’s videos are known."), (row.State, row.CheckNote.Replace('\u00A0', ' ')));
-        Assert.Equal((false, "Checking…", false, false), (row.CountsKnown, row.CountsText, row.AnyToDecide, row.NoneToDecide));
-        Assert.Equal("Checking…", Row(View(first, work: FolderWork.Queued, full: true)).CountsText);
+        Assert.Equal((false, "Comparing with the channel’s videos", false, false), (row.CountsKnown, row.CountsText, row.AnyToDecide, row.NoneToDecide));
+        Assert.Equal("Comparing with the channel’s videos", Row(View(first, work: FolderWork.Queued, full: true)).CountsText);
         Assert.Equal("Not checked yet", Row(View(first with { Paused = true })).CountsText);
         Assert.Equal("Not checked yet", Row(View(first, FolderProblem.DriveGone)).CountsText);
         row = Row(View(uploaded: 1_171, decide: 1));
@@ -312,11 +312,11 @@ public sealed class ChannelFoldersTests : IDisposable
         using var _ = _workspace;
         var dashboard = new DashboardViewModel(_workspace, null);
         dashboard.Show(new([View(first, work: FolderWork.Listing, full: true, waiting: 340)], 0));
-        Assert.Equal(("", "", "Checking…"), (dashboard.Uploaded, dashboard.Waiting, dashboard.CountsText));
+        Assert.Equal(("", "", "Comparing with the channel’s videos"), (dashboard.Uploaded, dashboard.Waiting, dashboard.CountsText));
         dashboard.Show(new([View(first, work: FolderWork.Listing, full: true, waiting: 340), View(Pair("p2"), uploaded: 212, waiting: 3)], 0));
         Assert.Equal(("212", "3", ""), (dashboard.Uploaded, dashboard.Waiting, dashboard.CountsText));
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
-        Assert.Equal("جارٍ الفحص…", Row(View(first, work: FolderWork.ReadingChannel, full: true)).CountsText);
+        Assert.Equal("تُقارن بمرئيات القناة", Row(View(first, work: FolderWork.ReadingChannel, full: true)).CountsText);
     }
 
     /// <summary>The numbers come from the channel's list at once; the few files in doubt are a small number of their own.</summary>
@@ -328,16 +328,16 @@ public sealed class ChannelFoldersTests : IDisposable
         var view = View(Pair(result: result) with { FirstCheckOpen = true, FullCheckWanted = true }, work: FolderWork.Settling, full: true, progress: new FolderProgress.Counted(1, 4), uploaded: 298, waiting: 39) with { Comparing = 3 };
         static string[] Lines(FolderPairRow row) => row.Result.Replace('\u00A0', ' ').Split('\n');
         var row = Row(view);
-        Assert.Equal((true, "298", "39", "Being compared: 3"), (row.CountsKnown, row.OnChannel, row.Waiting, row.Comparing));
-        Assert.Equal("First check: comparing videos the channel may already have, 1\u00A0of\u00A04", row.State);
-        Assert.Equal(["The channel has 512 videos. 298 of the 340 in this folder are already there. 39 (36.3 GB) to upload.", "Being compared: 3"], Lines(row));
+        Assert.Equal((true, "298", "39", "Being compared with the channel’s videos: 3"), (row.CountsKnown, row.OnChannel, row.Waiting, row.Comparing));
+        Assert.Equal("First check: comparing files here with the channel’s videos, 1\u00A0of\u00A04", row.State);
+        Assert.Equal(["The channel has 512 videos. 298 of the 340 in this folder are already there. 39 (36.3 GB) to upload.", "Being compared with the channel’s videos: 3"], Lines(row));
         Assert.StartsWith("The channel has 1 video. ", Lines(Row(View(Pair(result: result with { OnChannel = 1 }))))[0]);
         Assert.Equal("", Row(View(Pair(result: result with { Comparing = 0 }))).Comparing);
         Assert.StartsWith("This check reads every video the channel may have", Row(View(Pair() with { ReadWhole = true }, work: FolderWork.Comparing, full: true)).CheckNote);
 
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
         row = Row(view);
-        Assert.Equal(["مرئيات القناة: ٥١٢. في هذا المجلد ٣٤٠، منها على القناة ٢٩٨. للرفع: ٣٩ (٣٦٫٣ غيغابايت).", "قيد المقارنة: ٣"], Lines(row));
+        Assert.Equal(["مرئيات القناة: ٥١٢. في هذا المجلد ٣٤٠، منها على القناة ٢٩٨. للرفع: ٣٩ (٣٦٫٣ غيغابايت).", "قيد المقارنة بمرئيات القناة: ٣"], Lines(row));
         Assert.DoesNotMatch("[A-Za-z0-9]", row.State + row.CheckNote + row.Comparing + row.Result);
     }
 
@@ -353,8 +353,34 @@ public sealed class ChannelFoldersTests : IDisposable
 
         row = Row(View(decide: 2), [File("x.mp4", MatchedBy.None, FolderFileState.Unclear), File("y.mp4", MatchedBy.None, FolderFileState.Unclear)]);
         var unclear = Assert.Single(row.Decisions);
-        Assert.Equal(("Perhaps already on the channel: 2", "Upload all", "Leave all out", true), (unclear.Title, unclear.YesAll, unclear.NoAll, unclear.HasNoAll));
-        Assert.Equal(("Upload", "Leave out"), (unclear.Files[0].Yes, unclear.Files[0].No));
+        Assert.Equal(("Perhaps already on the channel: 2", "Upload all", "All already there", true), (unclear.Title, unclear.YesAll, unclear.NoAll, unclear.HasNoAll));
+        Assert.Equal(("Upload", "Already there"), (unclear.Files[0].Yes, unclear.Files[0].No));
+    }
+
+    [Theory]
+    [InlineData("en", "Matched by name and length: 1", "Upload anyway", "On the channel, 10 min 0 s long:", "Perhaps this one on the channel, 10 min 0 s long:", "Same length, another name.")]
+    [InlineData("ar", "عُرفت من الاسم والمدة: ١", "ارفعه مع ذلك", "على القناة، ومدته ١٠ د ٠ ث:", "لعله هذا المرئي على القناة، ومدته ١٠ د ٠ ث:", "المدة نفسها والاسم مختلف.")]
+    public void A_file_is_shown_beside_the_video_it_is_or_may_be(string language, string title, string yes, string there, string perhaps, string why)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        FolderFile File(FolderFileState state, FolderFound found, MatchedBy how, Likeness may) =>
+            new() { Path = "a.mp4", Size = 5_000_000, State = state, Found = found, Matched = how, MayBe = may, Seconds = 600, LikeName = "Patience", LikeSeconds = 600 };
+        var group = Assert.Single(FolderWords.Groups(Row(View()), [File(FolderFileState.OnChannel, FolderFound.There, MatchedBy.NameLength, Likeness.None)], []));
+        Assert.Equal((title, yes), (group.Title, group.Files[0].Yes));
+        Assert.Equal([there, "Patience"], group.Files[0].Detail.Split('\n')[1..3]);
+        var unclear = Assert.Single(Row(View(decide: 1), [File(FolderFileState.Unclear, FolderFound.Unclear, MatchedBy.None, Likeness.Length)]).Decisions);
+        Assert.Equal([perhaps, "Patience", why], unclear.Files[0].Detail.Split('\n')[1..]);
+    }
+
+    [Fact]
+    public void Each_way_a_file_is_recognised_or_held_has_its_words()
+    {
+        foreach (var language in new[] { "en", "ar" })
+        {
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+            foreach (var why in Enum.GetValues<Likeness>().Where(w => w != Likeness.None)) Assert.DoesNotContain("Folders_", Loc.Get("Folders_MayBe_" + why));
+            foreach (var how in Enum.GetValues<MatchedBy>().Where(w => w != MatchedBy.None)) Assert.DoesNotContain("Folders_", Loc.Get("Folders_Matched_" + how));
+        }
     }
 
     /// <summary>Another channel starts again from the first check, so the old counts go too.</summary>

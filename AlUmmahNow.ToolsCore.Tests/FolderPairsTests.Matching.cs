@@ -146,7 +146,7 @@ public partial class FolderPairsTests
         // Neither side says how long it is
         rig.Site.HasWeb(rig.Bytes("a.mp4", 3 * Mib, 1), "first.mp4");
         // The channel does not know a size: the title, and a duration that agrees or is missing
-        rig.Site.Webs.Add(new() { Id = "old-1", Title = "The night journey", Seconds = 600 });
+        rig.Site.Webs.Add(new() { Id = "old-1", Title = "The night journey", Seconds = 604 });
         rig.Site.Webs.Add(new() { Id = "old-2", Title = "Patience" });
         rig.Site.Webs.Add(new() { Id = "old-3", Title = "Gratitude", Seconds = 100 });
         Video(rig, "The night journey.mp4", 600, 3_000, 2);
@@ -167,6 +167,151 @@ public partial class FolderPairsTests
         await rig.SettleAsync();
         Assert.Equal((2, 0), (rig.Site.Made.Count, rig.View.ToDecide));
     }
+
+    private static void Old(Rig rig, string id, string title, double? seconds, string? name = null) => rig.Site.Webs.Add(new() { Id = id, Title = title, Seconds = seconds, Name = name });
+
+    [Fact]
+    public async Task Of_a_video_of_unknown_size_the_same_name_and_length_say_that_it_is_there()
+    {
+        var (rig, disk) = Counting();
+        using var _ = rig;
+        Old(rig, "old-1", "Zakat on trade goods", 600);
+        Old(rig, "old-2", "أحكام الصيام", 700);
+        Old(rig, "old-3", "Something else", 800, "Lesson-07_Patience.mov");
+        Video(rig, "Zakat  on trade-goods (1).mp4", 600, 6 * Mib, 1);
+        Video(rig, "احكام الصِّيام.mp4", 701, 6 * Mib + 1, 2);
+        Video(rig, "lesson 07 patience.mp4", 800, 6 * Mib + 2, 3);
+        Video(rig, "new.mp4", 300, 6 * Mib + 3, 4);
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(["new.mp4"], rig.Site.Made);
+        Assert.Equal((3, 1, 0, 0), Found(rig));
+        Assert.Equal(3, rig.View.Pair.Result!.ByLength.Files);
+        var file = rig.File("Zakat  on trade-goods (1).mp4");
+        Assert.Equal((FolderFileState.OnChannel, MatchedBy.NameLength, "old-1", "Zakat on trade goods", 600.0), (file.State, file.Matched, file.VideoId, file.LikeName, file.LikeSeconds));
+        // A few bytes said it
+        Assert.DoesNotContain(rig.Hashed, f => f != "new.mp4");
+        Assert.InRange(disk.Read["lesson 07 patience.mp4"], 1, 1_000);
+
+        // It stays so, and a person may know better
+        rig.Folders.FullRecheck();
+        await rig.SettleAsync();
+        Assert.Single(rig.Site.Made);
+        rig.Folders.Decide(rig.View.Pair.Id, ["Zakat  on trade-goods (1).mp4"], upload: true);
+        Assert.Equal((3, 1, 2), (rig.View.Pair.Result!.There.Files, rig.View.Pair.Result!.New.Files, rig.View.Pair.Result!.ByLength.Files));
+        await rig.RunAsync();
+        rig.Folders.FullRecheck();
+        await rig.SettleAsync();
+        Assert.Equal(["new.mp4", "Zakat  on trade-goods (1).mp4"], rig.Site.Made);
+    }
+
+    [Fact]
+    public async Task What_may_be_a_video_of_unknown_size_never_goes_up_by_itself()
+    {
+        using var rig = new Rig();
+        Old(rig, "length", "The first title", 600);
+        Old(rig, "two-1", "Friday questions", 700);
+        Old(rig, "two-2", "Friday Questions", 700);
+        Old(rig, "files", "Opening words", 800);
+        Old(rig, "unknown", "Rights of the neighbour", null);
+        Old(rig, "nearly", "Visiting the sick", 904);
+        Video(rig, "renamed.mp4", 600, 3_001, 1);
+        Video(rig, "Friday questions.mp4", 700, 3_002, 2);
+        Video(rig, "a/Opening words.mp4", 800, 3_003, 3);
+        Video(rig, "b/Opening words.mp4", 800, 3_004, 4);
+        Video(rig, "The rights of the neighbour.mp4", 1_000, 3_005, 5);
+        Video(rig, "Visiting the sick.mp4", 900, 3_006, 6);
+        rig.Bytes("does not say.mp4", 3_007, 7);
+        Video(rig, "new.mp4", 1_200, 3_008, 8);
+        rig.Pair();
+        await rig.SettleAsync();
+        await rig.RegularAsync();
+        Assert.Equal(["new.mp4"], rig.Site.Made);
+        (Likeness, string?) Why(string path) => (rig.File(path).MayBe, rig.File(path).VideoId);
+        Assert.Equal((Likeness.Length, "length"), Why("renamed.mp4"));
+        Assert.Equal(Likeness.Several, Why("Friday questions.mp4").Item1);
+        Assert.Equal((Likeness.Several, "files"), Why("a/Opening words.mp4"));
+        Assert.Equal((Likeness.Several, "files"), Why("b/Opening words.mp4"));
+        Assert.Equal((Likeness.NoLength, "unknown"), Why("The rights of the neighbour.mp4"));
+        Assert.Equal((Likeness.NearLength, "nearly"), Why("Visiting the sick.mp4"));
+        Assert.Equal((Likeness.FileNoLength, null), Why("does not say.mp4"));
+        Assert.Equal((7, 7), (rig.View.ToDecide, rig.View.Pair.Result!.Unclear.Files));
+
+        // One answer for many: they are there, and stay so
+        rig.Folders.Decide(rig.View.Pair.Id, rig.Folders.Files(rig.View.Pair.Id, f => f.NeedsDecision).Select(f => f.Path).ToList(), upload: false);
+        Assert.Equal((0, 6, 1), (rig.View.ToDecide, rig.View.Pair.Result!.There.Files, rig.View.LeftOut));
+        Assert.Equal(MatchedBy.Person, rig.File("renamed.mp4").Matched);
+        rig.Folders.FullRecheck();
+        await rig.SettleAsync();
+        Assert.Equal((1, 0), (rig.Site.Made.Count, rig.View.ToDecide));
+    }
+
+    [Fact]
+    public async Task A_video_that_another_file_is_holds_nothing_else_back()
+    {
+        using var rig = new Rig();
+        Old(rig, "old", "Opening words", 600);
+        Video(rig, "another of the same length.mp4", 600, 3_001, 1);
+        Video(rig, "Opening words.mp4", 600, 3_002, 2);
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(["another of the same length.mp4"], rig.Site.Made);
+        Assert.Equal(MatchedBy.NameLength, rig.File("Opening words.mp4").Matched);
+        // One that comes later with that name and length, or a copy of that file, is not certain
+        Video(rig, "later/Opening words.mp4", 600, 3_003, 3);
+        File.Copy(rig.At("Opening words.mp4"), rig.At("copied under another name.mp4"));
+        await rig.PassAsync(TimeSpan.FromMinutes(6));
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Single(rig.Site.Made);
+        Assert.Equal(["copied under another name.mp4", "later/Opening words.mp4"], rig.Folders.Files(rig.View.Pair.Id, f => f.State == FolderFileState.Unclear).Select(f => f.Path));
+    }
+
+    /// <summary>500 old videos of about ten minutes; the numbers a person would see.</summary>
+    [Fact]
+    public async Task An_old_channel_leaves_few_questions_when_most_names_are_the_same()
+    {
+        using var rig = new Rig();
+        var random = new Random(7);
+        for (var n = 0; n < 500; n++)
+        {
+            var seconds = random.Next(300, 901);
+            Old(rig, $"old-{n:000}", $"Lesson {n:000}", seconds);
+            Video(rig, n % 10 == 0 ? $"Recording {n}.mp4" : $"lesson_{n:000}.mp4", seconds, 3_000 + n, n);
+        }
+        for (var n = 0; n < 40; n++) Video(rig, $"new {n}.mp4", random.Next(300, 901), 4_000 + n, 1_000 + n);
+        rig.Pair();
+        await rig.SettleAsync();
+        var result = rig.View.Pair.Result!;
+        Assert.Equal(450, result.ByLength.Files);
+        // The 50 with another name, and the few new ones that happen to be as long as one of those
+        Assert.InRange(result.Unclear.Files, 50, 65);
+        Assert.Equal(540, result.There.Files + result.Unclear.Files + result.New.Files);
+        Assert.All(rig.Site.Made, name => Assert.StartsWith("new ", name));
+    }
+
+    [Theory]
+    [InlineData("Lesson 1.mp4", "lesson_1", true)]
+    [InlineData("Lesson 1 1.mp4", "Lesson 11", false)]
+    [InlineData("Lesson ٣.mp4", "lesson 3", true)]
+    [InlineData("Lesson 3. Patience", "Lesson 3 - Patience.mov", true)]
+    [InlineData("talk (1).mp4", "talk", true)]
+    [InlineData("talk (1).mp4", "talk (2).mp4", false)]
+    [InlineData("talk [dQw4w9WgXcQ].mp4", "Talk", true)]
+    [InlineData("إلى مكّة المكرمـة.mp4", "الي مكه المكرمه", true)]
+    [InlineData("سؤال.mp4", "سوال", true)]
+    [InlineData("Café.mp4", "CAFE", true)]
+    [InlineData("???.mp4", "!!!", false)]
+    public void Names_are_compared_by_their_letters_and_digits(string file, string title, bool same) =>
+        Assert.Equal(same, VideoNames.Same(VideoNames.Forms(file), VideoNames.Forms(title)));
+
+    [Theory]
+    [InlineData("The rights of the neighbour", "Rights of the neighbour", true)]
+    [InlineData("Fiqh of fasting, lesson 1", "Fiqh of fasting, lesson 2", false)]
+    [InlineData("Patience", "Gratitude", false)]
+    [InlineData("Making up missed prayers", "Making up missed prayer", true)]
+    public void Similar_names_have_the_same_numbers(string one, string other, bool alike) =>
+        Assert.Equal(alike, VideoNames.Alike(VideoNames.Forms(one), VideoNames.Forms(other)));
 
     [Fact]
     public async Task The_same_size_with_other_content_and_the_same_name_with_another_size_are_new()

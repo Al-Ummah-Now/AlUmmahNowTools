@@ -49,7 +49,12 @@ public sealed partial class FolderPairs
         }
 
         await Task.WhenAll(FilesAsync(), VideosAsync()).ConfigureAwait(false);
-        var index = new ChannelIndex(files, videos);
+        ChannelIndex index;
+        lock (_gate)
+        {
+            var ours = live.Files.Values.Where(f => f is { State: FolderFileState.OnChannel, Matched: MatchedBy.None, Sha256: not null, VideoId: not null }).GroupBy(f => f.VideoId!).ToDictionary(g => g.Key, g => g.First());
+            index = new ChannelIndex(files, videos, ours);
+        }
         // Taken for new, a file could go up a second time
         if (index.IsIncomplete) throw new ListIncompleteException();
         lock (_gate) live.Listed = (index, _time.GetUtcNow());
@@ -203,7 +208,8 @@ public sealed partial class FolderPairs
             return;
         }
         Settle(file, null, MatchedBy.None);
-        file.InDoubt = may.Count > 0 || Titled(file, index).Count > 0;
+        // How long it is takes a few bytes of the file, and says whether it can be a video of an unknown size
+        file.InDoubt = may.Count > 0 || !IsDecided(file) && index.Unsized.Count > 0;
     }
 
     /// <summary>Files of the channel that this one may be.</summary>
@@ -212,7 +218,8 @@ public sealed partial class FolderPairs
         && !(file.AllowDeleted && e.Is == "deleted")
         && !(file.Edges is not null && e.Edges is not null && file.Edges != e.Edges)).ToList();
 
-    private static List<ChannelEntry> Titled(FolderFile file, ChannelIndex index) => file.UploadAnyway ? [] : index.Titled(NameOf(file.Path));
+    /// <summary>A person said that it goes up.</summary>
+    private static bool IsDecided(FolderFile file) => file.UploadAnyway || file.AllowDeleted;
 
     /// <summary>What a file is on the channel; null: nothing. The channel's list says it, or a comparison.</summary>
     private static void Settle(FolderFile file, ChannelEntry? entry, MatchedBy how)
@@ -227,6 +234,7 @@ public sealed partial class FolderPairs
                 if ((file.ItemId, file.VideoId) != (entry.ItemId, entry.VideoId)) (file.DateInfo, file.DateSent) = (null, null);
                 (file.State, file.LeftFrom, file.ItemId, file.VideoId) = (FolderFileState.OnChannel, null, entry.ItemId, entry.VideoId);
                 (file.Matched, file.MatchedSize) = (how, how == MatchedBy.None ? 0 : file.Size);
+                (file.MayBe, file.LikeName, file.LikeSeconds) = (Likeness.None, how == MatchedBy.NameLength ? entry.Title ?? entry.Name : null, how == MatchedBy.NameLength ? entry.Seconds : null);
                 if (how == MatchedBy.Edges) file.Edges = entry.Edges;
                 break;
             case "deleted" when file.State is FolderFileState.OnChannel or FolderFileState.Unclear || file.State is FolderFileState.Arriving or FolderFileState.New && !file.AllowDeleted:
@@ -286,7 +294,7 @@ public sealed partial class FolderPairs
         return result with
         {
             New = Found(FolderFound.New), There = Found(FolderFound.There), Unusable = Found(FolderFound.Unusable), Deleted = Found(FolderFound.Deleted),
-            Changed = Found(FolderFound.Changed), Unclear = Found(FolderFound.Unclear), SideFiles = Of(f => f.SideFound), InfoFiles = Of(f => f.InfoFound),
+            Changed = Found(FolderFound.Changed), Unclear = Found(FolderFound.Unclear), ByLength = Of(f => f.Found == FolderFound.There && f.Matched == MatchedBy.NameLength), SideFiles = Of(f => f.SideFound), InfoFiles = Of(f => f.InfoFound),
             Comparing = Of(f => f.IsCompared).Files, InFolder = Of(f => f.State != FolderFileState.Unusable).Files,
         };
     }
@@ -355,6 +363,8 @@ public sealed partial class FolderPairs
     private enum Needs
     {
         Nothing, Edges, Site, Whole, Length,
+        /// <summary>Another file here is more likely the video this one may be: that one comes first</summary>
+        Others,
         /// <summary>It cannot be read now: it stays in doubt</summary>
         Later,
     }
@@ -364,41 +374,88 @@ public sealed partial class FolderPairs
     {
         /// <summary>Videos whose hash the site is finding out</summary>
         public readonly HashSet<string> Pending = new();
-        /// <summary>How long files here are; null: they do not say</summary>
-        public readonly Dictionary<FolderFile, double?> Lengths = new();
+        /// <summary>Files here by what they are called</summary>
+        public ILookup<string, FolderFile> Named = Array.Empty<FolderFile>().ToLookup(_ => "");
+        public readonly Dictionary<FolderFile, IReadOnlyList<string>> Names = new();
+        /// <summary>Which file here is which video of the channel</summary>
+        public readonly Dictionary<string, FolderFile> Owners = new();
+        /// <summary>Nothing more is waited for</summary>
+        public bool Last;
         /// <summary>They cannot be read now</summary>
         public readonly HashSet<FolderFile> Unread = new();
     }
 
     /// <summary>What says whether a file in doubt is on the channel, the cheapest first; with nothing needed: what it is there.</summary>
-    private static (Needs Needs, bool Unclear, ChannelEntry? Entry, MatchedBy How) Weigh(FolderFile file, ChannelIndex index, Doubts doubts)
+    private static (Needs Needs, Likeness MayBe, ChannelEntry? Entry, MatchedBy How) Weigh(FolderFile file, ChannelIndex index, Doubts doubts)
     {
-        if (index.BySha(file.Sha256) is { } known) return (Needs.Nothing, false, known, MatchedBy.None);
-        if (doubts.Unread.Contains(file)) return (Needs.Later, false, null, default);
+        if (index.BySha(file.Sha256) is { } known) return (Needs.Nothing, Likeness.None, known, MatchedBy.None);
+        if (doubts.Unread.Contains(file)) return (Needs.Later, Likeness.None, null, default);
         var may = MayBe(file, index);
-        if (may.Count == 0)
-        {
-            // Videos of an unknown size that are called like it: only another duration says that it is another one
-            if (Titled(file, index) is not { Count: > 0 } titled) return default;
-            if (!doubts.Lengths.TryGetValue(file, out var length)) return (Needs.Length, false, null, default);
-            return titled.Find(e => length is null || e.Seconds is null || Near(e, length)) is { } like ? (Needs.Nothing, true, like, default) : default;
-        }
+        if (may.Count == 0) return WeighUnsized(file, index, doubts);
         if (may.Any(e => e.Edges is not null))
         {
-            if (file.Edges is null) return (Needs.Edges, false, null, default);
-            if (may.Find(e => e.IsThere && e.Edges == file.Edges) is { } same) return (Needs.Nothing, false, same, MatchedBy.Edges);
+            if (file.Edges is null) return (Needs.Edges, Likeness.None, null, default);
+            if (may.Find(e => e.IsThere && e.Edges == file.Edges) is { } same) return (Needs.Nothing, Likeness.None, same, MatchedBy.Edges);
         }
-        if (may.Any(e => e.Edges is null && e.VideoId is { } id && doubts.Pending.Contains(id))) return (Needs.Site, false, null, default);
-        if (file.Sha256 is null && may.Any(e => e.Sha256 is not null)) return (Needs.Whole, false, null, default);
+        if (may.Any(e => e.Edges is null && e.VideoId is { } id && doubts.Pending.Contains(id))) return (Needs.Site, Likeness.None, null, default);
+        if (file.Sha256 is null && may.Any(e => e.Sha256 is not null)) return (Needs.Whole, Likeness.None, null, default);
         may.RemoveAll(e => !e.IsThere);
-        if (may.Count == 0) return default;
-        if (!doubts.Lengths.TryGetValue(file, out var seconds)) return (Needs.Length, false, null, default);
-        if (may.Find(e => Near(e, seconds)) is { } near) return (Needs.Nothing, false, near, MatchedBy.Duration);
-        return may.Find(e => seconds is null || e.Seconds is null) is { } unclear ? (Needs.Nothing, true, unclear, default) : default;
+        if (may.Count == 0) return WeighUnsized(file, index, doubts);
+        if (file.Seconds is not { } seconds) return (Needs.Length, Likeness.None, null, default);
+        if (may.Find(e => Near(e, seconds)) is { } near) return (Needs.Nothing, Likeness.None, near, MatchedBy.Duration);
+        return may.Find(e => seconds == 0 || e.Seconds is null) is { } unclear ? (Needs.Nothing, Likeness.Size, unclear, default) : WeighUnsized(file, index, doubts);
     }
 
+    /// <summary>
+    /// The same against the videos of which nobody knows how large their file was. The same name and length say that it is there, when
+    /// nothing else here or there has them; the same length alone, or a length nobody knows, that it may be. Only a file whose length
+    /// fits none of them is a new one.
+    /// </summary>
+    private static (Needs Needs, Likeness MayBe, ChannelEntry? Entry, MatchedBy How) WeighUnsized(FolderFile file, ChannelIndex index, Doubts doubts)
+    {
+        if (IsDecided(file) || index.Unsized.Count == 0) return default;
+        if (file.Seconds is not { } seconds) return (Needs.Length, Likeness.None, null, default);
+        var names = doubts.Names.GetValueOrDefault(file) ?? VideoNames.Forms(NameOf(file.Path));
+        bool Named(ChannelEntry e) => e.Names.Any(n => VideoNames.Same(names, n));
+        bool Alike(ChannelEntry e) => e.Names.Any(n => VideoNames.Alike(names, n));
+        (Needs, Likeness, ChannelEntry?, MatchedBy) Perhaps(Likeness why, ChannelEntry? entry) => (Needs.Nothing, why, entry, default);
+
+        var may = index.Unsized.Where(e => (seconds == 0 || e.Seconds is null || Math.Abs(e.Seconds.Value - seconds) <= NearlySeconds)
+            && !(file.Edges is not null && e.Edges is not null && file.Edges != e.Edges) && !IsAnothers(e)).ToList();
+        if (may.Any(e => e.Edges is not null))
+        {
+            if (file.Edges is null) return (Needs.Edges, Likeness.None, null, default);
+            if (may.Find(e => e.Edges == file.Edges) is { } same) return (Needs.Nothing, Likeness.None, same, MatchedBy.Edges);
+        }
+        if (seconds == 0) return may.Count == 0 ? default : Perhaps(Likeness.FileNoLength, may.Find(Named) ?? may.Find(Alike));
+
+        var near = may.Where(e => Near(e, seconds)).ToList();
+        var named = near.Where(Named).ToList();
+        var unknown = may.Find(e => e.Seconds is null && Alike(e));
+        if (named.Count > 0)
+            return named.Count == 1 && unknown is null && !Rivals(named[0]).Any() ? (Needs.Nothing, Likeness.None, named[0], MatchedBy.NameLength) : Perhaps(Likeness.Several, named[0]);
+        if (unknown is not null) return Perhaps(Likeness.NoLength, unknown);
+        if (may.Find(e => e.Seconds is not null && Named(e)) is { } nearly) return Perhaps(Likeness.NearLength, nearly);
+        if (near.Count == 0) return default;
+        if (!doubts.Last && near.Any(e => Rivals(e).Any(f => f.InDoubt))) return (Needs.Others, Likeness.None, null, default);
+        return Perhaps(Likeness.Length, near.MinBy(e => Math.Abs(e.Seconds!.Value - seconds)));
+
+        // That video is a file here of another size, so it is not this one. By its name and length alone that is not certain
+        // enough for a second file that has them too.
+        bool IsAnothers(ChannelEntry e) => e.VideoId is { } id && doubts.Owners.GetValueOrDefault(id) is { State: FolderFileState.OnChannel } owner && owner != file && owner.VideoId == id
+            && owner.Size != file.Size && (owner.Matched == MatchedBy.None || !Named(e));
+
+        // Other files here that are called like that video and may be as long, or that were taken for it
+        IEnumerable<FolderFile> Rivals(ChannelEntry e) => e.Names.SelectMany(n => n).Distinct().SelectMany(n => doubts.Named[n]).Distinct()
+            .Where(f => f != file && !f.Gone && e.Names.Any(n => VideoNames.Same(doubts.Names[f], n))
+                && (f.InDoubt && !IsDecided(f) && (f.Seconds is null or 0 || Near(e, f.Seconds)) || f.VideoId is not null && f.VideoId == e.VideoId && f.State is (FolderFileState.OnChannel or FolderFileState.Unclear)));
+    }
+
+    /// <summary>A video with the same name whose length is off by no more than this is not taken for another one by itself</summary>
+    private const double NearlySeconds = 5;
+
     /// <summary>The site keeps whole seconds.</summary>
-    private static bool Near(ChannelEntry entry, double? seconds) => entry.Seconds is { } there && seconds is { } here && Math.Abs(there - here) <= 1;
+    private static bool Near(ChannelEntry entry, double? seconds) => entry.Seconds is { } there && seconds is > 0 and { } here && Math.Abs(there - here) <= 1;
 
     private async Task DoubtsAsync(Live live, ChannelIndex index, FolderListing listing, CancellationToken ct)
     {
@@ -411,17 +468,34 @@ public sealed partial class FolderPairs
         {
             open = live.Files.Values.Where(f => f is { Gone: false, InDoubt: true }).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
             var compare = live.Pair.ReadWhole ? open.Concat(live.Files.Values.Where(f => f.IsMatched && f.Sha256 is null)) : open;
+            foreach (var file in live.Files.Values)
+            {
+                doubts.Names[file] = VideoNames.Forms(NameOf(file.Path));
+                if (file is { State: FolderFileState.OnChannel, VideoId: { } video }) doubts.Owners[video] = file;
+            }
+            doubts.Named = doubts.Names.SelectMany(f => f.Value.Select(name => (Name: name, File: f.Key))).ToLookup(f => f.Name, f => f.File);
             asked = compare.SelectMany(f => MayBe(f, index)).Where(e => e is { HasOriginal: true, Edges: null, VideoId: not null }).Select(e => e.VideoId!)
                 .Distinct().Order(StringComparer.Ordinal).Chunk(ImportApiClient.EdgeHashesMost).ToList();
         }
         Say();
 
+        // How long each is, first: which file is which of the videos of an unknown size is only known from all of them together
+        if (index.Unsized.Count > 0)
+            foreach (var file in open.Where(f => f.Seconds is null && !IsDecided(f)).ToList())
+            {
+                ct.ThrowIfCancellationRequested();
+                await LengthAsync(file).ConfigureAwait(false);
+            }
+
         // Little by little: what the site knows, then the first and last MiB of a file, then how long it is
         var since = _time.GetTimestamp();
+        var waitForOthers = new HashSet<FolderFile>();
         await AskAsync().ConfigureAwait(false);
         while (true)
         {
             var waits = false;
+            var before = open.Count(f => f.InDoubt);
+            var others = new HashSet<FolderFile>();
             foreach (var file in open.ToList())
             {
                 ct.ThrowIfCancellationRequested();
@@ -433,10 +507,13 @@ public sealed partial class FolderPairs
                     else
                     {
                         waits |= needs == Needs.Site;
+                        if (needs == Needs.Others) others.Add(file);
                         break;
                     }
                 }
             }
+            waitForOthers = others;
+            if (others.Count > 0 && open.Count(f => f.InDoubt) < before) continue;
             if (!waits && !(pair.ReadWhole && doubts.Pending.Count > 0)) break;
             if (_time.GetElapsedTime(since) > SiteWait) doubts.Pending.Clear();
             else
@@ -450,9 +527,9 @@ public sealed partial class FolderPairs
         List<FolderFile> read;
         lock (_gate)
             read = live.Files.Values.Where(f => !f.Gone && f.Sha256 is null && !doubts.Unread.Contains(f)
-                && (f.InDoubt || live.Pair.ReadWhole && index.OfSize(f.Size).Any() && (f.State == FolderFileState.OnChannel || MayBeThere.Contains(f.State)))).ToList();
-        var before = live.Pair.ReadSoFar ?? FolderCount.None;
-        await ReadEachAsync(live, FolderWork.Comparing, read, (before.Files, before.Bytes), (file, seen, holds) =>
+                && (f.InDoubt && !waitForOthers.Contains(f) || live.Pair.ReadWhole && index.OfSize(f.Size).Any() && (f.State == FolderFileState.OnChannel || MayBeThere.Contains(f.State)))).ToList();
+        var readBefore = live.Pair.ReadSoFar ?? FolderCount.None;
+        await ReadEachAsync(live, FolderWork.Comparing, read, (readBefore.Files, readBefore.Bytes), (file, seen, holds) =>
         {
             lock (_gate)
             {
@@ -473,9 +550,10 @@ public sealed partial class FolderPairs
         }, ct).ConfigureAwait(false);
         await TellAsync(live, ct).ConfigureAwait(false);
 
-        // Those that no hash could settle
-        foreach (var file in open.Where(f => f.InDoubt).ToList())
+        // Those that no hash could settle, and then those that waited for them
+        foreach (var file in open.Where(f => f.InDoubt).OrderBy(waitForOthers.Contains).ToList())
         {
+            doubts.Last = waitForOthers.Contains(file);
             var needs = Decide(file);
             if (needs == Needs.Length)
             {
@@ -504,13 +582,18 @@ public sealed partial class FolderPairs
             {
                 // It changed or went away meanwhile: it is another file now
                 if (file.Gone || !file.InDoubt) return Needs.Nothing;
-                var (needs, unclear, entry, how) = Weigh(file, index, doubts);
+                var (needs, perhaps, entry, how) = Weigh(file, index, doubts);
                 if (needs != Needs.Nothing) return needs;
-                if (!unclear) Settle(file, entry, how);
+                if (perhaps == Likeness.None)
+                {
+                    Settle(file, entry, how);
+                    if (file is { State: FolderFileState.OnChannel, VideoId: { } video }) doubts.Owners[video] = file;
+                }
                 else
                 {
                     file.InDoubt = false;
-                    if (file.State is FolderFileState.Arriving or FolderFileState.New) (file.State, file.VideoId) = (FolderFileState.Unclear, entry!.VideoId);
+                    if (file.State is FolderFileState.Arriving or FolderFileState.New)
+                        (file.State, file.ItemId, file.VideoId, file.MayBe, file.LikeName, file.LikeSeconds) = (FolderFileState.Unclear, entry?.ItemId, entry?.VideoId, perhaps, entry?.Title ?? entry?.Name, entry?.Seconds);
                 }
                 Describe(live, file, listing, tables);
                 Recount(live);
@@ -579,7 +662,11 @@ public sealed partial class FolderPairs
             lock (_gate)
             {
                 if (length is null) doubts.Unread.Add(file);
-                else doubts.Lengths[file] = length.Seconds;
+                else
+                {
+                    file.Seconds = length.Seconds ?? 0;
+                    _store.SaveFiles(pair.Id, [file], []);
+                }
             }
         }
 

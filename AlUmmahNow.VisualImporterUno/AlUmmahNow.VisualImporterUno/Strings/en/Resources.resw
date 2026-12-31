@@ -2804,7 +2804,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Check for updates</value>
   </data>
   <data name="Update_SettingsChecking" xml:space="preserve">
-    <value>Checking…</value>
+    <value>Comparing with the channel’s videos</value>
   </data>
   <data name="Update_SettingsDisabled" xml:space="preserve">
     <value>Update checks are disabled on this server.</value>
@@ -4938,7 +4938,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>This check only reads your files. New videos upload at the same time.</value>
   </data>
   <data name="Folders_CountsChecking" xml:space="preserve">
-    <value>Checking…</value>
+    <value>Comparing with the channel’s videos</value>
   </data>
   <data name="Folders_CountsLater" xml:space="preserve">
     <value>Not checked yet</value>
@@ -4962,16 +4962,16 @@ The posts and videos it already brought stay on the channel.</value>
     <value>{0}: getting the channel’s videos, {1} so far</value>
   </data>
   <data name="Folders_WorkSettling" xml:space="preserve">
-    <value>{0}: comparing videos the channel may already have, {1} of {2}</value>
+    <value>{0}: comparing files here with the channel’s videos, {1} of {2}</value>
   </data>
   <data name="Folders_WorkSettlingStart" xml:space="preserve">
-    <value>{0}: comparing videos the channel may already have</value>
+    <value>{0}: comparing files here with the channel’s videos</value>
   </data>
   <data name="Folders_NoteWhole" xml:space="preserve">
     <value>This check reads every video the channel may have from beginning to end. New videos upload at the same time.</value>
   </data>
   <data name="Folders_Comparing" xml:space="preserve">
-    <value>Being compared: {0}</value>
+    <value>Being compared with the channel’s videos: {0}</value>
   </data>
   <data name="Folders_ResultUnclear" xml:space="preserve">
     <value>For you to decide: {0}</value>
@@ -4983,19 +4983,19 @@ The posts and videos it already brought stay on the channel.</value>
     <value>The channel has {0} videos. {1} of the {2} in this folder are already there. {3} to upload.</value>
   </data>
   <data name="Folders_ResultComparing" xml:space="preserve">
-    <value>Being compared: {0}</value>
+    <value>Being compared with the channel’s videos: {0}</value>
   </data>
   <data name="Folders_UnclearTitle" xml:space="preserve">
     <value>Perhaps already on the channel: {0}</value>
   </data>
   <data name="Folders_UnclearBody" xml:space="preserve">
-    <value>The channel has a video that looks like each of these, and nothing shows for sure that it is the same one.</value>
+    <value>Each file here may be a video that is already on the channel, and nothing shows for sure that it is. None of them uploads until you answer.</value>
   </data>
   <data name="Folders_UnclearYes" xml:space="preserve">
     <value>Upload</value>
   </data>
   <data name="Folders_UnclearNo" xml:space="preserve">
-    <value>Leave out</value>
+    <value>Already there</value>
   </data>
   <data name="Folders_UnclearYesAll" xml:space="preserve">
     <value>Upload all</value>
@@ -5011,6 +5011,51 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Folders_Matched_Duration" xml:space="preserve">
     <value>Recognized by its size and duration</value>
+  </data>
+  <data name="Folders_UnclearNoAll" xml:space="preserve">
+    <value>All already there</value>
+  </data>
+  <data name="Folders_ResultByLength" xml:space="preserve">
+    <value>Matched by name and length: {0}</value>
+  </data>
+  <data name="Folders_ByLengthBody" xml:space="preserve">
+    <value>The site doesn’t know the file size of these older videos. The name and the length are the same, and nothing else here or there has both. They don’t upload.</value>
+  </data>
+  <data name="Folders_Matched_NameLength" xml:space="preserve">
+    <value>Matched by name and length</value>
+  </data>
+  <data name="Folders_Matched_Person" xml:space="preserve">
+    <value>You said it is already there</value>
+  </data>
+  <data name="Folders_Like" xml:space="preserve">
+    <value>On the channel:</value>
+  </data>
+  <data name="Folders_LikeLength" xml:space="preserve">
+    <value>On the channel, {0} long:</value>
+  </data>
+  <data name="Folders_LikePerhaps" xml:space="preserve">
+    <value>Perhaps this one on the channel:</value>
+  </data>
+  <data name="Folders_LikePerhapsLength" xml:space="preserve">
+    <value>Perhaps this one on the channel, {0} long:</value>
+  </data>
+  <data name="Folders_MayBe_Size" xml:space="preserve">
+    <value>Same file size. The length of one of them isn’t known.</value>
+  </data>
+  <data name="Folders_MayBe_Length" xml:space="preserve">
+    <value>Same length, another name.</value>
+  </data>
+  <data name="Folders_MayBe_NearLength" xml:space="preserve">
+    <value>Same name. The length differs by a few seconds.</value>
+  </data>
+  <data name="Folders_MayBe_Several" xml:space="preserve">
+    <value>More than one video or file has this name and length.</value>
+  </data>
+  <data name="Folders_MayBe_NoLength" xml:space="preserve">
+    <value>Similar name. The site doesn’t know how long its video is.</value>
+  </data>
+  <data name="Folders_MayBe_FileNoLength" xml:space="preserve">
+    <value>This file doesn’t say how long it is, so it can’t be compared with older videos on the channel.</value>
   </data>
   <data name="Folders_ShowFiles" xml:space="preserve">
     <value>Show the files</value>
