@@ -531,7 +531,7 @@ internal static class FolderWords
             if (files.Count > 0) groups.Add(new FolderFileGroup(row, Loc.Format(key, files.Count), body, files, choice, shown: 10, canLeave: false));
         }
         // First: these are the ones a person may want to look over
-        Add("Folders_ResultByLength", listed.Where(f => f.Found == FolderFound.There && f.Matched == MatchedBy.NameLength).ToList(), Loc.Get("Folders_ByLengthBody"));
+        Add("Folders_GroupByLength", listed.Where(f => f.Found == FolderFound.There && f.Matched == MatchedBy.NameLength).ToList(), Loc.Get("Folders_ByLengthBody"));
         Add("Folders_ResultNew", listed.Where(f => f.Found == FolderFound.New).ToList());
         Add("Folders_ResultUnusable", listed.Where(f => f.Found == FolderFound.Unusable).ToList());
         Add("Folders_GroupSide", listed.Where(f => f.SideFound).ToList());

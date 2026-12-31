@@ -5016,6 +5016,9 @@ The posts and videos it already brought stay on the channel.</value>
     <value>All already there</value>
   </data>
   <data name="Folders_ResultByLength" xml:space="preserve">
+    <value>Of those already there, matched only by name and length: {0}</value>
+  </data>
+  <data name="Folders_GroupByLength" xml:space="preserve">
     <value>Matched by name and length: {0}</value>
   </data>
   <data name="Folders_ByLengthBody" xml:space="preserve">

@@ -2511,7 +2511,7 @@
                 "ألقِ عليها نظرة. وإن كان أحدها مرئيًا مختلفًا فاختر {Folders_MatchedYes} بجانبه."
               ],
               "messages": ["Folders_Matched_NameLength"],
-              "covers": ["MatchedBy.NameLength", "Folders_ResultByLength", "Folders_ByLengthBody"]
+              "covers": ["MatchedBy.NameLength", "Folders_ResultByLength", "Folders_GroupByLength", "Folders_ByLengthBody"]
             },
             {
               "id": "matched-person",

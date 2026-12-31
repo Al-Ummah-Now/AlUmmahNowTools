@@ -5348,6 +5348,9 @@
     <value>كلها موجودة على القناة</value>
   </data>
   <data name="Folders_ResultByLength" xml:space="preserve">
+    <value>ومما هو على القناة، عُرف من الاسم والمدة فقط: {0}</value>
+  </data>
+  <data name="Folders_GroupByLength" xml:space="preserve">
     <value>عُرفت من الاسم والمدة: {0}</value>
   </data>
   <data name="Folders_ByLengthBody" xml:space="preserve">
