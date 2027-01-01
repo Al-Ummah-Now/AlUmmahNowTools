@@ -44,6 +44,9 @@ public sealed partial class FfmpegMediaTools
     /// <summary>How long a part is, in seconds; the default goes by the video's length</summary>
     internal double? PartSeconds { get; init; }
 
+    /// <summary>Said to ffmpeg before everything else when it encodes in parts, for the tests: to read no faster than so many times the file's speed</summary>
+    internal IReadOnlyList<string> Before { get; init; } = [];
+
     /// <summary>ffmpeg's arguments for each run, for the tests</summary>
     internal Action<IReadOnlyList<string>>? OnRun { get; init; }
 
@@ -59,6 +62,9 @@ public sealed partial class FfmpegMediaTools
         if (version.Length == 0 && kept.GoesOn) version = kept.Now.Key!.Ffmpeg;
         // The whole command but for the names and the place it begins at: a new version of the app that asks for something else begins anew
         var told = string.Join('\n', PartArguments("", info, rungs, encoder, settings, device, 0, PartLength(info, settings), null, can.Parts ? can.Steady : kept.Now.Steady));
+        // And what the video's command does not say: how the sound is made where the parts are joined, and the table HDR is shown through
+        told += "\n" + string.Join(' ', rungs.Select(r => info.HasAudio ? r.Audio : 0));
+        if (SdrPlan.For(info.Colour) is { IsHdr: true } hdr) told += "\n" + HdrCubes.Sha256(HdrCubes.For(hdr, settings));
         var parts = info.Seconds > 0 && can.Parts;
         var key = new EncodeKey(kept.Source, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(told))), encoder, version, info.Decoding);
         // Parts of this very encode could not be used before: not again
@@ -324,7 +330,7 @@ public sealed partial class FfmpegMediaTools
         string error;
         try
         {
-            (code, _, error) = await RunAsync(ffmpeg, args, OnLine, stop.Token, kept.Folder).ConfigureAwait(false);
+            (code, _, error) = await RunAsync(ffmpeg, [.. Before, .. args], OnLine, stop.Token, kept.Folder).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {

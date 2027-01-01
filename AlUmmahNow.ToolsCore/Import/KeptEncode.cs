@@ -32,6 +32,8 @@ public sealed class KeptEncode
     private readonly string _source;
     private State _state;
     private double _floor;
+    /// <summary>There was a state, and nothing can be read of it (a power cut, a disk with a fault)</summary>
+    private bool _unreadable;
 
     /// <summary>One run of ffmpeg, and how much of it is used: its first parts, and how many frames each has.</summary>
     internal sealed class Run
@@ -75,7 +77,9 @@ public sealed class KeptEncode
         Folder = Path.Combine(directory, FolderName);
         _source = source;
         _context = context;
-        _state = Read(Folder) ?? new State();
+        var state = Read(Folder);
+        _unreadable = state is null && IsIn(directory);
+        _state = state ?? new State();
         if (_state.Open is { } open && Seconds > 0 && FrameList.Read(FramesPath(open)) is { Frames.Count: > 0 } list)
         {
             Reach(EncodeShare * Math.Clamp(list.Time(list.Frames.Count - 1) / Seconds, 0, 1));
@@ -164,6 +168,7 @@ public sealed class KeptEncode
             // Reading it another way has its own line
             if (why is not null) StartAgain(why, said: why == "damaged");
         }
+        else if (_unreadable) StartAgain("unusable", detail: "what was kept of it cannot be read");
         Seconds = seconds;
         _state.Key = key;
         _state.Whole = whole;
@@ -179,11 +184,12 @@ public sealed class KeptEncode
     /// <param name="detail">What was found, for the log</param>
     internal void StartAgain(string why, bool said = false, string? detail = null)
     {
-        var shown = _floor > 0 || _state.Reached > 0 || _state.Runs.Count > 0 || _state.Open is not null || _state.Whole;
+        var shown = _floor > 0 || _state.Reached > 0 || _state.Runs.Count > 0 || _state.Open is not null || _state.Whole || _unreadable;
         var (first, tried, last) = (_state.First, _state.Tried, _state.LastRun);
         Delete();
         _state = new State { First = first, Tried = tried, LastRun = last };
         _floor = 0;
+        _unreadable = false;
         if (!shown) return;
         _context.Restarted(why);
         if (!said) _context.Log(LogLevel.Warning, "encode_restarted", "Encoding starts again: " + Reason(why) + (detail is null ? "" : $" ({detail})"), why);
