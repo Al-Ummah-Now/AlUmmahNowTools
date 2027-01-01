@@ -11,7 +11,8 @@ namespace AlUmmahNow.ToolsCore.Import;
 /// rung's video is written in parts that begin with a keyframe. At the end the parts are joined without encoding them again, and
 /// the sound is made there in one piece from the whole file, so that it has no joins at all. Nothing is joined that is not
 /// known to be right: every part is as it was when ffmpeg finished it, holds the frames the list says, and was encoded with the
-/// same stream header. Whatever is not is encoded again.
+/// same stream header; and where frames are chosen by time, the list shows each picture when the file does. Whatever is not is
+/// encoded again.
 /// </summary>
 public sealed partial class FfmpegMediaTools
 {
@@ -144,6 +145,9 @@ public sealed partial class FfmpegMediaTools
         Regex.Match(version, @"libavformat\s+(\d+)\.\s*(\d+)", RegexOptions.CultureInvariant) is not { Success: true } m
         || (int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)).CompareTo((61, 7)) < 0;
 
+    /// <summary>The frames are chosen by time, so some of the file's may be left out or shown again.</summary>
+    private static bool IsTimed(SourceInfo info, EncodeLadderSettings settings, bool steady) => steady || EncodeLadder.CappedFps(info, settings) is not null;
+
     private static string Seconds(double value) => value.ToString("0.000000", CultureInfo.InvariantCulture);
 
     /// <summary>One run: every rung's video in parts, and the list of the frames. It runs in the parts' folder, so its names have no path.</summary>
@@ -165,7 +169,7 @@ public sealed partial class FfmpegMediaTools
             // nearest tick, so that frame may be up to half of one earlier
             before = $"setpts=PTS+{Seconds(seek)}/TB,";
             // Once the frames are chosen by time, one is a whole tick, and half of one would be rounded to the frame before
-            cut = $"trim=start={Seconds(from.At - (from.Tick * (EncodeLadder.CappedFps(info, settings) is not null || steady ? 0.4 : 0.5)))},";
+            cut = $"trim=start={Seconds(from.At - (from.Tick * (IsTimed(info, settings, steady) ? 0.4 : 0.5)))},";
             if (seek > 0)
             {
                 video.InsertRange(input, ["-ss", Seconds(seek)]);
@@ -175,9 +179,12 @@ public sealed partial class FfmpegMediaTools
             var since = from.At - from.First;
             grid = since - (settings.GopSeconds * Math.Floor((since / settings.GopSeconds) + 1e-6));
         }
+        // Every picture's own time, before some are left out or shown again: what the list is held against
+        if (IsTimed(info, settings, steady)) before += "split=2[seen][timed];[timed]";
         // By time, not by what came before: a run that goes on takes the same frames of a 60 fps file as one that never stopped
         if (EncodeLadder.CappedFps(info, settings) is { } fps) before += "fps=" + fps.ToString(CultureInfo.InvariantCulture) + ",";
-        // As the MP4 would have it: the file's own rate, where it says a likely one
+        // The rate the MP4 would have: the file's own, where it says a likely one. Not the very same pictures: where the file has
+        // none for a while, the MP4's way shows the next one a frame too early, and this the one that is still on
         else if (steady) before += string.Create(CultureInfo.InvariantCulture, $"fps='if(between(source_fps,1,{settings.Video.FpsCap.AboveFps}),source_fps,{settings.Video.FpsCap.Fps})',");
         // Cut after that: the frame it goes on with may be the one before it, shown again
         before += cut;
@@ -192,6 +199,8 @@ public sealed partial class FfmpegMediaTools
         var args = new List<string>();
         args.AddRange(video.Take(graph + 1));
         args.AddRange(["-map", "[list]", "-c:v", "rawvideo", "-fps_mode", "vfr", "-flush_packets", "1", "-f", "framehash", "-hash", "murmur3", KeptEncode.FramesName(run)]);
+        // Only the times are used: what is hashed is not the picture, so it takes no time
+        if (IsTimed(info, settings, steady)) args.AddRange(["-map", "[seen]", "-c:v", "wrapped_avframe", "-fps_mode", "vfr", "-enc_time_base:v", "1/90000", "-flush_packets", "1", "-f", "framehash", "-hash", "murmur3", KeptEncode.TimesName(run)]);
         var at = graph + 1;
         for (var i = 0; i < rungs.Count; i++)
         {
@@ -225,7 +234,7 @@ public sealed partial class FfmpegMediaTools
         }
         var hdr = SdrPlan.For(info.Colour) is { IsHdr: true } plan ? HdrCubes.For(plan, settings) : null;
         // What the run that was cut short had finished
-        if (state.Open is not null) await CountAsync(ffprobe, rungs, kept, ended: false, ct).ConfigureAwait(false);
+        if (state.Open is not null) await CountAsync(ffprobe, rungs, kept, IsTimed(info, settings, steady), ended: false, ct).ConfigureAwait(false);
         // Damaged since: from the last good part
         if (kept.DropDamaged(rungs.Select(r => r.Name)) && state.Runs.Count == 0) throw new UnusablePartsException("The first part is damaged", again: "unusable");
         if (!state.Ended)
@@ -247,7 +256,7 @@ public sealed partial class FfmpegMediaTools
                 if (from is not null && !double.IsInfinity(from.Back) && from.Back >= from.At) continue;
                 if (await RunPartsAsync(ffmpeg, source, info, rungs, encoder, settings, device, steady, hdr, kept, from, beyond, progress, ct).ConfigureAwait(false)) break;
             }
-            await CountAsync(ffprobe, rungs, kept, ended: true, ct).ConfigureAwait(false);
+            await CountAsync(ffprobe, rungs, kept, IsTimed(info, settings, steady), ended: true, ct).ConfigureAwait(false);
         }
         await JoinAsync(ffmpeg, ffprobe, source, info, rungs, outputs, encoder, kept, ct).ConfigureAwait(false);
         progress.Report(1);
@@ -374,14 +383,16 @@ public sealed partial class FfmpegMediaTools
     }
 
     /// <summary>Counts the frames of the parts the open run finished in every rung, and keeps those that are proven. The rest of that run is deleted.</summary>
+    /// <param name="timed">The frames were chosen by time</param>
     /// <param name="ended">The run reached the end of the file</param>
-    private async Task CountAsync(string ffprobe, IReadOnlyList<PlannedRung> rungs, KeptEncode kept, bool ended, CancellationToken ct)
+    private async Task CountAsync(string ffprobe, IReadOnlyList<PlannedRung> rungs, KeptEncode kept, bool timed, bool ended, CancellationToken ct)
     {
         var state = kept.Now;
         var number = state.Open!.Value;
         var list = FrameList.Read(kept.FramesPath(number)) ?? new FrameList();
         // The app may have ended before that run was compared with the one before it
         if (!ended && state.Runs is [.., var before] && !Meets((FrameList.Read(kept.FramesPath(before.Number))?.Frames ?? []).Skip(before.Frames()).Take(1000).ToList(), list.Frames)) list = new FrameList();
+        if (timed && list.Frames.Count > 0) CheckPictures(list, FrameList.Read(kept.PathOf(KeptEncode.TimesName(number))) ?? new FrameList(), state.Runs.Count == 0, ended);
         var counts = await Task.WhenAll(rungs.Select(rung => CountPartsAsync(ffprobe, kept, number, rung.Name, list, ct))).ConfigureAwait(false);
         var run = new KeptEncode.Run { Number = number };
         for (var i = 0; i < counts.Min(c => c.Count) && counts.All(c => c[i] == counts[0][i]); i++) run.Parts.Add(counts[0][i]);
@@ -397,6 +408,36 @@ public sealed partial class FfmpegMediaTools
         state.Ended = ended;
         kept.Save();
         kept.Tidy(state.Runs.SelectMany(r => rungs.SelectMany(rung => r.Parts.Select((_, i) => KeptEncode.PartName(r.Number, rung.Name, i))).Append(KeptEncode.FramesName(r.Number))).ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The list shows the file's pictures when the file does. With a steady rate every frame is at its place whatever it shows, so
+    /// the times of the joined video cannot tell: but a picture that follows another has to be one the file has just then.
+    /// </summary>
+    /// <param name="source">The time of every picture that was read</param>
+    /// <param name="fromStart">The run began at the file's beginning, so its first frame is the file's first</param>
+    /// <param name="ended">False: what was read after the last of those times may not be written yet, and is left out of the list</param>
+    internal static void CheckPictures(FrameList list, FrameList source, bool fromStart, bool ended)
+    {
+        // Where in the list each picture may begin: the nearest frame, or either of two when it is half way between them
+        const double near = 0.02;
+        var begins = new HashSet<long>();
+        for (var i = 0; i < source.Frames.Count; i++)
+        {
+            var place = (source.Time(i) / list.Tick) + 0.5;
+            begins.Add((long)Math.Floor(place - near));
+            begins.Add((long)Math.Floor(place + near));
+        }
+        if (!ended)
+        {
+            var read = source.Frames.Count == 0 ? double.NegativeInfinity : source.Time(source.Frames.Count - 1) + (list.Tick / 2);
+            list.Frames.RemoveAll(f => f.Pts * list.Tick > read);
+        }
+        for (var i = 0; i < list.Frames.Count; i++)
+        {
+            if (i == 0 ? !fromStart : list.Frames[i].Hash == list.Frames[i - 1].Hash) continue;
+            if (!begins.Contains(list.Frames[i].Pts)) throw new UnusablePartsException($"At {Seconds(list.Time(i))} s a picture was encoded that the file does not have then");
+        }
     }
 
     /// <summary>The parts ffmpeg says it finished, in order: when each begins and ends.</summary>
