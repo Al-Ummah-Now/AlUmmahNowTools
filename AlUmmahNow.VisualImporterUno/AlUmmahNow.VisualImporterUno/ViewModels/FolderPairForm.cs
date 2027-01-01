@@ -22,12 +22,13 @@ public sealed partial class FolderPairForm : ObservableObject
         {
             _folder = before?.Folder ?? "";
             _subfolders = before?.Subfolders ?? true;
+            _askTitles = true;
             _transcribe = CanTranscribe;
             _translate = true;
         }
         else
         {
-            (_channel, _folder, _subfolders) = (pair.Channel, pair.Folder, pair.Subfolders);
+            (_channel, _folder, _subfolders, _askTitles) = (pair.Channel, pair.Folder, pair.Subfolders, pair.AskTitles);
             (_transcribe, _translate) = (pair.Choices.Transcribe && CanTranscribe, pair.Choices.Translate);
             _spokenLanguageIndex = pair.Choices.SpokenLanguage switch { "ar" => 1, "en" => 2, _ => 0 };
         }
@@ -62,6 +63,8 @@ public sealed partial class FolderPairForm : ObservableObject
     private string _folder = "";
 
     [ObservableProperty] private bool _subfolders = true;
+    /// <summary>A video waits while its title is only a number or a video's ID.</summary>
+    [ObservableProperty] private bool _askTitles = true;
     [ObservableProperty] private bool _transcribe;
     [ObservableProperty] private bool _translate;
     [ObservableProperty] private int _spokenLanguageIndex;
@@ -147,9 +150,9 @@ public sealed partial class FolderPairForm : ObservableObject
         if (!CanSave || _workspace.Folders is not { } folders || Channel is not { } channel) return false;
         try
         {
-            var (folder, subfolders, choices) = (Clean(Folder), Subfolders, Choices);
-            if (_pair is null) await Task.Run(() => folders.Add(channel, folder, subfolders, choices)).ConfigureAwait(true);
-            else await Task.Run(() => folders.EditAsync(_pair.Id, channel, folder, subfolders, choices)).ConfigureAwait(true);
+            var (folder, subfolders, choices, ask) = (Clean(Folder), Subfolders, Choices, AskTitles);
+            if (_pair is null) await Task.Run(() => folders.Add(channel, folder, subfolders, choices, askTitles: ask)).ConfigureAwait(true);
+            else await Task.Run(() => folders.EditAsync(_pair.Id, channel, folder, subfolders, choices, askTitles: ask)).ConfigureAwait(true);
             return true;
         }
         catch (Exception ex)

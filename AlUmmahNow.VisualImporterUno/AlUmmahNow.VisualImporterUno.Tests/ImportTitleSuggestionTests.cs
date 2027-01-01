@@ -74,4 +74,57 @@ public sealed class ImportTitleSuggestionTests
         Assert.Equal("video 3", invalid.ForQueue("channel-a").Video.Metadata.Title);
         Assert.Equal("How to calculate Zakah", existing.ForQueue("channel-a").Video.Metadata.Title);
     }
+
+    [Fact]
+    public void WithoutASuggestionATitleCanBeTypedInOneLanguageAndTakenBack()
+    {
+        var row = Row("video 12");
+        row.SetTitleStatus("ImportTitle_NoCaptions");
+        Assert.Equal((true, true, false), (row.ShowTitleFields, row.ShowTitleButton, row.AcceptTitleCommand.CanExecute(null)));
+        row.SuggestedTitleEn = "20260114";
+        Assert.False(row.AcceptTitleCommand.CanExecute(null));
+        Assert.Equal(Loc.KeepLastWords(Loc.Get("ImportTitle_TypeRefused")), row.TitleHint);
+        row.SuggestedTitleEn = "Zakah on Gold";
+        // It was not suggested, so "Use all suggested titles" leaves it alone
+        Assert.Equal(0, BulkImportViewModel.AcceptTitles([row], null));
+        row.ToggleTitleCommand.Execute(null);
+        Assert.Equal(("Zakah on Gold", "", Loc.Get("ImportTitle_Accepted")), (row.Title, row.TitleHint, row.TitleStatus));
+        // Typed for the video, whatever its channel
+        Assert.Equal(("Zakah on Gold", null), (row.ForQueue("channel-a").Video.Metadata.TitleEn, row.ForQueue("channel-a").Video.Metadata.TitleAr));
+        row.ToggleTitleCommand.Execute(null);
+        Assert.Equal(("video 12", Loc.Get("ImportTitle_NoCaptions")), (row.ForQueue("channel-a").Video.Metadata.Title, row.TitleStatus));
+    }
+
+    [Fact]
+    public void AVideoThatIsUpAlreadyIsNotOfferedFieldsForATitleItWouldNotGet()
+    {
+        var row = Row("video 12");
+        row.SetTitleStatus("ImportTitle_LiveTitleKept");
+        Assert.False(row.ShowTitleFields);
+        row.SetTitleError(new ImportApiException(409, "captions_no_speech", "fixture"), type: false);
+        Assert.False(row.ShowTitleFields);
+    }
+
+    [Fact]
+    public void WhatWasTypedGoesWithTheVideoToItsNextRow()
+    {
+        var before = Row("video 12");
+        before.SetTitleStatus("ImportTitle_Failed", failed: true);
+        before.SuggestedTitleAr = "زكاة الذهب";
+        before.AcceptTitleCommand.Execute(null);
+        var after = Row("video 12");
+        after.TakeChoices(before);
+        Assert.Equal((true, true, "زكاة الذهب"), (after.HasTypedTitle, after.TitleAccepted, after.ForQueue("c").Video.Metadata.TitleAr));
+    }
+
+    [Fact]
+    public void ASuggestionForAnotherChannelIsNotLeftInTheFieldsToType()
+    {
+        var row = Row("video 12");
+        row.ShowSuggestion(Pair, null, "channel-a");
+        row.AcceptTitleCommand.Execute(null);
+        row.SetTitleStatus("ImportTitle_Loading");
+        row.SetTitleStatus("ImportTitle_DailyLimit");
+        Assert.Equal((true, false, "", "video 12"), (row.TypesTitle, row.TitleAccepted, row.SuggestedTitleEn, row.ForQueue("channel-b").Video.Metadata.Title));
+    }
 }

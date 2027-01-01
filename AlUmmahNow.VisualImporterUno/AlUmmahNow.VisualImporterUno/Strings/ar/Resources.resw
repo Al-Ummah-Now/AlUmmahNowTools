@@ -5194,11 +5194,38 @@
   <data name="Folders_NoAll" xml:space="preserve">
     <value>اترك الكل</value>
   </data>
+  <data name="Folders_ReplacedTitle" xml:space="preserve">
+    <value>تُركت ثم تغيّرت: {0}</value>
+  </data>
+  <data name="Folders_ReplacedBody" xml:space="preserve">
+    <value>كنت تركت هذه، وفي مكانها الآن ملفات أخرى.</value>
+  </data>
+  <data name="Folders_ReplacedYes" xml:space="preserve">
+    <value>ارفعه</value>
+  </data>
+  <data name="Folders_ReplacedNo" xml:space="preserve">
+    <value>اتركه</value>
+  </data>
+  <data name="Folders_ReplacedYesAll" xml:space="preserve">
+    <value>ارفع الكل</value>
+  </data>
   <data name="Folders_LeftOutTitle" xml:space="preserve">
     <value>تُركت: {0}</value>
   </data>
   <data name="Folders_LeftOutBody" xml:space="preserve">
     <value>اخترت عدم رفع هذه.</value>
+  </data>
+  <data name="Folders_LeftCaptionTitle" xml:space="preserve">
+    <value>ملفات ترجمة تُركت: {0}</value>
+  </data>
+  <data name="Folders_LeftCaptionBody" xml:space="preserve">
+    <value>لم تُضف ملفات الترجمة هذه إلى مرئياتها. لاختيار لغة أحدها دع الأدوات تسأل عنه من جديد.</value>
+  </data>
+  <data name="Folders_LeftCaptionYes" xml:space="preserve">
+    <value>اسأل من جديد</value>
+  </data>
+  <data name="Folders_LeftCaptionYesAll" xml:space="preserve">
+    <value>اسأل عن الكل من جديد</value>
   </data>
   <data name="Folders_ChoiceName" xml:space="preserve">
     <value>{0}: {1}</value>
@@ -5435,7 +5462,7 @@
     <value>حفظ</value>
   </data>
   <data name="Folders_AddWhat.Text" xml:space="preserve">
-    <value>تفحص الأدوات المجلد كله أولًا وترفع المرئيات التي ليست على القناة. ثم ترفع كل مرئي جديد تلقائيًا دون أن تسألك.</value>
+    <value>تفحص الأدوات المجلد كله أولًا وترفع المرئيات التي ليست على القناة. ثم ترفع كل مرئي جديد تلقائيًا. ولا تسألك إلا عن مرئي بلا عنوان حقيقي، فينتظر إجابتك، أو عن ملف ترجمة لغته غير واضحة، فيُضاف لاحقًا.</value>
   </data>
   <data name="Folders_AddPublic.Text" xml:space="preserve">
     <value>تكون المرئيات عامة، إلا إن ذكر ملف البيانات بجانب المرئي غير ذلك.</value>
@@ -5841,5 +5868,107 @@
   </data>
   <data name="Import_PausedQueue" xml:space="preserve">
     <value>قائمة الرفع متوقفة مؤقتًا. وما ترسله لهذه القناة يتوقف معها حتى تضغط «استئناف» في قائمة الرفع.</value>
+  </data>
+  <data name="Folders_AskTitle" xml:space="preserve">
+    <value>تحتاج إلى عنوان أو لغة ترجمة: {0}</value>
+  </data>
+  <data name="Folders_AskBody" xml:space="preserve">
+    <value>المرئي الذي عنوانه رقم أو معرّف مرئي فقط ينتظر إجابتك. وإن كانت لغة ملف الترجمة وحدها غير واضحة فالمرئي يُرفع ويُضاف الملف بعد أن تختار. وتُرفع بقية المرئيات تلقائيًا.</value>
+  </data>
+  <data name="Folders_AskShow" xml:space="preserve">
+    <value>أظهر المرئيات</value>
+  </data>
+  <data name="Folders_AskHide" xml:space="preserve">
+    <value>أخفِ المرئيات</value>
+  </data>
+  <data name="Folders_AskUploadAll.Text" xml:space="preserve">
+    <value>ارفع الكل كما هي</value>
+  </data>
+  <data name="Folders_AskStopped" xml:space="preserve">
+    <value>لا يمكن اقتراح عناوين أخرى اليوم. يمكنك كتابة العناوين الآن، أو العودة غدًا للحصول على اقتراحات.</value>
+  </data>
+  <data name="Folders_AskStoppedPaused" xml:space="preserve">
+    <value>اقتراح العناوين متوقف. يمكنك كتابة العناوين الآن.</value>
+  </data>
+  <data name="Folders_AskReading.Text" xml:space="preserve">
+    <value>تُقرأ المرئيات…</value>
+  </data>
+  <data name="Folders_AskUpload" xml:space="preserve">
+    <value>ارفعه بهذا العنوان</value>
+  </data>
+  <data name="Folders_AskAsItIs" xml:space="preserve">
+    <value>ارفعه كما هو</value>
+  </data>
+  <data name="Folders_AskLeave" xml:space="preserve">
+    <value>اتركه</value>
+  </data>
+  <data name="Folders_AskAddCaptions" xml:space="preserve">
+    <value>أضف الترجمة</value>
+  </data>
+  <data name="Folders_AskLeaveCaptions" xml:space="preserve">
+    <value>اترك هذا الملف</value>
+  </data>
+  <data name="Folders_AskCaptionNote" xml:space="preserve">
+    <value>يُرفع المرئي دون ملف الترجمة هذا. اختر لغته فيُضاف إلى المرئي.</value>
+  </data>
+  <data name="Folders_AskDone" xml:space="preserve">
+    <value>لا شيء ينتظر عنوانًا أو لغة ترجمة</value>
+  </data>
+  <data name="Folders_AskReady" xml:space="preserve">
+    <value>جاهزة للرفع: {0}</value>
+  </data>
+  <data name="Folders_AskAllTitle" xml:space="preserve">
+    <value>أتُرفع كلها كما هي؟</value>
+  </data>
+  <data name="Folders_AskAllCount" xml:space="preserve">
+    <value>المرئيات: {0}</value>
+  </data>
+  <data name="Folders_AskAllTitles" xml:space="preserve">
+    <value>يبقى عنوان كل منها رقمًا أو معرّف مرئي، إلا ما كتبت له عنوانًا.</value>
+  </data>
+  <data name="Folders_AskAllPublic" xml:space="preserve">
+    <value>تكون عامة، إلا إن ذكر ملف البيانات بجانب المرئي غير ذلك.</value>
+  </data>
+  <data name="Folders_AskAllConfirm" xml:space="preserve">
+    <value>ارفع الكل</value>
+  </data>
+  <data name="Folders_CaptionChoose" xml:space="preserve">
+    <value>اختر لغة</value>
+  </data>
+  <data name="Folders_CaptionTaken_ar" xml:space="preserve">
+    <value>لهذا المرئي ترجمة عربية بالفعل، فلا يمكن إضافة هذا الملف ترجمةً عربية.</value>
+  </data>
+  <data name="Folders_CaptionTaken_en" xml:space="preserve">
+    <value>لهذا المرئي ترجمة إنجليزية بالفعل، فلا يمكن إضافة هذا الملف ترجمةً إنجليزية.</value>
+  </data>
+  <data name="Folders_AskTitles.Content" xml:space="preserve">
+    <value>اسألني إن كان العنوان رقمًا أو معرّف مرئي فقط</value>
+  </data>
+  <data name="Folders_AskTitlesNote.Text" xml:space="preserve">
+    <value>أوقف هذا إن كانت مرئيات هذا المجلد مرقّمة عن قصد.</value>
+  </data>
+  <data name="ImportTitle_TypeOne" xml:space="preserve">
+    <value>اكتب عنوانًا بإحدى اللغتين أو بكلتيهما.</value>
+  </data>
+  <data name="ImportTitle_TypeRefused" xml:space="preserve">
+    <value>اكتب كل عنوان بلغته. والرقم أو معرّف المرئي ليس عنوانًا.</value>
+  </data>
+  <data name="Folders_AskUse_Zero" xml:space="preserve">
+    <value>استخدم {0} عنوان مقترح وارفع</value>
+  </data>
+  <data name="Folders_AskUse_One" xml:space="preserve">
+    <value>استخدم العنوان المقترح وارفع</value>
+  </data>
+  <data name="Folders_AskUse_Two" xml:space="preserve">
+    <value>استخدم العنوانين المقترحين وارفع</value>
+  </data>
+  <data name="Folders_AskUse_Few" xml:space="preserve">
+    <value>استخدم {0} عناوين مقترحة وارفع</value>
+  </data>
+  <data name="Folders_AskUse_Many" xml:space="preserve">
+    <value>استخدم {0} عنوانًا مقترحًا وارفع</value>
+  </data>
+  <data name="Folders_AskUse_Other" xml:space="preserve">
+    <value>استخدم {0} عنوان مقترح وارفع</value>
   </data>
 </root>

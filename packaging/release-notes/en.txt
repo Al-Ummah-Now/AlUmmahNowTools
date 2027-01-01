@@ -1,9 +1,7 @@
-A channel folder is now compared with every video of its channel, also those uploaded on the website, as soon as the channel’s list is loaded. You see at once how many videos the channel has, how many files of the folder are already there and how many will upload, and the new ones start right away. Only the few files that could be either are looked at further, mostly without reading them whole. If the full list can’t be loaded, nothing new uploads, and the page says why.
+Channel folders now ask you about a video whose title is only a number or a video ID, before it goes up. Under the folder you can open a list with the same corrections as in Import: a suggested title from the captions, which you can change, or a title you type yourself, and tags. You can also upload a video as it is, or leave it out. All other videos go on uploading by themselves.
 
-When you go to another page and come back, Import still has the channel, folder, videos and options you chose, and opens where you left it. Before, the channel was empty even while videos were uploading. Social sources, Channel folders and Video tools keep what you chose or typed as well. All of it is cleared when you sign out.
+If the videos in a folder are numbered on purpose, turn the question off for that folder. Choose Edit in its More menu.
 
-Each video in the queue now shows the channel it goes to.
+When nothing shows the language of a caption file, the video still uploads and only the caption file waits, in the same list. Once you choose its language it is added to the video, even if the video is already up.
 
-The upload queue has its own page. Import is for choosing and sending videos; the queue shows all that is on its way, with each video’s channel and whether you added it or a channel folder did. After sending, Import keeps the channel and your other choices, ready for the next folder.
-
-On the Queue page you can choose a channel, a source, or both: the list, numbers and buttons are then about those videos alone. You can pause new uploads for one channel, for what you added by hand, or for one folder, while the others go on. What is paused stays so after a restart, until you resume it.
+In Import you can now type a title yourself when none can be suggested, in Arabic, in English or in both.

@@ -97,18 +97,28 @@ public sealed partial class BulkImportViewModel
         if (_titleRun is null) return Task.CompletedTask;
         var ct = _titleRun.Token;
         var channelId = SelectedChannel?.Id;
-        return Task.Run(() => LoadTitleAsync(row, channelId, ct), ct);
+        return Task.Run(() => LoadTitleAsync(row, channelId, ct, asked: true), ct);
     }
 
-    private void OnTitleUi(Action action, CancellationToken ct) =>
-        _dispatcher?.TryEnqueue(DispatcherQueuePriority.Low, () => { if (!ct.IsCancellationRequested) action(); });
+    /// <summary>Tests: there is no window's thread, and the demo asks its server too</summary>
+    internal Action<Action>? TitlePost { get; set; }
 
-    private async Task LoadTitleAsync(ReviewRow row, string? channelId, CancellationToken ct)
+    private void OnTitleUi(Action action, CancellationToken ct)
+    {
+        void Run()
+        {
+            if (!ct.IsCancellationRequested) action();
+        }
+        if (TitlePost is { } post) post(Run);
+        else _dispatcher?.TryEnqueue(DispatcherQueuePriority.Low, Run);
+    }
+
+    internal async Task LoadTitleAsync(ReviewRow row, string? channelId, CancellationToken ct, bool asked = false)
     {
         if (!row.Video.HasPlaceholderTitle || row.LeftReview || ct.IsCancellationRequested) return;
         // Coming back to the page never asks again for a title that is there, nor replaces what the person wrote in it
-        if (row.HasTitleSuggestion && row.TitleChannelId == channelId) return;
-        if (_workspace.IsDemo)
+        if (row.HasTitleSuggestion && row.TitleChannelId == channelId || row.HasTypedTitle && !asked) return;
+        if (_workspace.IsDemo && TitlePost is null)
         {
             if (DemoImport.State == "title-suggestions")
                 OnTitleUi(() =>
@@ -122,6 +132,7 @@ public sealed partial class BulkImportViewModel
         }
 
         var entered = false;
+        ExistingPlaceholderTitle? existing = null;
         try
         {
             await _titleWorkers.WaitAsync(ct).ConfigureAwait(false);
@@ -129,7 +140,6 @@ public sealed partial class BulkImportViewModel
             if (row.LeftReview) return;
             OnTitleUi(() => row.SetTitleStatus("ImportTitle_Loading"), ct);
             var video = row.Video;
-            ExistingPlaceholderTitle? existing = null;
             if (channelId is not null && !video.Notes.Any(n => n.Code == ScanNoteCode.UnfinishedDownload))
             {
                 var hash = await CaptionTitles.FileHashAsync(video, SourceAccess.Default, ct).ConfigureAwait(false);
@@ -154,11 +164,11 @@ public sealed partial class BulkImportViewModel
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (ImportApiException ex)
         {
-            OnTitleUi(() => row.SetTitleError(ex), ct);
+            OnTitleUi(() => row.SetTitleError(ex, type: existing is null), ct);
         }
         catch (Exception)
         {
-            OnTitleUi(() => row.SetTitleStatus("ImportTitle_Failed", failed: true), ct);
+            OnTitleUi(() => row.SetTitleStatus("ImportTitle_Failed", failed: true, type: existing is null), ct);
         }
         finally
         {
@@ -166,7 +176,10 @@ public sealed partial class BulkImportViewModel
         }
     }
 
-    private static async Task<T> RetryTitleCallAsync<T>(Func<Task<T>> work, CancellationToken ct)
+    /// <summary>Tests: how long it waits before another try</summary>
+    internal static Func<int, TimeSpan>? RetryWait { get; set; }
+
+    internal static async Task<T> RetryTitleCallAsync<T>(Func<Task<T>> work, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
         {
@@ -174,9 +187,9 @@ public sealed partial class BulkImportViewModel
             {
                 return await work().ConfigureAwait(false);
             }
-            catch (ImportApiException ex) when (attempt < 2 && ex.IsRetryable && ex.Status != 429 && ex.Code is not ("budget_spent" or "translation_paused"))
+            catch (ImportApiException ex) when (attempt < 2 && ex.IsRetryable && ex.Status != 429 && ex.Code is not ("budget_spent" or "translation_paused" or "suggestion_failed"))
             {
-                await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt + 1)), ct).ConfigureAwait(false);
+                await Task.Delay(RetryWait?.Invoke(attempt) ?? TimeSpan.FromSeconds(Math.Pow(2, attempt + 1)), ct).ConfigureAwait(false);
             }
         }
     }
@@ -236,8 +249,38 @@ public sealed partial class ReviewRow
     private string _suggestedTitleEn = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTitleFields), nameof(ShowTitleButton))]
     [NotifyCanExecuteChangedFor(nameof(AcceptTitleCommand), nameof(ToggleTitleCommand))]
     private bool _hasTitleSuggestion;
+
+    /// <summary>No title can be suggested, so a person may type one: in one language or in both.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTitleFields), nameof(ShowTitleButton))]
+    [NotifyCanExecuteChangedFor(nameof(AcceptTitleCommand), nameof(ToggleTitleCommand))]
+    private bool _typesTitle;
+
+    /// <summary>In a channel folder's list the row's answer stands for the button that accepts a title.</summary>
+    internal bool InFolder { get; init; }
+
+    public bool ShowTitleFields => HasTitleSuggestion || TypesTitle;
+    public bool ShowTitleButton => ShowTitleFields && !InFolder;
+
+    /// <summary>What is in the fields was typed where nothing was suggested: no suggestion takes its place.</summary>
+    internal bool HasTypedTitle { get; private set; }
+
+    /// <summary>A person wrote what is in the fields, or changed what was suggested.</summary>
+    internal bool HasOwnTitle => HasTypedTitle || HasTitleSuggestion && _suggested is { } made && (made.Ar, made.En) != (SuggestedTitleAr, SuggestedTitleEn);
+    private TitleSuggestion? _suggested;
+
+    /// <summary>Why nothing was suggested, for the way back from an accepted title.</summary>
+    private (string Key, bool Failed) _noSuggestion;
+
+    /// <summary>Under the fields' status: how to type a title, or why the one that was typed is none.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTitleHint))]
+    private string _titleHint = "";
+
+    public bool HasTitleHint => TitleHint.Length > 0;
 
     /// <summary>The video is imported under the titles in the two fields, as they read when it is added to the queue.</summary>
     [ObservableProperty]
@@ -263,8 +306,16 @@ public sealed partial class ReviewRow
     private void TitleEdited()
     {
         HeadingChanged();
+        if (TypesTitle) HasTypedTitle = !IsBlank;
+        ShowHint();
+        if (TitleAccepted && TypesTitle) SetTitleText(TitlesUsable ? "ImportTitle_Accepted" : "");
         if (TitleAccepted && HasTitleSuggestion) SetTitleStatus(TitlesUsable ? "ImportTitle_Accepted" : "ImportTitle_Incomplete");
     }
+
+    private bool IsBlank => string.IsNullOrWhiteSpace(SuggestedTitleAr) && string.IsNullOrWhiteSpace(SuggestedTitleEn);
+
+    private void ShowHint() => TitleHint = !ShowTitleFields || !(TypesTitle || InFolder) || TitleAccepted && TitlesUsable || HasTitleSuggestion && TitlesUsable ? ""
+        : Loc.KeepLastWords(Loc.Get(IsBlank || TitlesUsable ? "ImportTitle_TypeOne" : "ImportTitle_TypeRefused"));
 
     [ObservableProperty]
     private bool _titleFailed;
@@ -283,15 +334,36 @@ public sealed partial class ReviewRow
     public string EnglishTitleLabel => Loc.Get("ImportTitle_English");
     public bool HasLivePlaceholderTitle => LivePlaceholderTitle.Length > 0;
 
-    internal void SetTitleStatus(string key, bool failed = false)
+    private void SetTitleText(string key) => TitleStatus = key.Length == 0 ? "" : Loc.RightToLeftLine(Loc.Get(key));
+
+    /// <param name="type">No title comes: one can be typed. Not for a video that is up already, whose title has a button of its own on the site</param>
+    internal void SetTitleStatus(string key, bool failed = false, bool type = true)
     {
         if (LeftReview) return;
-        TitleStatus = Loc.RightToLeftLine(Loc.Get(key));
+        SetTitleText(key);
         TitleFailed = failed;
-        if (key == "ImportTitle_Loading") HasTitleSuggestion = false;
+        if (key is "ImportTitle_Loading") (HasTitleSuggestion, TypesTitle) = (false, false);
+        else if (type && key is not ("ImportTitle_Ready" or "ImportTitle_Update" or "ImportTitle_Accepted" or "ImportTitle_Incomplete" or "ImportTitle_LiveTitleKept")) TypeTitle(key, failed);
+        ShowHint();
     }
 
-    internal void SetTitleError(ImportApiException error)
+    /// <summary>The fields are there to type in, with the reason why nothing is suggested (none: the list says it for all).</summary>
+    private void TypeTitle(string key, bool failed)
+    {
+        if (!Video.HasPlaceholderTitle) return;
+        _noSuggestion = (key, failed);
+        HasTitleSuggestion = false;
+        if (!HasTypedTitle)
+        {
+            (TitleAccepted, TitleChannelId, TitleTarget, LivePlaceholderTitle) = (false, null, null, "");
+            OnPropertyChanged(nameof(HasLivePlaceholderTitle));
+            (SuggestedTitleAr, SuggestedTitleEn) = ("", "");
+        }
+        TypesTitle = true;
+        if (TitleAccepted) SetTitleText("ImportTitle_Accepted");
+    }
+
+    internal void SetTitleError(ImportApiException error, bool type = true)
     {
         var key = error.Code switch
         {
@@ -305,7 +377,7 @@ public sealed partial class ReviewRow
             "daily_limit" => "ImportTitle_DailyLimit",
             _ => "ImportTitle_Failed",
         };
-        SetTitleStatus(key, failed: key == "ImportTitle_Failed" && error.IsRetryable);
+        SetTitleStatus(key, failed: key == "ImportTitle_Failed" && error.IsRetryable, type);
     }
 
     internal void ShowSuggestion(TitleSuggestion suggestion, ExistingPlaceholderTitle? target, string? channelId)
@@ -316,6 +388,9 @@ public sealed partial class ReviewRow
             SetTitleStatus("ImportTitle_Failed", failed: true);
             return;
         }
+        _suggested = suggestion;
+        var (typedAr, typedEn) = HasTypedTitle ? (SuggestedTitleAr, SuggestedTitleEn) : ("", "");
+        (TypesTitle, HasTypedTitle) = (false, false);
         var kept = TitleAccepted && TitleChannelId == channelId && TitleTarget == target && TitlesUsable;
         if (!kept) TitleAccepted = false;
         TitleChannelId = channelId;
@@ -324,8 +399,9 @@ public sealed partial class ReviewRow
         OnPropertyChanged(nameof(HasLivePlaceholderTitle));
         if (!kept)
         {
-            SuggestedTitleAr = suggestion.Ar;
-            SuggestedTitleEn = suggestion.En;
+            // A field somebody filled in keeps what they wrote
+            SuggestedTitleAr = typedAr.Trim().Length > 0 ? typedAr : suggestion.Ar;
+            SuggestedTitleEn = typedEn.Trim().Length > 0 ? typedEn : suggestion.En;
         }
         HasTitleSuggestion = true;
         SetTitleStatus(kept ? "ImportTitle_Accepted" : OpenStatus);
@@ -335,7 +411,8 @@ public sealed partial class ReviewRow
     private string OpenStatus => TitleTarget is null ? "ImportTitle_Ready" : "ImportTitle_Update";
 
     /// <summary>The video under the title it goes up with: the accepted one, as long as it is used.</summary>
-    internal ScannedVideo VideoShown => TitleAccepted ? CaptionTitles.Apply(Video, new(SuggestedTitleAr, SuggestedTitleEn)) : Video;
+    internal ScannedVideo VideoShown => !TitleAccepted ? Video
+        : TypesTitle ? CaptionTitles.ApplyTyped(Video, SuggestedTitleAr, SuggestedTitleEn) : CaptionTitles.Apply(Video, new(SuggestedTitleAr, SuggestedTitleEn));
 
     /// <summary>The video as it goes to the queue: the accepted title, and the tags and caption languages chosen here.</summary>
     internal (ScannedVideo Video, ExistingPlaceholderTitle? Target) ForQueue(string channelId)
@@ -346,9 +423,10 @@ public sealed partial class ReviewRow
         return (CaptionChoices.Apply(WithTags(video), chosen), video == Video ? null : TitleTarget);
     }
 
-    private bool TitlesUsable => CaptionTitles.CanAccept(new(SuggestedTitleAr, SuggestedTitleEn));
+    /// <summary>A suggestion is accepted in both languages, as it was made. What a person types needs one, and in a folder's list all is theirs to change.</summary>
+    internal bool TitlesUsable => TypesTitle || InFolder ? CaptionTitles.CanType(SuggestedTitleAr, SuggestedTitleEn) : CaptionTitles.CanAccept(new(SuggestedTitleAr, SuggestedTitleEn));
 
-    private bool CanAcceptTitle() => !LeftReview && HasTitleSuggestion && !TitleAccepted && TitlesUsable;
+    private bool CanAcceptTitle() => !LeftReview && ShowTitleFields && !TitleAccepted && TitlesUsable;
 
     [RelayCommand(CanExecute = nameof(CanAcceptTitle))]
     private void AcceptTitle()
@@ -357,7 +435,7 @@ public sealed partial class ReviewRow
         SetTitleStatus("ImportTitle_Accepted");
     }
 
-    private bool CanToggleTitle() => CanAcceptTitle() || (!LeftReview && HasTitleSuggestion && TitleAccepted);
+    private bool CanToggleTitle() => CanAcceptTitle() || (!LeftReview && ShowTitleFields && TitleAccepted);
 
     /// <summary>The row's one button: accept the title, and once accepted, go back to the title the video had.</summary>
     [RelayCommand(CanExecute = nameof(CanToggleTitle))]
@@ -369,7 +447,8 @@ public sealed partial class ReviewRow
             return;
         }
         TitleAccepted = false;
-        SetTitleStatus(OpenStatus);
+        if (TypesTitle) SetTitleStatus(_noSuggestion.Key, _noSuggestion.Failed);
+        else SetTitleStatus(OpenStatus);
     }
 
     [RelayCommand]

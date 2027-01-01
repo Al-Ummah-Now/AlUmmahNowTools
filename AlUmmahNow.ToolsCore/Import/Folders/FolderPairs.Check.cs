@@ -55,8 +55,10 @@ public sealed partial class FolderPairs
             lock (_gate) TakeUncheckedBack(live);
             if (full) await FullAsync(live, listing, ct).ConfigureAwait(false);
             else await NewFilesAsync(live, listing, ct).ConfigureAwait(false);
+            LookAtAsks(live, listing, ct);
             await QueueAsync(live, listing, ct).ConfigureAwait(false);
             await DatesAsync(live, listing, ct).ConfigureAwait(false);
+            await LeftOutAsync(live, listing, ct).ConfigureAwait(false);
             lock (_gate)
             {
                 var now = _time.GetUtcNow();
@@ -148,6 +150,12 @@ public sealed partial class FolderPairs
                 live.Files.Remove(file.Path);
                 edits.Removed.Add(file.Path);
                 (file.Path, file.Gone) = (to.Path, false);
+                if (file.Ask is { Title: true })
+                {
+                    // Its name may be a title now. What belongs to it may still be renamed too
+                    file.Ask = null;
+                    if (file.State == FolderFileState.New) Restart(file, now);
+                }
                 live.Files[file.Path] = file;
                 edits.Changed.Add(file);
                 if (file.QueueId is { } id) relocated.Add((file, id));
@@ -186,7 +194,9 @@ public sealed partial class FolderPairs
         {
             if (Scan(live.Pair, FolderOf(file.Path), new HashSet<string> { NameOf(file.Path) }, ct) is not [var video]) continue;
             // What was read before the move holds, a date to come with it
-            _queue.Relocate(id, video.Unread is not null && _queue.Find(id) is { } item ? video with { Metadata = item.Video.Metadata } : video);
+            // What a person said about it goes with it; the caption files are found under their new names
+            var said = Said(video, file.Answer, Marks([video], ct));
+            _queue.Relocate(id, video.Unread is not null && _queue.Find(id) is { } item ? said with { Metadata = item.Video.Metadata } : said);
         }
         Changed?.Invoke(live.Pair.Id);
     }
@@ -215,11 +225,20 @@ public sealed partial class FolderPairs
             (file.SideSeen, file.Since) = (video.Near, ms);
             return true;
         }
-        if (same && file.IsHeld && file.SideSeen != video.Near)
+        if (same && (file.IsHeld || file.AsksTitle) && file.SideSeen != video.Near)
         {
-            // Its info file is another one now, and may still be on its way
+            // Its info file, or a caption file, is another one now, and may still be on its way
             file.SideSeen = video.Near;
             Restart(file, now);
+            return true;
+        }
+        if (!same && file is { State: FolderFileState.LeftOut, LeftFrom: FolderFileState.New })
+        {
+            // Left out instead of a title. The same video with another date stays so; another one in its place is a person's to decide
+            var edges = file.Size == video.Size ? file.Edges : null;
+            Forget(file);
+            (file.Size, file.ModifiedMs, file.SideSeen, file.Edges, file.LeftAgain, file.Since) = (video.Size, video.ModifiedMs, video.Near, edges, edges is not null, ms);
+            if (edges is null) Replace(file);
             return true;
         }
         var from = file.State == FolderFileState.LeftOut ? file.LeftFrom ?? FolderFileState.TakenOut : file.State;
@@ -268,6 +287,40 @@ public sealed partial class FolderPairs
             }
             (file.Size, file.ModifiedMs, file.SideSeen) = (v.Size, v.ModifiedMs, v.Near);
             Restart(file, now);
+        }
+    }
+
+    private static void Replace(FolderFile file) => (file.State, file.LeftFrom, file.LeftAgain, file.Replaced) = (FolderFileState.TakenOut, null, false, true);
+
+    /// <summary>What a video that was left out instead of a title holds (its first and last MiB): kept, and compared once its date is another.</summary>
+    private async Task LeftOutAsync(Live live, FolderListing listing, CancellationToken ct)
+    {
+        List<(FolderFile File, string Path, long Size, long ModifiedMs)> look;
+        lock (_gate)
+            look = live.Files.Values.Where(f => f is { Gone: false, State: FolderFileState.LeftOut, LeftFrom: FolderFileState.New } && listing.Videos.ContainsKey(f.Path) && (f.LeftAgain ? Still(f) : f.Edges is null))
+                .Select(f => (f, f.Path, f.Size, f.ModifiedMs)).ToList();
+        foreach (var (file, path, size, modified) in look)
+        {
+            string edges;
+            try
+            {
+                await using var stream = _source.Open(FullPath(live.Pair, path), size, modified, null);
+                edges = await FileHasher.EdgesAsync(stream, size, ct).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or StepFailedException)
+            {
+                // The next check looks again
+                continue;
+            }
+            lock (_gate)
+            {
+                if (file is not { State: FolderFileState.LeftOut, LeftFrom: FolderFileState.New } || (file.Path, file.Size, file.ModifiedMs) != (path, size, modified)) continue;
+                var other = file.Edges is not null && file.Edges != edges;
+                (file.Edges, file.LeftAgain) = (edges, false);
+                if (other) Replace(file);
+                _store.SaveFiles(live.Pair.Id, [file], []);
+            }
+            Changed?.Invoke(live.Pair.Id);
         }
     }
 
@@ -462,7 +515,8 @@ public sealed partial class FolderPairs
         lock (_gate)
         {
             ready = live.Files.Values.Where(f => !f.Gone && listing.Videos.ContainsKey(f.Path)
-                && (f is { Checked: true, InDoubt: false } && (f.State == FolderFileState.New || f.State == FolderFileState.Arriving && Still(f)) || (f is { State: FolderFileState.OnChannel, SideSend: SideSend.Wanted, ItemId: not null, QueueId: null }))).ToList();
+                && (f is { Checked: true, InDoubt: false } && (f.State == FolderFileState.New || f.State == FolderFileState.Arriving && Still(f)) && !WaitsForTitle(pair, f)
+                    || f is { State: FolderFileState.OnChannel, ItemId: not null, QueueId: null } && (f.SideSend == SideSend.Wanted || f.OwesCaptions))).ToList();
         }
         if (ready.Count == 0) return;
         var batch = await BatchAsync(live, ct).ConfigureAwait(false);
@@ -485,6 +539,7 @@ public sealed partial class FolderPairs
             foreach (var file in chunk)
                 if (file.State != FolderFileState.OnChannel && scanned.GetValueOrDefault(file.Path)?.Unread is null) opens[file] = await OpensAsync(pair, file.Path, ct).ConfigureAwait(false);
 
+            var marks = Marks(scanned.Values, ct);
             var now = _time.GetUtcNow();
             var items = new List<QueueItem>();
             var changed = new List<FolderFile>();
@@ -495,24 +550,37 @@ public sealed partial class FolderPairs
                     if (!scanned.TryGetValue(file.Path, out var video) || file.Gone) continue;
                     var listed = listing.Videos[file.Path];
                     changed.Add(file);
+                    if (video.Unread is null) video = Said(video, file.Answer, marks);
                     if (file.State == FolderFileState.OnChannel)
                     {
+                        // Only the caption files whose language was told since; everything else it has was sent
+                        var owed = file.SideSend != SideSend.Wanted;
+                        if (video.Unread is null) file.Ask = AskOf(video, file.Answer, marks, listed.Near, title: false);
+                        if (owed)
+                        {
+                            var late = file.Answer!.Captions!.Where(c => c is { Language: not null, Sent: false }).Select(c => c.File).ToList();
+                            video = video with { Captions = video.Captions.Where(c => marks.GetValueOrDefault(c.Path) is { } mark && late.Contains(mark)).ToList(), ThumbnailPath = null, Dubs = [] };
+                        }
+                        // Its info files cannot be read now: no answer was applied, so it is still owed, and the next check looks again
+                        if (video.Unread is null) file.Answer = Sent(file.Answer);
+                        // The file changed or went away since it was asked about
+                        if (owed && video.Captions.Count == 0) continue;
                         var side = QueueItem.For(video, batch, pair.ChannelId, now.AddMilliseconds(items.Count), serverEncodes);
                         (side.PairId, side.RefuseDeleted, side.AlreadyImported) = (pair.Id, true, true);
                         (side.Sha256, side.FingerprintHash, side.ServerItemId, side.VideoId) = (file.Sha256, file.Edges, file.ItemId, file.VideoId);
                         side.AttachToExisting();
                         var date = OriginalDate(video);
-                        if (date is not null && date == file.DateSent) side.Steps.Single(s => s.Kind == ImportStepKind.ExistingDate).Status = StepStatus.Skipped;
-                        (file.Side, file.SideSend, file.QueueId) = (listed.Side, SideSend.Queueing, side.Id);
+                        if (date is not null && (owed || date == file.DateSent)) side.Steps.Single(s => s.Kind == ImportStepKind.ExistingDate).Status = StepStatus.Skipped;
+                        (file.Side, file.SideSend, file.QueueId) = (owed ? file.Side : listed.Side, SideSend.Queueing, side.Id);
                         // One that cannot be read now is not settled: it stays wanted
-                        if (video.Unread is null) (file.DateInfo, file.DateSent, file.DateWanted) = (InfoOf(pair, listing, listed, tables), date, false);
+                        if (video.Unread is null && !owed) (file.DateInfo, file.DateSent, file.DateWanted) = (InfoOf(pair, listing, listed, tables), date, false);
                         items.Add(side);
                         continue;
                     }
                     if (video.Unread is { } unread)
                     {
                         // Its date, who may see it and its title are not known: not uploaded until they are
-                        (file.State, file.Reason) = (FolderFileState.New, unread);
+                        (file.State, file.Reason, file.Ask) = (FolderFileState.New, unread, null);
                         continue;
                     }
                     if (opens[file] is { } refused || video.Size != file.Size || video.LastModifiedMs != file.ModifiedMs)
@@ -521,7 +589,15 @@ public sealed partial class FolderPairs
                         else Restart(file, now);
                         continue;
                     }
+                    // The question comes last: the video is complete, it is not on the channel, and it opens
+                    file.Ask = AskOf(video, file.Answer, marks, listed.Near, title: live.Pair.AskTitles);
+                    if (file.Ask is { Title: true })
+                    {
+                        (file.State, file.Reason, file.Checked) = (FolderFileState.New, null, false);
+                        continue;
+                    }
                     var item = QueueItem.For(video, batch, pair.ChannelId, now.AddMilliseconds(items.Count), serverEncodes, transcribe, pair.Choices.Translate);
+                    file.Answer = Sent(file.Answer);
                     (item.PairId, item.RefuseDeleted) = (pair.Id, !file.AllowDeleted);
                     (file.State, file.QueueId, file.Reason) = (FolderFileState.Queueing, item.Id, null);
                     (file.Side, file.SideSend, file.Info) = (listed.Side, SideSend.None, InfoOf(pair, listing, listed, tables));

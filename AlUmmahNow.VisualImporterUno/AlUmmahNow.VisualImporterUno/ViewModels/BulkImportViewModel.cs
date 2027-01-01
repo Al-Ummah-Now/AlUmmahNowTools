@@ -1027,11 +1027,14 @@ public sealed partial class ReviewRow : ObservableObject
 {
     public IReadOnlyList<string> DubChips => Video.Dubs.Select(dub => BulkImportViewModel.DubName(dub.Language)).ToArray();
 
-    public ReviewRow(ScannedVideo video)
+    /// <param name="where">Its path in the folder it is in; null: only its name is shown</param>
+    /// <param name="asks">Caption files wait until a language is chosen, where they are left out otherwise</param>
+    internal ReviewRow(ScannedVideo video, string? where = null, bool asks = false)
     {
         Video = video;
+        FileName = where ?? video.FileName;
         _isSelected = CanAdd;
-        LanguageChoices = video.UnlabelledCaptionPaths.Select(path => new CaptionChoiceRow(path, ChoiceChanged)).ToList();
+        LanguageChoices = video.UnlabelledCaptionPaths.Select(path => new CaptionChoiceRow(path, ChoiceChanged, asks)).ToList();
         _sidecars = SidecarsText();
         Notes = Loc.KeepLastWords(string.Join("\n", video.Notes.Select(BulkImportViewModel.NoteText).Concat(HeldText(video))));
         CheckChoices();
@@ -1074,8 +1077,17 @@ public sealed partial class ReviewRow : ObservableObject
         RestoreChoices(ChosenByPath([before]));
         EditedTags = before.EditedTags;
         IsSelected = before.IsSelected;
+        if (before.HasTypedTitle && Video.HasPlaceholderTitle)
+        {
+            SetTitleStatus(before._noSuggestion.Key, before._noSuggestion.Failed);
+            (SuggestedTitleAr, SuggestedTitleEn) = (before.SuggestedTitleAr, before.SuggestedTitleEn);
+            if (before.TitleAccepted) AcceptTitleCommand.Execute(null);
+            return;
+        }
         if (!before.HasTitleSuggestion) return;
         ShowSuggestion(new(before.SuggestedTitleAr, before.SuggestedTitleEn), before.TitleTarget, before.TitleChannelId);
+        // What was changed in it is still a person's
+        _suggested = before._suggested;
         if (before.TitleAccepted && HasTitleSuggestion) AcceptTitleCommand.Execute(null);
     }
 
@@ -1098,7 +1110,7 @@ public sealed partial class ReviewRow : ObservableObject
         var chosen = ChosenLanguages();
         foreach (var choice in LanguageChoices)
             choice.Taken = choice.Language is { } language && !CaptionChoices.IsFree(Video, chosen, choice.Path, language)
-                ? Loc.KeepLastWords(Loc.Get("Import_CaptionChoiceTaken_" + language))
+                ? Loc.KeepLastWords(Loc.Get((choice.Waits ? "Folders_CaptionTaken_" : "Import_CaptionChoiceTaken_") + language))
                 : "";
     }
 
@@ -1121,7 +1133,7 @@ public sealed partial class ReviewRow : ObservableObject
     [ObservableProperty]
     private bool _isSelected;
 
-    public string FileName => Video.FileName;
+    public string FileName { get; }
 
     /// <summary>The title in the app's language when the file has one; the other language's under it.</summary>
     public string Title => BulkImportViewModel.TitleFor(Metadata);
@@ -1148,32 +1160,35 @@ public sealed partial class CaptionChoiceRow : ObservableObject
 {
     private readonly Action _changed;
 
-    public CaptionChoiceRow(string path, Action changed)
+    /// <param name="waits">With no language chosen the file waits, in a channel folder; else it is left out</param>
+    public CaptionChoiceRow(string path, Action changed, bool waits = false)
     {
+        Waits = waits;
         Path = path;
         _changed = changed;
     }
 
     public string Path { get; }
+    internal bool Waits { get; }
     public string FileName => System.IO.Path.GetFileName(Path);
 
     private sealed record OptionList(string Culture, IReadOnlyList<string> Items);
 
-    private static OptionList? _options;
+    private static readonly OptionList?[] _options = new OptionList?[2];
 
     /// <summary>
     /// Leave it out, Arabic, English: the ComboBox's items, in order. One list for every row in the app's language, so a
     /// recycled ComboBox keeps its items and does not clear its selection.
     /// </summary>
-    public IReadOnlyList<string> Options => SharedOptions();
+    public IReadOnlyList<string> Options => SharedOptions(Waits);
 
-    internal static IReadOnlyList<string> SharedOptions()
+    internal static IReadOnlyList<string> SharedOptions(bool waits = false)
     {
         var culture = System.Globalization.CultureInfo.CurrentUICulture.Name;
-        if (_options is { } options && options.Culture == culture) return options.Items;
-        var items = new[] { Loc.Get("Import_CaptionChoiceLeaveOut") }
+        if (_options[waits ? 1 : 0] is { } options && options.Culture == culture) return options.Items;
+        var items = new[] { Loc.Get(waits ? "Folders_CaptionChoose" : "Import_CaptionChoiceLeaveOut") }
             .Concat(CaptionChoices.Languages.Select(BulkImportViewModel.LanguageName)).ToList();
-        _options = new(culture, items);
+        _options[waits ? 1 : 0] = new(culture, items);
         return items;
     }
 

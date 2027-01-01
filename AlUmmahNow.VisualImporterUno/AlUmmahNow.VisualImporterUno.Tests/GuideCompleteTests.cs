@@ -142,7 +142,7 @@ public sealed class GuideCompleteTests
             yield return Regex.Replace(uid, @"\d$", "");
         }
         if ((string?)control.Attribute(X + "Name") is { } name) yield return $"{file}.{name}";
-        foreach (Match m in control.DescendantsAndSelf().Attributes().Where(a => a.Name.LocalName is "Command" or "Content" or "Text" or "Click" or "Header" or "IsOn" or "IsChecked" or "SelectedIndex").SelectMany(a => Regex.Matches(a.Value, @"^(?:\{x:Bind (?:ViewModel\.|Choices\.)?)?(\w+)")))
+        foreach (Match m in control.DescendantsAndSelf().Attributes().Where(a => a.Name.LocalName is "Command" or "Content" or "Text" or "Click" or "Header" or "IsOn" or "IsChecked" or "SelectedIndex").SelectMany(a => Regex.Matches(a.Value, @"^(?:\{x:Bind (?:ViewModel\.|Choices\.|Row\.|Asks\.)?)?(\w+)")))
             yield return $"{file}.{m.Groups[1].Value}";
     }
 

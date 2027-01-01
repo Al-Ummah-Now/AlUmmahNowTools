@@ -805,18 +805,19 @@
               "id": "titles",
               "name": ["Suggested titles", "العناوين المقترحة"],
               "text": [
-                "When a video has no real title, only a file name, Tools suggests one from its captions. You can change the suggestion before you accept it. It is used only after you accept it.",
-                "إن لم يكن للمرئي عنوان حقيقي بل اسم ملف فقط، تقترح الأدوات عنوانًا من نص ترجمته. ويمكنك تعديله قبل قبوله، ولا يُستخدم إلا بعد أن تقبله."
+                "When a video has no real title, only a file name, Tools suggests one from its captions. You can change the suggestion before you accept it. It is used only after you accept it. If no title can be suggested, type one yourself, in one language or in both.",
+                "إن لم يكن للمرئي عنوان حقيقي بل اسم ملف فقط، تقترح الأدوات عنوانًا من نص ترجمته. ويمكنك تعديله قبل قبوله، ولا يُستخدم إلا بعد أن تقبله. وإن لم يتوفر اقتراح فاكتب العنوان بنفسك، بإحدى اللغتين أو بكلتيهما."
               ],
               "covers": [
                 "ImportView.AcceptTitlesLink",
-                "ImportView.SuggestedTitleAr",
-                "ImportView.SuggestedTitleEn",
-                "ImportView.TitleButtonLabel",
+                "VideoFields.SuggestedTitleAr",
+                "VideoFields.SuggestedTitleEn",
+                "VideoFields.TitleButtonLabel",
                 "ImportTitle_AcceptAll",
                 "ImportTitle_AcceptedAll",
                 "ImportTitle_Arabic",
-                "ImportTitle_English"
+                "ImportTitle_English",
+                "ImportTitle_TypeOne"
               ]
             },
             {
@@ -827,13 +828,13 @@
                 "يظهر حين لا تعرف الأدوات لغة ملف الترجمة. اخترها، وإلا تُرك الملف."
               ],
               "default": "@Import_CaptionChoiceLeaveOut",
-              "covers": ["ImportView.SelectedIndex"]
+              "covers": ["VideoFields.SelectedIndex"]
             },
             {
               "id": "tags",
               "name": "@Tags_Title",
               "text": ["Opens the tags of the video. See the page about tags.", "يفتح وسوم المرئي. وتجد شرحها في صفحة الوسوم."],
-              "covers": ["ImportView.TagsLabel", "QueueView.TagsLabel"]
+              "covers": ["VideoFields.TagsLabel", "QueueView.TagsLabel"]
             },
             {
               "id": "unfinished",
@@ -952,15 +953,25 @@
               "messages": ["ImportTitle_Incomplete"]
             },
             {
+              "id": "title-refused",
+              "name": ["Not a title", "ليس عنوانًا"],
+              "text": [
+                "What you typed is only a number or a video ID, or is in the other language’s field.",
+                "ما كتبته رقم أو معرّف مرئي فقط، أو هو في خانة اللغة الأخرى."
+              ],
+              "do": ["Write the title in words, in the field of its language.", "اكتب العنوان بكلمات في خانة لغته."],
+              "messages": ["ImportTitle_TypeRefused"]
+            },
+            {
               "id": "title-none",
               "name": ["No suggestion", "لا اقتراح"],
               "text": [
-                "Tools could not make a title. The file name is used unless you add a title on the site.",
-                "لم تستطع الأدوات اقتراح عنوان. ويُستخدم اسم الملف ما لم تضف عنوانًا على الموقع."
+                "Tools could not make a title, and says why. Without a title the file name is used.",
+                "لم تستطع الأدوات اقتراح عنوان، وتذكر السبب. ومن دون عنوان يُستخدم اسم الملف."
               ],
               "do": [
-                "Choose {ImportTitle_Retry} if it is shown, or write the title in a file next to the video.",
-                "اختر {ImportTitle_Retry} إن ظهر، أو اكتب العنوان في ملف بجانب المرئي."
+                "Type a title in one language or in both, then choose {ImportTitle_Accept}. Or choose {ImportTitle_Retry} if it is shown.",
+                "اكتب عنوانًا بإحدى اللغتين أو بكلتيهما ثم اختر {ImportTitle_Accept}. أو اختر {ImportTitle_Retry} إن ظهر."
               ],
               "messages": [
                 "ImportTitle_NoCaptions",
@@ -970,7 +981,7 @@
                 "ImportTitle_Failed",
                 "ImportTitle_LiveTitleKept"
               ],
-              "covers": ["ImportTitle_BudgetSpent", "ImportTitle_Paused", "ImportTitle_DailyLimit", "ImportView.RetryTitleCommand"]
+              "covers": ["ImportTitle_BudgetSpent", "ImportTitle_Paused", "ImportTitle_DailyLimit", "VideoFields.RetryTitleCommand"]
             }
           ]
         }
@@ -1935,6 +1946,15 @@
               "default": ["On", "مفعّل"]
             },
             {
+              "id": "ask-titles",
+              "name": "@Folders_AskTitles",
+              "text": [
+                "A video whose title is only a number or a video ID waits until you give it a title or say that it can go up as it is. Turn this off if the videos in this folder are numbered on purpose.",
+                "المرئي الذي عنوانه رقم أو معرّف مرئي فقط ينتظر حتى تعطيه عنوانًا أو تقول إنه يُرفع كما هو. أوقف هذا إن كانت مرئيات هذا المجلد مرقّمة عن قصد."
+              ],
+              "default": ["On", "مفعّل"]
+            },
+            {
               "id": "transcribe",
               "name": "@Import_TranscribeHere",
               "text": [
@@ -2527,6 +2547,19 @@
               "covers": ["FolderFileState.TakenOut", "Folders_TakenOutTitle", "Folders_TakenOutYesAll"]
             },
             {
+              "id": "replaced",
+              "name": ["Left out, and changed since", "تُركت ثم تغيّرت"],
+              "text": [
+                "You left the video out instead of giving it a title, and since then another file took its place. If only the file’s date changed, it stays left out and you aren’t asked.",
+                "كنت تركت المرئي بدل أن تكتب له عنوانًا، ثم حلّ مكانه ملف آخر. أما إن تغيّر تاريخ الملف وحده فيبقى متروكًا ولا تُسأل عنه."
+              ],
+              "do": [
+                "{Folders_ReplacedYes} puts the new file in the queue, or asks for its title first. {Folders_ReplacedNo} leaves it.",
+                "{Folders_ReplacedYes} يضع الملف الجديد في القائمة، أو يسألك عن عنوانه أولًا. و{Folders_ReplacedNo} يتركه."
+              ],
+              "covers": ["Folders_ReplacedTitle", "Folders_ReplacedBody", "Folders_ReplacedYesAll"]
+            },
+            {
               "id": "left-out",
               "name": ["Left out", "تُركت"],
               "text": [
@@ -2534,6 +2567,80 @@
                 "قلت لا لهذه. فتبقى متروكة، ويمكنك تغيير رأيك هنا."
               ],
               "covers": ["FolderFileState.LeftOut", "Folders_LeftOutTitle"]
+            },
+            {
+              "id": "left-caption",
+              "name": ["Caption files left out", "ملفات ترجمة تُركت"],
+              "text": [
+                "You left these caption files out. Their videos are on the channel, or on their way, without them.",
+                "تركت ملفات الترجمة هذه. ومرئياتها على القناة أو في طريقها إليها من دونها."
+              ],
+              "do": [
+                "{Folders_LeftCaptionYes} puts the file back under the videos that wait for your answer. Choose its language there.",
+                "{Folders_LeftCaptionYes} يعيد الملف إلى ما ينتظر إجابتك. فاختر لغته هناك."
+              ],
+              "covers": ["Folders_LeftCaptionTitle", "Folders_LeftCaptionBody", "Folders_LeftCaptionYesAll"]
+            }
+          ]
+        },
+        {
+          "id": "asks",
+          "kind": "states",
+          "title": ["Titles and caption languages", "العناوين ولغات الترجمة"],
+          "intro": [
+            "Choose {Folders_AskShow} under the folder to open the list. Titles are suggested only for the videos you see there. The other videos go on uploading by themselves.",
+            "اختر {Folders_AskShow} تحت المجلد لفتح القائمة. ولا تُقترح عناوين إلا للمرئيات التي تراها فيها. وتستمر بقية المرئيات في الرفع تلقائيًا."
+          ],
+          "items": [
+            {
+              "id": "ask-title",
+              "name": ["The title is only a number or a video ID", "العنوان رقم أو معرّف مرئي فقط"],
+              "text": [
+                "The video waits. If it has captions, Tools suggests a title that you can change. If not, type one, in one language or in both.",
+                "ينتظر المرئي. فإن كانت له ترجمة اقترحت الأدوات عنوانًا يمكنك تعديله، وإلا فاكتب عنوانًا بإحدى اللغتين أو بكلتيهما."
+              ],
+              "do": [
+                "Choose {Folders_AskUpload}. {Folders_AskAsItIs} keeps the number, and {Folders_AskLeave} leaves the video out. {Folders_AskUploadAll} answers for all of them.",
+                "اختر {Folders_AskUpload}. و{Folders_AskAsItIs} يُبقي الرقم، و{Folders_AskLeave} يدع المرئي. و{Folders_AskUploadAll} يجيب عنها كلها."
+              ],
+              "covers": [
+                "Folders_AskTitle",
+                "Folders_AskBody",
+                "Folders_AskUse",
+                "Folders_AskDone",
+                "Folders_AskReady",
+                "ChannelFoldersPage.ToggleText",
+                "ChannelFoldersPage.UseAll",
+                "ChannelFoldersPage.SendText",
+                "ChannelFoldersPage.AsItIsText",
+                "ChannelFoldersPage.LeaveText"
+              ]
+            },
+            {
+              "id": "ask-caption",
+              "name": ["A caption file’s language isn’t clear", "لغة ملف الترجمة غير واضحة"],
+              "text": [
+                "Only the caption file waits. The video uploads without it, and the file is added to the video once you choose its language, also when the video is up already.",
+                "ينتظر ملف الترجمة وحده. فالمرئي يُرفع من دونه، ويُضاف الملف إلى المرئي بعد أن تختار لغته، حتى إن كان قد رُفع."
+              ],
+              "do": [
+                "Choose the language, then {Folders_AskAddCaptions}. {Folders_AskLeaveCaptions} leaves the file out; you find it again in the folder’s list of files.",
+                "اختر اللغة ثم {Folders_AskAddCaptions}. و{Folders_AskLeaveCaptions} يدع الملف، وتجده بعد ذلك في قائمة ملفات المجلد."
+              ],
+              "messages": ["Folders_AskCaptionNote", "Folders_CaptionTaken_ar", "Folders_CaptionTaken_en"]
+            },
+            {
+              "id": "ask-stopped",
+              "name": ["No more suggestions for now", "لا اقتراحات أخرى الآن"],
+              "text": [
+                "The service suggests only so many titles a day, and can be paused.",
+                "تقترح الخدمة عددًا محدودًا من العناوين في اليوم، وقد تتوقف."
+              ],
+              "do": [
+                "Type the titles, or open the list again tomorrow.",
+                "اكتب العناوين، أو افتح القائمة من جديد غدًا."
+              ],
+              "messages": ["Folders_AskStopped", "Folders_AskStoppedPaused"]
             }
           ]
         },

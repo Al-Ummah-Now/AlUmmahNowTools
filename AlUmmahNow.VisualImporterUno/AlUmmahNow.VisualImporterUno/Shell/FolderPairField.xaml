@@ -78,6 +78,10 @@
             <shell:LinesText Text="{x:Bind Form.FolderError, Mode=OneWay}" InPopup="True" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousErrorTextBrush}" AutomationProperties.LiveSetting="Polite"
                              Visibility="{x:Bind Form.FolderError, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
             <CheckBox x:Uid="Import_Subfolders" Content="Include folders inside it" IsChecked="{x:Bind Form.Subfolders, Mode=TwoWay}" />
+            <StackPanel Spacing="2">
+                <CheckBox x:Uid="Folders_AskTitles" Content="Ask me when a title is only a number or a video ID" IsChecked="{x:Bind Form.AskTitles, Mode=TwoWay}" />
+                <TextBlock x:Uid="Folders_AskTitlesNote" Text="Turn this off if the videos in this folder are numbered on purpose." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Margin="28,0,0,0" />
+            </StackPanel>
         </StackPanel>
 
         <!-- The import page's choices -->

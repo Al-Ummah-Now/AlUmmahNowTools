@@ -44,6 +44,25 @@ public static partial class CaptionTitles
         && ArabicLetter().IsMatch(pair.Ar) && !AnyLatinLetter().IsMatch(pair.Ar)
         && !pair.Ar.Contains("فيديو", StringComparison.Ordinal) && LatinLetter().IsMatch(pair.En);
 
+    /// <summary>
+    /// Titles a person typed: one language is enough, and none of them may be only a number or a video's ID. Each has letters of its
+    /// own language, so that it is not in the other one's field.
+    /// </summary>
+    public static bool CanType(string? ar, string? en)
+    {
+        var (arabic, english) = (!string.IsNullOrWhiteSpace(ar), !string.IsNullOrWhiteSpace(en));
+        return (arabic || english) && (!arabic || ValidTitle(ar!) && ArabicLetter().IsMatch(ar!)) && (!english || ValidTitle(en!) && LatinLetter().IsMatch(en!));
+    }
+
+    /// <summary>The video under the titles a person gave it; one that got a real title from its files since keeps that.</summary>
+    public static ScannedVideo ApplyTyped(ScannedVideo video, string? ar, string? en)
+    {
+        static string? Text(string? title) => string.IsNullOrWhiteSpace(title) ? null : title.Trim();
+        return IsPlaceholder(video.Metadata) && CanType(ar, en)
+            ? video with { Metadata = video.Metadata with { TitleAr = Text(ar), TitleEn = Text(en), ArabicTitleFirst = false } }
+            : video;
+    }
+
     private static bool ValidTitle(string title)
     {
         var trimmed = title.Trim();

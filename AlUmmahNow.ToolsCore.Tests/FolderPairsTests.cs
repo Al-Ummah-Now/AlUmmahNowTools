@@ -314,6 +314,13 @@ public partial class FolderPairsTests
         /// <summary>What the app writes down since it compares every file, as if an earlier version had written the rest.</summary>
         public void ForgetChecked() => Rewrite("files", "'$.checked'");
 
+        /// <summary>As if the version before the questions had written it all.</summary>
+        public void ForgetAsks()
+        {
+            Rewrite("files", "'$.ask', '$.answer', '$.suggestion'");
+            Rewrite("pairs", "'$.askTitles'");
+        }
+
         /// <summary>As the version before left a first check that it had not finished: what was read is saved with each file, and no result.</summary>
         public void HalfDoneBefore()
         {
@@ -331,8 +338,8 @@ public partial class FolderPairsTests
             Assert.True(command.ExecuteNonQuery() > 0);
         }
 
-        public FolderPair Pair(string? folder = null, string channel = Channel, bool subfolders = true, FolderChoices? choices = null) =>
-            Folders.Add(new ImportChannel(channel, "Friday lessons", "friday", null), folder ?? Root, subfolders, choices ?? new());
+        public FolderPair Pair(string? folder = null, string channel = Channel, bool subfolders = true, FolderChoices? choices = null, bool askTitles = true) =>
+            Folders.Add(new ImportChannel(channel, "Friday lessons", "friday", null), folder ?? Root, subfolders, choices ?? new(), askTitles);
 
         public FolderPairView View => Folders.Pairs().Single();
         public FolderFile File(string path) => Folders.Files(View.Pair.Id, f => f.Path == path).Single();
@@ -1704,7 +1711,7 @@ public partial class FolderPairsTests
     {
         using var rig = new Rig { Gate = new() };
         for (var i = 0; i < 5; i++) rig.Bytes($"{i}.mp4", 3_000 + i, i);
-        var pair = rig.Pair();
+        var pair = rig.Pair(askTitles: false);
         await rig.SettleAsync();
         Assert.Equal(3, rig.Queue.Items.Count(i => i.Phase == ItemPhase.Running));
         await rig.Folders.PauseAsync(pair.Id);
@@ -1965,7 +1972,7 @@ public partial class FolderPairsTests
         rig.Close();
         rig.Open();
         for (var n = 1; n <= 3; n++) rig.Bytes(n + ".mp4", Whole, n);
-        var pair = rig.Pair();
+        var pair = rig.Pair(askTitles: false);
         await rig.SettleAsync();
         await rig.RegularAsync();
         Assert.Equal(3, rig.View.Uploaded);

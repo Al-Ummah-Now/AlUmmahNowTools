@@ -27,10 +27,22 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
     {
         public bool Refuse;
         public Action? Meanwhile;
+        /// <summary>The title the video has on the site already</summary>
+        public string? LiveTitle;
+        public readonly System.Collections.Concurrent.ConcurrentQueue<string> Titles = new();
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Meanwhile?.Invoke();
+            var path = request.RequestUri!.AbsolutePath;
+            if (path.EndsWith("title", StringComparison.Ordinal) || path.EndsWith("title-suggestion", StringComparison.Ordinal))
+            {
+                Titles.Enqueue(path[(path.LastIndexOf('/') + 1)..]);
+                var found = LiveTitle is null ? "null" : $$"""{"itemId":"item","videoId":"video","title":"{{LiveTitle}}","snapshot":"s"}""";
+                return Task.FromResult(path.EndsWith("suggestion", StringComparison.Ordinal)
+                    ? new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent("{\"success\":false,\"code\":\"suggestion_failed\",\"error\":\"x\"}", Encoding.UTF8, "application/json") }
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":true,\"result\":" + found + "}", Encoding.UTF8, "application/json") });
+            }
             return Answer();
         }
 
@@ -67,6 +79,43 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
         _view.ShowScan(new ScanResult(titles.Select(title => new ScannedVideo(Path.Combine(_folder.FullName, title + ".mp4"), 12, 0, "video/mp4", [], null, null, null,
             new ImportMetadata { FallbackTitle = title }, [])).ToArray(), []));
         return _view.ReviewRows.ToArray();
+    }
+
+    private ReviewRow WithCaptions()
+    {
+        string At(string name) => Path.Combine(_folder.FullName, name);
+        File.WriteAllText(At("video 1.mp4"), "video");
+        File.WriteAllText(At("video 1.en.srt"), "1\n00:00:01,000 --> 00:00:04,000\nWhen does zakah become due on gold and silver?\n");
+        // Only what the test asks for is loaded
+        _view.Detach();
+        _view.ShowScan(FolderScanner.Scan(_folder.FullName, true, null));
+        _view.TitlePost = act => act();
+        return _view.ReviewRows.Single();
+    }
+
+    [Fact]
+    public async Task A_suggestion_that_fails_counts_once_and_what_is_typed_then_stays_when_they_are_loaded_again()
+    {
+        var row = WithCaptions();
+        await _view.LoadTitleAsync(row, Channel, CancellationToken.None);
+        Assert.Equal(["placeholder-title", "title-suggestion"], _server.Titles);
+        Assert.Equal((true, true), (row.TitleFailed, row.TypesTitle));
+        row.SuggestedTitleEn = "Zakah on Gold";
+        await _view.LoadTitleAsync(row, Channel, CancellationToken.None);
+        Assert.Equal((2, "Zakah on Gold", true), (_server.Titles.Count, row.SuggestedTitleEn, row.HasTypedTitle));
+        // The person asked for it
+        await _view.LoadTitleAsync(row, Channel, CancellationToken.None, asked: true);
+        Assert.Equal((4, "Zakah on Gold"), (_server.Titles.Count, row.SuggestedTitleEn));
+    }
+
+    [Fact]
+    public async Task A_video_that_is_up_already_has_no_fields_to_type_in_when_nothing_could_be_suggested()
+    {
+        _server.LiveTitle = "video 1";
+        var row = WithCaptions();
+        await _view.LoadTitleAsync(row, Channel, CancellationToken.None);
+        Assert.Equal(["placeholder-title", "title-suggestion"], _server.Titles);
+        Assert.Equal((true, false, false), (row.TitleFailed, row.TypesTitle, row.ShowTitleFields));
     }
 
     private ReviewRow[] Suggested(int count)
@@ -394,7 +443,7 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
     [Fact]
     public void The_labels_of_the_two_titles_are_outside_the_boxes_that_have_their_own_direction()
     {
-        var page = XDocument.Load(Path.Combine(Here(), "..", "AlUmmahNow.VisualImporterUno", "Views", "ImportView.xaml"));
+        var page = XDocument.Load(Path.Combine(Here(), "..", "AlUmmahNow.VisualImporterUno", "Shell", "VideoFields.xaml"));
         var boxes = page.Descendants().Where(e => e.Name.LocalName == "TextBox" && ((string?)e.Attribute("Text"))?.Contains("SuggestedTitle") == true).ToList();
         Assert.Equal(2, boxes.Count);
         Assert.All(boxes, box =>

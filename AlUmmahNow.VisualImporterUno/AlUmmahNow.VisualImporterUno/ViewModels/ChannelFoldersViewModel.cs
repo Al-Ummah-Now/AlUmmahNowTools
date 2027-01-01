@@ -23,6 +23,10 @@ internal sealed record FolderSnapshot(FolderPairView View, IReadOnlyList<FolderF
 {
     /// <summary>Not uploaded until their info files can be read</summary>
     public IReadOnlyList<FolderFile> Held { get; init; } = [];
+    /// <summary>A person left caption files of these out; once the list of files is open</summary>
+    public IReadOnlyList<FolderFile> LeftCaptions { get; init; } = [];
+    /// <summary>Wait for a title or a caption language, once their list is open</summary>
+    public IReadOnlyList<FolderFile>? Asked { get; init; }
 }
 
 /// <summary>
@@ -33,15 +37,19 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
 {
     private readonly ImportWorkspace _workspace;
     private readonly Follower<IReadOnlyList<FolderSnapshot>> _follower;
+    private readonly IFolderAsks _asks;
+    private readonly Action<Action> _post;
     private bool _attached;
 
     public ChannelFoldersViewModel() : this(ImportWorkspace.Current, App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread())
     {
     }
 
-    internal ChannelFoldersViewModel(ImportWorkspace workspace, DispatcherQueue? dispatcher)
+    internal ChannelFoldersViewModel(ImportWorkspace workspace, DispatcherQueue? dispatcher, IFolderAsks? asks = null)
     {
         _workspace = workspace;
+        _asks = asks ?? (workspace.IsDemo ? new DemoAsks() : new FolderAsks(workspace));
+        _post = dispatcher is null ? act => act() : act => dispatcher.TryEnqueue(() => act());
         _follower = new(Take, snapshots => { if (_attached || dispatcher is null) ShowSnapshots(snapshots); }, dispatcher is null ? null : show => dispatcher.TryEnqueue(() => show()));
         ShowSnapshots(Take());
         ReadBefore();
@@ -75,6 +83,7 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         _attached = true;
         if (_workspace.Folders is { } folders) folders.Changed += OnChanged;
         _workspace.Queue.Changed += OnChanged;
+        foreach (var row in Rows) row.Asks.Resume();
         Refresh();
     }
 
@@ -84,6 +93,7 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         _attached = false;
         if (_workspace.Folders is { } folders) folders.Changed -= OnChanged;
         _workspace.Queue.Changed -= OnChanged;
+        foreach (var row in Rows) row.Asks.Pause();
     }
 
     void IKeptPage.ComeBack() => ReadBefore();
@@ -94,6 +104,11 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         string[] open;
         lock (old._open) open = [.. old._open];
         lock (_open) _open.UnionWith(open);
+        string[] asks;
+        lock (old._openAsks) asks = [.. old._openAsks];
+        lock (_openAsks) _openAsks.UnionWith(asks);
+        foreach (var row in Rows)
+            if (old.Rows.FirstOrDefault(r => r.Id == row.Id) is { } was) row.Asks.TakeChoices(was.Asks);
     }
 
     private void OnChanged(string? id) => Refresh();
@@ -101,19 +116,21 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
     public void Refresh() => _follower.Changed();
 
     private readonly HashSet<string> _open = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _openAsks = new(StringComparer.Ordinal);
 
     private IReadOnlyList<FolderSnapshot> Take()
     {
-        HashSet<string> open;
+        HashSet<string> open, asks;
         lock (_open) open = _open.ToHashSet(StringComparer.Ordinal);
-        if (_workspace.IsDemo) return DemoFolders.Snapshots(open);
+        lock (_openAsks) asks = _openAsks.ToHashSet(StringComparer.Ordinal);
+        if (_workspace.IsDemo) return DemoFolders.Snapshots(open, asks);
         if (_workspace.Folders is not { } folders) return [];
         var queued = _workspace.Queue.Items.Where(i => i.PairId is not null).ToLookup(i => i.PairId!);
         return folders.Pairs().Select(view => new FolderSnapshot(view,
             view.ToDecide == 0 ? [] : folders.Files(view.Pair.Id, f => f.NeedsDecision),
             view.LeftOut == 0 || !open.Contains(view.Pair.Id) ? [] : folders.Files(view.Pair.Id, f => !f.Gone && f.State == FolderFileState.LeftOut),
             open.Contains(view.Pair.Id) ? folders.Files(view.Pair.Id, f => f.Found != FolderFound.None || f.SideFound || f.InfoFound) : null,
-            queued[view.Pair.Id].Where(i => i.Phase == ItemPhase.Failed).Select(FailedOf).ToList(), queued.Contains(view.Pair.Id)) { Held = view.Held == 0 ? [] : folders.Files(view.Pair.Id, f => f.IsHeld) }).ToList();
+            queued[view.Pair.Id].Where(i => i.Phase == ItemPhase.Failed).Select(FailedOf).ToList(), queued.Contains(view.Pair.Id)) { Held = view.Held == 0 ? [] : folders.Files(view.Pair.Id, f => f.IsHeld), LeftCaptions = open.Contains(view.Pair.Id) ? folders.Files(view.Pair.Id, f => f.HasLeftCaptions) : [], Asked = asks.Contains(view.Pair.Id) ? folders.Files(view.Pair.Id, f => f.IsAsked) : null }).ToList();
     }
 
     internal static FailedVideo FailedOf(QueueItem item) =>
@@ -124,13 +141,21 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         for (var i = 0; i < snapshots.Count; i++)
         {
             var at = Rows.ToList().FindIndex(r => r.Id == snapshots[i].View.Pair.Id);
-            if (at < 0) Rows.Insert(i, new FolderPairRow(snapshots[i].View.Pair.Id));
+            if (at < 0) Rows.Insert(i, NewRow(snapshots[i].View.Pair.Id));
             else if (at != i) Rows.Move(at, i);
             Rows[i].Show(snapshots[i]);
         }
         while (Rows.Count > snapshots.Count) Rows.RemoveAt(Rows.Count - 1);
         HasRows = Rows.Count > 0;
         CanCheckAll = snapshots.Any(s => !s.View.Pair.Paused);
+    }
+
+    private FolderPairRow NewRow(string id)
+    {
+        var row = new FolderPairRow(id);
+        (row.Asks.Source, row.Asks.Post, row.Asks.Changed) = (_asks, _post, Refresh);
+        if (_attached) row.Asks.Resume();
+        return row;
     }
 
     [ObservableProperty]
@@ -167,7 +192,30 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         else Refresh();
     }
 
+    public void ToggleAsks(FolderPairRow row)
+    {
+        lock (_openAsks)
+            if (!_openAsks.Remove(row.Id)) _openAsks.Add(row.Id);
+        if (_workspace.IsDemo) ShowSnapshots(Take());
+        else Refresh();
+    }
+
+    /// <summary>The tags of a video that waits for its title, as it will go to the queue.</summary>
+    internal TagsEditor EditTags(FolderPairRow row, ReviewRow video) => new(video.Title,
+        new TagFieldViewModel(_workspace.Api, row.Pair.ChannelId, VideoTagText.Of(video.VideoShown)), video.Tags, null,
+        (tags, _) =>
+        {
+            video.EditedTags = tags;
+            return Task.CompletedTask;
+        });
+
+    /// <summary>Said before every video that waits goes up under a number.</summary>
+    internal static ConfirmRequest UploadAllRequest(FolderAskList asks) =>
+        new(Loc.Get("Folders_AskAllTitle"), [Loc.Format("Folders_AskAllCount", asks.Titles), Loc.Get("Folders_AskAllTitles"), Loc.Get("Folders_AskAllPublic")], Loc.Get("Folders_AskAllConfirm"), Danger: false);
+
     public Task DecideAsync(FolderPairRow row, IReadOnlyCollection<string> paths, bool upload) => Task.Run(() => _workspace.Folders?.Decide(row.Id, paths, upload));
+
+    public Task AskCaptionsAgainAsync(FolderPairRow row, IReadOnlyCollection<string> paths) => Task.Run(() => _workspace.Folders?.AskCaptionsAgain(row.Id, paths));
 
     /// <summary>How many of its files are in the queue and not up yet, for the dialog that removes it.</summary>
     public int InQueue(FolderPairRow row) => _workspace.IsDemo ? DemoFolders.InQueue : _workspace.Folders?.InQueue(row.Id) ?? 0;
@@ -205,6 +253,8 @@ public sealed record WatchedBeforeRow(WatchedBefore Watched)
 /// <summary>A file that waits for an answer, was left out, or is listed under a result.</summary>
 public sealed record FolderFileRow(FolderPairRow Row, string Path, string Detail, string Yes, string No)
 {
+    /// <summary>Its answer is about its caption files, not about the video</summary>
+    public bool AsksAgain { get; init; }
     public bool HasDetail => Detail.Length > 0;
     public bool HasYes => Yes.Length > 0;
     public bool HasNo => No.Length > 0;
@@ -236,6 +286,8 @@ public sealed partial class FolderFileGroup : ObservableObject
     /// <summary>One file has its own two buttons, which say the same</summary>
     public bool HasAll => _choice.Length > 0 && _all.Count > 1;
     public bool HasNoAll => HasAll && CanLeave;
+    public bool AsksAgain => _choice == LeftCaption;
+    internal const string LeftCaption = "LeftCaption";
     public IReadOnlyList<string> Paths => _all.Select(f => f.Path).ToList();
 
     [ObservableProperty]
@@ -250,13 +302,14 @@ public sealed partial class FolderFileGroup : ObservableObject
             Files.Add(new FolderFileRow(Row, file.Path, string.Join("\n", new[]
                 {
                     file.LikeName is not null && file.Seconds is > 0 and { } seconds ? Loc.Commas(new[] { Loc.Bytes(file.Size), Loc.Duration(TimeSpan.FromSeconds(seconds)) }) : Loc.Bytes(file.Size),
+                    AsksAgain ? string.Join("\n", file.LeftCaptions) : "",
                     Like(file),
                     file.MayBe != Likeness.None ? Loc.Get("Folders_MayBe_" + file.MayBe) : "",
                     file.Reason is { } why ? Loc.Get("Folders_Reason_" + why) : "",
                     file.IsMatched ? Loc.Get("Folders_Matched_" + file.Matched) : "",
                 }.Where(l => l.Length > 0)),
                 // Recognized by little: a person may know better
-                file.IsMatched && file.Matched is not MatchedBy.Edges ? Loc.Get("Folders_MatchedYes") : _choice.Length > 0 ? Loc.Get($"Folders_{_choice}Yes") : "", _choice.Length > 0 && CanLeave ? Loc.Get($"Folders_{_choice}No") : ""));
+                !AsksAgain && file.IsMatched && file.Matched is not MatchedBy.Edges ? Loc.Get("Folders_MatchedYes") : _choice.Length > 0 ? Loc.Get($"Folders_{_choice}Yes") : "", _choice.Length > 0 && CanLeave ? Loc.Get($"Folders_{_choice}No") : "") { AsksAgain = AsksAgain });
         _shown = Files.Count;
         More = _all.Count > _shown ? Loc.Format("Folders_ShowMore", _all.Count - _shown) : "";
     }
@@ -273,7 +326,7 @@ public sealed partial class FolderFileGroup : ObservableObject
     internal bool Same(FolderFileGroup other) => Title == other.Title && _choice == other._choice && CanLeave == other.CanLeave
         && _all.Select(Facts).SequenceEqual(other._all.Select(Facts));
 
-    private static (string, long, string?, MatchedBy, Likeness, string?) Facts(FolderFile f) => (f.Path, f.Size, f.Reason, f.Matched, f.MayBe, f.LikeName);
+    private static (string, long, string?, MatchedBy, Likeness, string?, string) Facts(FolderFile f) => (f.Path, f.Size, f.Reason, f.Matched, f.MayBe, f.LikeName, string.Join("\n", f.LeftCaptions));
 }
 
 /// <summary>One pair on the page.</summary>
@@ -283,6 +336,9 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
     private const int FailedShown = 3;
 
     public string Id { get; } = id;
+    /// <summary>What waits for a title or a caption language</summary>
+    public FolderAskList Asks => _asks ??= new FolderAskList(this);
+    private FolderAskList? _asks;
     public FolderPair Pair { get; private set; } = new();
     internal IReadOnlyList<string> FailedIds { get; private set; } = [];
 
@@ -405,13 +461,15 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
             foreach (var video in failed) FailedVideos.Add(video);
         }
 
-        Replace(Decisions, new[] { (FolderFileState.Unclear, "Unclear"), (FolderFileState.Deleted, "Deleted"), (FolderFileState.Changed, "Changed"), (FolderFileState.TakenOut, "TakenOut") }
-            .Select(kind => (Kind: kind.Item2, Files: shown.Decide.Where(f => f.State == kind.Item1).ToList()))
+        Replace(Decisions, new[] { (FolderFileState.Unclear, "Unclear"), (FolderFileState.Deleted, "Deleted"), (FolderFileState.Changed, "Changed"), (FolderFileState.TakenOut, "TakenOut"), (FolderFileState.TakenOut, "Replaced") }
+            .Select(kind => (Kind: kind.Item2, Files: shown.Decide.Where(f => f.State == kind.Item1 && f.Replaced == (kind.Item2 == "Replaced")).ToList()))
             .Where(g => g.Files.Count > 0)
             .Select(g => new FolderFileGroup(this, Loc.Format($"Folders_{g.Kind}Title", g.Files.Count), Loc.Get($"Folders_{g.Kind}Body"), g.Files, g.Kind)).ToList());
         HasDecisions = Decisions.Count > 0;
         Replace(Held, shown.Held.Count == 0 ? [] : [new FolderFileGroup(this, Loc.Format("Folders_HeldTitle", shown.Held.Count), Loc.Get("Folders_HeldBody"), shown.Held)]);
         HasHeld = Held.Count > 0;
+
+        Asks.Show(CountsKnown ? view.Asked : 0, shown.Asked);
 
         var result = view.Pair.Result;
         HasResult = result is not null;
@@ -420,7 +478,7 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
         ShowFiles = shown.Listed is not null;
         HasFiles = HasResult && (view.Files > 0 || ShowFiles);
         FilesText = Loc.Get(ShowFiles ? "Folders_HideFiles" : "Folders_ShowFiles");
-        Replace(Groups, shown.Listed is { } listed ? FolderWords.Groups(this, listed, shown.LeftOut) : []);
+        Replace(Groups, shown.Listed is { } listed ? FolderWords.Groups(this, listed, shown.LeftOut, shown.LeftCaptions) : []);
     }
 
     private static void Replace(ObservableCollection<FolderFileGroup> shown, IReadOnlyList<FolderFileGroup> now)
@@ -533,7 +591,7 @@ internal static class FolderWords
         static string Sized(FolderCount count) => count.Files == 0 ? Loc.Number(0) : Loc.Format("Folders_ResultWithSize", Loc.Number(count.Files), Loc.Bytes(count.Bytes).Replace(' ', '\u00A0'));
     }
 
-    public static IReadOnlyList<FolderFileGroup> Groups(FolderPairRow row, IReadOnlyList<FolderFile> listed, IReadOnlyList<FolderFile> leftOut)
+    public static IReadOnlyList<FolderFileGroup> Groups(FolderPairRow row, IReadOnlyList<FolderFile> listed, IReadOnlyList<FolderFile> leftOut, IReadOnlyList<FolderFile> leftCaptions)
     {
         var groups = new List<FolderFileGroup>();
         void Add(string key, IReadOnlyList<FolderFile> files, string body = "", string choice = "")
@@ -548,6 +606,7 @@ internal static class FolderWords
         Add("Folders_GroupInfo", listed.Where(f => f.InfoFound).ToList());
         // There is a way back from every answer
         Add("Folders_LeftOutTitle", leftOut, Loc.Get("Folders_LeftOutBody"), "TakenOut");
+        Add("Folders_LeftCaptionTitle", leftCaptions, Loc.Get("Folders_LeftCaptionBody"), FolderFileGroup.LeftCaption);
         Add("Folders_ResultThere", listed.Where(f => f.Found == FolderFound.There && f.Matched != MatchedBy.NameLength).ToList());
         return groups;
     }

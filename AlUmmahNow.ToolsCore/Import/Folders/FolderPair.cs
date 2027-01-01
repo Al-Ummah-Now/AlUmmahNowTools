@@ -13,6 +13,8 @@ public sealed record FolderPair
     public bool Subfolders { get; init; } = true;
     /// <summary>The import page's choices for the videos.</summary>
     public FolderChoices Choices { get; init; } = new();
+    /// <summary>A video whose title is only a number, a date or a video's ID waits for a person; off for folders that are numbered on purpose</summary>
+    public bool AskTitles { get; init; } = true;
     public bool Paused { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     /// <summary>The folder was compared with the channel's list once: only then does anything go up.</summary>
@@ -194,6 +196,13 @@ public sealed class FolderFile
     public bool AllowDeleted { get; set; }
     /// <summary>What it was left out from</summary>
     public FolderFileState? LeftFrom { get; set; }
+    /// <summary>Left out instead of a title, and its date is another since: whether its content is too is looked at once it stands still</summary>
+    public bool LeftAgain { get; set; }
+    /// <summary><see cref="FolderFileState.TakenOut"/>, and not from the queue: it was left out, and another file is in its place now</summary>
+    public bool Replaced { get; set; }
+    /// <summary>The same for as long as the app runs, also when the file is renamed or changed</summary>
+    [JsonIgnore] public long Number { get; } = Interlocked.Increment(ref _numbers);
+    private static long _numbers;
     /// <summary>How often the file changed under the queue</summary>
     public int Tries { get; set; }
     public FolderFound Found { get; set; }
@@ -202,6 +211,10 @@ public sealed class FolderFile
     /// <summary>The last full check found other side files, or other info files, than before: for the page, until the next full check</summary>
     public bool SideFound { get; set; }
     public bool InfoFound { get; set; }
+    /// <summary>What a person is asked about it, what they said, and the title that was suggested</summary>
+    public FolderAsk? Ask { get; set; }
+    public FolderAnswer? Answer { get; set; }
+    public FolderSuggestion? Suggestion { get; set; }
 
     /// <summary>
     /// What its info files say is not known: uploaded without it, a video with a date to come would be public at once
@@ -209,6 +222,26 @@ public sealed class FolderFile
     [JsonIgnore] public bool IsHeld => !Gone && State == FolderFileState.New && Reason is not null;
 
     [JsonIgnore] public bool NeedsDecision => !Gone && State is (FolderFileState.Deleted or FolderFileState.Changed or FolderFileState.TakenOut or FolderFileState.Unclear);
+
+    /// <summary>It is ready, and goes up once a person gave it a title or said that it has one.</summary>
+    [JsonIgnore] public bool AsksTitle => !Gone && !InDoubt && State == FolderFileState.New && Reason is null && Ask is { Title: true };
+
+    /// <summary>Caption files of it wait for their language. The video itself does not, unless its title is asked for too.</summary>
+    [JsonIgnore] public bool AsksCaptions => !Gone && Ask?.Captions is { Count: > 0 } && (AsksTitle || State is FolderFileState.Queueing or FolderFileState.Queued || State == FolderFileState.OnChannel && ItemId is not null);
+
+    [JsonIgnore] public bool IsAsked => AsksTitle || AsksCaptions;
+
+    /// <summary>A language was chosen for a caption file after the video had left without it.</summary>
+    [JsonIgnore] internal bool OwesCaptions => Answer?.Captions?.Any(c => c is { Language: not null, Sent: false }) == true;
+
+    /// <summary>Something else lies next to it than when it was asked about: the question is asked anew, if it still stands.</summary>
+    [JsonIgnore] internal bool AskIsOld => Ask is not null && Ask.Seen != SideSeen;
+
+    /// <summary>A person left caption files of it out. They can be asked about again.</summary>
+    [JsonIgnore] public bool HasLeftCaptions => !Gone && LeftCaptions.Any() && (State is FolderFileState.Queueing or FolderFileState.Queued || State == FolderFileState.OnChannel && ItemId is not null);
+
+    /// <summary>The names of these, next to the video.</summary>
+    [JsonIgnore] public IEnumerable<string> LeftCaptions => (Answer?.Captions ?? []).Where(c => c.Language is null).Select(c => c.File.FileOf(System.IO.Path.GetFileName(Path)));
 
     /// <summary>It waits for the comparison, not for its upload.</summary>
     [JsonIgnore] public bool IsCompared => !Gone && InDoubt && State is (FolderFileState.Arriving or FolderFileState.New);
@@ -268,6 +301,10 @@ public sealed record FolderPairView(FolderPair Pair, FolderProblem Problem, Fold
 {
     /// <summary>Of the waiting ones: held back, as their info files cannot be read</summary>
     public int Held { get; init; }
+    /// <summary>Among those to decide: videos that wait for a title, and those with a caption file that waits for its language</summary>
+    public int Asked { get; init; }
+    /// <summary>Among these: the videos that wait for a title (<see cref="FolderFile.Number"/>)</summary>
+    public IReadOnlyList<long> AskedTitles { get; init; } = [];
     /// <summary>The channel may have these; not among the waiting ones</summary>
     public int Comparing { get; init; }
     public bool IsChecking => Work != FolderWork.None;

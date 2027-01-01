@@ -151,9 +151,10 @@ public sealed partial class FolderPairs : IDisposable
 
     private FolderPairView View(Live live, IEnumerable<QueueItem> queue)
     {
-        int files = 0, uploaded = 0, waiting = 0, held = 0, comparing = 0, decide = 0, left = 0, failed = 0;
+        int files = 0, uploaded = 0, waiting = 0, held = 0, comparing = 0, asked = 0, decide = 0, left = 0, failed = 0;
         var uploading = false;
         var failedIds = new HashSet<string>();
+        var titles = new List<long>();
         foreach (var item in queue)
         {
             if (item.Phase == ItemPhase.Failed && failedIds.Add(item.Id)) failed++;
@@ -166,7 +167,10 @@ public sealed partial class FolderPairs : IDisposable
             if (file.Gone) continue;
             files++;
             if (file.IsHeld) held++;
+            if (file.IsAsked) asked++;
+            if (file.AsksTitle) titles.Add(file.Number);
             if (file.IsCompared) comparing++;
+            else if (file.AsksTitle) continue;
             else if (file.State is FolderFileState.Arriving or FolderFileState.New or FolderFileState.Queueing
                 || (file.State == FolderFileState.Queued && !failedIds.Contains(file.QueueId ?? ""))) waiting++;
             else if (file.NeedsDecision) decide++;
@@ -174,7 +178,7 @@ public sealed partial class FolderPairs : IDisposable
         }
         // A reading that stands still has no known end
         var progress = live.Progress is FolderProgress.Reading { Left: not null } reading && _time.GetElapsedTime(live.ProgressAt) > ReadingSpeed.Slice ? reading with { Left = null } : live.Progress;
-        return new FolderPairView(live.Pair, live.Problem, live.Work, live.WorkIsFull, progress, NextOf(live), files, uploaded, waiting, failed, decide, left, uploading, _run is not null) { Held = held, Comparing = comparing };
+        return new FolderPairView(live.Pair, live.Problem, live.Work, live.WorkIsFull, progress, NextOf(live), files, uploaded, waiting, failed, decide + asked, left, uploading, _run is not null) { Held = held, Comparing = comparing, Asked = asked, AskedTitles = titles };
     }
 
     /// <summary>The pair's files a filter wants, by path.</summary>
@@ -197,11 +201,11 @@ public sealed partial class FolderPairs : IDisposable
 
     // ---------------------------------------------------------------- What a person does
 
-    public FolderPair Add(ImportChannel channel, string folder, bool subfolders, FolderChoices choices)
+    public FolderPair Add(ImportChannel channel, string folder, bool subfolders, FolderChoices choices, bool askTitles = true)
     {
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         if (Overlapping(folder) is not null) throw new InvalidOperationException("The folder shares files with another pair's");
-        var pair = new FolderPair { ChannelId = channel.Id, Channel = channel, Folder = folder, Subfolders = subfolders, Choices = choices, CreatedAt = _time.GetUtcNow() };
+        var pair = new FolderPair { ChannelId = channel.Id, Channel = channel, Folder = folder, Subfolders = subfolders, Choices = choices, AskTitles = askTitles, CreatedAt = _time.GetUtcNow() };
         lock (_gate)
         {
             var live = new Live(pair);
@@ -217,7 +221,7 @@ public sealed partial class FolderPairs : IDisposable
     /// Another channel starts the pair again from its first check. Another folder, or other choices, keep what is known about the
     /// files. What waits in the queue leaves it and comes back by the new rules; what is on a channel stays there.
     /// </summary>
-    public async Task EditAsync(string id, ImportChannel channel, string folder, bool subfolders, FolderChoices choices)
+    public async Task EditAsync(string id, ImportChannel channel, string folder, bool subfolders, FolderChoices choices, bool? askTitles = null)
     {
         folder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
         if (Overlapping(folder, id) is not null) throw new InvalidOperationException("The folder shares files with another pair's");
@@ -230,7 +234,7 @@ public sealed partial class FolderPairs : IDisposable
             var otherFolder = before.Folder != folder;
             live.Pair = before with
             {
-                ChannelId = channel.Id, Channel = channel, Folder = folder, Subfolders = subfolders, Choices = choices,
+                ChannelId = channel.Id, Channel = channel, Folder = folder, Subfolders = subfolders, Choices = choices, AskTitles = askTitles ?? before.AskTitles,
                 BatchId = otherChannel ? null : before.BatchId,
                 FirstCheckDone = before.FirstCheckDone && !otherChannel,
                 FullCheckWanted = before.FullCheckWanted || otherFolder,
@@ -340,10 +344,12 @@ public sealed partial class FolderPairs : IDisposable
         var changed = new List<FolderFile>();
         foreach (var path in paths)
         {
-            if (!live.Files.TryGetValue(path, out var file) || file.Gone || !(file.NeedsDecision || file.State == FolderFileState.LeftOut || upload && file.IsMatched)) continue;
+            if (!live.Files.TryGetValue(path, out var file) || file.Gone || !(file.NeedsDecision || file.State == FolderFileState.LeftOut || file.AsksTitle && !upload || upload && file.IsMatched)) continue;
             var from = file.State == FolderFileState.LeftOut ? file.LeftFrom ?? FolderFileState.TakenOut : file.State;
             if (upload)
             {
+                // What is missing is asked again, by what lies next to the video now
+                if (file.AskIsOld) file.Ask = null;
                 // The file of today: a changed one has another content than the one that was uploaded
                 if (from == FolderFileState.Changed) Forget(file);
                 if (from is FolderFileState.Unclear or FolderFileState.OnChannel)
@@ -359,7 +365,9 @@ public sealed partial class FolderPairs : IDisposable
                     }
                     (file.DateInfo, file.DateSent, file.DateWanted, file.SideSend) = (null, null, false, SideSend.None);
                 }
-                (file.AllowDeleted, file.Checked) = (from == FolderFileState.Deleted, true);
+                // It may have waited for long, and be on the channel from elsewhere by now. About the others a person was asked with the channel's list at hand
+                (file.AllowDeleted, file.Checked) = (from == FolderFileState.Deleted, from is not (FolderFileState.New or FolderFileState.TakenOut));
+                (file.LeftAgain, file.Replaced) = (false, false);
                 (file.State, file.LeftFrom, file.ItemId, file.VideoId, file.Side, file.Info, file.Tries) = (FolderFileState.New, null, null, null, null, null, 0);
             }
             else if (from == FolderFileState.Unclear && file is { State: FolderFileState.Unclear, VideoId: not null })
@@ -369,7 +377,9 @@ public sealed partial class FolderPairs : IDisposable
             }
             else if (file.State != FolderFileState.LeftOut)
             {
-                (file.State, file.LeftFrom) = (FolderFileState.LeftOut, from);
+                (file.State, file.LeftFrom, file.Replaced) = (FolderFileState.LeftOut, file.Replaced ? FolderFileState.New : from, false);
+                // What it holds is looked at soon, so that another file in its place is told
+                live.Wanted |= file.LeftFrom == FolderFileState.New;
             }
             changed.Add(file);
         }
@@ -851,6 +861,7 @@ public sealed partial class FolderPairs : IDisposable
         {
             Unlink(live, file, id);
             if (file.State == FolderFileState.Queued) file.State = FolderFileState.TakenOut;
+            live.Wanted |= file.OwesCaptions;
             return true;
         }
         var isUp = IsUp(item);
@@ -876,7 +887,12 @@ public sealed partial class FolderPairs : IDisposable
             (file.Size, file.ModifiedMs, file.AllowDeleted, file.Tries) = (item.Video.Size, item.Video.LastModifiedMs, false, 0);
             (file.Matched, file.MatchedSize, file.UploadAnyway) = (MatchedBy.None, 0, false);
         }
-        if (item.Phase == ItemPhase.Done) Unlink(live, file, id);
+        if (item.Phase == ItemPhase.Done)
+        {
+            Unlink(live, file, id);
+            // A caption file whose language was told meanwhile follows its video now
+            live.Wanted |= file.OwesCaptions;
+        }
         // The file changed under the queue: a check says what became of it
         if (IsFileFailure(failure) && file.State == FolderFileState.Queued && file.Tries < FileTries) live.Wanted = true;
         return before != (file.State, file.QueueId, file.Sha256);
@@ -954,8 +970,11 @@ public sealed partial class FolderPairs : IDisposable
     }
 
     /// <summary>What was known of its content: it has another one now.</summary>
-    private static void Forget(FolderFile file) =>
+    private static void Forget(FolderFile file)
+    {
+        (file.Ask, file.Answer, file.Suggestion) = (null, null, null);
         (file.Sha256, file.Edges, file.Seconds, file.Matched, file.MatchedSize, file.InDoubt, file.Checked, file.UploadAnyway) = (null, null, null, MatchedBy.None, 0, false, false, false);
+    }
 
     private static void Restart(FolderFile file, DateTimeOffset now) => (file.State, file.Since, file.Reason) = (FolderFileState.Arriving, now.ToUnixTimeMilliseconds(), null);
 }

@@ -99,6 +99,22 @@ public sealed class ChannelFoldersTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_folder_asks_about_titles_and_one_can_be_told_not_to()
+    {
+        var form = await FormAsync(Folder("Lessons"), channel: Seerah);
+        Assert.True(form.AskTitles);
+        form.AskTitles = false;
+        Assert.True(await form.SaveAsync());
+        var pair = Assert.Single(Folders.Pairs()).Pair;
+        Assert.False(pair.AskTitles);
+        var edit = await FormAsync(pair.Folder, pair);
+        Assert.False(edit.AskTitles);
+        edit.AskTitles = true;
+        Assert.True(await edit.SaveAsync());
+        Assert.True(Assert.Single(Folders.Pairs()).Pair.AskTitles);
+    }
+
+    [Fact]
     public async Task A_folder_that_is_or_holds_another_one_is_refused_with_the_reason()
     {
         var lessons = Folder("Media", "Lessons");
@@ -347,7 +363,7 @@ public sealed class ChannelFoldersTests : IDisposable
     {
         FolderFile File(string path, MatchedBy how, FolderFileState state = FolderFileState.OnChannel) => new() { Path = path, Size = 5_000_000, State = state, Matched = how, Found = state == FolderFileState.OnChannel ? FolderFound.There : FolderFound.Unclear };
         var row = Row(View());
-        var there = Assert.Single(FolderWords.Groups(row, [File("a.mp4", MatchedBy.Name), File("b.mp4", MatchedBy.Edges), File("c.mp4", MatchedBy.Duration), File("d.mp4", MatchedBy.None)], []));
+        var there = Assert.Single(FolderWords.Groups(row, [File("a.mp4", MatchedBy.Name), File("b.mp4", MatchedBy.Edges), File("c.mp4", MatchedBy.Duration), File("d.mp4", MatchedBy.None)], [], []));
         Assert.Equal(["Upload anyway", "", "Upload anyway", ""], there.Files.Select(f => f.Yes));
         Assert.Equal(["Recognized by its size and file name", "Recognized by its size, beginning and end", "Recognized by its size and duration", "4.8 MB"], there.Files.Select(f => f.Detail.Split('\n')[^1]));
         Assert.Equal((false, false), (there.HasAll, there.Files[0].HasNo));
@@ -366,7 +382,7 @@ public sealed class ChannelFoldersTests : IDisposable
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         FolderFile File(FolderFileState state, FolderFound found, MatchedBy how, Likeness may) =>
             new() { Path = "a.mp4", Size = 5_000_000, State = state, Found = found, Matched = how, MayBe = may, Seconds = 600, LikeName = "Patience", LikeSeconds = 600 };
-        var group = Assert.Single(FolderWords.Groups(Row(View()), [File(FolderFileState.OnChannel, FolderFound.There, MatchedBy.NameLength, Likeness.None)], []));
+        var group = Assert.Single(FolderWords.Groups(Row(View()), [File(FolderFileState.OnChannel, FolderFound.There, MatchedBy.NameLength, Likeness.None)], [], []));
         Assert.Equal((title, yes), (group.Title, group.Files[0].Yes));
         Assert.Equal([there, "Patience"], group.Files[0].Detail.Split('\n')[1..3]);
         var unclear = Assert.Single(Row(View(decide: 1), [File(FolderFileState.Unclear, FolderFound.Unclear, MatchedBy.None, Likeness.Length)]).Decisions);
@@ -524,8 +540,49 @@ public sealed class ChannelFoldersTests : IDisposable
         // Away for a while is no news
         Assert.Empty(alerts.News([View(Pair("p1"), FolderProblem.DriveGone), View(Pair("p2"))]));
         Assert.Equal("Seerah Lessons\n/Volumes/Media/p1\nCouldn’t be uploaded: 1", Assert.Single(alerts.News([View(Pair("p1"), failed: 1), View(Pair("p2"))])));
+        // Each video that waits for a title does not go up; a caption file nobody answered about does not hide that
+        FolderPairView[] Waits(int decide, params long[] titles) => [View(Pair("p1"), failed: 1, decide: decide) with { AskedTitles = titles }, View(Pair("p2"))];
+        Assert.Single(alerts.News(Waits(1)));
+        Assert.Equal("Seerah Lessons\n/Volumes/Media/p1\nFor you to decide: 2", Assert.Single(alerts.News(Waits(2, 7))));
+        Assert.Empty(alerts.News(Waits(2, 7)));
+        Assert.Single(alerts.News(Waits(4, 7, 8, 9)));
+        // One changes, and is not counted until it stands still: no news, also when it is the only one
+        Assert.Empty(alerts.News(Waits(3, 7, 9)));
+        Assert.Empty(alerts.News(Waits(4, 7, 8, 9)));
+        Assert.Empty(alerts.News(Waits(0)));
+        Assert.Empty(alerts.News(Waits(1, 8)));
+        // As many as before, and another one
+        Assert.Single(alerts.News(Waits(1, 10)));
         // Paused: nobody waits for it
         Assert.Empty(alerts.News([View(Pair("p1"), failed: 1), View(Pair("p2", paused: true), FolderProblem.ChannelGone)]));
+    }
+
+    [Fact]
+    public void A_file_that_took_the_place_of_one_that_was_left_out_has_a_group_of_its_own()
+    {
+        static FolderFile File(string path, bool replaced) => new() { Path = path, Size = 5, State = FolderFileState.TakenOut, Replaced = replaced };
+        var row = Row(View(decide: 2), [File("a.mp4", false), File("b.mp4", true)]);
+        Assert.Equal([("Taken out of the queue: 1", "a.mp4"), ("Left out, and changed since: 1", "b.mp4")], row.Decisions.Select(g => (g.Title, g.Files.Single().Path)));
+        Assert.Equal(("Upload", "Leave out"), (row.Decisions[1].Files[0].Yes, row.Decisions[1].Files[0].No));
+    }
+
+    [Theory]
+    [InlineData("en", "Caption files left out: 2", "Ask again", "Ask about all again")]
+    [InlineData("ar", "ملفات ترجمة تُركت: ٢", "اسأل من جديد", "اسأل عن الكل من جديد")]
+    public void Caption_files_that_were_left_out_are_listed_beside_the_videos_that_were_with_a_way_back(string language, string title, string again, string all)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        static FolderFile File(string path, string? said, MatchedBy matched = MatchedBy.None) => new()
+        {
+            Path = path, Size = 5, State = FolderFileState.OnChannel, ItemId = "item", Matched = matched,
+            Answer = new() { Captions = [new CaptionAnswer(new CaptionMark(".srt", 9, 9), said)] },
+        };
+        var (left, chosen) = (File("Zakah/gold.mp4", null, MatchedBy.Name), File("b.mp4", "ar"));
+        Assert.Equal((true, false), (left.HasLeftCaptions, chosen.HasLeftCaptions));
+        var group = Assert.Single(FolderWords.Groups(Row(View()), [], [], [left, File("c.mp4", null)]));
+        Assert.Equal((title, all, true, false, true), (group.Title, group.YesAll, group.HasAll, group.HasNoAll, group.AsksAgain));
+        // About its caption file, although the video was recognized by little
+        Assert.Equal(("Zakah/gold.mp4", again, true, "gold.srt"), (group.Files[0].Path, group.Files[0].Yes, group.Files[0].AsksAgain, group.Files[0].Detail.Split('\n')[1]));
     }
 
     // ---------------------------------------------------------------- The queue, of one folder
