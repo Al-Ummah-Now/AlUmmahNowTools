@@ -45,12 +45,13 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
     {
     }
 
-    internal ChannelFoldersViewModel(ImportWorkspace workspace, DispatcherQueue? dispatcher, IFolderAsks? asks = null)
+    /// <param name="post">Tests: the window's thread</param>
+    internal ChannelFoldersViewModel(ImportWorkspace workspace, DispatcherQueue? dispatcher, IFolderAsks? asks = null, Action<Action>? post = null)
     {
         _workspace = workspace;
         _asks = asks ?? (workspace.IsDemo ? new DemoAsks() : new FolderAsks(workspace));
-        _post = dispatcher is null ? act => act() : act => dispatcher.TryEnqueue(() => act());
-        _follower = new(Take, snapshots => { if (_attached || dispatcher is null) ShowSnapshots(snapshots); }, dispatcher is null ? null : show => dispatcher.TryEnqueue(() => show()));
+        _post = post ?? (dispatcher is null ? act => act() : act => dispatcher.TryEnqueue(() => act()));
+        _follower = new(Take, snapshots => { if (_attached || dispatcher is null) ShowSnapshots(snapshots); }, dispatcher is null && post is null ? null : _post);
         ShowSnapshots(Take());
         ReadBefore();
     }

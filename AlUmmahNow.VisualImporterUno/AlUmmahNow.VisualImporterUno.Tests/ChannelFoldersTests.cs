@@ -657,9 +657,15 @@ public sealed class ChannelFoldersTests : IDisposable
         {
             Interlocked.Increment(ref Looks);
             await Go.Task;
-            return null;
+            return Found ? new("item-" + sha256, "video-" + sha256, "1", "snapshot") : null;
         }
-        public Task<TitleSuggestion> SuggestAsync(string excerpt, string video, string channel) => throw new NotSupportedException();
+        public bool Found;
+        public int Suggested;
+        public Task<TitleSuggestion> SuggestAsync(string excerpt, string video, string channel)
+        {
+            Interlocked.Increment(ref Suggested);
+            return Task.FromResult(new TitleSuggestion("زكاة الذهب", "Zakah on Gold"));
+        }
         public Task UpdateAsync(ExistingPlaceholderTitle target, TitleSuggestion title) => throw new NotSupportedException();
     }
 
@@ -702,5 +708,76 @@ public sealed class ChannelFoldersTests : IDisposable
         await run.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.Equal(1, site.Looks);
         page.Detach();
+    }
+
+    /// <summary>The window's thread: what is posted runs here, and only while it is waited for.</summary>
+    private sealed class Window
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<Action> _posted = new();
+        public int Thread { get; private set; } = -1;
+        public void Post(Action act) => _posted.Add(act);
+        public void Until(Func<bool> done)
+        {
+            Thread = Environment.CurrentManagedThreadId;
+            for (var left = DateTime.UtcNow.AddSeconds(10); !done() && DateTime.UtcNow < left;)
+                if (_posted.TryTake(out var act, 20)) act();
+            Thread = -1;
+            Assert.True(done());
+        }
+        /// <summary>Nothing more comes for longer than a page waits before it reads again.</summary>
+        public void Quiet()
+        {
+            Thread = Environment.CurrentManagedThreadId;
+            while (_posted.TryTake(out var act, 800)) act();
+            Thread = -1;
+        }
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_added_while_the_page_is_open_has_its_titles_checked_and_suggested()
+    {
+        var (window, site) = (new Window(), new SlowTitles { Found = true });
+        var page = new ChannelFoldersViewModel(_workspace, null, post: window.Post);
+        page.Attach();
+        Add(Seerah, Folder("Lessons"));
+        window.Until(() => page.Rows.Count == 1);
+        var list = page.Rows[0].Fixes;
+        var elsewhere = 0;
+        list.Rows.CollectionChanged += (_, _) => { if (Environment.CurrentManagedThreadId != window.Thread) elsewhere++; };
+        var check = new TitleCheck(site, page.Rows[0].Pair, page.Refresh);
+        list.Show(check);
+        site.Go.SetResult();
+        var run = Task.Run(check.RunAsync);
+        window.Until(() => list.Rows.Count(r => r.CanSend) == 2);
+        Assert.Equal((2, 0), (site.Suggested, elsewhere));
+        await run;
+        page.Detach();
+    }
+
+    [Fact]
+    public async Task The_page_in_another_language_goes_on_with_a_check_of_titles()
+    {
+        Add(Seerah, Folder("Lessons"));
+        var (window, site) = (new Window(), new SlowTitles { Found = true });
+        var page = new ChannelFoldersViewModel(_workspace, null, post: window.Post);
+        page.Attach();
+        var check = new TitleCheck(site, Assert.Single(page.Rows).Pair, page.Refresh);
+        page.Rows[0].Fixes.Show(check);
+        var run = Task.Run(check.RunAsync);
+        window.Until(() => site.Looks == 1);
+
+        var next = new ChannelFoldersViewModel(_workspace, null, post: window.Post);
+        ((IKeptPage)next).TakeChoices(page);
+        next.Attach();
+        page.Detach();
+        // From here on only the check tells the new page of anything
+        window.Quiet();
+        site.Go.SetResult();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        var list = Assert.Single(next.Rows).Fixes;
+        Assert.Same(check, list.Check);
+        window.Until(() => list.Rows.Count(r => r.CanSend) == 2);
+        Assert.Equal((2, 2), (site.Looks, site.Suggested));
+        next.Detach();
     }
 }

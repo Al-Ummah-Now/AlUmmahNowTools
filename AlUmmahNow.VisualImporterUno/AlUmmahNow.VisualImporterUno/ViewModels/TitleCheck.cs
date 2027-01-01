@@ -166,7 +166,18 @@ internal sealed class TitleCheck(ITitleSite site, FolderPair pair, Action change
         lock (_gate) return paths.Where(_targets.ContainsKey).ToDictionary(path => path, path => _targets[path].Video);
     }
 
-    public Task<string> ExcerptAsync(ScannedVideo video, CancellationToken ct) => CaptionTitles.ReadExcerptAsync(video, SourceAccess.Default, ct);
+    public async Task<string> ExcerptAsync(ScannedVideo video, CancellationToken ct)
+    {
+        try
+        {
+            return await CaptionTitles.ReadExcerptAsync(video, SourceAccess.Default, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            Serilog.Log.Warning(ex, "[Folders] A caption file could not be read, so the site's own captions are used");
+            return "";
+        }
+    }
 
     /// <summary>The site keeps what it suggested for a video, so nothing is stored here.</summary>
     public Task<TitleSuggestion> SuggestAsync(string excerpt, string path, string channelId) => site.SuggestAsync(excerpt, TargetOf(path)!.VideoId, pair.ChannelId);

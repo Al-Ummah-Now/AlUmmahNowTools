@@ -19,10 +19,11 @@ public sealed class TitleCheckTests : IDisposable
         public Func<string, ExistingPlaceholderTitle?> Find = hash => new("item-" + hash, "video-" + hash, hash, "snapshot-" + hash);
         public Func<ExistingPlaceholderTitle, Exception?> Refuse = _ => null;
         public HashSet<string> Away = [];
+        public IReadOnlyList<CaptionFile> Captions = [];
 
         public IReadOnlyList<FolderFile> OnChannel(string pair) => Files;
         public IReadOnlyDictionary<string, ScannedVideo> Read(string pair, IReadOnlyCollection<string> paths, CancellationToken ct) => paths.Where(p => !Away.Contains(p)).ToDictionary(p => p, p =>
-            new ScannedVideo("/f/" + p, 5, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = Path.GetFileNameWithoutExtension(p) }, []));
+            new ScannedVideo("/f/" + p, 5, 0, "video/mp4", Captions, null, null, null, new ImportMetadata { FallbackTitle = Path.GetFileNameWithoutExtension(p) }, []));
         public Task<ExistingPlaceholderTitle?> FindAsync(string channel, string sha256, CancellationToken ct)
         {
             Assert.Equal("ch_seerah", channel);
@@ -38,8 +39,10 @@ public sealed class TitleCheckTests : IDisposable
             catch (Exception ex) { return Task.FromException<TitleSuggestion>(ex); }
         }
         public Task? Sending;
+        public int Sent;
         public async Task UpdateAsync(ExistingPlaceholderTitle target, TitleSuggestion title)
         {
+            Interlocked.Increment(ref Sent);
             if (Sending is { } sending) await sending;
             if (Refuse(target) is { } why) throw why;
             Updated.Add((target.ItemId, target.Title!, target.Snapshot!, title.Ar, title.En));
@@ -436,6 +439,126 @@ public sealed class TitleCheckTests : IDisposable
         Assert.True(next.Fixes.HasError);
         Assert.Equal(["0001.mp4", "0002.mp4"], next.Fixes.Rows.Select(r => r.File.Path));
         Assert.Equal("Zakah on Gold", next.Fixes.Rows[0].Video.SuggestedTitleEn);
+    }
+
+    /// <summary>"Use all" of three videos, whose first title is on its way until the returned source says so.</summary>
+    private async Task<(Task Using, TaskCompletionSource Sent)> UsingAllAsync()
+    {
+        _site.Files = [File("0001"), File("0002"), File("0003")];
+        _site.Suggest = () => new("زكاة الذهب", "Zakah on Gold");
+        await CheckAsync();
+        Assert.Equal(3, List.Rows.Count(r => r.CanSend));
+        var sent = new TaskCompletionSource();
+        _site.Sending = sent.Task;
+        var all = List.UseSuggestedAsync();
+        Assert.True(SpinWait.SpinUntil(() => _site.Sent == 1, 5_000));
+        _site.Sending = null;
+        return (all, sent);
+    }
+
+    private FolderPairRow Next()
+    {
+        var next = new FolderPairRow("pair");
+        next.Fixes.Post = _window.Add;
+        next.Fixes.Resume();
+        next.Fixes.TakeChoices(List);
+        List.Pause();
+        Settle(next);
+        return next;
+    }
+
+    private void Settle(FolderPairRow row)
+    {
+        Show(row, Pair);
+        while (_window.TryTake(out var act, row.Fixes.IsIdle ? 50 : 3_000)) act();
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(404)]
+    [InlineData(409)]
+    [InlineData(500)]
+    public async Task Using_all_ends_with_its_check_and_says_nothing_in_the_next_one(int status)
+    {
+        var (all, sent) = await UsingAllAsync();
+        _site.Refuse = target => status > 0 && target.ItemId == "item-0001" ? new ImportApiException(status, status == 409 ? "title_changed" : "", "") : null;
+        List.Show((TitleCheck?)null);
+        await CheckAsync();
+        var body = List.Body;
+        sent.SetResult();
+        await all.WaitAsync(TimeSpan.FromSeconds(5));
+        ShowRow();
+        Settle();
+        Assert.Equal((1, status == 0 ? 1 : 0), (_site.Sent, _site.Updated.Count));
+        Assert.Equal((3, false, body), (List.Rows.Count, List.HasError, List.Body));
+    }
+
+    [Fact]
+    public async Task Another_check_counts_from_the_start()
+    {
+        _site.Files = [File("0001"), File("0002"), File("0003"), File("0004")];
+        await CheckAsync();
+        foreach (var row in List.Rows) Type(row);
+        await List.SendAsync(List.Rows[0]);
+        _site.Refuse = _ => new ImportApiException(409, "title_changed", "");
+        await List.SendAsync(List.Rows[0]);
+        _site.Refuse = _ => new ImportApiException(500, "", "");
+        await List.SendAsync(List.Rows[0]);
+        Settle();
+        Assert.Contains("Titles changed: 1", Plain(List.Body));
+        Assert.Contains("changed on the site meanwhile: 1", Plain(List.Body));
+        Assert.True(List.HasError);
+        await CheckAsync();
+        Assert.Equal(4, List.Rows.Count);
+        Assert.DoesNotContain("Titles changed", Plain(List.Body));
+        Assert.DoesNotContain("meanwhile", Plain(List.Body));
+        Assert.False(List.HasError);
+    }
+
+    [Fact]
+    public async Task Using_all_ends_when_the_page_comes_in_another_language()
+    {
+        var (all, sent) = await UsingAllAsync();
+        var next = Next();
+        sent.SetResult();
+        await all.WaitAsync(TimeSpan.FromSeconds(5));
+        Settle(next);
+        Assert.Equal(["item-0001"], _site.Updated.Select(u => u.Item));
+        Assert.Equal(["0002.mp4", "0003.mp4"], next.Fixes.Rows.Select(r => r.File.Path));
+        Assert.Contains("Titles changed: 1", Plain(next.Fixes.Body));
+        Assert.True(next.Fixes.CanUseAll);
+    }
+
+    [Fact]
+    public async Task A_failure_and_a_lost_answer_are_known_on_the_page_in_another_language()
+    {
+        _site.Files = [File("0001")];
+        _site.Refuse = _ => new ImportApiException(0, "unreachable", "");
+        await CheckAsync();
+        Type(List.Rows[0]);
+        // It comes back before the next page is there
+        await List.SendAsync(List.Rows[0]);
+        var said = List.Error;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
+        var next = Next();
+        Assert.StartsWith("تعذّر تغيير العنوان.", Plain(next.Fixes.Error));
+        Assert.NotEqual(said, next.Fixes.Error);
+
+        _site.Refuse = _ => new ImportApiException(409, "title_changed", "");
+        await next.Fixes.SendAsync(Assert.Single(next.Fixes.Rows));
+        Assert.Contains("من محاولتك الأولى", Plain(next.Fixes.Body));
+        Assert.False(next.Fixes.HasError);
+    }
+
+    [Fact]
+    public async Task A_caption_file_that_went_away_leaves_the_title_to_the_sites_own_captions()
+    {
+        _site.Files = [File("0001")];
+        _site.Captions = [new CaptionFile("ar", Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "0001.ar.vtt"))];
+        _site.Suggest = () => new("زكاة الذهب", "Zakah on Gold");
+        await CheckAsync();
+        Assert.Equal([("", "video-0001", "ch_seerah")], _site.Suggested);
+        Assert.True(Assert.Single(List.Rows).CanSend);
     }
 
     // ---------------------------------------------------------------- What is really asked

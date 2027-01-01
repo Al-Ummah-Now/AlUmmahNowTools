@@ -277,7 +277,8 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
         {
             Check?.Stop(this);
             (Check, Source) = (check, check);
-            (_ready, _kept, _perhaps, _anyAnswered, Error) = (0, 0, 0, false, "");
+            (_ready, _kept, _perhaps, _anyAnswered) = (0, 0, 0, false);
+            ShowNotSaved(null);
             _before.Clear();
             _unsure.Clear();
             _failed.Clear();
@@ -465,11 +466,12 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
         if (Fixes)
         {
             // Each is a request of its own: those before one that fails are done
+            var mine = Check;
             foreach (var one in rows)
             {
                 await SendAsync(one).ConfigureAwait(true);
-                // The page came in another language meanwhile: the rest is there to be used
-                if (HasError || _next is not null) return;
+                // Meanwhile the page came in another language, or the list is that of another check: the rest is a person's to use
+                if (HasError || _next is not null || Check != mine) return;
             }
             return;
         }
@@ -502,7 +504,7 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
         var check = Check;
         // Gone from the list at once: nothing is answered twice, and the next one is there for the keyboard
         _answered.UnionWith(keys);
-        Error = "";
+        ShowNotSaved(null);
         Place();
         try
         {
@@ -542,8 +544,16 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
         _answered.ExceptWith(keys);
         // The site may have done it, and only its answer got lost
         if (ex is not ImportApiException { Status: >= 400 and < 500 }) _unsure.UnionWith(keys);
-        Error = Loc.WithDetail(Loc.Get(Fixes ? "Folders_TitleNotChanged" : "Folders_AnswerNotSaved"), ex is ImportApiException api ? BulkImportViewModel.ErrorText(api) : null);
+        ShowNotSaved(ex);
         Place();
+    }
+
+    private Exception? _notSaved;
+
+    private void ShowNotSaved(Exception? ex)
+    {
+        _notSaved = ex;
+        Error = ex is null ? "" : Loc.WithDetail(Loc.Get(Fixes ? "Folders_TitleNotChanged" : "Folders_AnswerNotSaved"), ex is ImportApiException api ? BulkImportViewModel.ErrorText(api) : null);
     }
 
     /// <summary>The same list on the page in another language: what comes back of an answer belongs there.</summary>
@@ -560,7 +570,8 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
         foreach (var (key, video) in old._before) _before[key] = video;
         foreach (var row in old.Rows) _before[row.Key] = row.Video;
         foreach (var (key, failed) in old._failed) _failed[key] = failed;
-        (_anyAnswered, _ready, _kept, _perhaps, Error) = (old._anyAnswered, old._ready, old._kept, old._perhaps, "");
+        (_anyAnswered, _ready, _kept, _perhaps) = (old._anyAnswered, old._ready, old._kept, old._perhaps);
+        ShowNotSaved(old._notSaved);
         _unsure.UnionWith(old._unsure);
         if (Fixes)
         {
