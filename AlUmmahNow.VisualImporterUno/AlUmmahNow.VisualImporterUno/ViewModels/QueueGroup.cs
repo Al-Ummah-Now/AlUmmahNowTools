@@ -15,6 +15,8 @@ public enum QueueGroup
 public sealed record QueueSource(string? PairId, string Name, string Folder)
 {
     public bool HasFolder => Folder.Length > 0;
+    /// <summary>The list opens in a popup of its own, which doesn't take the page's direction.</summary>
+    public Microsoft.UI.Xaml.FlowDirection Direction => Shell.Loc.IsArabic ? Microsoft.UI.Xaml.FlowDirection.RightToLeft : Microsoft.UI.Xaml.FlowDirection.LeftToRight;
     // What a combo box says and is searched by
     public override string ToString() => Name;
 }

@@ -589,7 +589,7 @@ public sealed partial class QueueView : Page
     /// <summary>
     /// Frames of the queue, demo only: its filter (<c>TOOLS_DEMO_IMPORT_FILTER=NeedsYou|InProgress|Finished</c>, <c>TOOLS_DEMO_IMPORT_FROM=folder</c>),
     /// a place in it (<c>TOOLS_DEMO_IMPORT_SCROLL=row5|log</c>), its dialogs (<c>TOOLS_DEMO_IMPORT_DIALOG=log|log-history|remove|remove-all|tags|tags-tip|tags-typing|tags-long|tags-error</c>)
-    /// and what is pressed first (<c>TOOLS_DEMO_IMPORT_PRESS=more|tick</c>).
+    /// and what is pressed first (<c>TOOLS_DEMO_IMPORT_PRESS=more|sources|tick</c>).
     /// </summary>
     private async void ShowForFrame()
     {
@@ -614,6 +614,7 @@ public sealed partial class QueueView : Page
         // The window has its size by then, and the XamlRoot a dialog needs
         await Task.Delay(1500);
         if (press == "more" && QueueMoreButton.Visibility == Visibility.Visible) QueueMoreMenu.ShowAt(QueueMoreButton);
+        if (press == "sources") SourceBox.IsDropDownOpen = true;
         if (press == "tick") foreach (var ticked in ViewModel.QueueRows.Take(2)) ticked.IsSelected = true;
         // TOOLS_DEMO_IMPORT_ROW picks the row (the transcribed one is 10); the upload retry otherwise
         var row = ViewModel.QueueRows.Skip(int.TryParse(Asked("ROW"), out var index) ? index : 3).FirstOrDefault();

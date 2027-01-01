@@ -104,9 +104,14 @@
                                 <ColumnDefinition Width="*" MaxWidth="520" />
                             </Grid.ColumnDefinitions>
                             <ComboBox x:Name="SourceBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueSources}" SelectedItem="{x:Bind ViewModel.QueueSource, Mode=OneWay}" SelectionChanged="SourceBox_SelectionChanged">
+                                <ComboBox.ItemContainerStyle>
+                                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    </Style>
+                                </ComboBox.ItemContainerStyle>
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:QueueSource">
-                                        <StackPanel Spacing="1" Padding="0,2">
+                                        <StackPanel Spacing="1" Padding="0,2" FlowDirection="{x:Bind Direction}">
                                             <shell:RightToLeftText Text="{x:Bind Name}" TextStyle="{StaticResource ToolsBody}" />
                                             <TextBlock Text="{x:Bind Folder}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasFolder}" />
                                         </StackPanel>
