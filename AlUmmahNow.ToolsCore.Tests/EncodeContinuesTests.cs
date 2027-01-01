@@ -7,11 +7,16 @@ using Xunit;
 
 namespace AlUmmahNow.ToolsCore.Tests;
 
+/// <summary>Its encodes take the whole computer: not beside tests that wait for something only so long.</summary>
+[CollectionDefinition("Real encodes", DisableParallelization = true)]
+public sealed class RealEncodes;
+
 /// <summary>
 /// An encode that was stopped goes on ("encoding restarts from 0%?", owner 2026-12-31), with the real ffmpeg: what it makes is
 /// held against the same encode never stopped, frame by frame. Nothing is checked where there is no ffmpeg 5.1 or later, and what
 /// needs an ffmpeg that misbehaves (a shell script before it) is not checked on Windows.
 /// </summary>
+[Collection("Real encodes")]
 public sealed class EncodeContinuesTests
 {
     private static readonly bool HasFfmpeg = Has("ffmpeg", "-h", "long") && Has("ffprobe", "-version");
