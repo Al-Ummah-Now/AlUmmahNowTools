@@ -491,7 +491,7 @@ public partial class FolderPairsTests
     {
         using var rig = new Rig();
         for (var n = 1; n <= 4; n++) rig.Bytes($"{n}.mp4", 5_000 + n, n);
-        rig.Pair();
+        rig.Pair(askTitles: false);
         await rig.SettleAsync();
         Assert.Equal(4, rig.Site.Made.Count);
         var id = rig.View.Pair.Id;

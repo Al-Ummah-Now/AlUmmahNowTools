@@ -394,7 +394,7 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
     [Fact]
     public void The_labels_of_the_two_titles_are_outside_the_boxes_that_have_their_own_direction()
     {
-        var page = XDocument.Load(Path.Combine(Here(), "..", "AlUmmahNow.VisualImporterUno", "Views", "ImportView.xaml"));
+        var page = XDocument.Load(Path.Combine(Here(), "..", "AlUmmahNow.VisualImporterUno", "Shell", "VideoFields.xaml"));
         var boxes = page.Descendants().Where(e => e.Name.LocalName == "TextBox" && ((string?)e.Attribute("Text"))?.Contains("SuggestedTitle") == true).ToList();
         Assert.Equal(2, boxes.Count);
         Assert.All(boxes, box =>

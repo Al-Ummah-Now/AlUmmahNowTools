@@ -13,6 +13,8 @@ public sealed record FolderPair
     public bool Subfolders { get; init; } = true;
     /// <summary>The import page's choices for the videos.</summary>
     public FolderChoices Choices { get; init; } = new();
+    /// <summary>A video whose title is only a number, a date or a video's ID waits for a person; off for folders that are numbered on purpose</summary>
+    public bool AskTitles { get; init; } = true;
     public bool Paused { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     /// <summary>The folder was compared with the channel's list once: only then does anything go up.</summary>
@@ -202,6 +204,10 @@ public sealed class FolderFile
     /// <summary>The last full check found other side files, or other info files, than before: for the page, until the next full check</summary>
     public bool SideFound { get; set; }
     public bool InfoFound { get; set; }
+    /// <summary>What a person is asked about it, what they said, and the title that was suggested</summary>
+    public FolderAsk? Ask { get; set; }
+    public FolderAnswer? Answer { get; set; }
+    public FolderSuggestion? Suggestion { get; set; }
 
     /// <summary>
     /// What its info files say is not known: uploaded without it, a video with a date to come would be public at once
@@ -209,6 +215,17 @@ public sealed class FolderFile
     [JsonIgnore] public bool IsHeld => !Gone && State == FolderFileState.New && Reason is not null;
 
     [JsonIgnore] public bool NeedsDecision => !Gone && State is (FolderFileState.Deleted or FolderFileState.Changed or FolderFileState.TakenOut or FolderFileState.Unclear);
+
+    /// <summary>It is ready, and goes up once a person gave it a title or said that it has one.</summary>
+    [JsonIgnore] public bool AsksTitle => !Gone && !InDoubt && State == FolderFileState.New && Reason is null && Ask is { Title: true };
+
+    /// <summary>Caption files of it wait for their language. The video itself does not, unless its title is asked for too.</summary>
+    [JsonIgnore] public bool AsksCaptions => !Gone && Ask?.Captions is { Count: > 0 } && (AsksTitle || State is FolderFileState.Queueing or FolderFileState.Queued || State == FolderFileState.OnChannel && ItemId is not null);
+
+    [JsonIgnore] public bool IsAsked => AsksTitle || AsksCaptions;
+
+    /// <summary>A language was chosen for a caption file after the video had left without it.</summary>
+    [JsonIgnore] internal bool OwesCaptions => Answer?.Captions?.Any(c => c is { Language: not null, Sent: false }) == true;
 
     /// <summary>It waits for the comparison, not for its upload.</summary>
     [JsonIgnore] public bool IsCompared => !Gone && InDoubt && State is (FolderFileState.Arriving or FolderFileState.New);
@@ -268,6 +285,8 @@ public sealed record FolderPairView(FolderPair Pair, FolderProblem Problem, Fold
 {
     /// <summary>Of the waiting ones: held back, as their info files cannot be read</summary>
     public int Held { get; init; }
+    /// <summary>Among those to decide: videos that wait for a title, and those with a caption file that waits for its language</summary>
+    public int Asked { get; init; }
     /// <summary>The channel may have these; not among the waiting ones</summary>
     public int Comparing { get; init; }
     public bool IsChecking => Work != FolderWork.None;

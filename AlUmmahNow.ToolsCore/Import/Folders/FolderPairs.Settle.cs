@@ -329,7 +329,7 @@ public sealed partial class FolderPairs
     {
         lock (_gate)
             return NextOf(live) is { } next && next <= _time.GetUtcNow()
-                || live.Files.Values.Any(f => f is { Gone: false, InDoubt: false, State: FolderFileState.New, Reason: null, QueueId: null } or { Gone: false, DateWanted: true, State: FolderFileState.OnChannel });
+                || live.Files.Values.Any(f => f is { Gone: false, InDoubt: false, State: FolderFileState.New, Reason: null, QueueId: null, AsksTitle: false } or { Gone: false, DateWanted: true, State: FolderFileState.OnChannel });
     }
 
     /// <summary>Files that changed after they were uploaded and stand still now: the same content, or a person's to decide.</summary>

@@ -5,7 +5,7 @@ using AlUmmahNow.VisualImporterUno.ViewModels;
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
 /// <summary>
-/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|counted|settled|matched|incomplete|whole|recheck|result|dates|held|decide|failed|away|stopped|paused|many|before</c>):
+/// Made-up channel folders for the demo (<c>TOOLS_DEMO_FOLDERS=list|empty|first|counted|settled|matched|incomplete|whole|recheck|result|dates|held|decide|asks|asks-none|asks-caption|asks-limit|asks-done|failed|away|stopped|paused|many|before</c>):
 /// no folder is read and nothing is uploaded.
 /// </summary>
 internal static class DemoFolders
@@ -134,8 +134,56 @@ internal static class DemoFolders
         Failed("Rights of the neighbour.mp4", "server_unreachable"),
     ];
 
-    public static IReadOnlyList<FolderSnapshot> Snapshots(ISet<string> open)
+    // ---------------------------------------------------------------- What waits for a title or a caption language
+
+    private const string AskFolder = "/Volumes/Media/Circles/Ready to publish";
+    /// <summary>The files a person answered about in the demo.</summary>
+    internal static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Answered = new();
+
+    private static readonly Dictionary<string, TitleSuggestion> Titles = new()
     {
+        ["0142"] = new("شروط وجوب الزكاة", "When Zakah Becomes Due"),
+        ["0143"] = new("زكاة الذهب والفضة", "Zakah on Gold and Silver"),
+        ["0144"] = new("لمن تُدفع الزكاة", "Who May Receive Zakah"),
+    };
+
+    private static FolderFile AsksTitle(string path, int mb) =>
+        new() { Path = path, Size = mb * Mb, State = FolderFileState.New, Ask = new() { Title = true, Seen = "" } };
+
+    private static readonly FolderFile Untold = new()
+    {
+        Path = "Fiqh of Fasting/fiqh-of-fasting-11.mp4", Size = 922 * Mb, State = FolderFileState.Queued,
+        Ask = new() { Captions = [new CaptionMark(".srt", 41_200, 0)], Languages = ["en"], Seen = "" },
+    };
+
+    private static IReadOnlyList<FolderFile> Asked => (Scene switch
+    {
+        "asks-caption" => [Untold],
+        "asks-none" => [AsksTitle("Questions/20260114.mp4", 640), AsksTitle("Questions/20260121.mp4", 655), Untold],
+        "asks-done" => [],
+        "asks-limit" => Enumerable.Range(151, 14).Select(n => AsksTitle($"Fiqh of Zakah/0{n}.mp4", 980 + n)).ToArray(),
+        "asks" => Enumerable.Range(142, 13).Select(n => AsksTitle($"Fiqh of Zakah/0{n}.mp4", 1_100 - 7 * (n - 142))).Append(Untold).ToArray(),
+        _ => Array.Empty<FolderFile>(),
+    }).Where(f => !Answered.ContainsKey(f.Path)).ToList();
+
+    internal static IReadOnlyList<string> WaitForTitle => Asked.Where(f => f.AsksTitle).Select(f => f.Path).ToList();
+
+    internal static ScannedVideo AskedVideo(string path)
+    {
+        var name = System.IO.Path.GetFileNameWithoutExtension(path);
+        var at = AskFolder + "/" + path;
+        ScannedVideo Video(ImportMetadata metadata, params string[] captions) => new(at, 0, 0, "video/mp4", captions.Select(l => new CaptionFile(l, at + "." + l + ".vtt")).ToList(), null, null, null, metadata, []);
+        return path == Untold.Path
+            ? Video(new ImportMetadata { TitleAr = "فقه الصيام، الدرس الحادي عشر: أسئلة وأجوبة", TitleEn = "The Fiqh of Fasting, lesson 11: questions and answers" }, "en") with { UnlabelledCaptionPaths = [AskFolder + "/Fiqh of Fasting/fiqh-of-fasting-11.srt"] }
+            : Video(new ImportMetadata { FallbackTitle = name }, Scene == "asks-none" ? [] : ["ar"]);
+    }
+
+    internal static TitleSuggestion SuggestedTitle(string excerpt) => Scene == "asks-limit" ? throw new ImportApiException(429, "daily_limit", "")
+        : Titles.GetValueOrDefault(excerpt) ?? new("شرح كتاب الزكاة", "Explanation of the Book of Zakah");
+
+    public static IReadOnlyList<FolderSnapshot> Snapshots(ISet<string> open, ISet<string>? asks = null)
+    {
+        var asked = Asked;
         FolderPairView[] views = Scene switch
         {
             "empty" => [],
@@ -157,6 +205,8 @@ internal static class DemoFolders
             "dates" => [View(Lessons(FullResult with { Deleted = FolderCount.None, Changed = FolderCount.None }), uploaded: 1_171, waiting: 2, uploading: true), View(Circles(), uploaded: 212)],
             "held" => [View(Circles(), uploaded: 212, waiting: 3) with { Held = 3 }, View(Lessons(), uploaded: 1_174)],
             "decide" => [View(Lessons(FullResult), uploaded: 1_171, waiting: 2, decide: 4, leftOut: 1, uploading: true), View(Circles(), uploaded: 212)],
+            "asks" or "asks-none" or "asks-caption" or "asks-limit" or "asks-done" =>
+                [View(Circles(), uploaded: 212, waiting: 7 + Answered.Count, decide: asked.Count, uploading: true) with { Asked = asked.Count }, View(Lessons(), uploaded: 1_174)],
             "failed" => [View(Circles(), uploaded: 207, failed: 5), View(Lessons(), uploaded: 1_174)],
             "away" => [View(Recitations(), uploaded: 640, waiting: 8, problem: FolderProblem.DriveGone), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ShareAway), View(Circles(), uploaded: 212, problem: FolderProblem.FolderEmpty)],
             "stopped" => [View(Circles(), uploaded: 212, waiting: 6, problem: FolderProblem.ChannelGone), View(Recitations(), uploaded: 640, waiting: 8, problem: FolderProblem.NoPermission), View(Lessons(), uploaded: 1_174, problem: FolderProblem.ServerOld)],
@@ -172,11 +222,11 @@ internal static class DemoFolders
             _ => [View(Lessons(), uploaded: 1_174), View(Circles(), uploaded: 212, waiting: 7, uploading: true), View(Recitations(), uploaded: 640, problem: FolderProblem.DriveGone)],
         };
         return views.Select(view => new FolderSnapshot(view,
-            view.ToDecide == 0 ? [] : Scene == "settled" ? Unclear : Decide,
+            view.ToDecide == view.Asked ? [] : Scene == "settled" ? Unclear : Decide,
             view.LeftOut > 0 && open.Contains(view.Pair.Id) ? [File("Questions/Rehearsal.mp4", 210, FolderFileState.LeftOut)] : [],
             open.Contains(view.Pair.Id) ? Scene is "settled" or "matched" ? Recognized : Listed : null,
             view.Failed > 0 ? FailedVideos : [],
-            view.Waiting + view.Failed > view.Held) { Held = view.Held > 0 ? Held : [] }).ToList();
+            view.Waiting + view.Failed > view.Held) { Held = view.Held > 0 ? Held : [], Asked = asks?.Contains(view.Pair.Id) == true ? view.Asked > 0 ? asked : [] : null }).ToList();
     }
 
     /// <summary>For the filter of the queue; none unless a scene is asked for.</summary>
@@ -200,5 +250,23 @@ internal static class DemoFolders
         foreach (var pair in new[] { Lessons(), Circles(), Recitations() })
             if (pair.Id != except && FolderPaths.Compare(folder, pair.Folder) is var how and not FolderOverlap.None) return (pair, how);
         return null;
+    }
+}
+
+/// <summary>The demo's answers: a title for every file with captions, and what is answered leaves the list.</summary>
+internal sealed class DemoAsks : IFolderAsks
+{
+    public IReadOnlyDictionary<string, ScannedVideo> Read(string pair, IReadOnlyCollection<string> paths) => paths.ToDictionary(path => path, DemoFolders.AskedVideo);
+    public Task<string> ExcerptAsync(ScannedVideo video, CancellationToken ct) => Task.FromResult(Path.GetFileNameWithoutExtension(video.Path));
+    public Task<TitleSuggestion> SuggestAsync(string excerpt, string channel) => Task.FromResult(DemoFolders.SuggestedTitle(excerpt));
+    public void Remember(string pair, string path, string seen, TitleSuggestion? title, string? refused) { }
+    public void Answer(string pair, IReadOnlyDictionary<string, FolderAnswer> answers)
+    {
+        foreach (var path in answers.Keys) DemoFolders.Answered[path] = true;
+    }
+    public void LeaveOut(string pair, string path) => DemoFolders.Answered[path] = true;
+    public void UploadAsTheyAre(string pair)
+    {
+        foreach (var file in DemoFolders.WaitForTitle) DemoFolders.Answered[file] = true;
     }
 }

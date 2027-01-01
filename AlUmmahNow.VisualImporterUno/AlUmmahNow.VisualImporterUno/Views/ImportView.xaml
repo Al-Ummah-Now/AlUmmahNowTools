@@ -12,12 +12,6 @@
     <Page.Resources>
         <converters:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
         <converters:StringToVisibilityConverter x:Key="StringToVisibility"/>
-        <DataTemplate x:Key="DubChipTemplate">
-            <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="1"
-                    CornerRadius="12" Padding="9,3" Margin="0,2" HorizontalAlignment="Left">
-                <TextBlock Text="{Binding}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-            </Border>
-        </DataTemplate>
     </Page.Resources>
 
     <Grid x:Name="PageRoot">
@@ -247,49 +241,7 @@
                                         <CheckBox IsChecked="{x:Bind IsSelected, Mode=TwoWay}" IsEnabled="{x:Bind CanAdd}" MinWidth="0" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind Title, Mode=OneWay}" />
                                         <Image Grid.Column="1" Width="72" Height="44" Stretch="UniformToFill"
                                                VerticalAlignment="Top" Visibility="Collapsed" />
-                                        <StackPanel Grid.Column="2" Spacing="3">
-                                            <shell:RightToLeftText Text="{x:Bind Title, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
-                                            <shell:RightToLeftText Visibility="{x:Bind HasOtherTitle, Mode=OneWay}" Text="{x:Bind OtherTitle, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" />
-                                            <shell:OneLineText Text="{x:Bind FileName}" TextStyle="{StaticResource ToolsMuted}" LeftToRight="True" />
-                                            <TextBlock Text="{x:Bind Sidecars, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                                            <ItemsControl ItemsSource="{x:Bind DubChips}" ItemTemplate="{StaticResource DubChipTemplate}" />
-                                            <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Margin="-8,0,0,0" HorizontalAlignment="Left" Tag="{x:Bind}" Click="Tags_Click"
-                                                             AutomationProperties.Name="{x:Bind TagsName, Mode=OneWay}">
-                                                <TextBlock Text="{x:Bind TagsLabel, Mode=OneWay}" />
-                                            </HyperlinkButton>
-                                            <shell:LinesText Text="{x:Bind Notes}" TextStyle="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" Visibility="{x:Bind HasNotes}" />
-                                            <!-- Caption files whose language neither the name, the metadata nor the text told: the person chooses -->
-                                            <ItemsRepeater ItemsSource="{x:Bind LanguageChoices}" Visibility="{x:Bind HasLanguageChoices}" Margin="0,4,0,0">
-                                                <ItemsRepeater.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:CaptionChoiceRow">
-                                                        <StackPanel Spacing="4" Padding="0,4">
-                                                            <TextBlock x:Uid="Import_CaptionChoiceLabel" Text="Language of the caption file" Style="{StaticResource ToolsLabel}" />
-                                                            <shell:OneLineText Text="{x:Bind FileName}" TextStyle="{StaticResource ToolsMuted}" LeftToRight="True" />
-                                                            <ComboBox ItemsSource="{x:Bind Options}" SelectedIndex="{x:Bind SelectedIndex, Mode=TwoWay}" MinWidth="180"
-                                                                      AutomationProperties.Name="{x:Bind AccessibleName}" />
-                                                            <TextBlock Text="{x:Bind Taken, Mode=OneWay}" Style="{StaticResource ToolsMuted}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap"
-                                                                       AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind HasTaken, Mode=OneWay}" />
-                                                        </StackPanel>
-                                                    </DataTemplate>
-                                                </ItemsRepeater.ItemTemplate>
-                                            </ItemsRepeater>
-                                            <shell:RightToLeftText Text="{x:Bind TitleStatus, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}"
-                                                                   Visibility="{x:Bind HasTitleStatus, Mode=OneWay}" />
-                                            <Button Content="{x:Bind RetryTitleLabel}" Command="{x:Bind RetryTitleCommand}"
-                                                    Visibility="{x:Bind TitleFailed, Mode=OneWay}" />
-                                            <StackPanel Spacing="6" Margin="0,4,0,0" Visibility="{x:Bind HasTitleSuggestion, Mode=OneWay}">
-                                                <shell:RightToLeftText Text="{x:Bind LivePlaceholderTitle, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}"
-                                                                       Visibility="{x:Bind HasLivePlaceholderTitle, Mode=OneWay}" />
-                                                <!-- Only what is typed keeps its language's direction: the labels start where the page's other labels do -->
-                                                <TextBlock Text="{x:Bind ArabicTitleLabel}" Style="{StaticResource ToolsLabel}" />
-                                                <TextBox Text="{x:Bind SuggestedTitleAr, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                         FlowDirection="RightToLeft" MaxLength="160" AutomationProperties.Name="{x:Bind ArabicTitleLabel}" />
-                                                <TextBlock Text="{x:Bind EnglishTitleLabel}" Style="{StaticResource ToolsLabel}" />
-                                                <TextBox Text="{x:Bind SuggestedTitleEn, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                         FlowDirection="LeftToRight" MaxLength="160" AutomationProperties.Name="{x:Bind EnglishTitleLabel}" />
-                                                <Button Content="{x:Bind TitleButtonLabel, Mode=OneWay}" Command="{x:Bind ToggleTitleCommand}" HorizontalAlignment="Left" />
-                                            </StackPanel>
-                                        </StackPanel>
+                                        <shell:VideoFields Grid.Column="2" Row="{x:Bind}" TagsClick="Tags_Click" />
                                         <TextBlock Grid.Column="3" Text="{x:Bind Size}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
                                     </Grid>
                                 </Border>

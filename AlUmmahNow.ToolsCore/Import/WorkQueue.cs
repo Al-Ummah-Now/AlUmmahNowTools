@@ -800,6 +800,23 @@ public sealed partial class ImportQueue : IDisposable
         return moved;
     }
 
+    /// <summary>A person said what language its caption files are in, and they still go with the upload.</summary>
+    /// <returns>False: what goes with it was sent or is being sent, so the files have to be sent on their own</returns>
+    internal bool ChooseCaptions(string id, Func<ScannedVideo, ScannedVideo> choose)
+    {
+        var chosen = false;
+        Update(id, item =>
+        {
+            if (item.AlreadyImported || item.Steps.Find(s => s.Kind == ImportStepKind.Attach) is not { Status: StepStatus.Pending, Attempts: 0 }) return false;
+            chosen = true;
+            var video = choose(item.Video);
+            if (video == item.Video) return false;
+            item.Video = video;
+            return true;
+        });
+        return chosen;
+    }
+
     private bool HeldLocked => _allPaused && _items.Any(i => i.Phase == ItemPhase.Paused);
 
     public QueueSettings Settings

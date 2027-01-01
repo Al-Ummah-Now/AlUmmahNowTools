@@ -99,6 +99,22 @@ public sealed class ChannelFoldersTests : IDisposable
     }
 
     [Fact]
+    public async Task A_new_folder_asks_about_titles_and_one_can_be_told_not_to()
+    {
+        var form = await FormAsync(Folder("Lessons"), channel: Seerah);
+        Assert.True(form.AskTitles);
+        form.AskTitles = false;
+        Assert.True(await form.SaveAsync());
+        var pair = Assert.Single(Folders.Pairs()).Pair;
+        Assert.False(pair.AskTitles);
+        var edit = await FormAsync(pair.Folder, pair);
+        Assert.False(edit.AskTitles);
+        edit.AskTitles = true;
+        Assert.True(await edit.SaveAsync());
+        Assert.True(Assert.Single(Folders.Pairs()).Pair.AskTitles);
+    }
+
+    [Fact]
     public async Task A_folder_that_is_or_holds_another_one_is_refused_with_the_reason()
     {
         var lessons = Folder("Media", "Lessons");

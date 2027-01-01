@@ -5103,7 +5103,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Save</value>
   </data>
   <data name="Folders_AddWhat.Text" xml:space="preserve">
-    <value>Tools first checks the whole folder and uploads the videos the channel doesn’t have. Then it uploads each new video by itself, without asking you.</value>
+    <value>Tools first checks the whole folder and uploads the videos the channel doesn’t have. Then it uploads each new video by itself. It asks you only about a video with no real title, which waits for your answer, or a caption file whose language isn’t clear, which is added later.</value>
   </data>
   <data name="Folders_AddPublic.Text" xml:space="preserve">
     <value>The videos are public, unless the info file next to a video says otherwise.</value>
@@ -5500,5 +5500,95 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Import_PausedQueue" xml:space="preserve">
     <value>The queue is paused. What you send for this channel is paused too, until you press Resume on the Queue page.</value>
+  </data>
+  <data name="Folders_AskTitle" xml:space="preserve">
+    <value>Need a title or a caption language: {0}</value>
+  </data>
+  <data name="Folders_AskBody" xml:space="preserve">
+    <value>A video whose title is only a number or a video ID waits for your answer. When only a caption file’s language isn’t clear, the video uploads and the file is added once you choose. The other videos upload by themselves.</value>
+  </data>
+  <data name="Folders_AskShow" xml:space="preserve">
+    <value>Show the videos</value>
+  </data>
+  <data name="Folders_AskHide" xml:space="preserve">
+    <value>Hide the videos</value>
+  </data>
+  <data name="Folders_AskUse_One" xml:space="preserve">
+    <value>Use the suggested title and upload</value>
+  </data>
+  <data name="Folders_AskUse_Other" xml:space="preserve">
+    <value>Use the {0} suggested titles and upload</value>
+  </data>
+  <data name="Folders_AskUploadAll.Text" xml:space="preserve">
+    <value>Upload all as they are</value>
+  </data>
+  <data name="Folders_AskStopped" xml:space="preserve">
+    <value>No more titles can be suggested today. You can type titles now, or come back tomorrow for suggestions.</value>
+  </data>
+  <data name="Folders_AskStoppedPaused" xml:space="preserve">
+    <value>Title suggestions are paused. You can type titles now.</value>
+  </data>
+  <data name="Folders_AskReading.Text" xml:space="preserve">
+    <value>Reading the videos…</value>
+  </data>
+  <data name="Folders_AskUpload" xml:space="preserve">
+    <value>Upload with this title</value>
+  </data>
+  <data name="Folders_AskAsItIs" xml:space="preserve">
+    <value>Upload as it is</value>
+  </data>
+  <data name="Folders_AskLeave" xml:space="preserve">
+    <value>Leave out</value>
+  </data>
+  <data name="Folders_AskAddCaptions" xml:space="preserve">
+    <value>Add captions</value>
+  </data>
+  <data name="Folders_AskLeaveCaptions" xml:space="preserve">
+    <value>Leave this file out</value>
+  </data>
+  <data name="Folders_AskCaptionNote" xml:space="preserve">
+    <value>The video uploads without this caption file. Choose its language, and the file is added to the video.</value>
+  </data>
+  <data name="Folders_AskDone" xml:space="preserve">
+    <value>Nothing waits for a title or a caption language</value>
+  </data>
+  <data name="Folders_AskReady" xml:space="preserve">
+    <value>Ready to upload: {0}</value>
+  </data>
+  <data name="Folders_AskAllTitle" xml:space="preserve">
+    <value>Upload all as they are?</value>
+  </data>
+  <data name="Folders_AskAllCount" xml:space="preserve">
+    <value>Videos: {0}</value>
+  </data>
+  <data name="Folders_AskAllTitles" xml:space="preserve">
+    <value>Each keeps a number or a video ID as its title.</value>
+  </data>
+  <data name="Folders_AskAllPublic" xml:space="preserve">
+    <value>They are public, unless an info file next to a video says otherwise.</value>
+  </data>
+  <data name="Folders_AskAllConfirm" xml:space="preserve">
+    <value>Upload all</value>
+  </data>
+  <data name="Folders_CaptionChoose" xml:space="preserve">
+    <value>Choose a language</value>
+  </data>
+  <data name="Folders_CaptionTaken_ar" xml:space="preserve">
+    <value>This video already has Arabic captions, so this file can’t be added as Arabic.</value>
+  </data>
+  <data name="Folders_CaptionTaken_en" xml:space="preserve">
+    <value>This video already has English captions, so this file can’t be added as English.</value>
+  </data>
+  <data name="Folders_AskTitles.Content" xml:space="preserve">
+    <value>Ask me when a title is only a number or a video ID</value>
+  </data>
+  <data name="Folders_AskTitlesNote.Text" xml:space="preserve">
+    <value>Turn this off if the videos in this folder are numbered on purpose.</value>
+  </data>
+  <data name="ImportTitle_TypeOne" xml:space="preserve">
+    <value>Type a title in one language or in both.</value>
+  </data>
+  <data name="ImportTitle_TypeRefused" xml:space="preserve">
+    <value>Write each title in its own language. A number or a video ID isn’t a title.</value>
   </data>
 </root>

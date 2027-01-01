@@ -23,6 +23,8 @@ internal sealed record FolderSnapshot(FolderPairView View, IReadOnlyList<FolderF
 {
     /// <summary>Not uploaded until their info files can be read</summary>
     public IReadOnlyList<FolderFile> Held { get; init; } = [];
+    /// <summary>Wait for a title or a caption language, once their list is open</summary>
+    public IReadOnlyList<FolderFile>? Asked { get; init; }
 }
 
 /// <summary>
@@ -33,15 +35,19 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
 {
     private readonly ImportWorkspace _workspace;
     private readonly Follower<IReadOnlyList<FolderSnapshot>> _follower;
+    private readonly IFolderAsks _asks;
+    private readonly Action<Action> _post;
     private bool _attached;
 
     public ChannelFoldersViewModel() : this(ImportWorkspace.Current, App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread())
     {
     }
 
-    internal ChannelFoldersViewModel(ImportWorkspace workspace, DispatcherQueue? dispatcher)
+    internal ChannelFoldersViewModel(ImportWorkspace workspace, DispatcherQueue? dispatcher, IFolderAsks? asks = null)
     {
         _workspace = workspace;
+        _asks = asks ?? (workspace.IsDemo ? new DemoAsks() : new FolderAsks(workspace));
+        _post = dispatcher is null ? act => act() : act => dispatcher.TryEnqueue(() => act());
         _follower = new(Take, snapshots => { if (_attached || dispatcher is null) ShowSnapshots(snapshots); }, dispatcher is null ? null : show => dispatcher.TryEnqueue(() => show()));
         ShowSnapshots(Take());
         ReadBefore();
@@ -75,6 +81,7 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         _attached = true;
         if (_workspace.Folders is { } folders) folders.Changed += OnChanged;
         _workspace.Queue.Changed += OnChanged;
+        foreach (var row in Rows) row.Asks.Resume();
         Refresh();
     }
 
@@ -84,6 +91,7 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         _attached = false;
         if (_workspace.Folders is { } folders) folders.Changed -= OnChanged;
         _workspace.Queue.Changed -= OnChanged;
+        foreach (var row in Rows) row.Asks.Pause();
     }
 
     void IKeptPage.ComeBack() => ReadBefore();
@@ -94,6 +102,11 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         string[] open;
         lock (old._open) open = [.. old._open];
         lock (_open) _open.UnionWith(open);
+        string[] asks;
+        lock (old._openAsks) asks = [.. old._openAsks];
+        lock (_openAsks) _openAsks.UnionWith(asks);
+        foreach (var row in Rows)
+            if (old.Rows.FirstOrDefault(r => r.Id == row.Id) is { } was) row.Asks.TakeChoices(was.Asks);
     }
 
     private void OnChanged(string? id) => Refresh();
@@ -101,19 +114,21 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
     public void Refresh() => _follower.Changed();
 
     private readonly HashSet<string> _open = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _openAsks = new(StringComparer.Ordinal);
 
     private IReadOnlyList<FolderSnapshot> Take()
     {
-        HashSet<string> open;
+        HashSet<string> open, asks;
         lock (_open) open = _open.ToHashSet(StringComparer.Ordinal);
-        if (_workspace.IsDemo) return DemoFolders.Snapshots(open);
+        lock (_openAsks) asks = _openAsks.ToHashSet(StringComparer.Ordinal);
+        if (_workspace.IsDemo) return DemoFolders.Snapshots(open, asks);
         if (_workspace.Folders is not { } folders) return [];
         var queued = _workspace.Queue.Items.Where(i => i.PairId is not null).ToLookup(i => i.PairId!);
         return folders.Pairs().Select(view => new FolderSnapshot(view,
             view.ToDecide == 0 ? [] : folders.Files(view.Pair.Id, f => f.NeedsDecision),
             view.LeftOut == 0 || !open.Contains(view.Pair.Id) ? [] : folders.Files(view.Pair.Id, f => !f.Gone && f.State == FolderFileState.LeftOut),
             open.Contains(view.Pair.Id) ? folders.Files(view.Pair.Id, f => f.Found != FolderFound.None || f.SideFound || f.InfoFound) : null,
-            queued[view.Pair.Id].Where(i => i.Phase == ItemPhase.Failed).Select(FailedOf).ToList(), queued.Contains(view.Pair.Id)) { Held = view.Held == 0 ? [] : folders.Files(view.Pair.Id, f => f.IsHeld) }).ToList();
+            queued[view.Pair.Id].Where(i => i.Phase == ItemPhase.Failed).Select(FailedOf).ToList(), queued.Contains(view.Pair.Id)) { Held = view.Held == 0 ? [] : folders.Files(view.Pair.Id, f => f.IsHeld), Asked = asks.Contains(view.Pair.Id) ? folders.Files(view.Pair.Id, f => f.IsAsked) : null }).ToList();
     }
 
     internal static FailedVideo FailedOf(QueueItem item) =>
@@ -124,13 +139,21 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         for (var i = 0; i < snapshots.Count; i++)
         {
             var at = Rows.ToList().FindIndex(r => r.Id == snapshots[i].View.Pair.Id);
-            if (at < 0) Rows.Insert(i, new FolderPairRow(snapshots[i].View.Pair.Id));
+            if (at < 0) Rows.Insert(i, NewRow(snapshots[i].View.Pair.Id));
             else if (at != i) Rows.Move(at, i);
             Rows[i].Show(snapshots[i]);
         }
         while (Rows.Count > snapshots.Count) Rows.RemoveAt(Rows.Count - 1);
         HasRows = Rows.Count > 0;
         CanCheckAll = snapshots.Any(s => !s.View.Pair.Paused);
+    }
+
+    private FolderPairRow NewRow(string id)
+    {
+        var row = new FolderPairRow(id);
+        (row.Asks.Source, row.Asks.Post, row.Asks.Changed) = (_asks, _post, Refresh);
+        if (_attached) row.Asks.Resume();
+        return row;
     }
 
     [ObservableProperty]
@@ -166,6 +189,27 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         if (_workspace.IsDemo) ShowSnapshots(Take());
         else Refresh();
     }
+
+    public void ToggleAsks(FolderPairRow row)
+    {
+        lock (_openAsks)
+            if (!_openAsks.Remove(row.Id)) _openAsks.Add(row.Id);
+        if (_workspace.IsDemo) ShowSnapshots(Take());
+        else Refresh();
+    }
+
+    /// <summary>The tags of a video that waits for its title, as it will go to the queue.</summary>
+    internal TagsEditor EditTags(FolderPairRow row, ReviewRow video) => new(video.Title,
+        new TagFieldViewModel(_workspace.Api, row.Pair.ChannelId, VideoTagText.Of(video.VideoShown)), video.Tags, null,
+        (tags, _) =>
+        {
+            video.EditedTags = tags;
+            return Task.CompletedTask;
+        });
+
+    /// <summary>Said before every video that waits goes up under a number.</summary>
+    internal static ConfirmRequest UploadAllRequest(FolderAskList asks) =>
+        new(Loc.Get("Folders_AskAllTitle"), [Loc.Format("Folders_AskAllCount", asks.Titles), Loc.Get("Folders_AskAllTitles"), Loc.Get("Folders_AskAllPublic")], Loc.Get("Folders_AskAllConfirm"), Danger: false);
 
     public Task DecideAsync(FolderPairRow row, IReadOnlyCollection<string> paths, bool upload) => Task.Run(() => _workspace.Folders?.Decide(row.Id, paths, upload));
 
@@ -283,6 +327,9 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
     private const int FailedShown = 3;
 
     public string Id { get; } = id;
+    /// <summary>What waits for a title or a caption language</summary>
+    public FolderAskList Asks => _asks ??= new FolderAskList(this);
+    private FolderAskList? _asks;
     public FolderPair Pair { get; private set; } = new();
     internal IReadOnlyList<string> FailedIds { get; private set; } = [];
 
@@ -412,6 +459,8 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
         HasDecisions = Decisions.Count > 0;
         Replace(Held, shown.Held.Count == 0 ? [] : [new FolderFileGroup(this, Loc.Format("Folders_HeldTitle", shown.Held.Count), Loc.Get("Folders_HeldBody"), shown.Held)]);
         HasHeld = Held.Count > 0;
+
+        Asks.Show(CountsKnown ? view.Asked : 0, shown.Asked);
 
         var result = view.Pair.Result;
         HasResult = result is not null;

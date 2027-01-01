@@ -170,6 +170,71 @@ public sealed partial class ChannelFoldersPage : Page
         if ((sender as FrameworkElement)?.Tag is FolderFileGroup group) group.ShowMore();
     }
 
+    // ------------------------------------------------------------ Titles and caption languages
+
+    private static FolderAskList? AsksOf(object sender) => (sender as FrameworkElement)?.Tag as FolderAskList;
+
+    private void Asks_Click(object sender, RoutedEventArgs e)
+    {
+        if (AsksOf(sender) is { } asks) ViewModel.ToggleAsks(asks.Row);
+    }
+
+    private void AskMore_Click(object sender, RoutedEventArgs e)
+    {
+        if (AsksOf(sender) is not { } asks) return;
+        var next = asks.Rows.Count;
+        asks.ShowMore();
+        KeepAt(asks, next);
+    }
+
+    private async void AskUseAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (AsksOf(sender) is not { } asks) return;
+        await asks.UseSuggestedAsync();
+        KeepAt(asks, 0);
+    }
+
+    private async void AskUploadAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (AsksOf(sender) is not { } asks || !await ConfirmDialog.AskAsync(ChannelFoldersViewModel.UploadAllRequest(asks), XamlRoot)) return;
+        await asks.UploadAllAsync();
+        KeepAt(asks, 0);
+    }
+
+    private void AskSend_Click(object sender, RoutedEventArgs e) => AnswerAsk(sender, (asks, row) => asks.SendAsync(row));
+    private void AskAsItIs_Click(object sender, RoutedEventArgs e) => AnswerAsk(sender, (asks, row) => asks.SendAsItIsAsync(row));
+    private void AskLeave_Click(object sender, RoutedEventArgs e) => AnswerAsk(sender, (asks, row) => asks.LeaveOutAsync(row));
+
+    private async void AnswerAsk(object sender, Func<FolderAskList, FolderAskRow, Task> answer)
+    {
+        if ((sender as FrameworkElement)?.Tag is not FolderAskRow row) return;
+        var at = row.List.Rows.IndexOf(row);
+        await answer(row.List, row);
+        KeepAt(row.List, at);
+    }
+
+    private async void AskTags_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is ReviewRow video && ViewModel.Rows.FirstOrDefault(r => r.Asks.Rows.Any(a => a.Video == video)) is { } row)
+            await TagsDialog.ShowAsync(this, ViewModel.EditTags(row, video));
+    }
+
+    /// <summary>A keyboard goes on with the video that took the answered one's place, then with the list's own link.</summary>
+    private void KeepAt(FolderAskList asks, int index) => AppDialogs.KeepFocus(() =>
+        (asks.Rows.Count > 0 ? ControlOf(this, asks.Rows[Math.Clamp(index, 0, asks.Rows.Count - 1)]) : null) ?? ControlOf(this, asks) ?? AddButton);
+
+    private static Control? ControlOf(DependencyObject from, object tag)
+    {
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++)
+        {
+            var child = VisualTreeHelper.GetChild(from, i);
+            if (child is UIElement { Visibility: Visibility.Collapsed }) continue;
+            if (child is ButtonBase { IsEnabled: true } button && ReferenceEquals(button.Tag, tag)) return button;
+            if (ControlOf(child, tag) is { } found) return found;
+        }
+        return null;
+    }
+
     // ------------------------------------------------------------ Dialogs
 
     /// <returns>It was saved</returns>
@@ -256,7 +321,7 @@ public sealed partial class ChannelFoldersPage : Page
 
     // ------------------------------------------------------------ Review frames
 
-    /// <summary>Frames (<c>TOOLS_DEMO_FOLDERS_OPEN=add|add-filled|add-overlap|edit|remove|menu|files|end</c>) of what is opened from the page; demo only.</summary>
+    /// <summary>Frames (<c>TOOLS_DEMO_FOLDERS_OPEN=add|add-filled|add-overlap|edit|remove|menu|files|asks|asks-all|end</c>) of what is opened from the page; demo only.</summary>
     private async Task OpenDemoAsync()
     {
         if (!ImportWorkspace.Current.IsDemo || Environment.GetEnvironmentVariable("TOOLS_DEMO_FOLDERS_OPEN") is not { Length: > 0 } open) return;
@@ -279,6 +344,16 @@ public sealed partial class ChannelFoldersPage : Page
             case "remove" when row is not null: await RemoveAsync(row); break;
             case "menu" when row is not null: MenuOf(row).ShowAt(MoreOf(this) ?? AllMoreButton); break;
             case "files" when row is not null: ViewModel.ToggleFiles(row); break;
+            case "asks" when row is not null:
+                ViewModel.ToggleAsks(row);
+                await Task.Delay(800);
+                if (ControlOf(this, row.Asks) is { } link) PageScroll.ChangeView(null, link.TransformToVisual(PageContent).TransformPoint(default).Y - 90, null, true);
+                break;
+            case "asks-all" when row is not null:
+                ViewModel.ToggleAsks(row);
+                await Task.Delay(800);
+                await ConfirmDialog.AskAsync(ChannelFoldersViewModel.UploadAllRequest(row.Asks), XamlRoot);
+                break;
             case "end": PageScroll.ChangeView(null, PageScroll.ScrollableHeight, null, true); break;
         }
 

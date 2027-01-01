@@ -290,6 +290,61 @@
                                     <ItemsControl ItemsSource="{x:Bind Held}" ItemTemplate="{StaticResource FileGroup}" Margin="0,0,0,-14" />
                                 </Border>
 
+                                <!-- No real title, or a caption file in an unknown language: the corrections Bulk Import has -->
+                                <Border Style="{StaticResource ToolsInsetCard}" Tag="Asks" Visibility="{x:Bind Asks.IsShown, Mode=OneWay}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="{x:Bind Asks.Title, Mode=OneWay}" Style="{StaticResource ToolsLabel}" Foreground="{ThemeResource FanousTextPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                                        <TextBlock Text="{x:Bind Asks.Body, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind Asks.Body, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                                        <TextBlock Text="{x:Bind Asks.StoppedText, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousAccentBrush}" TextWrapping="Wrap"
+                                                   AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind Asks.HasStopped, Mode=OneWay}" />
+                                        <shell:WrapRow Spacing="4" Margin="-8,2,0,0" Visibility="{x:Bind Asks.HasAny, Mode=OneWay}">
+                                            <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind Asks}" Click="Asks_Click">
+                                                <TextBlock Text="{x:Bind Asks.ToggleText, Mode=OneWay}" />
+                                            </HyperlinkButton>
+                                            <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind Asks}" Click="AskUseAll_Click" Visibility="{x:Bind Asks.CanUseAll, Mode=OneWay}">
+                                                <TextBlock Text="{x:Bind Asks.UseAll, Mode=OneWay}" TextWrapping="Wrap" />
+                                            </HyperlinkButton>
+                                            <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind Asks}" Click="AskUploadAll_Click" Visibility="{x:Bind Asks.CanUploadAll, Mode=OneWay}">
+                                                <TextBlock x:Uid="Folders_AskUploadAll" Text="Upload all as they are" />
+                                            </HyperlinkButton>
+                                        </shell:WrapRow>
+                                        <ItemsControl ItemsSource="{x:Bind Asks.Rows}" Visibility="{x:Bind Asks.IsOpen, Mode=OneWay}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:FolderAskRow">
+                                                    <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,1,0,0" Padding="0,12">
+                                                        <Grid ColumnSpacing="12">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <StackPanel Spacing="8">
+                                                                <shell:VideoFields Row="{x:Bind Video}" ShowTags="{x:Bind AsksTitle}" TagsClick="AskTags_Click" />
+                                                                <TextBlock Text="{x:Bind Note}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasNote}" />
+                                                                <shell:WrapRow Spacing="8">
+                                                                    <Button Style="{StaticResource ToolsSecondaryButton}" Tag="{x:Bind}" Click="AskSend_Click" IsEnabled="{x:Bind CanSend, Mode=OneWay}" AutomationProperties.Name="{x:Bind SendName}">
+                                                                        <TextBlock Text="{x:Bind SendText}" />
+                                                                    </Button>
+                                                                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="AskAsItIs_Click" Visibility="{x:Bind AsksTitle}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AsItIsName}">
+                                                                        <TextBlock Text="{x:Bind AsItIsText}" />
+                                                                    </HyperlinkButton>
+                                                                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="AskLeave_Click" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind LeaveName}">
+                                                                        <TextBlock Text="{x:Bind LeaveText}" />
+                                                                    </HyperlinkButton>
+                                                                </shell:WrapRow>
+                                                            </StackPanel>
+                                                            <TextBlock Grid.Column="1" Text="{x:Bind Size}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock x:Uid="Folders_AskReading" Text="Reading the videos…" Style="{StaticResource ToolsMuted}" Visibility="{x:Bind Asks.IsReading, Mode=OneWay}" />
+                                        <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Margin="-8,0,0,0" Tag="{x:Bind Asks}" Click="AskMore_Click" Visibility="{x:Bind Asks.HasMore, Mode=OneWay}">
+                                            <TextBlock Text="{x:Bind Asks.More, Mode=OneWay}" />
+                                        </HyperlinkButton>
+                                    </StackPanel>
+                                </Border>
+
                                 <!-- Never decided by the app: deleted on the site, changed since, taken out of the queue -->
                                 <Border Style="{StaticResource ToolsInsetCard}" Tag="Decisions" Visibility="{x:Bind HasDecisions, Mode=OneWay}">
                                     <ItemsControl ItemsSource="{x:Bind Decisions}" ItemTemplate="{StaticResource FileGroup}" Margin="0,0,0,-14" />
