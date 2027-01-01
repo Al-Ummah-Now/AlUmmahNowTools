@@ -765,8 +765,14 @@ public sealed partial class FfmpegMediaTools
         var file = Enumerable.Range(0, packets.Frames.Count).Select(packets.Time).ToList();
         var near = (frames.Tick / 2) + 0.002;
         double? Lost(List<double> due) => Missing(due, made, near) ?? (timed ? Missing(due, decoded, near) : null);
-        if (Lost(file) is null || Lost(await WithoutHiddenAsync(ffprobe, source, file, ct).ConfigureAwait(false)) is null) return;
-        if (Lost(await ShownAsync(ffmpeg, source, info, rungs, settings, encoder, kept, done, ct).ConfigureAwait(false)) is not { } at) return;
+        if (Lost(file) is null || Lost(await WithoutHiddenAsync(ffprobe, source, file, ct).ConfigureAwait(false)) is not { } at) return;
+        var (shown, read) = await ShownAsync(ffmpeg, source, info, rungs, settings, encoder, kept, done, ct).ConfigureAwait(false);
+        // ffmpeg can end well before the end of a file. What it says counts only if it read all of it, and shows what was made as well
+        if (shown.Count > 0 && read >= file.Count && Missing(timed ? decoded : made, shown, near) is null)
+        {
+            if (Lost(shown) is not { } seen) return;
+            at = seen;
+        }
         // In parts once more, and read from the start; if that was so already, in one go
         throw new UnusablePartsException($"At {Seconds(at)} s the file has pictures that were not encoded", again: state.NoSearch ? null : "unusable") { Searched = true };
     }
@@ -785,7 +791,8 @@ public sealed partial class FfmpegMediaTools
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw await StalledAsync(source, "ffprobe", StallLimit, "probe_failed", ct).ConfigureAwait(false);
+            // A big file on a slow disk. Decoding it tells too, and that may take as long as it gets further
+            return file;
         }
         if (await SourceStoppedAsync(source, error, code, ct).ConfigureAwait(false) is { } stopped) throw stopped;
         var packets = new List<(double Time, bool Hidden)>();
@@ -804,12 +811,14 @@ public sealed partial class FfmpegMediaTools
     }
 
     /// <summary>When ffmpeg shows each picture of the file, read from its start and decoded as in one go, with nothing encoded.</summary>
-    private async Task<List<double>> ShownAsync(string ffmpeg, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, EncodeLadderSettings settings, string encoder, KeptEncode kept, Action<double> done, CancellationToken ct)
+    /// <returns>Their times, and how many of the file's packets were read for it</returns>
+    private async Task<(List<double> Times, int Read)> ShownAsync(string ffmpeg, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, EncodeLadderSettings settings, string encoder, KeptEncode kept, Action<double> done, CancellationToken ct)
     {
         var run = ++kept.Now.LastRun;
         // How the file is read is said before its name
         var args = Arguments(source, info, rungs, rungs.Select(r => r.Name).ToList(), "libx264", settings).TakeWhile(a => a != "-filter_complex").ToList();
         args.AddRange(["-map", "0:v:0", "-c:v", "wrapped_avframe", "-fps_mode", "vfr", "-enc_time_base:v", "1/90000", "-f", "framehash", "-hash", "murmur3", KeptEncode.ShownName(run)]);
+        args.AddRange(["-map", "0:v:0", "-c:v", "copy", "-f", "framehash", "-hash", "murmur3", KeptEncode.PacketsName(run)]);
         // The file's times count from the first of the tracks that are read, as where the pictures were encoded
         if (info.HasAudio) args.AddRange(["-map", "0:a:0", "-c:a", "copy", "-f", "null", "-"]);
         args.AddRange(["-progress", "pipe:1", "-nostats"]);
@@ -820,7 +829,7 @@ public sealed partial class FfmpegMediaTools
             var seconds = shown.Frames.Count > 0 ? shown.Time(shown.Frames.Count - 1) : 0;
             return Task.FromResult(info.Missing(new SourceInfo(0, 0, 0, 0, false, seconds, seconds), sound: false) is null);
         }, ct).ConfigureAwait(false);
-        return Enumerable.Range(0, shown.Frames.Count).Select(shown.Time).ToList();
+        return (Enumerable.Range(0, shown.Frames.Count).Select(shown.Time).ToList(), FrameList.Read(kept.PathOf(KeptEncode.PacketsName(run)))?.Frames.Count ?? 0);
     }
 
     /// <summary>Where the file has pictures for a while and none of them was made; null: nowhere.</summary>

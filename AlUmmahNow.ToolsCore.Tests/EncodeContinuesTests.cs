@@ -204,6 +204,10 @@ public sealed class EncodeContinuesTests
         public string Sha = "aa";
         public double Parts = 4;
         public string Ffmpeg = "ffmpeg";
+        public string Ffprobe = "ffprobe";
+        public TimeSpan StallLimit = TimeSpan.FromMinutes(30);
+        /// <summary>The user's pause, at any time</summary>
+        public CancellationToken Pause;
         public KeptEncode? Last;
         public TimeSpan AskLimit = TimeSpan.FromMinutes(1);
         public Func<SdrPlan, EncodeLadderSettings, byte[]> Cube = HdrCubes.For;
@@ -215,12 +219,13 @@ public sealed class EncodeContinuesTests
         public async Task<IReadOnlyList<string>> Encode(string source, double? stopAt = null, double? speed = null, Action<KeptEncode>? atStop = null, string? work = null)
         {
             var plain = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((Ffmpeg, "ffprobe")));
-            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((Ffmpeg, "ffprobe"))) { Before = speed is { } times ? Slow(times) : [], PartSeconds = Parts, AskLimit = AskLimit, Cube = Cube, OnRun = a => { Runs.Add(a); AtRun?.Invoke(a); } };
+            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((Ffmpeg, Ffprobe))) { StallLimit = StallLimit, Before = speed is { } times ? Slow(times) : [], PartSeconds = Parts, AskLimit = AskLimit, Cube = Cube, OnRun = a => { Runs.Add(a); AtRun?.Invoke(a); } };
             var info = await plain.ProbeAsync(source, default);
             var rungs = Planned(info, Ladder);
             var kept = Last = new KeptEncode(work ?? Work, Sha, Context);
             var outputs = rungs.Select(r => kept.PathOf(r.Name + ".mp4")).ToList();
-            using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(Pause);
+            stop.CancelAfter(TimeSpan.FromMinutes(3));
             var progress = new Now(p =>
             {
                 kept.Show(p * KeptEncode.EncodeShare);
@@ -277,10 +282,10 @@ public sealed class EncodeContinuesTests
         public string[] Codes => Context.Lines.Select(l => l.Code).ToArray();
 
         /// <summary>An ffmpeg that does something else for some of its arguments</summary>
-        public static string Script(string cases)
+        public static string Script(string cases, string tool = "ffmpeg")
         {
-            var path = Path.Combine(Temp.Folder(), "ffmpeg");
-            Temp.Script(path, $"#!/bin/sh\ncase \"$*\" in\n{cases}\nesac\nexec ffmpeg \"$@\"\n");
+            var path = Path.Combine(Temp.Folder(), tool);
+            Temp.Script(path, $"#!/bin/sh\ncase \"$*\" in\n{cases}\nesac\nexec {tool} \"$@\"\n");
             return path;
         }
 
@@ -838,6 +843,69 @@ public sealed class EncodeContinuesTests
         Assert.Null(rig.Context.Restarted);
         Assert.Equal(2, rig.Codes.Count(c => c == "encode_continued"));
         Assert.False(rig.Last!.Now.Whole);
+        Same(await rig.Whole(source, verify: false), made);
+    }
+
+    /// <summary>
+    /// Pictures were lost, and ffmpeg ends well but early where it is asked what one go would show: that answer is not believed.
+    /// </summary>
+    [Theory]
+    // Two seconds are left out, and that reading ends before them: the file is cut short ("partial file"), it lists nothing, or only the start
+    [InlineData("between(t,16,18)", """for a; do shift; [ "$a" = "SOURCE" ] && a="CUT"; set -- "$@" "$a"; done;;""")]
+    [InlineData("between(t,16,18)", """exit 0;;""")]
+    [InlineData("between(t,16,18)", """exec ffmpeg -t 5 "$@";;""")]
+    // All of it is read, and only the start listed
+    [InlineData("between(t,16,18)", """for a; do shift; [ "$a" = wrapped_avframe ] && set -- "$@" wrapped_avframe -t && a=5; set -- "$@" "$a"; done;;""")]
+    // The end is left out, and that reading ends at the same place: the pictures begin at 0.7 s
+    [InlineData("gt(t,19)", """exec ffmpeg -t 18.3 "$@";;""")]
+    public async Task An_answer_that_ended_early_does_not_pass_over_what_was_lost(string lost, string how)
+    {
+        if (!CanScript) return;
+        var source = Make("late picture");
+        var cut = Path.Combine(Temp.Folder(), "cut.mp4");
+        Run("ffmpeg", "-v", "error", "-i", source, "-c", "copy", "-movflags", "+faststart", cut);
+        using (var half = File.OpenWrite(cut)) half.SetLength(half.Length / 2);
+        Assert.Contains("partial file", Run("ffmpeg", "-i", cut, "-map", "0:v", "-c", "copy", "-f", "null", "-"), StringComparison.Ordinal);
+        var rig = new Rig();
+        await rig.Encode(source, stopAt: 0.5, speed: 8);
+        rig.Ffmpeg = Rig.Script($"""
+            *-shown.txt*) {how.Replace("SOURCE", source, StringComparison.Ordinal).Replace("CUT", cut, StringComparison.Ordinal)}
+            *"-ss "*framehash*) for a; do shift; a=$(printf %s "$a" | sed "s/\(trim=start=[0-9.]*\),/\1,select='not({lost})',/"); set -- "$@" "$a"; done;;
+            """);
+        var made = await rig.Encode(source);
+        Assert.Contains(rig.Runs, r => r.Any(a => a.EndsWith("-shown.txt", StringComparison.Ordinal)));
+        Assert.Contains("the file has pictures that were not encoded", rig.Again, StringComparison.Ordinal);
+        Same(await rig.Whole(source, verify: false), made);
+    }
+
+    /// <summary>ffprobe reads all of a big file on a slow disk: where that takes too long the file is decoded, and a pause is a pause.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_whose_marks_take_too_long_to_read_is_decoded(bool paused)
+    {
+        if (!CanScript) return;
+        var source = Make("edit, end");
+        using var pause = new CancellationTokenSource();
+        var asked = Path.Combine(Temp.Folder(), "asked");
+        var rig = new Rig { Ffprobe = Rig.Script($"*packet=pts_time,flags*) : > '{asked}'; exec sleep 120;;", "ffprobe") };
+        await rig.Encode(source, stopAt: 0.45, speed: 8);
+        if (paused)
+        {
+            rig.Pause = pause.Token;
+            var encode = rig.Encode(source);
+            while (!File.Exists(asked) && !encode.IsCompleted) await Task.Delay(20);
+            await pause.CancelAsync();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => encode);
+            rig.Pause = default;
+            rig.Ffprobe = "ffprobe";
+        }
+        else rig.StallLimit = TimeSpan.FromSeconds(6);
+        var made = await rig.Encode(source);
+        Assert.True(File.Exists(asked));
+        Assert.Equal(!paused, rig.Runs.Any(r => r.Any(a => a.EndsWith("-shown.txt", StringComparison.Ordinal))));
+        Assert.True(rig.Again.Length == 0, rig.Again);
+        NeverBack(rig.Shown);
         Same(await rig.Whole(source, verify: false), made);
     }
 
