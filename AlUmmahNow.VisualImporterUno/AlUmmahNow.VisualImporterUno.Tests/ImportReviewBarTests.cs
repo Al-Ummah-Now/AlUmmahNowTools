@@ -303,23 +303,23 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
     }
 
     [Fact]
-    public async Task Adding_some_says_so_in_the_bar_and_adding_the_rest_in_the_queue()
+    public async Task Sending_some_says_so_in_the_bar_and_sending_the_rest_on_the_page()
     {
         var rows = Found("Lesson one of the series", "Lesson two of the series", "Lesson three of the series");
         var queued = new List<(bool Review, int Queue)>();
-        _view.Added += () => queued.Add((_view.HasReview, _view.QueueCount));
+        _view.Added += () => queued.Add((_view.HasReview, _workspace.Queue.Count));
         rows[2].IsSelected = false;
         await _view.AddToQueueCommand.ExecuteAsync(null);
         Assert.StartsWith("2 videos added", _view.AddStatus);
-        Assert.Equal("", _view.AddedToQueue);
+        Assert.Equal("", _view.Sent);
         Assert.Equal("0 of 1 selected", _view.ReviewSelectedText);
 
         _view.SelectAllCommand.Execute(null);
         await _view.AddToQueueCommand.ExecuteAsync(null);
-        Assert.StartsWith("1 video added", _view.AddedToQueue);
+        Assert.StartsWith("1 video added", _view.Sent);
         Assert.Equal("", _view.AddStatus);
-        Assert.False(_view.HasReview);
-        // The queue on the page has the files by the time the page is told to go there
+        Assert.Equal((false, true, false), (_view.HasReview, _view.HasSent, _view.ShowEmptyReview));
+        // The queue has the files by the time the page says so
         Assert.Equal([(true, 2), (false, 3)], queued);
     }
 
@@ -347,13 +347,25 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
         var add = Assert.Single(all, e => ((string?)e.Attribute("Command"))?.Contains("AddToQueueCommand") == true);
         Assert.Contains(Named("ReviewBar"), add.Ancestors());
         Assert.DoesNotContain(Named("PageScroll"), add.Ancestors());
-        foreach (var command in new[] { "PauseAllCommand", "ResumeAllCommand", "RecheckAllCommand", "ClearFinishedCommand" })
-            Assert.Contains(Named("QueueBar"), Assert.Single(all, e => ((string?)e.Attribute("Command"))?.Contains(command) == true).Ancestors());
         Assert.True(all.IndexOf(Named("EncodeCard")) < all.IndexOf(Named("SpeechCard")) && all.IndexOf(Named("SpeechCard")) < all.IndexOf(Named("ReviewCard")));
-        // Tab goes through the page, then the bars; and the list is laid out by the page's own scrolling, so only rows near the window exist
-        Assert.True(all.IndexOf(Named("PageScroll")) < all.IndexOf(Named("ReviewBar")) && all.IndexOf(Named("ReviewBar")) < all.IndexOf(Named("QueueBar")));
+        // Tab goes through the page, then the bar; and the list is laid out by the page's own scrolling, so only rows near the window exist
+        Assert.True(all.IndexOf(Named("PageScroll")) < all.IndexOf(Named("ReviewBar")));
         Assert.Equal("ItemsRepeater", Named("ReviewList").Name.LocalName);
         Assert.Equal([Named("PageScroll")], Named("ReviewList").Ancestors().Where(e => e.Name.LocalName == "ScrollViewer"));
+    }
+
+    [Fact]
+    public void The_queue_is_on_its_own_page_with_its_buttons_in_a_bar_outside_what_scrolls()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XDocument Page(string name) => XDocument.Load(Path.Combine(Here(), "..", "AlUmmahNow.VisualImporterUno", "Views", name + ".xaml"));
+        var all = Page("QueueView").Descendants().ToList();
+        XElement Named(string name) => all.Single(e => (string?)e.Attribute(x + "Name") == name);
+        foreach (var command in new[] { "PauseAllCommand", "ResumeAllCommand", "RecheckAllCommand", "ClearFinishedCommand" })
+            Assert.Contains(Named("QueueBar"), Assert.Single(all, e => ((string?)e.Attribute("Command"))?.Contains(command) == true).Ancestors());
+        Assert.DoesNotContain(Named("PageScroll"), Named("QueueBar").Ancestors());
+        Assert.True(all.IndexOf(Named("PageScroll")) < all.IndexOf(Named("QueueBar")));
+        Assert.DoesNotContain(Page("ImportView").Descendants().Attributes().Select(a => a.Value), value => value.Contains("ViewModel.Queue"));
     }
 
     [Theory]

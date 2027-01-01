@@ -534,7 +534,7 @@ public sealed class ChannelFoldersTests : IDisposable
     {
         var (first, second) = (Add(Seerah, Folder("Lessons")), Add(Fiqh, Folder("Circles")));
         _workspace.Queue.Add([Item("hand"), Item("first-1", first.Id), Item("first-2", first.Id), Item("second", second.Id), Item("hand-done", null, StepStatus.Done), Item("first-done", first.Id, StepStatus.Done)]);
-        using var view = new BulkImportViewModel(_shell, _workspace, dispatcher: null);
+        using var view = new QueueViewModel(_shell, _workspace, dispatcher: null);
         string[] Shown() => [.. view.QueueRows.Select(row => row.Id)];
         Assert.Equal([null, "", first.Id, second.Id], view.QueueSources.Select(s => s.PairId));
         Assert.Equal((true, true, 6), (view.HasQueueSources, view.ShowsEverything, Shown().Length));

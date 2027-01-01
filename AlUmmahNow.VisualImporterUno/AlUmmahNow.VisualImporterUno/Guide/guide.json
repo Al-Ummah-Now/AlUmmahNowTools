@@ -88,8 +88,8 @@
           "items": [
             {
               "text": [
-                "Both use the same upload queue, at the bottom of the Import page. A video from a folder and a video you picked stand in it together.",
-                "كلاهما يستخدم قائمة الرفع نفسها أسفل صفحة الاستيراد، ففيها مرئيات المجلدات والمرئيات التي اخترتها معًا."
+                "Both use the same upload queue, which has a page of its own. A video from a folder and a video you picked stand in it together.",
+                "كلاهما يستخدم قائمة الرفع نفسها، ولها صفحتها الخاصة، ففيها مرئيات المجلدات والمرئيات التي اخترتها معًا."
               ]
             },
             {
@@ -509,7 +509,7 @@
         "For a one-time upload. For a folder that keeps getting new videos, use Channel folders.",
         "لرفعٍ تقوم به مرة واحدة. أما المجلد الذي تصل إليه مرئيات جديدة باستمرار فاستخدم له مجلدات القنوات."
       ],
-      "opens": ["Import", "Import/QueueCard"],
+      "opens": ["Import", "Queue"],
       "parts": [
         {
           "id": "how",
@@ -539,8 +539,8 @@
             },
             {
               "text": [
-                "Choose the add button at the bottom. The videos join the upload queue and start by themselves.",
-                "اختر زر الإضافة في الأسفل. تنضم المرئيات إلى قائمة الرفع وتبدأ تلقائيًا."
+                "Choose the add button at the bottom. The videos go to the upload queue and start by themselves. The page is then ready for the next import.",
+                "اختر زر الإضافة في الأسفل. تذهب المرئيات إلى قائمة الرفع وتبدأ تلقائيًا، وتصبح الصفحة جاهزة للاستيراد التالي."
               ]
             }
           ]
@@ -789,7 +789,7 @@
                 "لا يُضاف إلى القائمة إلا ما عليه علامة. و{Import_SelectAll} و{Import_SelectNone} يغيّرانها كلها."
               ],
               "default": ["Ticked", "عليه علامة"],
-              "covers": ["ImportView.IsSelected"]
+              "covers": ["ImportView.IsSelected", "QueueView.IsSelected"]
             },
             {
               "id": "titles",
@@ -823,7 +823,7 @@
               "id": "tags",
               "name": "@Tags_Title",
               "text": ["Opens the tags of the video. See the page about tags.", "يفتح وسوم المرئي. وتجد شرحها في صفحة الوسوم."],
-              "covers": ["ImportView.TagsLabel"]
+              "covers": ["ImportView.TagsLabel", "QueueView.TagsLabel"]
             },
             {
               "id": "unfinished",
@@ -841,7 +841,7 @@
                 "Always in sight: how many are selected, the button that adds them to the queue, {Import_GoToQueue}, and the videos that need you.",
                 "ظاهر دائمًا: عدد المحدد، وزر إضافته إلى القائمة، و{Import_GoToQueue}، والمرئيات التي تحتاج إليك."
               ],
-              "covers": ["ImportView.NeedsYouLink", "ImportView.AddButton"]
+              "covers": ["ImportView.AddButton"]
             }
           ]
         },
@@ -1062,10 +1062,10 @@
       "icon": "E8FD",
       "title": "@Import_QueueTitle",
       "what": [
-        "Everything that is uploading, waiting or finished, from Import and from channel folders. It is at the bottom of the Import page, works by itself and goes on after a restart. Under each title is the channel the video goes to.",
-        "كل ما يُرفع أو ينتظر أو اكتمل، من الاستيراد ومن مجلدات القنوات. تجدها أسفل صفحة الاستيراد، وتعمل تلقائيًا وتواصل بعد إعادة التشغيل. وتحت كل عنوان اسم القناة التي يذهب إليها المرئي."
+        "Everything that is uploading, waiting or finished, from Import and from channel folders. It has a page of its own, works by itself whatever page is open, and goes on after a restart. Under each title is the channel the video goes to.",
+        "كل ما يُرفع أو ينتظر أو اكتمل، من الاستيراد ومن مجلدات القنوات. ولها صفحتها الخاصة، وتعمل تلقائيًا أيًّا كانت الصفحة المفتوحة، وتواصل بعد إعادة التشغيل. وتحت كل عنوان اسم القناة التي يذهب إليها المرئي."
       ],
-      "opens": ["Import/QueueCard", "Settings/AtOnceCard"],
+      "opens": ["Queue/QueueCard", "Settings/AtOnceCard"],
       "parts": [
         {
           "id": "all",
@@ -1096,19 +1096,19 @@
                 "Files that are uploading finish. Files that have not started uploading wait.",
                 "تكتمل الملفات التي يجري رفعها، وتنتظر التي لم يبدأ رفعها."
               ],
-              "covers": ["ImportView.PauseNewButton"]
+              "covers": ["QueueView.PauseNewButton"]
             },
             {
               "id": "resume-new",
               "name": "@Import_ResumeNew",
               "text": ["The files that waited start again, in their order.", "تبدأ الملفات المنتظرة بترتيبها."],
-              "covers": ["ImportView.ResumeNewButton"]
+              "covers": ["QueueView.ResumeNewButton"]
             },
             {
               "id": "try-all",
               "name": ["Try all again now", "أعد محاولة الكل الآن"],
               "text": ["Tries every stopped file again.", "يعيد محاولة كل ملف متوقف."],
-              "covers": ["ImportView.RetryAllFailedButton", "Import_RetryAllFailed"]
+              "covers": ["QueueView.RetryAllFailedButton", "Import_RetryAllFailed"]
             },
             {
               "id": "recheck-all",
@@ -1125,7 +1125,7 @@
                 "Shown when an earlier version sent pictures with black bars that were not used. Sends only those pictures.",
                 "يظهر إن أرسلت نسخة سابقة صورًا بأشرطة سوداء فلم تُستخدم. ويرسل تلك الصور وحدها."
               ],
-              "covers": ["ImportView.ResendThumbnailsButton", "Import_ResendThumbnails"]
+              "covers": ["QueueView.ResendThumbnailsButton", "Import_ResendThumbnails"]
             },
             {
               "id": "clear",
@@ -1193,7 +1193,7 @@
               "id": "needs-you",
               "name": ["Needs you", "بحاجة إليك"],
               "text": ["Only files that stopped, with the reason for each.", "الملفات التي توقفت وحدها مع سبب كل منها."],
-              "covers": ["ImportView.FilterNeedsYou", "ImportView.NeedsYouButton", "Import_FilterNeedsYou"]
+              "covers": ["QueueView.FilterNeedsYou", "QueueView.NeedsYouButton", "Import_FilterNeedsYou"]
             },
             {
               "id": "in-progress",
@@ -1210,7 +1210,7 @@
               "name": "@Import_FromLabel",
               "text": ["Everything, what you added by hand, or one channel folder.", "الكل، أو ما أضفته بنفسك، أو مجلد قناة واحد."],
               "default": "@Import_FromAll",
-              "covers": ["ImportView.SourceBox"]
+              "covers": ["QueueView.SourceBox"]
             }
           ]
         },
@@ -1284,7 +1284,7 @@
         "Each file goes through the same steps: it is checked, encoded, uploaded, gets its captions and extras, and is then processed by the server. The line under it says where it is.",
         "يمر كل ملف بالخطوات نفسها: يُفحص، ثم يُرمَّز، ثم يُرفع، ثم تُرسل ترجماته وملحقاته، ثم يعالجه الخادم. ويبيّن السطر تحته أين وصل."
       ],
-      "opens": ["Import/QueueCard"],
+      "opens": ["Queue/QueueCard"],
       "parts": [
         {
           "id": "steps",
@@ -1591,8 +1591,8 @@
         "يحتفظ كل ملف في القائمة بسجل لما حدث له. وهو ما يحتاجه من يريد مساعدتك."
       ],
       "when": ["When a file stopped and the reason isn’t enough.", "حين يتوقف ملف ولا يكفيك السبب المذكور."],
-      "opens": ["Import/QueueCard", "Settings/DiagnosticsCard"],
-      "covers": ["ImportView.EarlierAttemptsTitle"],
+      "opens": ["Queue/QueueCard", "Settings/DiagnosticsCard"],
+      "covers": ["QueueView.EarlierAttemptsTitle"],
       "parts": [
         {
           "id": "how",
@@ -3550,8 +3550,8 @@
               "id": "pause-restart",
               "name": "@Update_SettingsPauseRestart",
               "text": [
-                "Shown when an update is ready while videos are being imported. Pauses them and restarts. Afterwards choose {Import_ResumeAll} on Import.",
-                "يظهر حين يجهز التحديث وثمة مرئيات تُستورد. يوقفها مؤقتًا ويعيد التشغيل. وبعدها اختر {Import_ResumeAll} في صفحة الاستيراد."
+                "Shown when an update is ready while videos are being imported. Pauses them and restarts. Afterwards choose {Import_ResumeAll} on the Queue page.",
+                "يظهر حين يجهز التحديث وثمة مرئيات تُستورد. يوقفها مؤقتًا ويعيد التشغيل. وبعدها اختر {Import_ResumeAll} في قائمة الرفع."
               ],
               "covers": ["SettingsPage.UpdatesPauseRestart"]
             },
@@ -3612,8 +3612,8 @@
                 "تعرض النافذة كلها هذا حتى تُحدَّث الأدوات. وتستمر عمليات الاستيراد الجارية أثناء تنزيل التحديث."
               ],
               "do": [
-                "Follow the button. After the restart choose {Import_ResumeAll} on Import; uploads continue from where they stopped.",
-                "اتبع الزر. وبعد إعادة التشغيل اختر {Import_ResumeAll} في صفحة الاستيراد، فيُستكمل الرفع من حيث توقف."
+                "Follow the button. After the restart choose {Import_ResumeAll} on the Queue page; uploads continue from where they stopped.",
+                "اتبع الزر. وبعد إعادة التشغيل اختر {Import_ResumeAll} في قائمة الرفع، فيُستكمل الرفع من حيث توقف."
               ],
               "messages": ["Update_ForcedReady", "Update_ForcedStillRunning", "Update_ForcedRefused"],
               "covers": ["UpdateStage.Forced"]
@@ -3998,7 +3998,7 @@
         "Raise the numbers if your computer and connection have room to spare. Lower them if other work gets slow.",
         "ارفع الأرقام إن كان في جهازك واتصالك سعة. وخفّضها إن أبطأت أعمالك الأخرى."
       ],
-      "opens": ["Settings/AtOnceCard", "Import/QueueCard"],
+      "opens": ["Settings/AtOnceCard", "Queue/QueueCard"],
       "parts": [
         {
           "id": "options",
@@ -4806,7 +4806,7 @@
         "The file could not be read or used. Find the message you see below. Your file was not changed.",
         "تعذّرت قراءة الملف أو استخدامه. ابحث أدناه عن الرسالة التي تراها. ولم يتغيّر ملفك."
       ],
-      "opens": ["Import/QueueCard"],
+      "opens": ["Queue/QueueCard"],
       "parts": [
         {
           "id": "missing",
@@ -4967,7 +4967,7 @@
         "The file is fine, but the site could not be reached or refused something. Tools tries again by itself, up to 6 times for each step.",
         "الملف سليم، لكن تعذّر الوصول إلى الموقع أو رفض شيئًا. وتعيد الأدوات المحاولة تلقائيًا حتى ٦ مرات لكل خطوة."
       ],
-      "opens": ["Import/QueueCard"],
+      "opens": ["Queue/QueueCard"],
       "parts": [
         {
           "id": "connection",

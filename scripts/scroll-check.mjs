@@ -14,6 +14,7 @@ const [exe, out, filter] = process.argv.slice(2);
 mkdirSync(out, { recursive: true });
 const SHORT = '900x480', NARROW = '420x620', TALL = '420x900', NORMAL = '1280x800';
 const importing = (dialog, more = {}) => ({ TOOLS_DEMO_PAGE: 'import', TOOLS_DEMO_IMPORT_DIALOG: dialog, ...more });
+const queued = (dialog, more = {}) => ({ TOOLS_DEMO_PAGE: 'queue', TOOLS_DEMO_IMPORT_DIALOG: dialog, ...more });
 const asked = (dialog, page = 'dashboard') => ({ TOOLS_DEMO_PAGE: page, TOOLS_DEMO_DIALOG: dialog });
 const owner = (state) => importing('channel', { TOOLS_DEMO_IMPORT_CHANNEL: 'filled', TOOLS_DEMO_ROLE: 'super_admin', TOOLS_DEMO_IMPORT_OWNER: state });
 const folders = (state, more = {}) => ({ TOOLS_DEMO_PAGE: 'ChannelFolders', TOOLS_DEMO_FOLDERS: state, ...more });
@@ -27,11 +28,11 @@ const DIALOGS = [
 	['channel-owner-chosen', owner('chosen'), [TALL, NORMAL], []],
 	['channel-owner-invited', owner('invited'), [TALL, NORMAL], []],
 	['channel-owner-results', owner('results'), [TALL, NORMAL], []],
-	['tags', importing('tags-long', { TOOLS_DEMO_IMPORT_ROW: '4' }), [SHORT, NARROW, NORMAL], [SHORT]],
+	['tags', queued('tags-long', { TOOLS_DEMO_IMPORT_ROW: '4' }), [SHORT, NARROW, NORMAL], [SHORT]],
 	['update-notes', asked('notes'), [SHORT, NARROW, NORMAL], [SHORT, NARROW, NORMAL]],
-	['log-history', importing('log-history'), [SHORT, NARROW, NORMAL], [SHORT]],
+	['log-history', queued('log-history'), [SHORT, NARROW, NORMAL], [SHORT]],
 	// The file whose log names the caption versions it made, each with its long ID
-	['log-captions', importing('log-history', { TOOLS_DEMO_IMPORT_FILTER: 'Finished', TOOLS_DEMO_IMPORT_ROW: '0' }), [SHORT, NARROW, NORMAL], [SHORT]],
+	['log-captions', queued('log-history', { TOOLS_DEMO_IMPORT_FILTER: 'Finished', TOOLS_DEMO_IMPORT_ROW: '0' }), [SHORT, NARROW, NORMAL], [SHORT]],
 	['folder-add', folders('list', { TOOLS_DEMO_FOLDERS_OPEN: 'add-filled' }), [SHORT, NARROW, NORMAL], [SHORT, NARROW]],
 	['folder-taken', folders('list', { TOOLS_DEMO_FOLDERS_OPEN: 'add-overlap' }), [NARROW, NORMAL], []],
 	['folder-edit', folders('list', { TOOLS_DEMO_FOLDERS_OPEN: 'edit' }), [NARROW, NORMAL], []],
@@ -40,7 +41,7 @@ const DIALOGS = [
 	['language', asked('language'), ['900x240', NORMAL], ['900x240']],
 	['quit', { TOOLS_DEMO_PAGE: 'import', TOOLS_SCREENSHOT_QUIT: '1' }, ['900x220', NORMAL], ['900x220']],
 ];
-const PAGES = ['Dashboard', 'Import', 'ChannelFolders', 'SocialSources', 'Widgets', 'Settings', 'FFmpegSettings']
+const PAGES = ['Dashboard', 'Import', 'Queue', 'ChannelFolders', 'SocialSources', 'Widgets', 'Settings', 'FFmpegSettings']
 	.map((page) => [`page-${page.toLowerCase()}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_ROLE: 'super_admin' }, [SHORT, NARROW, NORMAL], []]);
 const page = (name, page, more, sizes = [NARROW]) => PAGES.push([`page-${name}`, { TOOLS_DEMO_PAGE: page, TOOLS_DEMO_ROLE: 'super_admin', ...more }, sizes, []]);
 // A page's other states, and names as long as real ones can be
@@ -48,10 +49,11 @@ page('dashboard-long', 'Dashboard', { TOOLS_DEMO_LONG: '1' }, [NARROW, SHORT, NO
 for (const state of ['empty', 'first', 'result', 'settled', 'decide', 'failed', 'away', 'stopped', 'many', 'before']) page(`channelfolders-${state}`, 'ChannelFolders', { TOOLS_DEMO_FOLDERS: state }, [NARROW, NORMAL]);
 page('channelfolders-files', 'ChannelFolders', { TOOLS_DEMO_FOLDERS: 'decide', TOOLS_DEMO_FOLDERS_OPEN: 'files' }, [NARROW, NORMAL]);
 for (const state of ['empty', 'stopped']) page(`dashboard-${state}`, 'Dashboard', { TOOLS_DEMO_FOLDERS: state }, [NARROW, NORMAL]);
-page('import-folder', 'Import', { TOOLS_DEMO_FOLDERS: 'list', TOOLS_DEMO_IMPORT_FROM: 'folder' }, [NARROW, NORMAL]);
+page('queue-folder', 'Queue', { TOOLS_DEMO_FOLDERS: 'list', TOOLS_DEMO_IMPORT_FROM: 'folder' }, [NARROW, NORMAL]);
 for (const state of ['job', 'items', 'takeout', 'add']) page(`socialsources-${state}`, 'SocialSources', { TOOLS_DEMO_SOCIAL: state }, [NARROW, NORMAL]);
 page('import-empty', 'import', { TOOLS_DEMO_IMPORT: 'empty' });
-PAGES.push(['page-log', importing('log', { TOOLS_DEMO_IMPORT: 'tag-shortened', TOOLS_DEMO_IMPORT_ROW: '0' }), [NORMAL], []]);
+page('queue-empty', 'queue', { TOOLS_DEMO_IMPORT: 'empty' });
+PAGES.push(['page-log', queued('log', { TOOLS_DEMO_IMPORT: 'tag-shortened', TOOLS_DEMO_IMPORT_ROW: '0' }), [NORMAL], []]);
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function run(name, vars, size, lang, end) {

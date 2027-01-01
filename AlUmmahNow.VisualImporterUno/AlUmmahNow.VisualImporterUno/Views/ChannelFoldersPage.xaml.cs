@@ -100,11 +100,7 @@ public sealed partial class ChannelFoldersPage : Page
         if (RowOf(sender) is { } row) ShowInQueue(row, QueueGroup.NeedsYou);
     }
 
-    private static void ShowInQueue(FolderPairRow row, QueueGroup group)
-    {
-        ImportView.OpenOn = (row.Id, group);
-        Window?.NavigateToImportView();
-    }
+    private static void ShowInQueue(FolderPairRow row, QueueGroup group) => QueueView.Open(row.Id, group);
 
     private void More_Click(object sender, RoutedEventArgs e)
     {

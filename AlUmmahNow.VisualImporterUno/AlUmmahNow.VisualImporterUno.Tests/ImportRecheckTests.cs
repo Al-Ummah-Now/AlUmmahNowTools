@@ -15,7 +15,7 @@ public class ImportRecheckTests
         var shell = new ShellState(Path.Combine(Path.GetTempPath(), "unused.json"), new ShellDemo(new ToolsPreferences(), "staff"));
         using var session = shell.Session;
         using var workspace = new ImportWorkspace(shell);
-        using var view = new BulkImportViewModel(shell, workspace, dispatcher: null);
+        using var view = new QueueViewModel(shell, workspace, dispatcher: null);
         var queue = workspace.Queue;
         var eligible = view.QueueRows.Where(r => r.CanRecheck).ToArray();
         Assert.Equal(new[] { ImportStepKind.Check, ImportStepKind.Translate },

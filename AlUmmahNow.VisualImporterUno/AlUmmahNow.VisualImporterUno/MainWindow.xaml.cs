@@ -61,6 +61,7 @@ namespace AlUmmahNow.VisualImporterUno
         internal bool Has(string page) => Workspace?.Has(page) == true;
 
         public void NavigateToImportView() => Workspace?.NavigateToImportView();
+        public void NavigateToQueueView() => Workspace?.NavigateToQueueView();
         public void NavigateToDashboardView() => Workspace?.NavigateToDashboardView();
         public void NavigateToWidgets() => Workspace?.NavigateToWidgets();
         public void NavigateToSettingsView() => Workspace?.NavigateToSettingsView();

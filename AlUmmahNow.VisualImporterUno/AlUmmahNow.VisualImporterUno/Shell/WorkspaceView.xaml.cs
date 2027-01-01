@@ -17,6 +17,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         {
             Dashboard,
             Import,
+            Queue,
             ChannelFolders,
             SocialSources,
             Widgets,
@@ -30,6 +31,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         {
             (ViewState.Dashboard, typeof(DashboardView), "Dashboard", "dashboard"),
             (ViewState.Import, typeof(ImportView), "Import", "import"),
+            (ViewState.Queue, typeof(QueueView), "Queue", "queue"),
             (ViewState.ChannelFolders, typeof(ChannelFoldersPage), "ChannelFolders", "channel-folders"),
             (ViewState.SocialSources, typeof(SocialSourcesPage), "SocialSources", "social-sources"),
             (ViewState.Widgets, typeof(WidgetsPage), "Widgets", "widgets"),
@@ -80,6 +82,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         public ViewState CurrentView => _currentView;
 
         public void NavigateToImportView() => Select(ViewState.Import);
+        public void NavigateToQueueView() => Select(ViewState.Queue);
         public void NavigateToDashboardView() => Select(ViewState.Dashboard);
         public void NavigateToSettingsView() => Select(ViewState.Settings);
         public void NavigateToChannelFoldersView() => Select(ViewState.ChannelFolders);

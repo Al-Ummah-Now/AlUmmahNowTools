@@ -181,7 +181,7 @@
                     </shell:TileGrid>
                     <shell:WrapRow Spacing="16">
                         <TextBlock x:Uid="Settings_UsedOn3" Text="Used on" Style="{StaticResource ToolsMuted}" VerticalAlignment="Center" />
-                        <shell:AppLinkButton Opens="Import/QueueCard" TextKey="Page_Import_Title" VerticalAlignment="Center" />
+                        <shell:AppLinkButton Opens="Queue/QueueCard" TextKey="Page_Queue_Title" VerticalAlignment="Center" />
                         <shell:AppLinkButton Opens="ChannelFolders/ChoicesCard" TextKey="Page_ChannelFolders_Title" VerticalAlignment="Center" />
                     </shell:WrapRow>
                 </StackPanel>

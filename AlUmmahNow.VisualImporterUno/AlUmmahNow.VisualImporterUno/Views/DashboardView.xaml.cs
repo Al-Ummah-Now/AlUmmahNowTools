@@ -26,10 +26,7 @@ namespace AlUmmahNow.VisualImporterUno.Views
         private void Problem_Click(object sender, RoutedEventArgs e)
         {
             if ((sender as FrameworkElement)?.Tag is DashboardProblem { PairId: null })
-            {
-                ImportView.OpenOn = ("", QueueGroup.NeedsYou);
-                Window?.NavigateToImportView();
-            }
+                QueueView.Open("", QueueGroup.NeedsYou);
             else Window?.NavigateToChannelFoldersView();
         }
     }

@@ -24,6 +24,11 @@
             <NavigationView.MenuItems>
                 <NavigationViewItem x:Uid="Nav_Dashboard" Content="Dashboard" Tag="Dashboard" Icon="Home"/>
                 <NavigationViewItem x:Uid="Nav_Import" Content="Import" Tag="Import" Icon="Upload"/>
+                <NavigationViewItem x:Uid="Nav_Queue" Content="Queue" Tag="Queue">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE8FD;"/>
+                    </NavigationViewItem.Icon>
+                </NavigationViewItem>
                 <NavigationViewItem x:Uid="Nav_ChannelFolders" Content="Channel folders" Tag="ChannelFolders">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE8B7;"/>

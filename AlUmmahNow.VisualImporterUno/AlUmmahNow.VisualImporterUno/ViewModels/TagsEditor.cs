@@ -109,7 +109,10 @@ public sealed partial class BulkImportViewModel
             row.EditedTags = tags;
             return Task.CompletedTask;
         });
+}
 
+public sealed partial class QueueViewModel
+{
     /// <summary>The tags of a file in the queue: its video's own once there is one.</summary>
     internal TagsEditor? EditTags(QueueRow row) =>
         _workspace.Queue.Find(row.Id) is { Video: not null } item ? QueuedTags(item, row.Title, _workspace.Queue, _workspace.Api) : null;

@@ -2855,7 +2855,7 @@
     <value>التحديث جاهز، ويُثبَّت عند إغلاق التطبيق.</value>
   </data>
   <data name="Update_ReadyBusy" xml:space="preserve">
-    <value>التحديث جاهز. إعادة التشغيل توقف عمليات الاستيراد مؤقتًا. اضغط بعدها «استئناف الكل» في صفحة الاستيراد، فيكمل الرفع من حيث توقف.</value>
+    <value>التحديث جاهز. إعادة التشغيل توقف عمليات الاستيراد مؤقتًا. اضغط بعدها «استئناف الكل» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
   </data>
   <data name="Update_ReadyOtherCopy" xml:space="preserve">
     <value>التحديث جاهز. توجد نسخة أخرى من الأدوات مفتوحة، ويلزم إغلاقها أولًا.</value>
@@ -2939,7 +2939,7 @@
     <value>التحديث جاهز. أعد تشغيل التطبيق لتثبيته.</value>
   </data>
   <data name="Update_ForcedPauseHint" xml:space="preserve">
-    <value>ما اكتمل يبقى محفوظًا. بعد إعادة التشغيل اضغط «استئناف الكل» في صفحة الاستيراد، فيكمل الرفع من حيث توقف.</value>
+    <value>ما اكتمل يبقى محفوظًا. بعد إعادة التشغيل اضغط «استئناف الكل» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
   </data>
   <data name="Update_ForcedPausing" xml:space="preserve">
     <value>جارٍ إيقاف عمليات الاستيراد مؤقتًا. يُعاد تشغيل التطبيق عندما تتوقف.</value>
@@ -2951,7 +2951,7 @@
     <value>جارٍ إعادة التشغيل…</value>
   </data>
   <data name="Update_ForcedPaused" xml:space="preserve">
-    <value>عمليات الاستيراد متوقفة مؤقتًا. بعد إعادة التشغيل اضغط «استئناف الكل» في صفحة الاستيراد، فيكمل الرفع من حيث توقف.</value>
+    <value>عمليات الاستيراد متوقفة مؤقتًا. بعد إعادة التشغيل اضغط «استئناف الكل» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
   </data>
   <data name="Update_ForcedStillRunning" xml:space="preserve">
     <value>لم تتوقف إحدى عمليات الاستيراد بعد. انتظر قليلًا ثم حاول مرة أخرى.</value>
@@ -5739,5 +5739,20 @@
   </data>
   <data name="Guide_Close" xml:space="preserve">
     <value>إغلاق</value>
+  </data>
+  <data name="Nav_Queue.Content" xml:space="preserve">
+    <value>قائمة الرفع</value>
+  </data>
+  <data name="Page_Queue_Title" xml:space="preserve">
+    <value>قائمة الرفع</value>
+  </data>
+  <data name="Page_Queue_Subtitle" xml:space="preserve">
+    <value>كل مرئي في طريقه إلى قنواتك، من الاستيراد ومن مجلدات القنوات.</value>
+  </data>
+  <data name="Queue_EmptyTitle.Text" xml:space="preserve">
+    <value>قائمة الرفع فارغة</value>
+  </data>
+  <data name="Queue_EmptyBody.Text" xml:space="preserve">
+    <value>تظهر المرئيات هنا حين ترسلها من الاستيراد، وحين تصل مرئيات جديدة إلى مجلد قناة.</value>
   </data>
 </root>
