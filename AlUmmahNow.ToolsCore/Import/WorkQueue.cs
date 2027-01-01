@@ -245,12 +245,20 @@ public sealed class QueueItem
     [JsonIgnore] internal SentSoFar? Sending { get; set; }
 
     [JsonIgnore]
-    public StepState? CurrentStep => AlreadyImported
-        ? Steps.FirstOrDefault(s => s.Status == StepStatus.Running)
-            ?? Steps.Where(s => s.Status == StepStatus.Pending).OrderBy(s => s.NextAttemptAt).FirstOrDefault()
-            // One that can be tried again comes before a caption that waits for another file: that one must not keep Retry from it
-            ?? Steps.Where(s => s.Status == StepStatus.Failed).OrderBy(s => s.NeedsOtherCaption && s.OtherCaption is null).FirstOrDefault()
-        : Steps.FirstOrDefault(s => s.Status is StepStatus.Pending or StepStatus.Running or StepStatus.Failed);
+    public StepState? CurrentStep
+    {
+        get
+        {
+            if (!AlreadyImported) return Steps.FirstOrDefault(s => s.Status is StepStatus.Pending or StepStatus.Running or StepStatus.Failed);
+            // Each is asked once: one that the queue starts meanwhile would be neither waiting nor running, and the file read done
+            var steps = Steps.Select(s => (Step: s, s.Status)).ToList();
+            IEnumerable<StepState> In(StepStatus status) => steps.Where(s => s.Status == status).Select(s => s.Step);
+            return In(StepStatus.Running).FirstOrDefault()
+                ?? In(StepStatus.Pending).OrderBy(s => s.NextAttemptAt).FirstOrDefault()
+                // One that can be tried again comes before a caption that waits for another file: that one must not keep Retry from it
+                ?? In(StepStatus.Failed).OrderBy(s => s.NeedsOtherCaption && s.OtherCaption is null).FirstOrDefault();
+        }
+    }
     [JsonIgnore] public DateTimeOffset? NextAttemptAt => CurrentStep?.NextAttemptAt;
 
     [JsonIgnore]
@@ -432,14 +440,22 @@ public sealed class QueueItem
 
     internal void AttachToExisting()
     {
-        foreach (var step in Steps.Where(s => s.Status == StepStatus.Pending && s.Kind != ImportStepKind.Dub)) step.Status = StepStatus.Skipped;
-        var thumbnail = Steps.Single(s => s.Kind == ImportStepKind.ExistingThumbnail);
-        if (Video.ThumbnailPath is not null) thumbnail.Status = StepStatus.Pending;
-        if (Video.Metadata.HasOriginalDate) Steps.Single(s => s.Kind == ImportStepKind.ExistingDate).Status = StepStatus.Pending;
-        if (Video.Captions.Count == 0) return;
-        Steps = Steps.Where(s => s.Kind is not (ImportStepKind.ExistingCaption or ImportStepKind.Dub))
-            .Concat(Video.Captions.Select(c => new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = c.Language }))
-            .Concat(Steps.Where(s => s.Kind == ImportStepKind.Dub)).ToList();
+        // What is still to be sent comes first, and then the rest is skipped: in between, the file would read done
+        bool IsToSend(StepState step) => step.Kind switch
+        {
+            ImportStepKind.ExistingThumbnail => Video.ThumbnailPath is not null,
+            ImportStepKind.ExistingDate => Video.Metadata.HasOriginalDate,
+            ImportStepKind.ExistingCaption => Video.Captions.Count > 0,
+            _ => false,
+        };
+        if (Video.Captions.Count > 0)
+        {
+            Steps = Steps.Where(s => s.Kind is not (ImportStepKind.ExistingCaption or ImportStepKind.Dub))
+                .Concat(Video.Captions.Select(c => new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = c.Language }))
+                .Concat(Steps.Where(s => s.Kind == ImportStepKind.Dub)).ToList();
+        }
+        foreach (var step in Steps.Where(IsToSend)) step.Status = StepStatus.Pending;
+        foreach (var step in Steps.Where(s => s.Status == StepStatus.Pending && s.Kind != ImportStepKind.Dub && !IsToSend(s))) step.Status = StepStatus.Skipped;
     }
 
     /// <summary>

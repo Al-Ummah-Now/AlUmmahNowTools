@@ -1510,6 +1510,59 @@ public class UploadStepTests
         Assert.Contains(ctx.Entries, l => l.Code == "sidecar_caption_outcome" && l.Text == text && l.Args is ["en", var o] && o == outcome);
     }
 
+    /// <summary>The rows and the tests ask while the queue starts the step: it is never taken for done in between.</summary>
+    [Fact]
+    public async Task A_file_the_channel_has_never_reads_done_while_its_step_starts()
+    {
+        var (item, _) = Item(100);
+        item.AlreadyImported = true;
+        var step = new StepState { Kind = ImportStepKind.ExistingCaption, CaptionLanguage = "en" };
+        item.Steps = [step];
+        using var stop = new CancellationTokenSource();
+        var queue = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                step.Status = StepStatus.Running;
+                Thread.SpinWait(20);
+                step.Status = StepStatus.Pending;
+                Thread.SpinWait(20);
+            }
+        });
+        var done = 0;
+        for (var i = 0; i < 300_000; i++) if (item.Phase == ItemPhase.Done) done++;
+        await stop.CancelAsync();
+        await queue;
+        Assert.Equal(0, done);
+    }
+
+    /// <summary>The same while the file is found to be on the channel, and only its date and captions are still to be sent.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_file_found_on_the_channel_never_reads_done_before_the_rest_is_sent(bool captions)
+    {
+        var (item, _) = Item(100, new string('a', 64));
+        item.AlreadyImported = true;
+        item.Video = item.Video with { Metadata = new ImportMetadata { PublishAt = captions ? null : "2019-03-04T00:00:00.000Z" }, Captions = captions ? [new CaptionFile("en", "a.srt")] : [] };
+        using var stop = new CancellationTokenSource();
+        var queue = Task.Run(() =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                item.AttachToExisting();
+                foreach (var step in item.Steps) step.Status = StepStatus.Pending;
+            }
+        });
+        var done = 0;
+        for (var i = 0; i < 100_000; i++) if (item.Phase == ItemPhase.Done) done++;
+        await stop.CancelAsync();
+        await queue;
+        Assert.Equal(0, done);
+        item.AttachToExisting();
+        Assert.Equal(captions ? ImportStepKind.ExistingCaption : ImportStepKind.ExistingDate, Assert.Single(item.Steps, s => s.Status == StepStatus.Pending && s.Kind != ImportStepKind.Dub).Kind);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
