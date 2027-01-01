@@ -366,6 +366,23 @@ public sealed class TitleCheckTests : IDisposable
         Assert.Equal((3, 3), (_site.Asked.Count, check.Done));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_check_goes_on_on_the_page_in_another_language(bool nextComesFirst)
+    {
+        var (check, run, go) = Started();
+        var next = new FolderPairRow("pair");
+        next.Fixes.Post = _window.Add;
+        if (!nextComesFirst) List.Pause();
+        next.Fixes.TakeChoices(List);
+        next.Fixes.Resume();
+        if (nextComesFirst) List.Pause();
+        go.SetResult();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal((3, 3), (_site.Asked.Count, check.Done));
+    }
+
     [Fact]
     public async Task A_lookup_is_tried_again_after_a_short_failure()
     {

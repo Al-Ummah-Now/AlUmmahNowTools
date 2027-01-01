@@ -674,7 +674,8 @@ public sealed class ChannelFoldersTests : IDisposable
         row.Show(new FolderSnapshot(View(uploaded: 2), [], [], null, [], false));
         Assert.False(row.CanCheckTitles);
         var check = row.Fixes.Check;
-        await page.CheckTitlesAsync(row);
+        // Not waited for: one that did start would wait for the site
+        _ = page.CheckTitlesAsync(row);
         Assert.Same(check, row.Fixes.Check);
         page.CloseTitles(row);
         site.Go.SetResult();
