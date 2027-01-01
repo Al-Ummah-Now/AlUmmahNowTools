@@ -56,6 +56,8 @@ public sealed class EncodeContinuesTests
             // A phone's recording: no steady rate
             "changing rate" => ("a.mp4", [.. Video("30"), .. sound, "-vf", "select='not(mod(n,7))+gt(mod(n,5),1)'", "-fps_mode", "vfr", .. h264]),
             "rotated" => ("a.mp4", [.. Video("30"), .. sound, .. h264]),
+            // The pictures begin 4.4 s after the sound, in the second part of an encode with a steady rate
+            "very late picture" => ("a.mkv", ["-itsoffset", "4.4", .. Video("25"), .. sound, "-map", "0:v", "-map", "1:a", .. h264, "-t", Length.ToString(CultureInfo.InvariantCulture)]),
             // Encoded at 30 here
             "60 fps" => ("a.mp4", [.. Video("60"), .. sound, .. h264]),
             // A lecture in two languages with subtitles: the sound that is not used begins before all else
@@ -316,6 +318,7 @@ public sealed class EncodeContinuesTests
     [InlineData("hdr")]
     [InlineData("several tracks")]
     [InlineData("rotated")]
+    [InlineData("very late picture")]
     public async Task An_encode_stopped_twice_ends_as_one_that_never_stopped(string kind)
     {
         if (!HasFfmpeg) return;
@@ -329,7 +332,7 @@ public sealed class EncodeContinuesTests
         // 30 of 60 frames a second are chosen by time here, and by what came before in one go: the same length, not the same frames
         Same(await whole, joined, sameTimes: kind != "60 fps");
         await rig.Verify(source, joined);
-        Assert.Equal(2, rig.Codes.Count(c => c == "encode_continued"));
+        Assert.True(rig.Codes.Count(c => c == "encode_continued") == 2, string.Join(", ", rig.Codes) + "; " + rig.Again);
         Assert.Equal("", rig.Again);
         NeverBack(rig.Shown);
         // Only what was missing was encoded
@@ -346,7 +349,7 @@ public sealed class EncodeContinuesTests
         // As good as one that never stopped: the worst picture of each against the other
         Alike(joined, await InParts(source));
         // And as in one go. Before 7.1 that shows some pictures too early when the rate changes (the test below)
-        if (kind is "late picture" or "no sound" or "hdr" or "several tracks" or "rotated" || (kind == "changing rate" && !Steady)) Alike(joined, await whole);
+        if (kind is "late picture" or "no sound" or "hdr" or "several tracks" or "rotated" or "very late picture" || (kind == "changing rate" && !Steady)) Alike(joined, await whole);
     }
 
     private static void Alike(IReadOnlyList<string> joined, IReadOnlyList<string> other)
@@ -399,7 +402,7 @@ public sealed class EncodeContinuesTests
         // The right number of frames at the right times, of an ffmpeg from before 7.1, and in every five some show another picture
         const string old = "-version) echo 'ffmpeg version 7.0.2'; echo 'libavformat    61.  1.100 / 61.  1.100'; exit 0;;";
         const string shift = """
-            *framehash*) for a; do shift; case "$a" in *source_fps*) a=$(printf %s "$a" | sed "s/source_fps,30)',/source_fps,30)',shuffleframes=1 2 3 4 0,/");; esac; set -- "$@" "$a"; done;;
+            *framehash*) for a; do shift; case "$a" in *source_fps*) a=$(printf %s "$a" | sed "s/source_fps,30)':start_time=0,/source_fps,30)':start_time=0,shuffleframes=1 2 3 4 0,/;s/source_fps,30)',/source_fps,30)',shuffleframes=1 2 3 4 0,/");; esac; set -- "$@" "$a"; done;;
             """;
         var rig = new Rig { Ffmpeg = Rig.Script(old + "\n" + shift) };
         if (stopped)
@@ -882,20 +885,21 @@ public sealed class EncodeContinuesTests
     {
         var encoder = OperatingSystem.IsMacOS() ? "h264_videotoolbox" : OperatingSystem.IsWindows() ? "h264_mf" : null;
         if (!HasFfmpeg || encoder is null) return;
-        try { Run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=30:d=0.5", "-pix_fmt", "yuv420p", "-c:v", encoder, "-f", "null", "-"); }
-        catch (InvalidOperationException)
-        {
-            Console.WriteLine($"{encoder} does not work here: not tested");
-            return;
-        }
         var source = Make("late picture");
         var rig = new Rig { Encoder = encoder };
+        IReadOnlyList<string> whole;
+        try { whole = await rig.Whole(source); }
+        catch (LocalEncodeException ex)
+        {
+            Console.WriteLine($"{encoder} does not encode this in one go here either, so it is not tested: {ex.Message}");
+            return;
+        }
         await rig.Encode(source, stopAt: 0.5, speed: 4);
         var joined = await rig.Encode(source);
         Console.WriteLine($"{encoder}: {string.Join(", ", rig.Codes)}; {rig.Again}");
         Assert.Contains("encode_continued", rig.Codes);
         Assert.Equal("", rig.Again);
-        Same(await rig.Whole(source), joined);
+        Same(whole, joined);
         await rig.Verify(source, joined);
         Assert.Equal(0, WrongPictures(source, joined[^1]));
     }
