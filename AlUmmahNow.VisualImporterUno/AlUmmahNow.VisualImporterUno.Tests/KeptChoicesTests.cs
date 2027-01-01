@@ -443,7 +443,8 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
         Offered().Should().NotContain(["one", "two"]);
         _server.Batch.SetResult();
         await adding;
-        for (var i = 0; i < 100 && !Offered().Contains("two"); i++) await Task.Delay(20);
+        // There is no UI thread here, so the list is made anew while this one looks. It is counted once it is whole
+        for (var i = 0; i < 500 && back.ReviewCount != 1; i++) await Task.Delay(20);
         Offered().Should().Equal("two");
         back.Detach();
     }
