@@ -312,27 +312,31 @@
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:FolderAskRow">
                                                     <Border BorderBrush="{ThemeResource FanousDividerBrush}" BorderThickness="0,1,0,0" Padding="0,12">
-                                                        <Grid ColumnSpacing="12">
+                                                        <Grid ColumnSpacing="12" shell:Narrow.Below="400">
                                                             <Grid.ColumnDefinitions>
                                                                 <ColumnDefinition Width="*" />
                                                                 <ColumnDefinition Width="Auto" />
                                                             </Grid.ColumnDefinitions>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                            </Grid.RowDefinitions>
                                                             <StackPanel Spacing="8">
                                                                 <shell:VideoFields Row="{x:Bind Video}" ShowTags="{x:Bind AsksTitle}" TagsClick="AskTags_Click" />
                                                                 <TextBlock Text="{x:Bind Note}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Visibility="{x:Bind HasNote}" />
-                                                                <shell:WrapRow Spacing="8">
+                                                                <shell:WrapRow Spacing="18">
                                                                     <Button Style="{StaticResource ToolsSecondaryButton}" Tag="{x:Bind}" Click="AskSend_Click" IsEnabled="{x:Bind CanSend, Mode=OneWay}" AutomationProperties.Name="{x:Bind SendName}">
                                                                         <TextBlock Text="{x:Bind SendText}" />
                                                                     </Button>
-                                                                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="AskAsItIs_Click" Visibility="{x:Bind AsksTitle}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AsItIsName}">
+                                                                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="0,4" Tag="{x:Bind}" Click="AskAsItIs_Click" Visibility="{x:Bind AsksTitle}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind AsItIsName}">
                                                                         <TextBlock Text="{x:Bind AsItIsText}" />
                                                                     </HyperlinkButton>
-                                                                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="8,4" Tag="{x:Bind}" Click="AskLeave_Click" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind LeaveName}">
+                                                                    <HyperlinkButton Style="{StaticResource ToolsLinkButton}" Padding="0,4" Tag="{x:Bind}" Click="AskLeave_Click" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind LeaveName}">
                                                                         <TextBlock Text="{x:Bind LeaveText}" />
                                                                     </HyperlinkButton>
                                                                 </shell:WrapRow>
                                                             </StackPanel>
-                                                            <TextBlock Grid.Column="1" Text="{x:Bind Size}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
+                                                            <TextBlock Grid.Column="1" shell:Narrow.Under="0" Text="{x:Bind Size}" Style="{StaticResource ToolsMuted}" TextWrapping="NoWrap" />
                                                         </Grid>
                                                     </Border>
                                                 </DataTemplate>
