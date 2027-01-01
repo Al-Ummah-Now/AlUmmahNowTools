@@ -73,6 +73,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             if (ShellState.Current.Demo is not null && Environment.GetEnvironmentVariable("TOOLS_DEMO_PART") is { Length: > 0 } part)
                 Open(new AppLink(Pages.First(p => p.View == _currentView).Key, part));
             DemoSuggest.Start(ContentFrame, DispatcherQueue);
+            DemoDropDown.Start(ContentFrame);
             DemoFocus.Start(this);
             DemoAway.Start(this, ContentFrame, Select);
         }
