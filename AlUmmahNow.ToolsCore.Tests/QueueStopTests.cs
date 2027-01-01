@@ -10,7 +10,14 @@ public class QueueStopTests
         new ScannedVideo(Path.Combine(Path.GetTempPath(), "a.mp4"), 10, 0, "video/mp4", Array.Empty<CaptionFile>(), null, null, null, new ImportMetadata { FallbackTitle = "a" }, Array.Empty<ScanNote>()),
         "b1", "ch1", DateTimeOffset.UtcNow);
 
-    private static Task<T> Soon<T>(Task<T> task) => task.WaitAsync(TimeSpan.FromSeconds(30));
+    private static Task<T> Soon<T>(Task<T> task) => task.WaitAsync(TimeSpan.FromSeconds(60));
+
+    /// <summary>
+    /// How long a stop may take here. The queue's own <see cref="ImportQueue.StepStopGrace"/> is for the app's end and gives up
+    /// while steps still run, which a busy machine can make happen. Shorter than <see cref="Soon{T}"/>: a stop that waits for
+    /// ever says so itself.
+    /// </summary>
+    private static readonly TimeSpan Patient = TimeSpan.FromSeconds(45);
 
     /// <summary>
     /// A step whose cancellation writes to the log (the queue's lock) while the step itself is already ending: its callback is
@@ -52,7 +59,7 @@ public class QueueStopTests
                     case "pause": queue.PauseAll(); break;
                     case "remove": queue.RemoveAll(); break;
                 }
-                await queue.StopAsync();
+                Assert.True(await queue.StopAsync(Patient), "the steps never ended");
                 return true;
             }));
             Assert.Equal(0, step.Running);
@@ -72,7 +79,7 @@ public class QueueStopTests
         {
             queue.Start();
             await Temp.WaitUntil(() => step.Running == 1, 20_000);
-            await queue.StopAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.True(await Soon(queue.StopAsync(Patient)));
             Assert.Equal(0, step.Running);
             Assert.Equal(0, queue.Items[0].Steps[0].Attempts);
         }
