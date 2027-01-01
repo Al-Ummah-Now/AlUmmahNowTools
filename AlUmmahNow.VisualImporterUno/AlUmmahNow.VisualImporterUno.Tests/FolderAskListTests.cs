@@ -30,17 +30,18 @@ public sealed class FolderAskListTests : IDisposable
             return paths.ToDictionary(p => p, Video);
         }
         public Task<string> ExcerptAsync(ScannedVideo video, CancellationToken ct) => Task.FromResult(Excerpt(Path.GetFileNameWithoutExtension(video.Path)));
-        public Task<TitleSuggestion> SuggestAsync(string excerpt, string channel)
+        public Task<TitleSuggestion> SuggestAsync(string excerpt, string path, string channel)
         {
             Assert.Equal("ch_seerah", channel);
             Requests.Enqueue(excerpt);
             return Suggest(excerpt);
         }
         public void Remember(string pair, string path, string seen, TitleSuggestion? title, string? refused) => Remembered.Enqueue((path, title, refused));
-        public void Answer(string pair, IReadOnlyDictionary<string, FolderAnswer> answers)
+        public Task AnswerAsync(string pair, IReadOnlyDictionary<string, FolderAnswer> answers)
         {
             if (Refuses) throw new IOException("disk full");
             Answers.Add(answers);
+            return Task.CompletedTask;
         }
         public void LeaveOut(string pair, string path) => LeftOut.Add(path);
     }

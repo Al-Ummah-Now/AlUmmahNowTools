@@ -111,6 +111,7 @@ public sealed partial class ChannelFoldersPage : Page
     {
         var menu = new MenuFlyout { Placement = FlyoutPlacementMode.Bottom };
         menu.Items.Add(Item("Folders_ActionRecheck", "\uE72C", () => _ = ViewModel.FullRecheckAsync(row), !row.IsPaused));
+        menu.Items.Add(Item("Folders_ActionTitles", "\uE8AC", () => CheckTitles(row), row.CanCheckTitles));
         menu.Items.Add(Item("Folders_ActionEdit", "\uE70F", () => _ = EditAsync(ViewModel.NewForm(row))));
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(Item("Folders_ActionRemove", "\uE74D", () => _ = RemoveAsync(row)));
@@ -213,6 +214,20 @@ public sealed partial class ChannelFoldersPage : Page
         var at = row.List.Rows.IndexOf(row);
         await answer(row.List, row);
         KeepAt(row.List, at);
+    }
+
+    /// <summary>The list may be far from the menu it was asked for in: the keyboard, and with it the page, goes there.</summary>
+    private void CheckTitles(FolderPairRow row)
+    {
+        _ = ViewModel.CheckTitlesAsync(row);
+        AppDialogs.KeepFocus(() => ControlOf(this, row.Fixes) ?? AddButton);
+    }
+
+    private void TitlesClose_Click(object sender, RoutedEventArgs e)
+    {
+        if (AsksOf(sender) is not { } fixes) return;
+        ViewModel.CloseTitles(fixes.Row);
+        AppDialogs.KeepFocus(AddButton);
     }
 
     private async void AskTags_Click(object sender, RoutedEventArgs e)
@@ -323,7 +338,7 @@ public sealed partial class ChannelFoldersPage : Page
 
     // ------------------------------------------------------------ Review frames
 
-    /// <summary>Frames (<c>TOOLS_DEMO_FOLDERS_OPEN=add|add-filled|add-overlap|edit|remove|menu|files|asks|asks-all|end</c>) of what is opened from the page; demo only.</summary>
+    /// <summary>Frames (<c>TOOLS_DEMO_FOLDERS_OPEN=add|add-filled|add-overlap|edit|remove|menu|files|asks|asks-all|titles|end</c>) of what is opened from the page; demo only.</summary>
     private async Task OpenDemoAsync()
     {
         if (!ImportWorkspace.Current.IsDemo || Environment.GetEnvironmentVariable("TOOLS_DEMO_FOLDERS_OPEN") is not { Length: > 0 } open) return;
@@ -350,6 +365,11 @@ public sealed partial class ChannelFoldersPage : Page
                 ViewModel.ToggleAsks(row);
                 await Task.Delay(800);
                 if (ControlOf(this, row.Asks) is { } link) PageScroll.ChangeView(null, link.TransformToVisual(PageContent).TransformPoint(default).Y - 90, null, true);
+                break;
+            case "titles" when row is not null:
+                await ViewModel.CheckTitlesAsync(row);
+                await Task.Delay(1500);
+                if (ControlOf(this, row.Fixes) is { } close) PageScroll.ChangeView(null, close.TransformToVisual(PageContent).TransformPoint(default).Y - 130, null, true);
                 break;
             case "asks-all" when row is not null:
                 ViewModel.ToggleAsks(row);

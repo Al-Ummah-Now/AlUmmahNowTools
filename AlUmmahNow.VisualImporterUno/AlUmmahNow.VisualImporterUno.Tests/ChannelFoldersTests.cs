@@ -645,4 +645,139 @@ public sealed class ChannelFoldersTests : IDisposable
         Video = new ScannedVideo(Path.Combine(_root.FullName, name + ".mp4"), 16, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = name }, []),
         Steps = [new StepState { Kind = ImportStepKind.Hash, Status = status }],
     };
+
+    private sealed class SlowTitles : ITitleSite
+    {
+        public int Looks;
+        public readonly TaskCompletionSource Go = new();
+        public IReadOnlyList<FolderFile> OnChannel(string pair) => [new() { Path = "1.mp4", State = FolderFileState.OnChannel, Sha256 = "a" }, new() { Path = "2.mp4", State = FolderFileState.OnChannel, Sha256 = "b" }];
+        public IReadOnlyDictionary<string, ScannedVideo> Read(string pair, IReadOnlyCollection<string> paths, CancellationToken ct) => paths.ToDictionary(p => p, p =>
+            new ScannedVideo("/f/" + p, 5, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = Path.GetFileNameWithoutExtension(p) }, []));
+        public async Task<ExistingPlaceholderTitle?> FindAsync(string channel, string sha256, CancellationToken ct)
+        {
+            Interlocked.Increment(ref Looks);
+            await Go.Task;
+            return Found ? new("item-" + sha256, "video-" + sha256, "1", "snapshot") : null;
+        }
+        public bool Found;
+        public int Suggested;
+        public Task<TitleSuggestion> SuggestAsync(string excerpt, string video, string channel)
+        {
+            Interlocked.Increment(ref Suggested);
+            return Task.FromResult(new TitleSuggestion("زكاة الذهب", "Zakah on Gold"));
+        }
+        public Task UpdateAsync(ExistingPlaceholderTitle target, TitleSuggestion title) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task One_check_of_titles_runs_at_a_time_and_ends_with_its_folder()
+    {
+        var site = new SlowTitles();
+        var page = new ChannelFoldersViewModel(_workspace, null) { Titles = site };
+        var row = new FolderPairRow("p1");
+        row.Show(new FolderSnapshot(View(uploaded: 2), [], [], null, [], false));
+        var run = page.CheckTitlesAsync(row);
+        row.Show(new FolderSnapshot(View(uploaded: 2), [], [], null, [], false));
+        Assert.False(row.CanCheckTitles);
+        var check = row.Fixes.Check;
+        // Not waited for: one that did start would wait for the site
+        _ = page.CheckTitlesAsync(row);
+        Assert.Same(check, row.Fixes.Check);
+        page.CloseTitles(row);
+        site.Go.SetResult();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.InRange(site.Looks, 0, 1);
+    }
+
+    [Fact]
+    public async Task Nothing_more_is_asked_about_a_folder_that_was_removed()
+    {
+        var pair = Add(Seerah, Folder("Lessons"));
+        var site = new SlowTitles();
+        var page = new ChannelFoldersViewModel(_workspace, null) { Titles = site };
+        page.Attach();
+        var row = Assert.Single(page.Rows);
+        row.Fixes.Show(new TitleCheck(site, row.Pair, () => { }));
+        var run = row.Fixes.Check!.RunAsync();
+        Assert.Equal(1, site.Looks);
+        await Folders.RemoveAsync(pair.Id, finishQueue: false);
+        page.Refresh();
+        for (var i = 0; i < 100 && page.Rows.Count > 0; i++) await Task.Delay(20);
+        Assert.Empty(page.Rows);
+        site.Go.SetResult();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal(1, site.Looks);
+        page.Detach();
+    }
+
+    /// <summary>The window's thread: what is posted runs here, and only while it is waited for.</summary>
+    private sealed class Window
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<Action> _posted = new();
+        public int Thread { get; private set; } = -1;
+        public void Post(Action act) => _posted.Add(act);
+        public void Until(Func<bool> done)
+        {
+            Thread = Environment.CurrentManagedThreadId;
+            for (var left = DateTime.UtcNow.AddSeconds(10); !done() && DateTime.UtcNow < left;)
+                if (_posted.TryTake(out var act, 20)) act();
+            Thread = -1;
+            Assert.True(done());
+        }
+        /// <summary>Nothing more comes for longer than a page waits before it reads again.</summary>
+        public void Quiet()
+        {
+            Thread = Environment.CurrentManagedThreadId;
+            while (_posted.TryTake(out var act, 800)) act();
+            Thread = -1;
+        }
+    }
+
+    [Fact]
+    public async Task A_folder_that_is_added_while_the_page_is_open_has_its_titles_checked_and_suggested()
+    {
+        var (window, site) = (new Window(), new SlowTitles { Found = true });
+        var page = new ChannelFoldersViewModel(_workspace, null, post: window.Post);
+        page.Attach();
+        Add(Seerah, Folder("Lessons"));
+        window.Until(() => page.Rows.Count == 1);
+        var list = page.Rows[0].Fixes;
+        var elsewhere = 0;
+        list.Rows.CollectionChanged += (_, _) => { if (Environment.CurrentManagedThreadId != window.Thread) elsewhere++; };
+        var check = new TitleCheck(site, page.Rows[0].Pair, page.Refresh);
+        list.Show(check);
+        site.Go.SetResult();
+        var run = Task.Run(check.RunAsync);
+        window.Until(() => list.Rows.Count(r => r.CanSend) == 2);
+        Assert.Equal((2, 0), (site.Suggested, elsewhere));
+        await run;
+        page.Detach();
+    }
+
+    [Fact]
+    public async Task The_page_in_another_language_goes_on_with_a_check_of_titles()
+    {
+        Add(Seerah, Folder("Lessons"));
+        var (window, site) = (new Window(), new SlowTitles { Found = true });
+        var page = new ChannelFoldersViewModel(_workspace, null, post: window.Post);
+        page.Attach();
+        var check = new TitleCheck(site, Assert.Single(page.Rows).Pair, page.Refresh);
+        page.Rows[0].Fixes.Show(check);
+        var run = Task.Run(check.RunAsync);
+        window.Until(() => site.Looks == 1);
+
+        var next = new ChannelFoldersViewModel(_workspace, null, post: window.Post);
+        ((IKeptPage)next).TakeChoices(page);
+        next.Attach();
+        page.Detach();
+        // From here on only the check tells the new page of anything
+        window.Quiet();
+        site.Go.SetResult();
+        await run.WaitAsync(TimeSpan.FromSeconds(5));
+        var list = Assert.Single(next.Rows).Fixes;
+        Assert.Same(check, list.Check);
+        window.Until(() => list.Rows.Count(r => r.CanSend) == 2);
+        Assert.Equal((2, 2), (site.Looks, site.Suggested));
+        next.Detach();
+    }
 }

@@ -276,11 +276,27 @@ internal sealed class DemoAsks : IFolderAsks
 {
     public IReadOnlyDictionary<string, ScannedVideo> Read(string pair, IReadOnlyCollection<string> paths) => paths.ToDictionary(path => path, DemoFolders.AskedVideo);
     public Task<string> ExcerptAsync(ScannedVideo video, CancellationToken ct) => Task.FromResult(Path.GetFileNameWithoutExtension(video.Path));
-    public Task<TitleSuggestion> SuggestAsync(string excerpt, string channel) => Task.FromResult(DemoFolders.SuggestedTitle(excerpt));
+    public Task<TitleSuggestion> SuggestAsync(string excerpt, string path, string channel) => Task.FromResult(DemoFolders.SuggestedTitle(excerpt));
     public void Remember(string pair, string path, string seen, TitleSuggestion? title, string? refused) { }
-    public void Answer(string pair, IReadOnlyDictionary<string, FolderAnswer> answers)
+    public Task AnswerAsync(string pair, IReadOnlyDictionary<string, FolderAnswer> answers)
     {
         foreach (var path in answers.Keys) DemoFolders.Answered[path] = true;
+        return Task.CompletedTask;
     }
     public void LeaveOut(string pair, string path) => DemoFolders.Answered[path] = true;
+}
+
+/// <summary>Three videos of the demo's folder are on the channel under a number, and two were not read whole.</summary>
+internal sealed class DemoTitleSite : ITitleSite
+{
+    public IReadOnlyList<FolderFile> OnChannel(string pair) => Enumerable.Range(142, 5)
+        .Select(n => new FolderFile { Path = $"Fiqh of Zakah/0{n}.mp4", Size = (1_100L - 7 * (n - 142)) * 1024 * 1024, State = FolderFileState.OnChannel, Sha256 = n < 145 ? $"hash{n}" : null }).ToList();
+    // Without captions: no file of the demo is there to take a title from, so the suggestions are from those on the site
+    public IReadOnlyDictionary<string, ScannedVideo> Read(string pair, IReadOnlyCollection<string> paths, CancellationToken ct) =>
+        paths.ToDictionary(path => path, path => DemoFolders.AskedVideo(path) with { Captions = [] });
+    public Task<ExistingPlaceholderTitle?> FindAsync(string channel, string sha256, CancellationToken ct) =>
+        Task.FromResult<ExistingPlaceholderTitle?>(new("item_" + sha256, "video_" + sha256, sha256[4..], "snapshot"));
+    public Task<TitleSuggestion> SuggestAsync(string excerpt, string video, string channel) => video.EndsWith("144", StringComparison.Ordinal)
+        ? Task.FromException<TitleSuggestion>(new ImportApiException(409, "captions_unavailable", "")) : Task.FromResult(DemoFolders.SuggestedTitle("0" + video[^3..]));
+    public Task UpdateAsync(ExistingPlaceholderTitle target, TitleSuggestion title) => Task.CompletedTask;
 }

@@ -956,11 +956,11 @@
               "id": "title-refused",
               "name": ["Not a title", "ليس عنوانًا"],
               "text": [
-                "What you typed is only a number or a video ID, or is in the other language’s field.",
-                "ما كتبته رقم أو معرّف مرئي فقط، أو هو في خانة اللغة الأخرى."
+                "What you typed is only a number or a video ID, is in the other language’s field, or has letters or signs that a title can’t have.",
+                "ما كتبته رقم أو معرّف مرئي فقط، أو هو في خانة اللغة الأخرى، أو فيه حروف أو رموز لا تكون في عنوان."
               ],
               "do": ["Write the title in words, in the field of its language.", "اكتب العنوان بكلمات في خانة لغته."],
-              "messages": ["ImportTitle_TypeRefused"]
+              "messages": ["ImportTitle_TypeRefused", "ImportTitle_IsNumber", "ImportTitle_HasVideoWord", "ImportTitle_HasLatin", "ImportTitle_HasSigns"]
             },
             {
               "id": "title-none",
@@ -2028,6 +2028,15 @@
                 "Compares the whole folder with the channel again, and reads files from beginning to end. See the page about checks.",
                 "يقارن المجلد كله بالقناة من جديد، ويقرأ الملفات من أولها إلى آخرها. وتجد شرحه في صفحة الفحص."
               ]
+            },
+            {
+              "id": "check-titles",
+              "name": "@Folders_ActionTitles",
+              "text": [
+                "Looks for videos that Tools uploaded from this folder and that are on the channel with only a number or a video ID as their title. You can give each a title, in Arabic and in English. A title that somebody wrote on the site is never replaced, and nothing is changed until you choose {Folders_TitleUse}. Then the new title shows on the site at once. Only videos whose file has no real title are looked for; the list says how many were not checked, and why.",
+                "يبحث عن مرئيات رفعتها الأدوات من هذا المجلد وعنوانها على القناة رقم أو معرّف مرئي فقط. ويمكنك أن تعطي كلًا منها عنوانًا بالعربية وبالإنجليزية. ولا يُستبدل أبدًا عنوان كتبه أحد على الموقع، ولا يتغيّر شيء حتى تختار {Folders_TitleUse}، وعندئذ يظهر العنوان الجديد على الموقع فورًا. ولا يُبحث إلا عن المرئيات التي ليس لملفاتها عنوان حقيقي، وتذكر القائمة عدد ما لم يُفحص وسببه."
+              ],
+              "covers": ["Folders_TitlesFound", "Folders_TitlesBody", "Folders_TitlesClose", "Folders_TitlesAway", "Folders_TitlesNeedRecheck", "Folders_TitlesElsewhere", "Folders_TitlesGone", "Folders_TitlesOwn"]
             },
             {
               "id": "edit",

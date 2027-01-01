@@ -70,4 +70,19 @@ public sealed class TitleSuggestionTests
         Assert.DoesNotContain("<i>", excerpt);
         Assert.InRange(excerpt.Length, 1, CaptionTitles.MaxExcerpt);
     }
+
+    [Theory]
+    [InlineData("زكاة الذهب", "Zakah on Gold", TitleProblem.None)]
+    [InlineData(" ", "Zakah on Gold", TitleProblem.Missing)]
+    [InlineData("زكاة الذهب", null, TitleProblem.Missing)]
+    [InlineData("٠١٤٢", "Zakah on Gold", TitleProblem.Placeholder)]
+    [InlineData("فيديو عن الزكاة", "Zakah on Gold", TitleProblem.VideoWord)]
+    [InlineData("زكاة Gold", "Zakah on Gold", TitleProblem.LatinLetters)]
+    [InlineData("زكاة <الذهب>", "Zakah on Gold", TitleProblem.Signs)]
+    [InlineData("Zakah on Gold", "زكاة الذهب", TitleProblem.Language)]
+    public void What_is_wrong_with_two_titles_agrees_with_what_is_accepted(string? ar, string? en, TitleProblem problem)
+    {
+        Assert.Equal(problem, CaptionTitles.ProblemOf(ar, en));
+        Assert.Equal(problem == TitleProblem.None, CaptionTitles.CanAccept(new(ar ?? "", en ?? "")));
+    }
 }
