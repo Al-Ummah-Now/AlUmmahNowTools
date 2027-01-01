@@ -56,8 +56,8 @@ public sealed class DamagedVideoTests
         }
         string Script(string name, string body)
         {
-            var path = Say(name, "#!/bin/sh\n" + body);
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            var path = Path.Combine(bin, name);
+            Temp.Script(path, "#!/bin/sh\n" + body + "\n");
             return path;
         }
         string Answer(string name, string text, int code) => text.Length == 0 ? "exit 0" : $"cat '{Say(name, text)}' >&2; exit {code}";
@@ -67,6 +67,8 @@ public sealed class DamagedVideoTests
               -version) echo 'ffmpeg version 7.1-essentials_build-www.gyan.dev Copyright (c) 2000-2024 the FFmpeg developers'; exit 0;;
               *-encoders*) printf ' ------\n{{string.Concat((encoders ?? ["libx264"]).Select(e => $" V....D {e} x\\n"))}}'; exit 0;;
               *color=c=black*) exit 0;;
+              # Its formats: none for an encode in parts
+              *-muxers*) exit 0;;
             esac
             echo "$*" >> '{{commands}}'
             for last; do case "$last" in *.mp4) echo x > "$last";; esac; done

@@ -733,7 +733,7 @@ public class EncodeStepTests
 
         // Fake ffmpeg: lists h264_nvenc + libx264; probes succeed unless probe-busy flag exists;
         // real encode with h264_nvenc refuses session (Maktaba refusedSession), libx264 writes valid dummy outputs.
-        File.WriteAllText(ffmpegPath, """
+        Temp.Script(ffmpegPath, """
             #!/bin/sh
             for a in "$@"; do
               if [ "$a" = "-encoders" ]; then
@@ -774,7 +774,7 @@ public class EncodeStepTests
             exit 0
             """.Replace("__PROBE_BUSY__", probeBusyFlag));
 
-        File.WriteAllText(ffprobePath, """
+        Temp.Script(ffprobePath, """
             #!/bin/sh
             for a in "$@"; do
               if [ "$a" = "nokey" ]; then
@@ -795,8 +795,6 @@ public class EncodeStepTests
             exit 0
             """);
 
-        File.SetUnixFileMode(ffmpegPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        File.SetUnixFileMode(ffprobePath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         var clock = new FakeTimeProvider();
         var realMedia = new FfmpegMediaTools(

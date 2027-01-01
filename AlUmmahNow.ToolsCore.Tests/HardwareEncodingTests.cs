@@ -15,7 +15,7 @@ public sealed class HardwareEncodingTests
         var dir = Temp.Folder();
         var ffmpeg = Path.Combine(dir, "ffmpeg.sh");
         var log = Path.Combine(dir, "calls.log");
-        File.WriteAllText(ffmpeg, """
+        Temp.Script(ffmpeg, """
             #!/bin/sh
             echo "$*" >> "__LOG__"
             for a in "$@"; do
@@ -26,8 +26,25 @@ public sealed class HardwareEncodingTests
             done
             exit 0
             """.Replace("__LOG__", log));
-        File.SetUnixFileMode(ffmpeg, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return (ffmpeg, log);
+    }
+
+    /// <summary>What the scripts of these tests rely on, while other tests start programs at the same moment ("Text file busy" on Linux).</summary>
+    [Fact]
+    public async Task A_script_can_be_started_as_soon_as_it_is_written()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() =>
+        {
+            for (var i = 0; i < 25; i++)
+            {
+                var path = Path.Combine(Temp.Folder(), "script.sh");
+                Temp.Script(path, "#!/bin/sh\nexit 3\n");
+                using var process = System.Diagnostics.Process.Start(path);
+                process.WaitForExit();
+                Assert.Equal(3, process.ExitCode);
+            }
+        })));
     }
 
     private static string[] Probes(string log) =>

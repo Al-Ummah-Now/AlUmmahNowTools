@@ -76,13 +76,12 @@ public sealed class SourceReadTests
         string Script(string name, string body)
         {
             var path = Path.Combine(dir, name);
-            File.WriteAllText(path, "#!/bin/sh\n" + body + "\n");
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Temp.Script(path, "#!/bin/sh\n" + body + "\n");
             return path;
         }
         var ffmpeg = Script("ffmpeg", $"{before}cat '{Path.Combine(dir, "said")}' >&2; exit {code}");
         var ffprobe = Script("ffprobe", $"echo '{probe}'; echo '{probeSays}' >&2; exit {probeCode}");
-        return new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((ffmpeg, ffprobe)), network ? Share() : null) { StallLimit = TimeSpan.FromSeconds(2), ProbeLimit = TimeSpan.FromSeconds(20) };
+        return new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((ffmpeg, ffprobe)), network ? Share() : null) { StallLimit = TimeSpan.FromSeconds(before.Length > 0 ? 2 : 60), ProbeLimit = TimeSpan.FromSeconds(20) };
     }
 
     private sealed class OnAShare : INetworkPaths

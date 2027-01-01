@@ -1101,8 +1101,8 @@
               "id": "pause-all",
               "name": ["Pause", "إيقاف مؤقت"],
               "text": [
-                "Stops the videos that are shown and aren’t finished. An upload keeps what it already sent. They stay paused after a restart.",
-                "يوقف المرئيات المعروضة التي لم تكتمل. ويحتفظ الرفع بما أُرسل منه. وتبقى متوقفة بعد إعادة التشغيل."
+                "Stops the videos that are shown and aren’t finished. An upload keeps what it already sent, and an encode what it already made. They stay paused after a restart.",
+                "يوقف المرئيات المعروضة التي لم تكتمل. ويحتفظ الرفع بما أُرسل منه، والترميز بما أُنجز منه. وتبقى متوقفة بعد إعادة التشغيل."
               ],
               "covers": ["QueueView.PauseAllButton", "Queue_Pause"]
             },
@@ -1384,8 +1384,8 @@
               "id": "encode",
               "name": "@ImportStep_Encode",
               "text": [
-                "Makes the sizes that viewers watch, on this computer. Skipped when the server encodes.",
-                "تُجهَّز المقاسات التي يشاهدها الناس على هذا الجهاز. وتُتخطى إن كان الترميز على الخادم."
+                "Makes the sizes that viewers watch, on this computer. After a pause, or after the app was closed, it continues close to where it stopped. Skipped when the server encodes.",
+                "تُجهَّز المقاسات التي يشاهدها الناس على هذا الجهاز. وبعد الإيقاف المؤقت أو إغلاق التطبيق يستمر الترميز من قرب الموضع الذي توقف عنده. وتُتخطى الخطوة إن كان الترميز على الخادم."
               ],
               "covers": ["ImportStepKind.Encode"]
             },
@@ -1482,6 +1482,24 @@
                 "ImportPhase_Running_ExistingDate"
               ],
               "covers": ["ItemPhase.Running", "ImportPhase_Uploading", "ImportPhase_Encoding", "ImportPhase_Transcribing", "StepWait.None"]
+            },
+            {
+              "id": "encode-again",
+              "name": ["Encoding started over", "بدأ الترميز من جديد"],
+              "text": [
+                "Encoding normally continues where it stopped. When what was made can’t be used, it begins again from 0%, and the line says why: the file or the settings changed, the video tools changed, or an encoder failed.",
+                "يستمر الترميز عادة من حيث توقف. فإن تعذر استخدام ما أُنجز بدأ من ٠٪، ويذكر السطر السبب: تغيّر الملف أو الإعدادات، أو تغيّرت أدوات المرئيات، أو لم تنجح طريقة الترميز."
+              ],
+              "do": ["Nothing. No uploaded video is affected.", "لا شيء. ولا يتأثر أي مرئي مرفوع."],
+              "messages": [
+                "ImportRestart_source",
+                "ImportRestart_settings",
+                "ImportRestart_encoder",
+                "ImportRestart_encoder_failed",
+                "ImportRestart_damaged",
+                "ImportRestart_not_kept",
+                "ImportRestart_unusable"
+              ]
             },
             {
               "id": "waiting-computer",

@@ -472,8 +472,8 @@ public class PauseAllTests
         if (OperatingSystem.IsWindows()) return; // the same Kill(entireProcessTree) there; no stand-in for ffmpeg without a shell script
         var dir = Temp.Folder();
         var pidFile = Path.Combine(dir, "pid");
-        var fake = Temp.Write(dir, "ffprobe", $"#!/bin/sh\nsleep 300 &\necho $! > '{pidFile}'\nwait\n");
-        File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var fake = Path.Combine(dir, "ffprobe");
+        Temp.Script(fake, $"#!/bin/sh\nsleep 300 &\necho $! > '{pidFile}'\nwait\n");
         var media = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((fake, fake)));
         using var rig = new Rig(ImportStepKind.Encode);
         rig.Run = async (_, ct) => { await media.ProbeAsync("x", ct); return StepResult.Done; };

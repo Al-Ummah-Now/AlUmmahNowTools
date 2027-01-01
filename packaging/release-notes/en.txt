@@ -7,3 +7,5 @@ When nothing shows the language of a caption file, the video still uploads and o
 In Import you can now type a title yourself when none can be suggested, in Arabic, in English or in both.
 
 Videos that Tools already uploaded from a folder under a number can get a title too. Choose “Check titles on the channel” in the folder’s More menu. A title that somebody wrote on the site is never replaced.
+
+Encoding on this computer now continues close to where it stopped after a pause, or after the app was closed, updated or crashed. Before, it began again from 0%. If it does have to begin again, for example because the file or the settings changed, the video’s line says why.
