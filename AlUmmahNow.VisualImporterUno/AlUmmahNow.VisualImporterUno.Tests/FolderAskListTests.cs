@@ -227,6 +227,21 @@ public sealed class FolderAskListTests : IDisposable
     }
 
     [Fact]
+    public void A_request_that_never_reached_the_site_is_sent_again_with_the_next_opening()
+    {
+        _asks.Suggest = _ => Task.FromException<TitleSuggestion>(new ImportApiException(0, "network", "fixture") );
+        // Without the waits between its tries
+        BulkImportViewModel.RetryWait = _ => TimeSpan.Zero;
+        try { Show([Title("1.mp4")]); }
+        finally { BulkImportViewModel.RetryWait = null; }
+        Assert.True(List.Rows[0].Video.TitleFailed);
+        _asks.Suggest = new Asks().Suggest;
+        Show([Title("1.mp4")], open: false);
+        Show([Title("1.mp4")]);
+        Assert.True(List.Rows[0].Video.HasTitleSuggestion);
+    }
+
+    [Fact]
     public void A_title_that_comes_after_the_page_was_left_is_kept_and_the_others_wait_for_the_page()
     {
         var gate = new TaskCompletionSource<TitleSuggestion>();

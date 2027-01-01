@@ -461,8 +461,8 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
             foreach (var video in failed) FailedVideos.Add(video);
         }
 
-        Replace(Decisions, new[] { (FolderFileState.Unclear, "Unclear"), (FolderFileState.Deleted, "Deleted"), (FolderFileState.Changed, "Changed"), (FolderFileState.TakenOut, "TakenOut") }
-            .Select(kind => (Kind: kind.Item2, Files: shown.Decide.Where(f => f.State == kind.Item1).ToList()))
+        Replace(Decisions, new[] { (FolderFileState.Unclear, "Unclear"), (FolderFileState.Deleted, "Deleted"), (FolderFileState.Changed, "Changed"), (FolderFileState.TakenOut, "TakenOut"), (FolderFileState.TakenOut, "Replaced") }
+            .Select(kind => (Kind: kind.Item2, Files: shown.Decide.Where(f => f.State == kind.Item1 && f.Replaced == (kind.Item2 == "Replaced")).ToList()))
             .Where(g => g.Files.Count > 0)
             .Select(g => new FolderFileGroup(this, Loc.Format($"Folders_{g.Kind}Title", g.Files.Count), Loc.Get($"Folders_{g.Kind}Body"), g.Files, g.Kind)).ToList());
         HasDecisions = Decisions.Count > 0;

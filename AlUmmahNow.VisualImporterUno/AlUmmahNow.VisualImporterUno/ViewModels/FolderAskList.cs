@@ -361,8 +361,9 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
             ShowTexts();
             return;
         }
-        if (error is not null) _failed[key] = (error, Time.GetUtcNow());
-        else if (title is not null) _failed.Remove(key);
+        // One that never reached the site cost nothing: it is sent again with the next opening
+        if (error is ImportApiException { Status: not 0 }) _failed[key] = (error, Time.GetUtcNow());
+        else _failed.Remove(key);
         // The row may have been hidden and shown again since
         if (Rows.FirstOrDefault(r => r.Key == key) is not { Pending: true } row) return;
         if (title is null && error is null)

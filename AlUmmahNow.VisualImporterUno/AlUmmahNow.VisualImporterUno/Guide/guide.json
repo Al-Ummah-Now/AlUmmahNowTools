@@ -2547,6 +2547,19 @@
               "covers": ["FolderFileState.TakenOut", "Folders_TakenOutTitle", "Folders_TakenOutYesAll"]
             },
             {
+              "id": "replaced",
+              "name": ["Left out, and changed since", "تُركت ثم تغيّرت"],
+              "text": [
+                "You left the video out instead of giving it a title, and since then another file took its place. If only the file’s date changed, it stays left out and you aren’t asked.",
+                "كنت تركت المرئي بدل أن تكتب له عنوانًا، ثم حلّ مكانه ملف آخر. أما إن تغيّر تاريخ الملف وحده فيبقى متروكًا ولا تُسأل عنه."
+              ],
+              "do": [
+                "{Folders_ReplacedYes} puts the new file in the queue, or asks for its title first. {Folders_ReplacedNo} leaves it.",
+                "{Folders_ReplacedYes} يضع الملف الجديد في القائمة، أو يسألك عن عنوانه أولًا. و{Folders_ReplacedNo} يتركه."
+              ],
+              "covers": ["Folders_ReplacedTitle", "Folders_ReplacedBody", "Folders_ReplacedYesAll"]
+            },
+            {
               "id": "left-out",
               "name": ["Left out", "تُركت"],
               "text": [

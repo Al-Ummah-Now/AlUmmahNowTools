@@ -151,9 +151,10 @@ public sealed partial class FolderPairs : IDisposable
 
     private FolderPairView View(Live live, IEnumerable<QueueItem> queue)
     {
-        int files = 0, uploaded = 0, waiting = 0, held = 0, comparing = 0, asked = 0, titles = 0, decide = 0, left = 0, failed = 0;
+        int files = 0, uploaded = 0, waiting = 0, held = 0, comparing = 0, asked = 0, decide = 0, left = 0, failed = 0;
         var uploading = false;
         var failedIds = new HashSet<string>();
+        var titles = new List<long>();
         foreach (var item in queue)
         {
             if (item.Phase == ItemPhase.Failed && failedIds.Add(item.Id)) failed++;
@@ -167,7 +168,7 @@ public sealed partial class FolderPairs : IDisposable
             files++;
             if (file.IsHeld) held++;
             if (file.IsAsked) asked++;
-            if (file.AsksTitle) titles++;
+            if (file.AsksTitle) titles.Add(file.Number);
             if (file.IsCompared) comparing++;
             else if (file.AsksTitle) continue;
             else if (file.State is FolderFileState.Arriving or FolderFileState.New or FolderFileState.Queueing
@@ -364,7 +365,9 @@ public sealed partial class FolderPairs : IDisposable
                     }
                     (file.DateInfo, file.DateSent, file.DateWanted, file.SideSend) = (null, null, false, SideSend.None);
                 }
-                (file.AllowDeleted, file.Checked) = (from == FolderFileState.Deleted, true);
+                // It may have waited for long, and be on the channel from elsewhere by now. About the others a person was asked with the channel's list at hand
+                (file.AllowDeleted, file.Checked) = (from == FolderFileState.Deleted, from is not (FolderFileState.New or FolderFileState.TakenOut));
+                (file.LeftAgain, file.Replaced) = (false, false);
                 (file.State, file.LeftFrom, file.ItemId, file.VideoId, file.Side, file.Info, file.Tries) = (FolderFileState.New, null, null, null, null, null, 0);
             }
             else if (from == FolderFileState.Unclear && file is { State: FolderFileState.Unclear, VideoId: not null })
@@ -374,7 +377,9 @@ public sealed partial class FolderPairs : IDisposable
             }
             else if (file.State != FolderFileState.LeftOut)
             {
-                (file.State, file.LeftFrom) = (FolderFileState.LeftOut, from);
+                (file.State, file.LeftFrom, file.Replaced) = (FolderFileState.LeftOut, file.Replaced ? FolderFileState.New : from, false);
+                // What it holds is looked at soon, so that another file in its place is told
+                live.Wanted |= file.LeftFrom == FolderFileState.New;
             }
             changed.Add(file);
         }

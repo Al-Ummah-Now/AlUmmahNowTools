@@ -4859,6 +4859,21 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Folders_NoAll" xml:space="preserve">
     <value>Leave all out</value>
   </data>
+  <data name="Folders_ReplacedTitle" xml:space="preserve">
+    <value>Left out, and changed since: {0}</value>
+  </data>
+  <data name="Folders_ReplacedBody" xml:space="preserve">
+    <value>You left these out, and another file is in their place now.</value>
+  </data>
+  <data name="Folders_ReplacedYes" xml:space="preserve">
+    <value>Upload</value>
+  </data>
+  <data name="Folders_ReplacedNo" xml:space="preserve">
+    <value>Leave out</value>
+  </data>
+  <data name="Folders_ReplacedYesAll" xml:space="preserve">
+    <value>Upload all</value>
+  </data>
   <data name="Folders_LeftOutTitle" xml:space="preserve">
     <value>Left out: {0}</value>
   </data>

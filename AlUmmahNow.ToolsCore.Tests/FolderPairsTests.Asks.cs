@@ -373,6 +373,116 @@ public partial class FolderPairsTests
         Assert.Equal("Gratitude", rig.Queue.Items.Single().Video.Metadata.TitleEn);
     }
 
+    /// <summary>However a video that waits for a title is let go: the same file may have been uploaded on the site meanwhile.</summary>
+    [Theory]
+    [InlineData("title")]
+    [InlineData("as it is")]
+    [InlineData("title after a full recheck")]
+    [InlineData("left out and back")]
+    [InlineData("taken out and back")]
+    [InlineData("question off")]
+    [InlineData("info file")]
+    [InlineData("renamed")]
+    public async Task A_video_that_waited_is_compared_with_the_channel_again_before_it_goes_up(string how)
+    {
+        using var rig = new Rig();
+        var file = rig.Bytes(how == "taken out and back" ? "Patience.mp4" : "7.mp4", 5_000, 1);
+        if (how == "taken out and back") rig.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        if (how == "taken out and back")
+        {
+            rig.Queue.Remove(rig.Queue.Items.Single().Id);
+            rig.Gate!.SetResult();
+            rig.Gate = null;
+            await rig.RunAsync();
+            Assert.Equal(FolderFileState.TakenOut, rig.File("Patience.mp4").State);
+            // What that upload had begun is not what this is about
+            rig.Site.Items.Clear();
+            rig.Site.Made.Clear();
+        }
+        else Assert.Equal(1, rig.View.Asked);
+        if (how == "title after a full recheck")
+        {
+            rig.Folders.FullRecheck();
+            await rig.SettleAsync();
+        }
+        if (how == "left out and back") rig.Folders.Decide(pair.Id, ["7.mp4"], upload: false);
+        rig.Site.HasWeb(file).Sha = Temp.Sha(file);
+        await rig.PassAsync(TimeSpan.FromDays(2));
+        switch (how)
+        {
+            case "title" or "title after a full recheck": Say(rig, "7.mp4", new() { TitleEn = "Patience" }); break;
+            case "as it is": Say(rig, "7.mp4", new() { AsItIs = true }); break;
+            case "left out and back":
+                rig.Folders.Decide(pair.Id, ["7.mp4"], upload: true);
+                await rig.RunAsync();
+                Say(rig, "7.mp4", new() { TitleEn = "Patience" });
+                break;
+            case "taken out and back": rig.Folders.Decide(pair.Id, ["Patience.mp4"], upload: true); break;
+            case "question off": await rig.Folders.EditAsync(pair.Id, pair.Channel!, pair.Folder, true, pair.Choices, askTitles: false); break;
+            case "info file": Temp.Write(rig.Root, "7.info.json", """{"id":"abc","title":"Gratitude"}"""); break;
+            case "renamed": File.Move(file, rig.At("Gratitude.mp4")); break;
+        }
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Empty(rig.Site.Made);
+        Assert.Equal((1, 0, 0), (rig.View.Uploaded, rig.View.Asked, rig.View.Waiting));
+    }
+
+    [Theory]
+    [InlineData("longer")]
+    [InlineData("as long")]
+    public async Task Another_video_in_the_place_of_one_that_was_left_out_is_a_persons_to_decide(string other)
+    {
+        using var rig = new Rig();
+        rig.Bytes("7.mp4", 5_000, 1);
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        rig.Folders.Decide(pair.Id, ["7.mp4"], upload: false);
+        await rig.RunAsync();
+        rig.Bytes("7.mp4", other == "longer" ? 6_000 : 5_000, 2);
+        File.SetLastWriteTimeUtc(rig.At("7.mp4"), new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+        await rig.RegularAsync();
+        await rig.RegularAsync();
+        Assert.Equal((1, 0, 0), (rig.View.ToDecide, rig.View.LeftOut, rig.Site.Made.Count));
+        Assert.True(rig.File("7.mp4") is { Replaced: true, NeedsDecision: true });
+        // Left out again, it is as before: a date alone says nothing
+        rig.Folders.Decide(pair.Id, ["7.mp4"], upload: false);
+        await rig.RunAsync();
+        File.SetLastWriteTimeUtc(rig.At("7.mp4"), new DateTime(2025, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+        await rig.RegularAsync();
+        await rig.RegularAsync();
+        Assert.Equal((0, 1), (rig.View.ToDecide, rig.View.LeftOut));
+        rig.Folders.Decide(pair.Id, ["7.mp4"], upload: true);
+        await rig.RunAsync();
+        Assert.Equal((1, false), (rig.View.Asked, rig.File("7.mp4").Replaced));
+    }
+
+    [Fact]
+    public async Task A_caption_file_that_goes_along_with_one_that_was_renamed_is_not_sent_again_after_the_upload()
+    {
+        using var rig = Asking();
+        rig.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Bytes("Patience.mp4", 5_000, 1);
+        Temp.Write(rig.Root, "Patience.srt", Wordless);
+        rig.Pair();
+        await rig.SettleAsync();
+        // It came after the video was queued, so its answer is owed
+        Temp.Write(rig.Root, "Patience.vtt", Wordless);
+        await rig.RegularAsync();
+        Say(rig, "Patience.mp4", new() { Captions = [new(rig.File("Patience.mp4").Ask!.Captions!.Single(c => c.Name == ".vtt"), "en")] });
+        File.Move(rig.At("Patience.srt"), rig.At("Patience.ar.srt"));
+        await rig.RegularAsync();
+        rig.Gate.SetResult();
+        rig.Gate = null;
+        await rig.RunAsync();
+        await rig.RegularAsync();
+        var (with, after) = Captions(rig);
+        Assert.Equal(["ar", "en"], with.Order());
+        Assert.Empty(after);
+    }
+
     [Fact]
     public async Task One_that_was_left_out_stays_out_when_only_its_date_changes()
     {
@@ -381,6 +491,7 @@ public partial class FolderPairsTests
         var pair = rig.Pair();
         await rig.SettleAsync();
         rig.Folders.Decide(pair.Id, ["7.mp4"], upload: false);
+        await rig.RunAsync();
         await rig.Folders.EditAsync(pair.Id, pair.Channel!, pair.Folder, true, pair.Choices, askTitles: false);
         await rig.RunAsync();
         File.SetLastWriteTimeUtc(rig.At("7.mp4"), new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc));
@@ -388,7 +499,7 @@ public partial class FolderPairsTests
         await rig.PassAsync(TimeSpan.FromSeconds(61));
         rig.Folders.FullRecheck();
         await rig.SettleAsync();
-        Assert.Equal((1, 0), (rig.View.LeftOut, rig.Site.Made.Count));
+        Assert.Equal((1, 0, 0), (rig.View.LeftOut, rig.View.ToDecide, rig.Site.Made.Count));
         rig.Folders.Decide(pair.Id, ["7.mp4"], upload: true);
         await rig.RunAsync();
         Assert.Equal(["7.mp4"], rig.Site.Made);

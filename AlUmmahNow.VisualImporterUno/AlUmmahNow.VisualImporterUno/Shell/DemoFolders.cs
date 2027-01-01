@@ -61,7 +61,15 @@ internal static class DemoFolders
         File("Fiqh of Zakat/Who may receive zakat.mp4", 1_220, FolderFileState.Deleted, FolderFound.Deleted),
         File("Fiqh of Fasting/Intention and its time.mp4", 1_310, FolderFileState.Changed, FolderFound.Changed),
         File("Questions/Combining prayers while travelling.mp4", 640, FolderFileState.TakenOut),
+        Replaced("Questions/Zakat on savings.mp4", 705),
     ];
+
+    private static FolderFile Replaced(string path, int mb)
+    {
+        var file = File(path, mb, FolderFileState.TakenOut);
+        file.Replaced = true;
+        return file;
+    }
 
     private static readonly FolderFile[] Unclear =
     [
@@ -204,7 +212,7 @@ internal static class DemoFolders
             "result" => [View(Lessons(FirstResult), uploaded: 1_026, waiting: 148, uploading: true), View(Circles(), uploaded: 212)],
             "dates" => [View(Lessons(FullResult with { Deleted = FolderCount.None, Changed = FolderCount.None }), uploaded: 1_171, waiting: 2, uploading: true), View(Circles(), uploaded: 212)],
             "held" => [View(Circles(), uploaded: 212, waiting: 3) with { Held = 3 }, View(Lessons(), uploaded: 1_174)],
-            "decide" => [View(Lessons(FullResult), uploaded: 1_171, waiting: 2, decide: 4, leftOut: 1, uploading: true), View(Circles(), uploaded: 212)],
+            "decide" => [View(Lessons(FullResult), uploaded: 1_171, waiting: 2, decide: 5, leftOut: 1, uploading: true), View(Circles(), uploaded: 212)],
             "asks" or "asks-none" or "asks-caption" or "asks-limit" or "asks-done" =>
                 [View(Circles(), uploaded: 212, waiting: 7 + Answered.Count, decide: asked.Count, uploading: true) with { Asked = asked.Count }, View(Lessons(), uploaded: 1_174)],
             "failed" => [View(Circles(), uploaded: 207, failed: 5), View(Lessons(), uploaded: 1_174)],

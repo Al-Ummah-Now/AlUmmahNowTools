@@ -540,14 +540,30 @@ public sealed class ChannelFoldersTests : IDisposable
         // Away for a while is no news
         Assert.Empty(alerts.News([View(Pair("p1"), FolderProblem.DriveGone), View(Pair("p2"))]));
         Assert.Equal("Seerah Lessons\n/Volumes/Media/p1\nCouldn’t be uploaded: 1", Assert.Single(alerts.News([View(Pair("p1"), failed: 1), View(Pair("p2"))])));
-        // Each further video that waits for a title does not go up; a caption file nobody answered about does not hide that
-        Assert.Single(alerts.News([View(Pair("p1"), failed: 1, decide: 1), View(Pair("p2"))]));
-        Assert.Equal("Seerah Lessons\n/Volumes/Media/p1\nFor you to decide: 2", Assert.Single(alerts.News([View(Pair("p1"), failed: 1, decide: 2) with { AskedTitles = 1 }, View(Pair("p2"))])));
-        Assert.Empty(alerts.News([View(Pair("p1"), failed: 1, decide: 2) with { AskedTitles = 1 }, View(Pair("p2"))]));
-        Assert.Single(alerts.News([View(Pair("p1"), failed: 1, decide: 4) with { AskedTitles = 3 }, View(Pair("p2"))]));
-        Assert.Empty(alerts.News([View(Pair("p1"), failed: 1, decide: 3) with { AskedTitles = 2 }, View(Pair("p2"))]));
+        // Each video that waits for a title does not go up; a caption file nobody answered about does not hide that
+        FolderPairView[] Waits(int decide, params long[] titles) => [View(Pair("p1"), failed: 1, decide: decide) with { AskedTitles = titles }, View(Pair("p2"))];
+        Assert.Single(alerts.News(Waits(1)));
+        Assert.Equal("Seerah Lessons\n/Volumes/Media/p1\nFor you to decide: 2", Assert.Single(alerts.News(Waits(2, 7))));
+        Assert.Empty(alerts.News(Waits(2, 7)));
+        Assert.Single(alerts.News(Waits(4, 7, 8, 9)));
+        // One changes, and is not counted until it stands still: no news, also when it is the only one
+        Assert.Empty(alerts.News(Waits(3, 7, 9)));
+        Assert.Empty(alerts.News(Waits(4, 7, 8, 9)));
+        Assert.Empty(alerts.News(Waits(0)));
+        Assert.Empty(alerts.News(Waits(1, 8)));
+        // As many as before, and another one
+        Assert.Single(alerts.News(Waits(1, 10)));
         // Paused: nobody waits for it
         Assert.Empty(alerts.News([View(Pair("p1"), failed: 1), View(Pair("p2", paused: true), FolderProblem.ChannelGone)]));
+    }
+
+    [Fact]
+    public void A_file_that_took_the_place_of_one_that_was_left_out_has_a_group_of_its_own()
+    {
+        static FolderFile File(string path, bool replaced) => new() { Path = path, Size = 5, State = FolderFileState.TakenOut, Replaced = replaced };
+        var row = Row(View(decide: 2), [File("a.mp4", false), File("b.mp4", true)]);
+        Assert.Equal([("Taken out of the queue: 1", "a.mp4"), ("Left out, and changed since: 1", "b.mp4")], row.Decisions.Select(g => (g.Title, g.Files.Single().Path)));
+        Assert.Equal(("Upload", "Leave out"), (row.Decisions[1].Files[0].Yes, row.Decisions[1].Files[0].No));
     }
 
     [Theory]

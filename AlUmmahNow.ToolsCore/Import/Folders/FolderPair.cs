@@ -196,6 +196,13 @@ public sealed class FolderFile
     public bool AllowDeleted { get; set; }
     /// <summary>What it was left out from</summary>
     public FolderFileState? LeftFrom { get; set; }
+    /// <summary>Left out instead of a title, and its date is another since: whether its content is too is looked at once it stands still</summary>
+    public bool LeftAgain { get; set; }
+    /// <summary><see cref="FolderFileState.TakenOut"/>, and not from the queue: it was left out, and another file is in its place now</summary>
+    public bool Replaced { get; set; }
+    /// <summary>The same for as long as the app runs, also when the file is renamed or changed</summary>
+    [JsonIgnore] public long Number { get; } = Interlocked.Increment(ref _numbers);
+    private static long _numbers;
     /// <summary>How often the file changed under the queue</summary>
     public int Tries { get; set; }
     public FolderFound Found { get; set; }
@@ -296,8 +303,8 @@ public sealed record FolderPairView(FolderPair Pair, FolderProblem Problem, Fold
     public int Held { get; init; }
     /// <summary>Among those to decide: videos that wait for a title, and those with a caption file that waits for its language</summary>
     public int Asked { get; init; }
-    /// <summary>Among these: videos that wait for a title</summary>
-    public int AskedTitles { get; init; }
+    /// <summary>Among these: the videos that wait for a title (<see cref="FolderFile.Number"/>)</summary>
+    public IReadOnlyList<long> AskedTitles { get; init; } = [];
     /// <summary>The channel may have these; not among the waiting ones</summary>
     public int Comparing { get; init; }
     public bool IsChecking => Work != FolderWork.None;

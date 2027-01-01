@@ -70,7 +70,7 @@ public sealed partial class FolderPairs
     /// </summary>
     private async Task NewFilesAsync(Live live, FolderListing listing, CancellationToken ct)
     {
-        bool Asks(FolderFile f) => !f.Gone && listing.Videos.ContainsKey(f.Path)
+        bool Asks(FolderFile f) => !f.Gone && !WaitsForTitle(live.Pair, f) && listing.Videos.ContainsKey(f.Path)
             && (f.InDoubt ? f.IsCompared && live.Channel is null : !f.Checked && (f.State == FolderFileState.New || f.State == FolderFileState.Arriving && Still(f)));
 
         ChannelIndex? index;
@@ -87,7 +87,7 @@ public sealed partial class FolderPairs
             var asked = live.Files.Values.Where(Asks).ToList();
             foreach (var file in asked)
             {
-                Look(file, index, here);
+                Look(live.Pair, file, index, here);
                 Describe(live, file, listing, tables);
             }
             if (live.Files.Values.Any(f => f.IsCompared)) live.Channel = index;
@@ -145,7 +145,7 @@ public sealed partial class FolderPairs
                         retry.Add(failed.Id);
                     }
                 }
-                else if (file.State == FolderFileState.OnChannel || MayBeThere.Contains(file.State)) Look(file, index, here);
+                else if (file.State == FolderFileState.OnChannel || MayBeThere.Contains(file.State)) Look(live.Pair, file, index, here);
                 Describe(live, file, listing, tables);
             }
             _store.SaveFiles(pair.Id, changed, []);
@@ -171,10 +171,16 @@ public sealed partial class FolderPairs
 
     private static (long, string?) Twin(FolderFile file) => (file.Size, ChannelIndex.NameOf(file.Path));
 
+    /// <summary>Until a person answers, or the file answers by itself.</summary>
+    private static bool WaitsForTitle(FolderPair pair, FolderFile file) => pair.AskTitles && file.AsksTitle && !file.AskIsOld;
+
     /// <summary>A file by what the channel's list says of it.</summary>
-    private static void Look(FolderFile file, ChannelIndex index, Dictionary<(long, string?), int> here)
+    private static void Look(FolderPair pair, FolderFile file, ChannelIndex index, Dictionary<(long, string?), int> here)
     {
-        file.Checked = true;
+        // The question does not stand any more
+        if (file.Ask is { Title: true } && (file.AskIsOld || !pair.AskTitles)) file.Ask = null;
+        // One that waits for a title may wait for weeks: whatever lets it go, it is compared again before it goes up
+        file.Checked = file.Ask is not { Title: true };
         if (index.BySha(file.Sha256) is { } known)
         {
             Settle(file, known, MatchedBy.None);

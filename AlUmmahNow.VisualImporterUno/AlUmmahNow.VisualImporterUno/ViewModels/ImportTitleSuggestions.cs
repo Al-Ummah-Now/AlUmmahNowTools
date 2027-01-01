@@ -176,6 +176,9 @@ public sealed partial class BulkImportViewModel
         }
     }
 
+    /// <summary>Tests: how long it waits before another try</summary>
+    internal static Func<int, TimeSpan>? RetryWait { get; set; }
+
     internal static async Task<T> RetryTitleCallAsync<T>(Func<Task<T>> work, CancellationToken ct)
     {
         for (var attempt = 0; ; attempt++)
@@ -186,7 +189,7 @@ public sealed partial class BulkImportViewModel
             }
             catch (ImportApiException ex) when (attempt < 2 && ex.IsRetryable && ex.Status != 429 && ex.Code is not ("budget_spent" or "translation_paused" or "suggestion_failed"))
             {
-                await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt + 1)), ct).ConfigureAwait(false);
+                await Task.Delay(RetryWait?.Invoke(attempt) ?? TimeSpan.FromSeconds(Math.Pow(2, attempt + 1)), ct).ConfigureAwait(false);
             }
         }
     }

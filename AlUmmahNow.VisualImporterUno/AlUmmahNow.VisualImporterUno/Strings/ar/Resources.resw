@@ -5194,6 +5194,21 @@
   <data name="Folders_NoAll" xml:space="preserve">
     <value>اترك الكل</value>
   </data>
+  <data name="Folders_ReplacedTitle" xml:space="preserve">
+    <value>تُركت ثم تغيّرت: {0}</value>
+  </data>
+  <data name="Folders_ReplacedBody" xml:space="preserve">
+    <value>كنت تركت هذه، وفي مكانها الآن ملفات أخرى.</value>
+  </data>
+  <data name="Folders_ReplacedYes" xml:space="preserve">
+    <value>ارفعه</value>
+  </data>
+  <data name="Folders_ReplacedNo" xml:space="preserve">
+    <value>اتركه</value>
+  </data>
+  <data name="Folders_ReplacedYesAll" xml:space="preserve">
+    <value>ارفع الكل</value>
+  </data>
   <data name="Folders_LeftOutTitle" xml:space="preserve">
     <value>تُركت: {0}</value>
   </data>
