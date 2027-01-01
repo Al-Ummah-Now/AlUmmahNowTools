@@ -253,7 +253,20 @@ internal static class DemoScroll
         }
     }
 
-    private static Rect Bounds(FrameworkElement element) => element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    /// <summary>
+    /// Where it is on the screen. Uno doesn't mirror a right-to-left text itself: it measures from the left of the text's line, and draws
+    /// at the right of it.
+    /// </summary>
+    private static Rect Bounds(FrameworkElement element)
+    {
+        var x = 0d;
+        if (element is TextBlock { FlowDirection: FlowDirection.RightToLeft, HorizontalAlignment: HorizontalAlignment.Stretch, TextAlignment: TextAlignment.Left or TextAlignment.DetectFromContent } text)
+        {
+            var line = LayoutInformation.GetLayoutSlot(text).Width - text.Margin.Left - text.Margin.Right;
+            if (line > text.ActualWidth && text.MaxWidth >= line) x = line - text.ActualWidth;
+        }
+        return element.TransformToVisual(null).TransformBounds(new Rect(x, 0, element.ActualWidth, element.ActualHeight));
+    }
 
     private static IEnumerable<DependencyObject> Self(DependencyObject? element)
     {
