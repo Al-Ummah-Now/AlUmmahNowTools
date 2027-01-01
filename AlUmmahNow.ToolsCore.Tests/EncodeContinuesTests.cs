@@ -9,11 +9,13 @@ namespace AlUmmahNow.ToolsCore.Tests;
 
 /// <summary>
 /// An encode that was stopped goes on ("encoding restarts from 0%?", owner 2026-12-31), with the real ffmpeg: what it makes is
-/// held against the same encode never stopped, frame by frame. Nothing is checked where there is no ffmpeg 5.1 or later.
+/// held against the same encode never stopped, frame by frame. Nothing is checked where there is no ffmpeg 5.1 or later, and what
+/// needs an ffmpeg that misbehaves (a shell script before it) is not checked on Windows.
 /// </summary>
 public sealed class EncodeContinuesTests
 {
-    private static readonly bool HasFfmpeg = !OperatingSystem.IsWindows() && Has("ffmpeg", "-h", "long") && Has("ffprobe", "-version");
+    private static readonly bool HasFfmpeg = Has("ffmpeg", "-h", "long") && Has("ffprobe", "-version");
+    private static readonly bool CanScript = HasFfmpeg && !OperatingSystem.IsWindows();
     private static readonly ConcurrentDictionary<string, Lazy<string>> Sources = new();
 
     private static bool Has(string tool, params string[] args)
@@ -22,9 +24,12 @@ public sealed class EncodeContinuesTests
         catch (Exception) { return false; }
     }
 
-    private static string Run(string exe, params string[] args)
+    private static string Run(string exe, params string[] args) => RunIn(null, exe, args);
+
+    private static string RunIn(string? folder, string exe, params string[] args)
     {
         var start = new ProcessStartInfo(exe) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        if (folder is not null) start.WorkingDirectory = folder;
         foreach (var a in args) start.ArgumentList.Add(a);
         using var p = Process.Start(start)!;
         var error = p.StandardError.ReadToEndAsync();
@@ -50,8 +55,12 @@ public sealed class EncodeContinuesTests
             "transport stream" => ("a.ts", [.. Video("25"), "-itsoffset", "1.3", .. sound, "-map", "0:v", "-map", "1:a", .. h264, "-t", Length.ToString(CultureInfo.InvariantCulture), "-output_ts_offset", "5000"]),
             // A phone's recording: no steady rate
             "changing rate" => ("a.mp4", [.. Video("30"), .. sound, "-vf", "select='not(mod(n,7))+gt(mod(n,5),1)'", "-fps_mode", "vfr", .. h264]),
+            "rotated" => ("a.mp4", [.. Video("30"), .. sound, .. h264]),
             // Encoded at 30 here
             "60 fps" => ("a.mp4", [.. Video("60"), .. sound, .. h264]),
+            // A lecture in two languages with subtitles: the sound that is not used begins before all else
+            "several tracks" => ("a.mkv", ["-itsoffset", "0.72", .. Video("25"), "-itsoffset", "0.4", .. sound, "-f", "lavfi", "-i", $"sine=300:d={Length}", "-i", Subtitles(dir),
+                "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-c:s", "srt", .. h264]),
             "no sound" => ("a.mkv", [.. Video("24"), "-c:v", "libx264", "-preset", "ultrafast"]),
             "hdr" => ("a.mkv", [.. Video("25"), .. sound, "-vf", "format=yuv420p10le,setparams=color_primaries=bt2020:color_trc=smpte2084:colorspace=bt2020nc:range=tv", "-c:v", "ffv1", "-g", "25", "-c:a", "aac"]),
             // Slides, and clips whose last part is one frame or two, or that are one frame in all
@@ -68,8 +77,19 @@ public sealed class EncodeContinuesTests
         };
         var path = Path.Combine(dir, name);
         Run("ffmpeg", ["-v", "error", "-y", .. args, path]);
-        return path;
+        if (kind != "rotated") return path;
+        // As a phone writes it: the pictures lie on their side, and the file says how to turn them
+        var turned = Path.Combine(dir, "turned.mp4");
+        Run("ffmpeg", "-v", "error", "-display_rotation", "90", "-i", path, "-c", "copy", turned);
+        return turned;
     })).Value;
+
+    private static string Subtitles(string dir)
+    {
+        var path = Path.Combine(dir, "a.srt");
+        File.WriteAllText(path, "1\n00:00:01,000 --> 00:00:05,000\nOne\n\n2\n00:00:09,000 --> 00:00:22,000\nTwo\n");
+        return path;
+    }
 
     /// <summary>A folder's worth of one encode, and an ffmpeg that reads a file at so many times its speed.</summary>
     private sealed class Rig
@@ -88,9 +108,8 @@ public sealed class EncodeContinuesTests
 
         public async Task<IReadOnlyList<string>> Encode(string source, double? stopAt = null, double? speed = null, Action<KeptEncode>? atStop = null, string? work = null)
         {
-            var ffmpeg = speed is { } times ? Slow(times) : Ffmpeg;
             var plain = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((Ffmpeg, "ffprobe")));
-            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((ffmpeg, "ffprobe"))) { PartSeconds = Parts, OnRun = Runs.Add, AskLimit = AskLimit };
+            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((Ffmpeg, "ffprobe"))) { Before = speed is { } times ? Slow(times) : [], PartSeconds = Parts, OnRun = Runs.Add, AskLimit = AskLimit };
             var info = await plain.ProbeAsync(source, default);
             var rungs = Planned(info, Ladder);
             var kept = Last = new KeptEncode(work ?? Work, Sha, Context);
@@ -163,13 +182,7 @@ public sealed class EncodeContinuesTests
         /// <summary>The names of the parts of a run that ffmpeg finished, of the first rung</summary>
         public List<string> PartsOf(int run) => Directory.EnumerateFiles(Last!.Folder, $"r{run}-*.nut").Order().GroupBy(f => Path.GetFileName(f).Split('-')[1]).First().ToList();
 
-        public static string Slow(double times)
-        {
-            var path = Path.Combine(Temp.Folder(), "ffmpeg");
-            File.WriteAllText(path, $"#!/bin/sh\nexec ffmpeg -stats_period 0.05 {(times > 0 ? "-readrate " + times.ToString(CultureInfo.InvariantCulture) : "")} \"$@\"\n");
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            return path;
-        }
+        public static string[] Slow(double times) => ["-stats_period", "0.05", .. times > 0 ? (string[])["-readrate", times.ToString(CultureInfo.InvariantCulture)] : []];
     }
 
     private static IReadOnlyList<PlannedRung> Planned(SourceInfo info, EncodeLadderSettings ladder) =>
@@ -219,10 +232,13 @@ public sealed class EncodeContinuesTests
         var wrong = 0;
         for (var f = 0; f < shown.Count; f++)
         {
-            // Either of two when it is half way between two frames
-            var (early, late) = (Due(shown[f] + half - 0.002), Due(shown[f] + half + 0.002));
-            var around = Enumerable.Range(Math.Max(0, early - 3), Math.Min(from.Count, late + 4) - Math.Max(0, early - 3));
-            double Far(int i) => 1 - from[i].Zip(made[f], (a, b) => (double)a * b).Sum();
+            // Either of two when it is half way between two frames; at its own time there is only one (a file may round it to the millisecond)
+            var late = Due(shown[f] + half + 0.002);
+            var early = half > 0 ? Due(shown[f] + half - 0.002) : late;
+            // Far enough around it to see one that is half a second off
+            var around = Enumerable.Range(Math.Max(0, early - 15), Math.Min(from.Count, late + 16) - Math.Max(0, early - 15));
+            // Never below 0, which the rounding of two pictures that are the same can be
+            double Far(int i) => Math.Max(0, 1 - from[i].Zip(made[f], (a, b) => (double)a * b).Sum());
             if (Math.Min(Far(early), Far(late)) > 2 * around.Min(Far)) wrong++;
         }
         return wrong;
@@ -244,15 +260,15 @@ public sealed class EncodeContinuesTests
         }
     }
 
-    /// <summary>
-    /// The HDR clip's pictures as SDR, by the encode in one go. Without its sound they begin at 0 at a steady rate, so that no
-    /// ffmpeg leaves one out or shows one twice.
-    /// </summary>
+    /// <summary>The HDR clip's pictures as SDR, one for one and with nothing lost: no encode of the app's has a part in it.</summary>
     private static async Task<string> Converted(string source)
     {
-        var silent = Path.Combine(Temp.Folder(), "silent.mkv");
-        Run("ffmpeg", "-v", "error", "-i", source, "-an", "-c", "copy", silent);
-        return (await new Rig().Whole(silent))[^1];
+        var dir = Temp.Folder();
+        var info = await new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>(("ffmpeg", "ffprobe"))).ProbeAsync(source, default);
+        var plan = SdrPlan.For(info.Colour);
+        File.WriteAllBytes(Path.Combine(dir, HdrCubes.FileName), HdrCubes.Read(plan.Kind));
+        RunIn(dir, "ffmpeg", "-v", "error", "-i", source, "-map", "0:v:0", "-vf", plan.Filters(640, 360, HdrCubes.FileName), "-fps_mode", "passthrough", "-c:v", "ffv1", "sdr.mkv");
+        return Path.Combine(dir, "sdr.mkv");
     }
 
     /// <summary>The same encode in parts, never stopped</summary>
@@ -298,6 +314,8 @@ public sealed class EncodeContinuesTests
     [InlineData("60 fps")]
     [InlineData("no sound")]
     [InlineData("hdr")]
+    [InlineData("several tracks")]
+    [InlineData("rotated")]
     public async Task An_encode_stopped_twice_ends_as_one_that_never_stopped(string kind)
     {
         if (!HasFfmpeg) return;
@@ -313,7 +331,6 @@ public sealed class EncodeContinuesTests
         await rig.Verify(source, joined);
         Assert.Equal(2, rig.Codes.Count(c => c == "encode_continued"));
         Assert.Equal("", rig.Again);
-        Assert.Equal("", rig.Again);
         NeverBack(rig.Shown);
         // Only what was missing was encoded
         Assert.True(rig.Last!.Now.Runs.Count >= 2);
@@ -321,16 +338,42 @@ public sealed class EncodeContinuesTests
         Assert.DoesNotContain(Directory.EnumerateFiles(rig.Last.Folder), f => f.EndsWith(".nut", StringComparison.Ordinal));
         // Each frame shows what the file does then, at the joins too
         Assert.Equal(0, WrongPictures(source, joined[^1], kind == "hdr" ? await Converted(source) : null));
+        if (kind == "rotated")
+        {
+            var upright = await new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>(("ffmpeg", "ffprobe"))).ProbeAsync(joined[^1], default);
+            Assert.True(upright.Height > upright.Width, $"{upright.Width}x{upright.Height}");
+        }
         // As good as one that never stopped: the worst picture of each against the other
         Alike(joined, await InParts(source));
         // And as in one go. Before 7.1 that shows some pictures too early when the rate changes (the test below)
-        if (kind is "late picture" or "no sound" || (kind == "changing rate" && !Steady)) Alike(joined, await whole);
+        if (kind is "late picture" or "no sound" or "hdr" or "several tracks" or "rotated" || (kind == "changing rate" && !Steady)) Alike(joined, await whole);
     }
 
     private static void Alike(IReadOnlyList<string> joined, IReadOnlyList<string> other)
     {
         var (worst, average) = Likeness(joined[^1], other[^1]);
         Assert.True(worst > 30 && average > 38, $"worst {worst} dB, average {average} dB");
+    }
+
+    /// <summary>The comparison itself: a picture that stays on for some frames too long, and all after it late, is seen; the right ones are not.</summary>
+    [Theory]
+    [InlineData("hdr", 1)]
+    [InlineData("no sound", 1)]
+    [InlineData("no sound", 8)]
+    public async Task Pictures_that_are_late_are_seen(string kind, int frames)
+    {
+        if (!HasFfmpeg) return;
+        var source = Make(kind);
+        var pictures = kind == "hdr" ? await Converted(source) : source;
+        var made = (await InParts(source))[^1];
+        Assert.Equal(0, WrongPictures(source, made, pictures));
+        // A picture that is the very one it should be is not wrong either
+        Assert.Equal(0, WrongPictures(source, pictures, pictures));
+        var late = Path.Combine(Temp.Folder(), "late.mkv");
+        var (rate, all) = kind == "hdr" ? (25, 25 * Length) : (24, 24 * Length);
+        Run("ffmpeg", "-v", "error", "-i", made, "-an", "-vf", $"loop={frames}:1:300,setpts=N/{rate}/TB,trim=end_frame={all}", "-fps_mode", "passthrough", "-c:v", "ffv1", late);
+        // Not every one: two pictures that follow each other may be nearly the same once they are encoded
+        Assert.InRange(WrongPictures(source, late, pictures), (all - 300) / 2, all - 298);
     }
 
     /// <summary>
@@ -351,7 +394,7 @@ public sealed class EncodeContinuesTests
     [InlineData(true)]
     public async Task Pictures_shown_when_the_file_has_others_are_never_joined(bool stopped)
     {
-        if (!HasFfmpeg) return;
+        if (!CanScript) return;
         var source = Make("changing rate");
         // The right number of frames at the right times, of an ffmpeg from before 7.1, and in every five some show another picture
         const string old = "-version) echo 'ffmpeg version 7.0.2'; echo 'libavformat    61.  1.100 / 61.  1.100'; exit 0;;";
@@ -440,7 +483,7 @@ public sealed class EncodeContinuesTests
     [InlineData("not_kept")]
     public async Task Another_file_or_other_settings_begin_again_and_say_why(string why)
     {
-        if (!HasFfmpeg) return;
+        if (!HasFfmpeg || (!CanScript && why is "encoder" or "not_kept")) return;
         var source = Make("no sound");
         var rig = new Rig();
         await rig.Encode(source, stopAt: 0.5, speed: 8);
@@ -501,6 +544,59 @@ public sealed class EncodeContinuesTests
         Same(await rig.Whole(source), made);
     }
 
+    [Fact]
+    public async Task Other_settings_of_the_sound_begin_again_as_well()
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("late picture");
+        var rig = new Rig();
+        // All is joined, its sound with it, and only the packaging was left
+        var first = Sound((await rig.Encode(source))[0]);
+        rig.Ladder = rig.Ladder with { Rungs = rig.Ladder.Rungs.Select(r => r with { Audio = r.Audio / 2 }).ToList() };
+        var made = await rig.Encode(source);
+        Assert.Equal("settings", rig.Context.Restarted);
+        Assert.NotEqual(first, Sound(made[0]));
+        Same(await rig.Whole(source), made);
+    }
+
+    [Theory]
+    [InlineData("zeros")]
+    [InlineData("cut short")]
+    public async Task What_was_kept_and_cannot_be_read_begins_again_and_says_why(string how)
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("no sound");
+        var rig = new Rig();
+        await rig.Encode(source, stopAt: 0.5, speed: 8);
+        // The power went while it was written
+        var state = rig.Last!.PathOf("kept.json");
+        var bytes = File.ReadAllBytes(state);
+        File.WriteAllBytes(state, how == "zeros" ? new byte[bytes.Length] : bytes[..(bytes.Length / 2)]);
+        var made = await rig.Encode(source);
+        Assert.Equal("unusable", rig.Context.Restarted);
+        Assert.DoesNotContain("encode_continued", rig.Codes);
+        Same(await rig.Whole(source), made);
+        // Nothing of the old parts is left
+        Assert.DoesNotContain(Directory.EnumerateFiles(rig.Last!.Folder), f => f.EndsWith(".nut", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Two_files_encoded_at_once_go_on_each_from_its_own()
+    {
+        if (!HasFfmpeg) return;
+        var both = new[] { (Rig: new Rig(), Source: Make("no sound")), (Rig: new Rig(), Source: Make("late picture")) };
+        await Task.WhenAll(both.Select(b => b.Rig.Encode(b.Source, stopAt: 0.5, speed: 8)));
+        var made = await Task.WhenAll(both.Select(b => b.Rig.Encode(b.Source)));
+        for (var i = 0; i < 2; i++)
+        {
+            Assert.Contains("encode_continued", both[i].Rig.Codes);
+            Assert.Equal("", both[i].Rig.Again);
+            NeverBack(both[i].Rig.Shown);
+            Same(await both[i].Rig.Whole(both[i].Source), made[i]);
+            Assert.Equal(0, WrongPictures(both[i].Source, made[i][^1]));
+        }
+    }
+
     /// <summary>One rung, so that no other tells how many frames a part should have</summary>
     private static Rig OneRung() => new() { Ladder = Tests.Ladder.Settings.Ladder with { Rungs = Tests.Ladder.Settings.Ladder.Rungs.Take(1).ToList() } };
 
@@ -556,7 +652,7 @@ public sealed class EncodeContinuesTests
     [Fact]
     public async Task Parts_of_another_encoder_by_the_same_name_are_never_joined()
     {
-        if (!HasFfmpeg) return;
+        if (!CanScript) return;
         var source = Make("no sound");
         var rig = new Rig();
         await rig.Encode(source, stopAt: 0.5, speed: 8);
@@ -620,7 +716,7 @@ public sealed class EncodeContinuesTests
     [InlineData(true)]
     public async Task Where_ffmpeg_keeps_a_steady_rate_a_still_stretch_keeps_its_keyframes(bool stopped)
     {
-        if (!HasFfmpeg) return;
+        if (!CanScript) return;
         var source = Make("still");
         // ffmpeg 7.0 and earlier, by what it says of itself
         var rig = new Rig { Ffmpeg = Rig.Script("-version) echo 'ffmpeg version 7.0.2'; echo 'libavformat    61.  1.100 / 61.  1.100'; exit 0;;") };
@@ -655,7 +751,7 @@ public sealed class EncodeContinuesTests
     [InlineData("*-muxers*) sleep 4; exit 1;;")]
     public async Task An_ffmpeg_too_busy_to_say_what_it_is_costs_nothing(string silent)
     {
-        if (!HasFfmpeg) return;
+        if (!CanScript) return;
         var source = Make("no sound");
         var rig = new Rig();
         await rig.Encode(source, stopAt: 0.5, speed: 8);
@@ -695,7 +791,7 @@ public sealed class EncodeContinuesTests
     [Fact]
     public async Task A_share_that_stops_half_way_costs_only_what_was_not_finished()
     {
-        if (!HasFfmpeg) return;
+        if (!CanScript) return;
         var source = Make("late picture");
         var rig = new Rig();
         // The share gives the first half of the file, and ffmpeg ends well with it
@@ -725,7 +821,7 @@ public sealed class EncodeContinuesTests
     [Fact]
     public async Task While_the_share_is_gone_what_was_made_stays()
     {
-        if (!HasFfmpeg) return;
+        if (!CanScript) return;
         var source = Make("late picture");
         var rig = new Rig();
         await rig.Encode(source, stopAt: 0.6, speed: 8);
@@ -780,17 +876,28 @@ public sealed class EncodeContinuesTests
         NeverBack(rig.Shown);
     }
 
+    /// <summary>The system's own encoder, where this computer has one that works: a runner in the cloud may not.</summary>
     [Fact]
-    public async Task The_graphics_encoder_goes_on_too()
+    public async Task The_systems_encoder_goes_on_too()
     {
-        if (!HasFfmpeg || !OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("CI") is not null) return;
+        var encoder = OperatingSystem.IsMacOS() ? "h264_videotoolbox" : OperatingSystem.IsWindows() ? "h264_mf" : null;
+        if (!HasFfmpeg || encoder is null) return;
+        try { Run("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=640x360:r=30:d=0.5", "-pix_fmt", "yuv420p", "-c:v", encoder, "-f", "null", "-"); }
+        catch (InvalidOperationException)
+        {
+            Console.WriteLine($"{encoder} does not work here: not tested");
+            return;
+        }
         var source = Make("late picture");
-        var rig = new Rig { Encoder = "h264_videotoolbox" };
-        await rig.Encode(source, stopAt: 0.5, speed: 8);
+        var rig = new Rig { Encoder = encoder };
+        await rig.Encode(source, stopAt: 0.5, speed: 4);
         var joined = await rig.Encode(source);
+        Console.WriteLine($"{encoder}: {string.Join(", ", rig.Codes)}; {rig.Again}");
         Assert.Contains("encode_continued", rig.Codes);
+        Assert.Equal("", rig.Again);
         Same(await rig.Whole(source), joined);
         await rig.Verify(source, joined);
+        Assert.Equal(0, WrongPictures(source, joined[^1]));
     }
 
     /// <summary>The whole step over a file that is encoded for real, with a server that asks for one rung</summary>
@@ -818,8 +925,7 @@ public sealed class EncodeContinuesTests
 
         public async Task<StepResult> Run(double? stopAt = null)
         {
-            var ffmpeg = stopAt is null ? "ffmpeg" : Rig.Slow(8);
-            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((ffmpeg, "ffprobe"))) { PartSeconds = 4 };
+            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>(("ffmpeg", "ffprobe"))) { Before = stopAt is null ? [] : Rig.Slow(8), PartSeconds = 4 };
             var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("tok"), _server);
             var step = new EncodeStep(api, new Uri("https://videos.api.example"), tools, new FakePackager(), Root, "Tools test", null, _ => Free);
             using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(1));
@@ -847,6 +953,68 @@ public sealed class EncodeContinuesTests
         Assert.Contains(rig.Context.Lines, l => l.Code == "encode_continued");
         Assert.NotEmpty(rig.Item.Renditions!.Files);
         Assert.False(Directory.Exists(rig.Parts) && Directory.EnumerateFileSystemEntries(rig.Parts).Any());
+    }
+
+    /// <summary>The queue itself: paused from its page while two files encode, closed, and opened again</summary>
+    [Fact]
+    public async Task Paused_from_the_queue_and_opened_again_each_file_goes_on()
+    {
+        if (!HasFfmpeg) return;
+        var (folder, home) = (Temp.Folder(), Temp.Folder());
+        File.Copy(Make("late picture"), Path.Combine(folder, "one.mp4"));
+        File.Copy(Make("changing rate"), Path.Combine(folder, "two.mp4"));
+        var work = new WorkFolders(Path.Combine(home, "renditions"), Path.Combine(home, "transcripts"));
+        ImportQueue Open(bool slow)
+        {
+            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>(("ffmpeg", "ffprobe"))) { Before = slow ? Rig.Slow(6) : [], PartSeconds = 4 };
+            var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("tok"), new RenditionServer());
+            var steps = ImportQueueTests.All(new ScriptedStep(ImportStepKind.Hash, (item, _, _) =>
+            {
+                (item.Sha256, item.FingerprintHash) = (Temp.Sha(item.Video.Path), new string('c', 64));
+                return Task.FromResult(StepResult.Done);
+            })).Select(s => s.Kind == ImportStepKind.Encode ? new EncodeStep(api, new Uri("https://videos.api.example"), tools, new FakePackager(), work.Renditions, "Tools test") : s);
+            var queue = new ImportQueue(Path.Combine(home, "queue.json"), steps, work: work);
+            queue.SetParallel(ImportStepKind.Encode, 2);
+            return queue;
+        }
+        static StepState Encode(QueueItem item) => item.Steps.Single(s => s.Kind == ImportStepKind.Encode);
+        static async Task Until(ImportQueue queue, Func<bool> done) => await Temp.WaitUntil(() =>
+        {
+            queue.Pump();
+            return done();
+        });
+
+        Dictionary<string, double> before;
+        using (var queue = Open(slow: true))
+        {
+            queue.Add(FolderScanner.Scan(folder, false, null).Videos.Select(v => QueueItem.For(v, "b1", "ch1", DateTimeOffset.UtcNow)).ToList());
+            await Until(queue, () => queue.Items.All(i => Encode(i).Status == StepStatus.Running && i.Progress > 0.45));
+            queue.PauseAll(queue.Items.Select(i => i.Id).ToHashSet());
+            await Until(queue, () => queue.Items.All(i => Encode(i).Status == StepStatus.Pending));
+            before = queue.Items.ToDictionary(i => i.Id, i => i.Progress);
+        }
+        Assert.All(before, b => Assert.True(KeptEncode.IsIn(Path.Combine(work.Renditions, b.Key))));
+
+        using (var queue = Open(slow: false))
+        {
+            queue.Pump();
+            Assert.All(queue.Items, i => Assert.Equal(ItemPhase.Paused, i.Phase));
+            var least = new ConcurrentDictionary<string, double>();
+            queue.Changed += id =>
+            {
+                // The start itself is told before the encode has looked at what is kept
+                if (queue.Items.FirstOrDefault(i => i.Id == id) is { Progress: > 0 } item && Encode(item).Status == StepStatus.Running) least.AddOrUpdate(item.Id, item.Progress, (_, p) => Math.Min(p, item.Progress));
+            };
+            queue.ResumeAll(before.Keys.ToHashSet());
+            await Until(queue, () => queue.Items.All(i => Encode(i).Status == StepStatus.Done));
+            foreach (var item in queue.Items)
+            {
+                Assert.True(least[item.Id] >= before[item.Id] - 0.01, $"It showed {least[item.Id]} after {before[item.Id]}");
+                Assert.Contains(queue.LogLines(item), l => l.Code == "encode_continued");
+                Assert.DoesNotContain(queue.LogLines(item), l => l.Code is "encode_restarted" or "encode_failed");
+                Assert.Null(item.EncodeRestarted);
+            }
+        }
     }
 
     [Fact]
