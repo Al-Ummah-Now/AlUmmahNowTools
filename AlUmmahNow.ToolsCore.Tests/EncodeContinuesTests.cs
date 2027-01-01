@@ -50,6 +50,8 @@ public sealed class EncodeContinuesTests
     {
         var dir = Temp.Folder();
         if (k.StartsWith("clock", StringComparison.Ordinal)) return Restarted(dir, k);
+        if (k.StartsWith("edit", StringComparison.Ordinal)) return Edited(dir, k);
+        if (k == "damaged") return Damaged(dir);
         string[] Video(string rate, int seconds = Length) => ["-f", "lavfi", "-i", $"testsrc2=s=640x360:r={rate}:d={seconds}"];
         string[] sound = ["-f", "lavfi", "-i", $"aevalsrc=0.3*sin(2*PI*(200+20*t)*t)|0.3*sin(2*PI*330*t):s=44100:d={Length}"];
         string[] h264 = ["-c:v", "libx264", "-preset", "ultrafast", "-bf", "2", "-g", "120", "-c:a", "aac"];
@@ -61,7 +63,7 @@ public sealed class EncodeContinuesTests
             "transport stream" => ("a.ts", [.. Video("25"), "-itsoffset", "1.3", .. sound, "-map", "0:v", "-map", "1:a", .. h264, "-t", Length.ToString(CultureInfo.InvariantCulture), "-output_ts_offset", "5000"]),
             // A phone's recording: no steady rate
             "changing rate" => ("a.mp4", [.. Video("30"), .. sound, "-vf", "select='not(mod(n,7))+gt(mod(n,5),1)'", "-fps_mode", "vfr", .. h264]),
-            "rotated" => ("a.mp4", [.. Video("30"), .. sound, .. h264]),
+            "rotated" or "rotated, before" => ("a.mp4", [.. Video("30"), .. sound, .. h264]),
             // The pictures begin 4.4 s after the sound, in the second part of an encode with a steady rate
             "very late picture" => ("a.mkv", ["-itsoffset", "4.4", .. Video("25"), .. sound, "-map", "0:v", "-map", "1:a", .. h264, "-t", Length.ToString(CultureInfo.InvariantCulture)]),
             // Encoded at 30 here
@@ -117,6 +119,68 @@ public sealed class EncodeContinuesTests
         return In("a.mp4");
     }
 
+    /// <summary>A file an editor trimmed: all its pictures are still in it, and its edit list says which are shown.</summary>
+    private static string Edited(string dir, string kind)
+    {
+        // Where each piece begins in what was recorded, and its length, in seconds
+        (double From, double Length)[] pieces = kind switch
+        {
+            "edit, end" => [(0, 17)],
+            "edit, both ends" => [(4.5, 14)],
+            _ => [(0, 9), (13, 9)],
+        };
+        var path = Path.Combine(dir, "a.mp4");
+        // Its index is at the end, so nothing moves when it grows
+        File.WriteAllBytes(path, Box(File.ReadAllBytes(Make("rotated, before")), 0));
+        return path;
+
+        byte[] Box(ReadOnlySpan<byte> inside, long scale)
+        {
+            if (scale == 0) scale = 1000;
+            var made = new List<byte>();
+            for (var at = 0; at < inside.Length;)
+            {
+                var size = (int)System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(inside[at..]);
+                var name = System.Text.Encoding.ASCII.GetString(inside.Slice(at + 4, 4));
+                var body = inside.Slice(at + 8, size - 8);
+                // The track's own unit, which its edit list comes before
+                var unit = name == "trak" ? Unit(body) : scale;
+                byte[] now = name is "moov" or "trak" or "edts" ? Box(body, unit) : name == "elst" ? List(body, scale) : body.ToArray();
+                made.AddRange(Number(now.Length + 8));
+                made.AddRange(inside.Slice(at + 4, 4).ToArray());
+                made.AddRange(now);
+                at += size;
+            }
+            return [.. made];
+        }
+        static long Unit(ReadOnlySpan<byte> track) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(track[(track.IndexOf("mdhd"u8) + 16)..]);
+        byte[] List(ReadOnlySpan<byte> old, long unit)
+        {
+            var start = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(old[12..]);
+            return [0, 0, 0, 0, .. Number(pieces.Length), .. pieces.SelectMany(p => (byte[])[.. Number((int)(p.Length * 1000)), .. Number(start + (int)(p.From * unit)), 0, 1, 0, 0])];
+        }
+        static byte[] Number(int value)
+        {
+            var bytes = new byte[4];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32BigEndian(bytes, value);
+            return bytes;
+        }
+    }
+
+    /// <summary>Of what was recorded from 16 s on, 1.5 s was never written: the pictures are in its index, and nothing can be decoded of them.</summary>
+    private static string Damaged(string dir)
+    {
+        var path = Path.Combine(dir, "a.mp4");
+        var bytes = File.ReadAllBytes(Make("rotated, before"));
+        foreach (var line in Run("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=pts_time,size,pos", "-of", "csv=p=0", Make("rotated, before")).Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var cells = line.Split(',');
+            if (double.Parse(cells[0], CultureInfo.InvariantCulture) is >= 16 and < 17.5) Array.Clear(bytes, int.Parse(cells[2], CultureInfo.InvariantCulture), int.Parse(cells[1], CultureInfo.InvariantCulture));
+        }
+        File.WriteAllBytes(path, bytes);
+        return path;
+    }
+
     private static string Subtitles(string dir)
     {
         var path = Path.Combine(dir, "a.srt");
@@ -139,6 +203,8 @@ public sealed class EncodeContinuesTests
         public KeptEncode? Last;
         public TimeSpan AskLimit = TimeSpan.FromMinutes(1);
         public Func<SdrPlan, EncodeLadderSettings, byte[]> Cube = HdrCubes.For;
+        /// <summary>It is stopped only when this is so as well</summary>
+        public Func<bool> StopWhen = () => true;
         /// <summary>Before each time ffmpeg encodes or joins</summary>
         public Action<IReadOnlyList<string>>? AtRun;
 
@@ -155,7 +221,7 @@ public sealed class EncodeContinuesTests
             {
                 kept.Show(p * KeptEncode.EncodeShare);
                 Shown.Add(Context.LastProgress);
-                if (stopAt is { } at && p >= at && !stop.IsCancellationRequested)
+                if (stopAt is { } at && p >= at && StopWhen() && !stop.IsCancellationRequested)
                 {
                     atStop?.Invoke(kept);
                     stop.Cancel();
@@ -665,7 +731,7 @@ public sealed class EncodeContinuesTests
         if (seen is { } back)
         {
             Assert.DoesNotContain(rig.Runs, r => r.Contains("-ss"));
-            Assert.Equal(back, rig.Last!.Now.ClockBack);
+            Assert.Equal(back, rig.Last!.Now.NoSearch);
         }
         // Every picture that one go has, to its end
         Assert.InRange(Packets(joined[^1], "v:0").Count, frames - 1, frames + 1);
@@ -717,6 +783,30 @@ public sealed class EncodeContinuesTests
     public void Frames_are_compared_until_the_picture_has_changed(string pictures, int frames) =>
         Assert.Equal(frames, FfmpegMediaTools.ToCompare(pictures.Select((p, i) => ((long)i, p.ToString())).ToList()));
 
+    /// <summary>What an editor trimmed away is still in the file, and no loss: an encode of it goes on as any other.</summary>
+    [Theory]
+    [InlineData("edit, end", 17)]
+    [InlineData("edit, both ends", 14)]
+    [InlineData("edit, middle", 18)]
+    // And pictures nobody can decode are as missing in one go
+    [InlineData("damaged", 24)]
+    public async Task Pictures_that_one_go_does_not_show_either_are_no_loss(string kind, int seconds)
+    {
+        if (!HasFfmpeg) return;
+        var source = Make(kind);
+        var rig = new Rig();
+        await rig.Encode(source, stopAt: 0.45, speed: 8);
+        var joined = await rig.Encode(source);
+        Assert.Contains("encode_continued", rig.Codes);
+        Assert.True(rig.Again.Length == 0, rig.Again);
+        NeverBack(rig.Shown);
+        // The file's own marks tell of a trimmed one; only for a damaged one is it all decoded to know
+        Assert.Equal(kind == "damaged", rig.Runs.Any(r => r.Any(a => a.EndsWith("-shown.txt", StringComparison.Ordinal))));
+        var frames = Packets(joined[^1], "v:0").Count;
+        Assert.InRange(frames, (seconds * 30) - (kind == "damaged" && !Steady ? 130 : 3), (seconds * 30) + 3);
+        Same(await rig.Whole(source, verify: false), joined);
+    }
+
     /// <summary>
     /// The app's own list of frames is right in all it says, and still not all of the file is in it: only the file itself tells.
     /// </summary>
@@ -724,6 +814,8 @@ public sealed class EncodeContinuesTests
     // It ends early, and ends well
     [InlineData("late picture", """exec ffmpeg -t 5 "$@";;""")]
     [InlineData("no sound", """exec ffmpeg -t 5 "$@";;""")]
+    [InlineData("edit, end", """exec ffmpeg -t 5 "$@";;""")]
+    [InlineData("damaged", """exec ffmpeg -t 5 "$@";;""")]
     // Two seconds are left out
     [InlineData("no sound", """for a; do shift; a=$(printf %s "$a" | sed "s/\(trim=start=[0-9.]*\),/\1,select='not(between(t,16,18))',/"); set -- "$@" "$a"; done;;""")]
     public async Task Pictures_that_were_lost_are_never_passed_over(string kind, string how)
@@ -733,11 +825,35 @@ public sealed class EncodeContinuesTests
         var rig = new Rig();
         await rig.Encode(source, stopAt: 0.5, speed: 8);
         rig.Ffmpeg = Rig.Script("*\"-ss \"*framehash*) " + how);
-        var made = await rig.Encode(source);
+        // Begun again, and stopped once more: it goes on, and does not begin again a second time
+        rig.StopWhen = () => rig.Again.Length > 0;
+        await rig.Encode(source, stopAt: 0.5, speed: 8);
         Assert.Contains("the file has pictures that were not encoded", rig.Again, StringComparison.Ordinal);
         Assert.Equal("unusable", rig.Context.Restarted);
+        rig.Context.Restarted = null;
+        var made = await rig.Encode(source);
+        Assert.Single(rig.Context.Entries, e => e.Code == "encode_restarted");
+        Assert.Null(rig.Context.Restarted);
+        Assert.Equal(2, rig.Codes.Count(c => c == "encode_continued"));
+        Assert.False(rig.Last!.Now.Whole);
+        Same(await rig.Whole(source, verify: false), made);
+    }
+
+    /// <summary>The clock goes back where the middle was cut out, so it was read from the start already: what is lost then is made in one go.</summary>
+    [Fact]
+    public async Task Pictures_that_were_lost_after_a_cut_in_the_middle_are_made_in_one_go()
+    {
+        if (!CanScript) return;
+        var source = Make("edit, middle");
+        var rig = new Rig();
+        await rig.Encode(source, stopAt: 0.5, speed: 8);
+        // Two seconds are left out
+        rig.Ffmpeg = Rig.Script("""*"trim=start="*framehash*) for a; do shift; a=$(printf %s "$a" | sed "s/\(trim=start=[0-9.]*\),/\1,select='not(between(t,13,15))',/"); set -- "$@" "$a"; done;;""");
+        var made = await rig.Encode(source);
+        Assert.Contains("the file has pictures that were not encoded", rig.Again, StringComparison.Ordinal);
+        Assert.Single(rig.Context.Entries, e => e.Code == "encode_restarted");
         Assert.True(rig.Last!.Now.Whole);
-        Same(await rig.Whole(source), made);
+        Same(await rig.Whole(source, verify: false), made);
     }
 
     [Fact]
@@ -1348,7 +1464,7 @@ public sealed class EncodeContinuesTests
         var work = new WorkFolders(Path.Combine(home, "renditions"), Path.Combine(home, "transcripts"));
         ImportQueue Open(bool slow)
         {
-            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>(("ffmpeg", "ffprobe"))) { Before = slow ? Rig.Slow(6) : [], PartSeconds = 4 };
+            var tools = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>(("ffmpeg", "ffprobe"))) { Before = slow ? Rig.Slow(3) : [], PartSeconds = 4 };
             var api = new ImportApiClient(new Uri("https://admin.api.example"), _ => Task.FromResult<string?>("tok"), new RenditionServer());
             var steps = ImportQueueTests.All(new ScriptedStep(ImportStepKind.Hash, (item, _, _) =>
             {
@@ -1376,6 +1492,8 @@ public sealed class EncodeContinuesTests
             before = queue.Items.ToDictionary(i => i.Id, i => i.Progress);
         }
         Assert.All(before, b => Assert.True(KeptEncode.IsIn(Path.Combine(work.Renditions, b.Key))));
+        // The faster one may have had all its parts by the time the other was far enough: then nothing is left to encode
+        var ended = before.Keys.Where(id => new KeptEncode(Path.Combine(work.Renditions, id), "", new RecordingContext()).Now.Ended).ToHashSet();
 
         using (var queue = Open(slow: false))
         {
@@ -1392,7 +1510,7 @@ public sealed class EncodeContinuesTests
             foreach (var item in queue.Items)
             {
                 Assert.True(least[item.Id] >= before[item.Id] - 0.01, $"It showed {least[item.Id]} after {before[item.Id]}");
-                Assert.Contains(queue.LogLines(item), l => l.Code == "encode_continued");
+                Assert.True(ended.Contains(item.Id) || queue.LogLines(item).Any(l => l.Code == "encode_continued"), $"{before[item.Id]}: {string.Join(", ", queue.LogLines(item).Select(l => l.Text))}");
                 Assert.DoesNotContain(queue.LogLines(item), l => l.Code is "encode_restarted" or "encode_failed");
                 Assert.Null(item.EncodeRestarted);
             }

@@ -73,10 +73,11 @@ public sealed class KeptEncode
         public Dictionary<string, long> Made { get; set; } = new();
         /// <summary>The run that read the file from its start to its end: it made the sound, and a list of every picture the file holds</summary>
         public int? Reading { get; set; }
-        /// <summary>The file's clock was seen going back, so a place in it cannot be found by its time</summary>
-        public bool ClockBack { get; set; }
-        /// <summary>A run went on from a place that was searched for, not read up to from the start</summary>
-        public bool Searched { get; set; }
+        /// <summary>
+        /// A place in this file cannot be found by its time: its clock was seen going back, or pictures were missing after one was
+        /// searched for. It is always read from the start
+        /// </summary>
+        public bool NoSearch { get; set; }
     }
 
     /// <param name="directory">The file's work folder</param>
@@ -123,6 +124,8 @@ public sealed class KeptEncode
     internal static string TimesName(int run) => string.Create(CultureInfo.InvariantCulture, $"r{run}-times.txt");
     /// <summary>The time of every picture in the file, as it is stored: ffmpeg decodes nothing for it</summary>
     internal static string PacketsName(int run) => string.Create(CultureInfo.InvariantCulture, $"r{run}-packets.txt");
+    /// <summary>The time of every picture ffmpeg shows of the file when it is read from the start, as in one go</summary>
+    internal static string ShownName(int run) => string.Create(CultureInfo.InvariantCulture, $"r{run}-shown.txt");
     internal static string SoundName(int run, int rate) => string.Create(CultureInfo.InvariantCulture, $"r{run}-sound-{rate}.m4a");
     internal string FramesPath(int run) => PathOf(FramesName(run));
 
