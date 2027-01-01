@@ -306,6 +306,8 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
             if (!_stopped && !row.Video.LeftReview)
             {
                 var excerpt = await source.ExcerptAsync(row.Video.Video, ct).ConfigureAwait(false);
+                // A turn may still be given while the page is being left
+                ct.ThrowIfCancellationRequested();
                 if (excerpt.Length == 0) error = new ImportApiException(409, "captions_no_speech", "");
                 else if (!_stopped && !row.Video.LeftReview)
                     title = await BulkImportViewModel.RetryTitleCallAsync(() => source.SuggestAsync(excerpt, Row.Pair.ChannelId), ct).ConfigureAwait(false);
@@ -318,9 +320,10 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
         }
         finally
         {
+            // Before the next one has its turn: it would be sent as well
+            if (error is ImportApiException { Code: var code } && Limits.Contains(code)) _stopped = true;
             if (entered) Workers.Release();
         }
-        if (error is ImportApiException { Code: var code } && Limits.Contains(code)) _stopped = true;
         try
         {
             if (title is not null && CaptionTitles.CanAccept(title)) source.Remember(Row.Id, row.File.Path, row.File.Ask?.Seen ?? "", title, null);

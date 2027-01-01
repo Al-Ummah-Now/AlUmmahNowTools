@@ -198,6 +198,22 @@ public sealed class FolderAskListTests : IDisposable
         Assert.Equal((5, 5), (_asks.Requests.Count, List.Rows.Count(r => r.Video.HasTitleSuggestion)));
     }
 
+    [Fact]
+    public void Nothing_is_sent_once_the_page_was_left_even_when_its_turn_had_come()
+    {
+        _asks.Excerpt = name =>
+        {
+            List.Pause();
+            return name;
+        };
+        Show([Title("1.mp4")]);
+        Assert.Empty(_asks.Requests);
+        _asks.Excerpt = name => name;
+        List.Resume();
+        Settle();
+        Assert.Equal((1, true), (_asks.Requests.Count, List.Rows[0].Video.HasTitleSuggestion));
+    }
+
     // ---------------------------------------------------------------- The answers
 
     [Fact]
