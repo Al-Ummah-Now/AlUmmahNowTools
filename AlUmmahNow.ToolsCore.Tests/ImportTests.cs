@@ -34,6 +34,19 @@ internal static class Temp
         return path;
     }
 
+    /// <summary>
+    /// A script that is then started. Another process writes it: while this one does, a test that starts a program at that moment hands
+    /// its copy the file open for writing, and until that is gone Linux starts no such script ("Text file busy").
+    /// </summary>
+    public static void Script(string path, string text)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("/bin/sh") { UseShellExecute = false };
+        foreach (var a in (string[])["-c", "cat \"$1\" > \"$2\" && chmod 700 \"$2\"", "sh", Write(Folder(), "script", text), path]) start.ArgumentList.Add(a);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        process.WaitForExit();
+        Assert.Equal(0, process.ExitCode);
+    }
+
     public static string Sha(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path))).ToLowerInvariant();
 
     public static string YtDlpInfo(string dir)

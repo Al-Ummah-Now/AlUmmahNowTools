@@ -402,8 +402,7 @@ public sealed class LinuxTarValidationTests : IDisposable
         var relaunchMarker = Path.Combine(_root, "relaunch-marker.txt");
 
         var exePath = Path.Combine(target, ExeName);
-        File.WriteAllText(exePath, $"#!/bin/sh\necho RELAUNCHED > \"{relaunchMarker}\"\n");
-        File.SetUnixFileMode(exePath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Temp.Script(exePath, $"#!/bin/sh\necho RELAUNCHED > \"{relaunchMarker}\"\n");
         Directory.CreateDirectory(Path.Combine(target, "zzz-blocked.so"));
 
         var tar = CreateTarGz("v2-rbfail.tar.gz", w =>
@@ -419,8 +418,7 @@ public sealed class LinuxTarValidationTests : IDisposable
         // Shim cp on PATH to fail ONLY when restoring from .aun-update-backup-* (source arg $3)
         var shimBin = Directory.CreateDirectory(Path.Combine(_root, "shim-bin")).FullName;
         var cpShim = Path.Combine(shimBin, "cp");
-        File.WriteAllText(cpShim, "#!/bin/sh\ncase \"${3:-}\" in */.aun-update-backup-*) exit 1 ;; esac\nexec /bin/cp \"$@\"\n", new UTF8Encoding(false));
-        File.SetUnixFileMode(cpShim, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Temp.Script(cpShim, "#!/bin/sh\ncase \"${3:-}\" in */.aun-update-backup-*) exit 1 ;; esac\nexec /bin/cp \"$@\"\n");
 
         var runId = Guid.NewGuid().ToString("N");
         var scriptPath = Path.Combine(staging, $"apply-update-{runId}.sh");

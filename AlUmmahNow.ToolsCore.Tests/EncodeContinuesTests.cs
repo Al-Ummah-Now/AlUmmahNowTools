@@ -130,13 +130,17 @@ public sealed class EncodeContinuesTests
             _ => [(0, 9), (13, 9)],
         };
         var path = Path.Combine(dir, "a.mp4");
+        var recorded = File.ReadAllBytes(Make("rotated, before"));
+        // The unit of an edit's length is the whole file's. ffmpeg writes 1/1000 s, and 9.1 one that the sound's and the pictures' times fit in
+        var whole = Unit(recorded, "mvhd"u8);
         // Its index is at the end, so nothing moves when it grows
-        File.WriteAllBytes(path, Box(File.ReadAllBytes(Make("rotated, before")), 0));
+        File.WriteAllBytes(path, Box(recorded, 0));
+        // It is as long as it is meant to be for ffprobe too
+        Assert.Equal(pieces.Sum(p => p.Length), double.Parse(Run("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=duration", "-of", "csv=p=0", path), CultureInfo.InvariantCulture), 0.1);
         return path;
 
         byte[] Box(ReadOnlySpan<byte> inside, long scale)
         {
-            if (scale == 0) scale = 1000;
             var made = new List<byte>();
             for (var at = 0; at < inside.Length;)
             {
@@ -144,7 +148,7 @@ public sealed class EncodeContinuesTests
                 var name = System.Text.Encoding.ASCII.GetString(inside.Slice(at + 4, 4));
                 var body = inside.Slice(at + 8, size - 8);
                 // The track's own unit, which its edit list comes before
-                var unit = name == "trak" ? Unit(body) : scale;
+                var unit = name == "trak" ? Unit(body, "mdhd"u8) : scale;
                 byte[] now = name is "moov" or "trak" or "edts" ? Box(body, unit) : name == "elst" ? List(body, scale) : body.ToArray();
                 made.AddRange(Number(now.Length + 8));
                 made.AddRange(inside.Slice(at + 4, 4).ToArray());
@@ -153,11 +157,11 @@ public sealed class EncodeContinuesTests
             }
             return [.. made];
         }
-        static long Unit(ReadOnlySpan<byte> track) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(track[(track.IndexOf("mdhd"u8) + 16)..]);
+        static long Unit(ReadOnlySpan<byte> inside, ReadOnlySpan<byte> header) => System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(inside[(inside.IndexOf(header) + 16)..]);
         byte[] List(ReadOnlySpan<byte> old, long unit)
         {
             var start = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(old[12..]);
-            return [0, 0, 0, 0, .. Number(pieces.Length), .. pieces.SelectMany(p => (byte[])[.. Number((int)(p.Length * 1000)), .. Number(start + (int)(p.From * unit)), 0, 1, 0, 0])];
+            return [0, 0, 0, 0, .. Number(pieces.Length), .. pieces.SelectMany(p => (byte[])[.. Number((int)(p.Length * whole)), .. Number(start + (int)(p.From * unit)), 0, 1, 0, 0])];
         }
         static byte[] Number(int value)
         {
@@ -276,8 +280,7 @@ public sealed class EncodeContinuesTests
         public static string Script(string cases)
         {
             var path = Path.Combine(Temp.Folder(), "ffmpeg");
-            File.WriteAllText(path, $"#!/bin/sh\ncase \"$*\" in\n{cases}\nesac\nexec ffmpeg \"$@\"\n");
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Temp.Script(path, $"#!/bin/sh\ncase \"$*\" in\n{cases}\nesac\nexec ffmpeg \"$@\"\n");
             return path;
         }
 
@@ -407,7 +410,8 @@ public sealed class EncodeContinuesTests
 
     private static void NeverBack(IReadOnlyList<double> shown)
     {
-        for (var i = 1; i < shown.Count; i++) Assert.True(shown[i] >= shown[i - 1], $"{shown[i - 1]} went back to {shown[i]}");
+        // But for how the same place is rounded when it is worked out another way
+        for (var i = 1; i < shown.Count; i++) Assert.True(shown[i] >= shown[i - 1] - 1e-9, $"{shown[i - 1]} went back to {shown[i]}");
     }
 
     [Fact]
@@ -513,8 +517,7 @@ public sealed class EncodeContinuesTests
         {
             var normal = rig.Ffmpeg;
             var slow = Path.Combine(Temp.Folder(), "ffmpeg");
-            File.WriteAllText(slow, File.ReadAllText(normal).Replace("exec ffmpeg", "exec ffmpeg -stats_period 0.05 -readrate 8", StringComparison.Ordinal));
-            File.SetUnixFileMode(slow, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Temp.Script(slow, File.ReadAllText(normal).Replace("exec ffmpeg", "exec ffmpeg -stats_period 0.05 -readrate 8", StringComparison.Ordinal));
             rig.Ffmpeg = slow;
             await rig.Encode(source, stopAt: 0.6);
             rig.Ffmpeg = normal;
@@ -613,14 +616,13 @@ public sealed class EncodeContinuesTests
         // Back to 0 once, where it says why, and never again
         var back = row.IndexOf(0);
         Assert.InRange(back, 0, 1);
-        Assert.Equal(row.Skip(back).Order(), row.Skip(back));
+        NeverBack(row.Skip(back).ToList());
         await rig.Verify(source, made);
 
         static string Other(string answer, string to)
         {
             var path = Path.Combine(Temp.Folder(), "ffmpeg");
-            File.WriteAllText(path, $"#!/bin/sh\n[ \"$*\" = \"{to}\" ] && {{ {answer}; }}\nexec ffmpeg \"$@\"\n");
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Temp.Script(path, $"#!/bin/sh\n[ \"$*\" = \"{to}\" ] && {{ {answer}; }}\nexec ffmpeg \"$@\"\n");
             return path;
         }
     }
@@ -1180,8 +1182,7 @@ public sealed class EncodeContinuesTests
         if (stopped)
         {
             var slow = Path.Combine(Temp.Folder(), "ffmpeg");
-            File.WriteAllText(slow, File.ReadAllText(rig.Ffmpeg).Replace("exec ffmpeg", "exec ffmpeg -stats_period 0.05 -readrate 8", StringComparison.Ordinal));
-            File.SetUnixFileMode(slow, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Temp.Script(slow, File.ReadAllText(rig.Ffmpeg).Replace("exec ffmpeg", "exec ffmpeg -stats_period 0.05 -readrate 8", StringComparison.Ordinal));
             (var normal, rig.Ffmpeg) = (rig.Ffmpeg, slow);
             await rig.Encode(source, stopAt: 0.5);
             rig.Ffmpeg = normal;
@@ -1253,14 +1254,13 @@ public sealed class EncodeContinuesTests
         var rig = new Rig();
         // The share gives the first half of the file, and ffmpeg ends well with it
         var half = Path.Combine(Temp.Folder(), "ffmpeg");
-        File.WriteAllText(half, """
+        Temp.Script(half, """
             #!/bin/sh
             case "$*" in
               *framehash*) ffmpeg -t 13 "$@"; echo '[in#0 @ 0x1] [error] Error during demuxing: Operation timed out' >&2;;
               *) exec ffmpeg "$@";;
             esac
             """);
-        File.SetUnixFileMode(half, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         rig.Ffmpeg = half;
         var error = await Assert.ThrowsAsync<LocalEncodeException>(() => rig.Encode(source));
         Assert.Equal("source_read", error.Code);
@@ -1283,14 +1283,13 @@ public sealed class EncodeContinuesTests
         var rig = new Rig();
         await rig.Encode(source, stopAt: 0.6, speed: 8);
         var gone = Path.Combine(Temp.Folder(), "ffmpeg");
-        File.WriteAllText(gone, """
+        Temp.Script(gone, """
             #!/bin/sh
             case "$*" in
               *framehash*) echo '[in#0 @ 0x1] [error] Error opening input: Input/output error' >&2; exit 251;;
               *) exec ffmpeg "$@";;
             esac
             """);
-        File.SetUnixFileMode(gone, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         rig.Ffmpeg = gone;
         Assert.Equal("source_read", (await Assert.ThrowsAsync<LocalEncodeException>(() => rig.Encode(source))).Code);
         Assert.Equal("", rig.Again);

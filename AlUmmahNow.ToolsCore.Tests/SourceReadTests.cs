@@ -76,8 +76,7 @@ public sealed class SourceReadTests
         string Script(string name, string body)
         {
             var path = Path.Combine(dir, name);
-            File.WriteAllText(path, "#!/bin/sh\n" + body + "\n");
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Temp.Script(path, "#!/bin/sh\n" + body + "\n");
             return path;
         }
         var ffmpeg = Script("ffmpeg", $"{before}cat '{Path.Combine(dir, "said")}' >&2; exit {code}");

@@ -460,8 +460,7 @@ public class QuitStopsWorkTests
         var dir = Temp.Folder();
         var pidFile = Path.Combine(dir, "pid");
         var fake = Path.Combine(dir, "ffmpeg");
-        File.WriteAllText(fake, $"#!/bin/sh\necho $$ > '{pidFile}'\nexec sleep 120\n");
-        File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        Temp.Script(fake, $"#!/bin/sh\necho $$ > '{pidFile}'\nexec sleep 120\n");
         var media = new FfmpegMediaTools(_ => Task.FromResult<(string, string)?>((fake, fake)));
         using var cts = new CancellationTokenSource();
 
