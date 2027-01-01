@@ -12,11 +12,31 @@ public enum QueueGroup
 
 /// <summary>Where files of the queue come from.</summary>
 /// <param name="PairId">The channel folder; null: any, empty: added by hand</param>
-public sealed record QueueSource(string? PairId, string Name, string Folder)
+public sealed record QueueSource(string? PairId, string Name, string Folder, string Detail = "")
 {
+    public bool HasDetail => Detail.Length > 0;
     public bool HasFolder => Folder.Length > 0;
     // What a combo box says and is searched by
     public override string ToString() => Name;
+}
+
+/// <summary>A channel with files in the queue; no id: all channels.</summary>
+public sealed record QueueChannel(string? ChannelId, string Name, string Detail)
+{
+    public override string ToString() => Name;
+}
+
+/// <summary>New uploads that wait because somebody paused them: of a channel (null: all), from a source (null: everywhere; empty: by hand; a folder).</summary>
+public readonly record struct QueueHold(string? ChannelId, string? Source)
+{
+    public bool Covers(string channelId, string? pairId) => (ChannelId is null || ChannelId == channelId) && (Source is null || Source == (pairId ?? ""));
+}
+
+/// <summary>One of them on the page, with its own Resume.</summary>
+public sealed record QueuePause(QueueHold Hold, string Name, string Folder, string Waiting)
+{
+    public bool HasFolder => Folder.Length > 0;
+    public string ResumeName => Shell.Loc.Format("Queue_ResumeNewFor", Name);
 }
 
 public static class QueueGroups

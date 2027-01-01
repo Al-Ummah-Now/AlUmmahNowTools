@@ -1408,19 +1408,19 @@
     <value>{0} videos are already in the queue, so they aren’t shown again.</value>
   </data>
   <data name="Import_AddToQueue_One" xml:space="preserve">
-    <value>Add 1 video to the queue</value>
+    <value>Send 1 video to the queue</value>
   </data>
   <data name="Import_AddToQueue_Other" xml:space="preserve">
-    <value>Add {0} videos to the queue</value>
+    <value>Send {0} videos to the queue</value>
   </data>
   <data name="Import_AddToQueue_Zero" xml:space="preserve">
-    <value>Add to the queue</value>
+    <value>Send to the queue</value>
   </data>
   <data name="Import_Added_One" xml:space="preserve">
-    <value>1 video added to the queue for:</value>
+    <value>1 video sent to the queue for:</value>
   </data>
   <data name="Import_Added_Other" xml:space="preserve">
-    <value>{0} videos added to the queue for:</value>
+    <value>{0} videos sent to the queue for:</value>
   </data>
   <data name="Import_SumNoVideo" xml:space="preserve">
     <value>{0} no video</value>
@@ -2957,7 +2957,7 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportTitle_Incomplete" xml:space="preserve"><value>Fill in both titles, each in its own language, to use them.</value></data>
   <data name="Import_AcceptTitlesNote.Text" xml:space="preserve"><value>These titles come from the captions of videos that have no real title.</value></data>
   <data name="Import_ReviewSelected" xml:space="preserve"><value>{0} of {1} selected</value></data>
-  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>Go to the queue</value></data>
+  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>Open the queue</value></data>
   <data name="ImportTitle_Accept" xml:space="preserve"><value>Accept title</value></data>
   <data name="ImportTitle_Retry" xml:space="preserve"><value>Retry</value></data>
   <data name="ImportTitle_Arabic" xml:space="preserve"><value>Arabic title</value></data>
@@ -5413,5 +5413,83 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Queue_EmptyBody.Text" xml:space="preserve">
     <value>Videos show here when you send them from Import, and when a channel folder gets new ones.</value>
+  </data>
+  <data name="Queue_ChannelLabel.Text" xml:space="preserve">
+    <value>Channel</value>
+  </data>
+  <data name="Queue_AllChannels" xml:space="preserve">
+    <value>All channels</value>
+  </data>
+  <data name="Queue_Everywhere" xml:space="preserve">
+    <value>Everywhere</value>
+  </data>
+  <data name="Queue_FolderOf" xml:space="preserve">
+    <value>Folder of {0}</value>
+  </data>
+  <data name="Queue_ScopeByHand" xml:space="preserve">
+    <value>{0}, added by hand</value>
+  </data>
+  <data name="Queue_Whole" xml:space="preserve">
+    <value>The whole queue</value>
+  </data>
+  <data name="Queue_NoName" xml:space="preserve">
+    <value>Channel name not available</value>
+  </data>
+  <data name="Queue_AndPaused" xml:space="preserve">
+    <value> · paused</value>
+  </data>
+  <data name="Queue_ActsOn.Text" xml:space="preserve">
+    <value>These buttons act on:</value>
+  </data>
+  <data name="Queue_PauseNewFor" xml:space="preserve">
+    <value>Pause new uploads: {0}</value>
+  </data>
+  <data name="Queue_ResumeNewFor" xml:space="preserve">
+    <value>Resume new uploads: {0}</value>
+  </data>
+  <data name="Queue_Pause" xml:space="preserve">
+    <value>Pause ({0})</value>
+  </data>
+  <data name="Queue_Resume" xml:space="preserve">
+    <value>Resume ({0})</value>
+  </data>
+  <data name="Queue_Recheck" xml:space="preserve">
+    <value>Recheck ({0})</value>
+  </data>
+  <data name="Queue_Clear" xml:space="preserve">
+    <value>Clear finished ({0})</value>
+  </data>
+  <data name="Queue_Select" xml:space="preserve">
+    <value>Select these ({0})</value>
+  </data>
+  <data name="Queue_PausedTitle.Text" xml:space="preserve">
+    <value>Paused</value>
+  </data>
+  <data name="Queue_PausedWaiting" xml:space="preserve">
+    <value>Videos waiting: {0}</value>
+  </data>
+  <data name="Queue_PausedBody.Text" xml:space="preserve">
+    <value>Uploads that started will finish. Videos added later wait too, until you resume.</value>
+  </data>
+  <data name="Queue_RowByHand" xml:space="preserve">
+    <value>{0} · added by hand</value>
+  </data>
+  <data name="Queue_RowFolder" xml:space="preserve">
+    <value>{0} · from its folder</value>
+  </data>
+  <data name="Queue_HeldChannel" xml:space="preserve">
+    <value>Waiting: this channel is paused</value>
+  </data>
+  <data name="Queue_HeldFolder" xml:space="preserve">
+    <value>Waiting: its folder is paused</value>
+  </data>
+  <data name="Queue_RemoveWhose" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Queue_RemoveConfirm" xml:space="preserve">
+    <value>Remove ({0})</value>
+  </data>
+  <data name="Queue_NeedsYouBadge" xml:space="preserve">
+    <value>Needs you: {0}</value>
   </data>
 </root>

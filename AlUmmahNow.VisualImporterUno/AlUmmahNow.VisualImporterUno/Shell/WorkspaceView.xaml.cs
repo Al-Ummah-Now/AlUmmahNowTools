@@ -66,6 +66,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             };
             foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
                 AutomationProperties.SetName(item, item.Content?.ToString() ?? "");
+            ShowStopped();
             // Social sources are managed by super admins only (wiki TOOLS-ADMIN TA-13): nobody else sees the page in the menu
             SocialSourcesItem.Visibility = ShellState.Current?.Session.Profile?.Can(ViewModels.SocialSourcesViewModel.Permission) == true ? Visibility.Visible : Visibility.Collapsed;
             WidgetsItem.Visibility = Widgets.WidgetService.PageShown ? Visibility.Visible : Visibility.Collapsed;
@@ -77,6 +78,18 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             DemoSuggest.Start(ContentFrame, DispatcherQueue);
             DemoFocus.Start(this);
             DemoAway.Start(this, ContentFrame, Select);
+        }
+
+        /// <summary>How many videos stopped, beside Queue in the menu, whatever page is open.</summary>
+        private void ShowStopped()
+        {
+            var stopped = ImportWorkspace.Current.Queue.Items.Count(i => i.Phase is AlUmmahNow.ToolsCore.Import.ItemPhase.Failed or AlUmmahNow.ToolsCore.Import.ItemPhase.NoVideo);
+            if (stopped == 0) return;
+            var name = QueueItem.Content?.ToString() ?? "";
+            var count = new TextBlock { Text = Loc.Number(stopped), FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = (Brush)Application.Current.Resources["FanousErrorTextBrush"], HorizontalAlignment = HorizontalAlignment.Center };
+            var pill = new Border { Style = (Style)Application.Current.Resources["ToolsPill"], Padding = new Thickness(8, 1, 8, 1), BorderBrush = (Brush)Application.Current.Resources["FanousErrorTextBrush"], Child = count };
+            QueueItem.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center }, pill } };
+            AutomationProperties.SetName(QueueItem, name + ". " + Loc.Format("Queue_NeedsYouBadge", stopped));
         }
 
         public ViewState CurrentView => _currentView;

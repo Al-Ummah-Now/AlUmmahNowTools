@@ -22,7 +22,7 @@ public sealed partial class DashboardViewModel : ObservableObject
     private readonly Follower<Figures> _follower;
     private bool _attached;
 
-    internal sealed record Figures(IReadOnlyList<FolderPairView> Pairs, int FailedByHand);
+    internal sealed record Figures(IReadOnlyList<FolderPairView> Pairs, int FailedByHand, IReadOnlyList<(string Channel, int Files)>? ByChannel = null);
 
     public DashboardViewModel() : this(ImportWorkspace.Current, App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread())
     {
@@ -71,7 +71,8 @@ public sealed partial class DashboardViewModel : ObservableObject
     private void OnChanged(string? id) => _follower.Changed();
 
     private Figures Read() => _workspace.IsDemo
-        ? new(DemoFolders.Snapshots(new HashSet<string>()).Select(s => s.View).ToList(), 0)
+        ? new(DemoFolders.Snapshots(new HashSet<string>()).Select(s => s.View).ToList(), DemoQueue.On ? 3 : 0, !DemoQueue.On ? null : _workspace.Queue.Items.Where(i => i.PairId is null && i.Phase == ItemPhase.Failed)
+            .GroupBy(i => i.Channel!.LocalizedName).Select(g => (g.Key, g.Count())).ToList())
         : new(_workspace.Folders?.Pairs() ?? [], _workspace.Queue.Items.Count(i => i.PairId is null && i.Phase == ItemPhase.Failed));
 
     internal void Show(Figures figures)
@@ -89,7 +90,9 @@ public sealed partial class DashboardViewModel : ObservableObject
         CountsText = pairs.Count == 0 || known.Count > 0 ? "" : FolderWords.NoCounts(pairs.FirstOrDefault(p => !p.Pair.Paused && p.Problem == FolderProblem.None) ?? pairs[0]);
 
         var problems = pairs.Where(p => !p.Pair.Paused && p.Problem != FolderProblem.None || p.Failed > 0 || p.ToDecide > 0).Select(ProblemOf).ToList();
-        if (figures.FailedByHand > 0) problems.Add(new(null, Loc.Get("Import_FromHand"), "", Loc.Format("Dashboard_ProblemFailed", figures.FailedByHand), GoesOn: false));
+        if (figures.ByChannel is { } channels)
+            foreach (var (channel, files) in channels) problems.Add(new(null, channel, "", Loc.Get("Import_FromHand") + "\n" + Loc.Format("Dashboard_ProblemFailed", files), GoesOn: false));
+        else if (figures.FailedByHand > 0) problems.Add(new(null, Loc.Get("Import_FromHand"), "", Loc.Format("Dashboard_ProblemFailed", figures.FailedByHand), GoesOn: false));
         NeedsYou = Loc.Number(pairs.Sum(p => (long)p.Failed + p.ToDecide + (!p.Pair.Paused && FolderAlerts.Stopped(p) ? 1 : 0)) + figures.FailedByHand);
         HasProblems = problems.Count > 0;
         if (problems.SequenceEqual(Problems)) return;

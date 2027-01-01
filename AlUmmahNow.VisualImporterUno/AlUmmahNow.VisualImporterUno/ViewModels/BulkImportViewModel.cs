@@ -437,7 +437,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
             SumReview();
             var text = Loc.WithDetail(Loc.Plural("Import_Added", chosen.Count), channel.LocalizedName);
             if (HasReview) AddStatus = text;
-            else Sent = text;
+            else (Sent, FolderPath) = (text, "");
             Added?.Invoke();
         }
         catch (Exception ex)

@@ -82,6 +82,11 @@ public sealed class ImportWorkspace : IDisposable
                 Queue.Start();
                 return;
             }
+            if (DemoQueue.On)
+            {
+                DemoQueue.Fill(Queue);
+                return;
+            }
             if (DemoImport.LongQueueScene)
             {
                 Queue.Add(DemoImport.LongQueue());
@@ -509,7 +514,7 @@ internal static class DemoImport
     public const string PastedTags = "   Hadith  ,  Good    character ، #صلاة_الفجر ، What to do when a fast is missed because of travel or illness";
 
     /// <param name="captions">Languages named in the caption files' names; "en?" is an English file named without one, its language read from its text.</param>
-    private static ScannedVideo Video(string folder, string name, long size, string? titleAr, string[] captions, bool chapters, bool thumbnail, ScanNote[]? notes = null) =>
+    internal static ScannedVideo Video(string folder, string name, long size, string? titleAr, string[] captions, bool chapters, bool thumbnail, ScanNote[]? notes = null) =>
         new(
             Path.Combine(folder, name),
             size,
