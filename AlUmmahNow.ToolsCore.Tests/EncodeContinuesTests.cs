@@ -196,6 +196,74 @@ public sealed class EncodeContinuesTests
         return (Of(2), Of(1));
     }
 
+    /// <summary>
+    /// Every frame shows the picture the file has at that time, whatever ffmpeg would do in one go. Each is compared with the
+    /// file's own pictures around it: it is wrong when another is clearly nearer than the one that was due. (The next picture is
+    /// some twenty times as far as the right one, and one the file has twice as near.)
+    /// </summary>
+    /// <param name="pictures">The file's pictures after a conversion that changes them, one for one; null: the file's own</param>
+    /// <returns>How many show another</returns>
+    private static int WrongPictures(string source, string path, string? pictures = null)
+    {
+        string Of(string file, string what) => Run("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", what, "-of", "csv=p=0", file).Split('\n')[0].Trim().Trim(',');
+        // The file's times count from the first of its tracks
+        var zero = double.Parse(Of(source, "format=start_time"), CultureInfo.InvariantCulture);
+        var due = Packets(source, "v:0").Select(p => p.Time - zero).ToList();
+        var shown = Packets(path, "v:0").Select(p => p.Time).ToList();
+        var rate = Of(source, "stream=r_frame_rate").Split('/').Select(n => double.Parse(n, CultureInfo.InvariantCulture)).ToArray();
+        // With a steady rate a picture is at the nearest frame, else at its own time
+        var half = rate[0] / rate[1] > 31 ? 0.5 / 30 : Steady ? 0.5 * rate[1] / rate[0] : 0;
+        var (from, made) = (Small(pictures ?? source), Small(path));
+        Assert.Equal(due.Count, from.Count);
+        Assert.Equal(shown.Count, made.Count);
+        var wrong = 0;
+        for (var f = 0; f < shown.Count; f++)
+        {
+            // Either of two when it is half way between two frames
+            var (early, late) = (Due(shown[f] + half - 0.002), Due(shown[f] + half + 0.002));
+            var around = Enumerable.Range(Math.Max(0, early - 3), Math.Min(from.Count, late + 4) - Math.Max(0, early - 3));
+            double Far(int i) => 1 - from[i].Zip(made[f], (a, b) => (double)a * b).Sum();
+            if (Math.Min(Far(early), Far(late)) > 2 * around.Min(Far)) wrong++;
+        }
+        return wrong;
+
+        int Due(double time) => Math.Max(0, due.FindLastIndex(t => t <= time));
+
+        // Small, grey, and without its brightness and contrast
+        static List<float[]> Small(string file)
+        {
+            const int size = 160 * 90;
+            var raw = Path.Combine(Temp.Folder(), "small.raw");
+            Run("ffmpeg", "-v", "error", "-i", file, "-map", "0:v:0", "-vf", "scale=160:90,format=gray", "-fps_mode", "passthrough", "-f", "rawvideo", raw);
+            return File.ReadAllBytes(raw).Chunk(size).Select(picture =>
+            {
+                var mean = picture.Average(b => (double)b);
+                var length = Math.Sqrt(picture.Sum(b => (b - mean) * (b - mean)));
+                return picture.Select(b => (float)((b - mean) / length)).ToArray();
+            }).ToList();
+        }
+    }
+
+    /// <summary>
+    /// The HDR clip's pictures as SDR, by the encode in one go. Without its sound they begin at 0 at a steady rate, so that no
+    /// ffmpeg leaves one out or shows one twice.
+    /// </summary>
+    private static async Task<string> Converted(string source)
+    {
+        var silent = Path.Combine(Temp.Folder(), "silent.mkv");
+        Run("ffmpeg", "-v", "error", "-i", source, "-an", "-c", "copy", silent);
+        return (await new Rig().Whole(silent))[^1];
+    }
+
+    /// <summary>The same encode in parts, never stopped</summary>
+    private static async Task<IReadOnlyList<string>> InParts(string source)
+    {
+        var rig = new Rig();
+        var made = await rig.Encode(source);
+        Assert.Single(rig.Last!.Now.Runs);
+        return made;
+    }
+
     private static bool Steady => FfmpegMediaTools.IsSteady(Run("ffmpeg", "-version"));
 
     private static void Same(IReadOnlyList<string> whole, IReadOnlyList<string> joined, bool sameTimes = true)
@@ -204,8 +272,8 @@ public sealed class EncodeContinuesTests
         for (var i = 0; i < whole.Count; i++)
         {
             var (a, b) = (Packets(whole[i], "v:0"), Packets(joined[i], "v:0"));
-            // Before 7.1, ffmpeg may show the last frame once more after the end
-            if (Steady && a.Count == b.Count + 1) a.RemoveAt(a.Count - 1);
+            // Before 7.1, ffmpeg in one go may show the last picture once more after the end, or the first once before its time
+            if (Steady && a.Count == b.Count + 1) a.RemoveAt(b[0].Time - a[0].Time > 0.0015 ? 0 : a.Count - 1);
             if (sameTimes)
             {
                 Assert.Equal(a.Count, b.Count);
@@ -251,12 +319,60 @@ public sealed class EncodeContinuesTests
         Assert.True(rig.Last!.Now.Runs.Count >= 2);
         // The parts are gone, the MP4s are there
         Assert.DoesNotContain(Directory.EnumerateFiles(rig.Last.Folder), f => f.EndsWith(".nut", StringComparison.Ordinal));
-        // As good as in one go, at the joins too: the worst picture of each against the other
-        if (kind is "late picture" or "no sound" or "changing rate")
+        // Each frame shows what the file does then, at the joins too
+        Assert.Equal(0, WrongPictures(source, joined[^1], kind == "hdr" ? await Converted(source) : null));
+        // As good as one that never stopped: the worst picture of each against the other
+        Alike(joined, await InParts(source));
+        // And as in one go. Before 7.1 that shows some pictures too early when the rate changes (the test below)
+        if (kind is "late picture" or "no sound" || (kind == "changing rate" && !Steady)) Alike(joined, await whole);
+    }
+
+    private static void Alike(IReadOnlyList<string> joined, IReadOnlyList<string> other)
+    {
+        var (worst, average) = Likeness(joined[^1], other[^1]);
+        Assert.True(worst > 30 && average > 38, $"worst {worst} dB, average {average} dB");
+    }
+
+    /// <summary>
+    /// Why the two are not compared there: ffmpeg's own steady rate shows the next picture a frame early where the file has none.
+    /// Should that change, this fails, and the encode in one go can be compared again.
+    /// </summary>
+    [Fact]
+    public async Task Before_7_1_an_encode_in_one_go_shows_pictures_early_and_one_in_parts_does_not()
+    {
+        if (!HasFfmpeg || !Steady) return;
+        var source = Make("changing rate");
+        Assert.InRange(WrongPictures(source, (await new Rig().Whole(source))[^1]), 60, 180);
+        Assert.Equal(0, WrongPictures(source, (await InParts(source))[^1]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Pictures_shown_when_the_file_has_others_are_never_joined(bool stopped)
+    {
+        if (!HasFfmpeg) return;
+        var source = Make("changing rate");
+        // The right number of frames at the right times, of an ffmpeg from before 7.1, and in every five some show another picture
+        const string old = "-version) echo 'ffmpeg version 7.0.2'; echo 'libavformat    61.  1.100 / 61.  1.100'; exit 0;;";
+        const string shift = """
+            *framehash*) for a; do shift; case "$a" in *source_fps*) a=$(printf %s "$a" | sed "s/source_fps,30)',/source_fps,30)',shuffleframes=1 2 3 4 0,/");; esac; set -- "$@" "$a"; done;;
+            """;
+        var rig = new Rig { Ffmpeg = Rig.Script(old + "\n" + shift) };
+        if (stopped)
         {
-            var (worst, average) = Likeness(joined[^1], (await whole)[^1]);
-            Assert.True(worst > 30 && average > 38, $"worst {worst} dB, average {average} dB");
+            var normal = rig.Ffmpeg;
+            var slow = Path.Combine(Temp.Folder(), "ffmpeg");
+            File.WriteAllText(slow, File.ReadAllText(normal).Replace("exec ffmpeg", "exec ffmpeg -stats_period 0.05 -readrate 8", StringComparison.Ordinal));
+            File.SetUnixFileMode(slow, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            rig.Ffmpeg = slow;
+            await rig.Encode(source, stopAt: 0.6);
+            rig.Ffmpeg = normal;
         }
+        var made = await rig.Encode(source);
+        Assert.True(rig.Last!.Now.Whole);
+        Assert.Contains("a picture was encoded that the file does not have then", rig.Again, StringComparison.Ordinal);
+        await rig.Verify(source, made);
     }
 
     [Fact]
@@ -476,7 +592,10 @@ public sealed class EncodeContinuesTests
         // Since 7.1 a stretch this still has no keyframes, in one go or in parts
         var whole = await rig.Whole(source, verify: kind != "still");
         Same(whole, joined);
-        Assert.True(Likeness(joined[^1], whole[^1]).Worst > 30);
+        if (kind != "one frame") Assert.Equal(0, WrongPictures(source, joined[^1]));
+        Assert.True(Likeness(joined[^1], (await InParts(source))[^1]).Worst > 30);
+        // As in the test above: a still stretch has no pictures of its own for a while
+        if (kind != "still" || !Steady) Assert.True(Likeness(joined[^1], whole[^1]).Worst > 30);
     }
 
     [Fact]

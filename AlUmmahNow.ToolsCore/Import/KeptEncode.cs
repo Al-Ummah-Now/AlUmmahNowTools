@@ -106,6 +106,8 @@ public sealed class KeptEncode
     internal static string PartPattern(int run, string rung) => string.Create(CultureInfo.InvariantCulture, $"r{run}-{rung}-%05d.nut");
     internal static string ListName(int run, string rung) => string.Create(CultureInfo.InvariantCulture, $"r{run}-{rung}.csv");
     internal static string FramesName(int run) => string.Create(CultureInfo.InvariantCulture, $"r{run}-frames.txt");
+    /// <summary>The time of every picture that run read, where the frames were chosen from them by time</summary>
+    internal static string TimesName(int run) => string.Create(CultureInfo.InvariantCulture, $"r{run}-times.txt");
     internal string FramesPath(int run) => PathOf(FramesName(run));
 
     /// <summary>Shows how far the step is: never less than was shown before it was stopped, unless it starts again (which is said).</summary>
