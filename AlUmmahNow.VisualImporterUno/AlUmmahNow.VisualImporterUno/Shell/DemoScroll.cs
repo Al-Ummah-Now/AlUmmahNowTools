@@ -135,7 +135,7 @@ internal static class DemoScroll
         const double touch = 3;
         var shown = Self(place).OfType<FrameworkElement>()
             .Where(e => e is TextBlock { Opacity: > 0 } text && !string.IsNullOrWhiteSpace(text.Text) || e is ButtonBase or ComboBox or TextBox or ToggleSwitch or Slider or NumberBox)
-            .Where(e => e.ActualWidth > 0 && e.ActualHeight > 0 && AppDialogs.IsShown(e) && !InsideBar(e) && !PartOfOne(e))
+            .Where(e => e.ActualWidth > 0 && e.ActualHeight > 0 && AppDialogs.IsShown(e) && !InsideBar(e) && !PartOfOne(e) && !Parked(e))
             .Select(e => (Part: e, Area: Owner(e), At: Without(e))).ToList();
         for (var i = 0; i < shown.Count; i++)
             for (var j = i + 1; j < shown.Count; j++)
@@ -149,6 +149,23 @@ internal static class DemoScroll
             }
 
         static string Named(FrameworkElement part) => part is TextBlock text ? $"\"{text.Text}\"" : $"{part.GetType().Name} {part.Name} \"{Self(part).OfType<TextBlock>().FirstOrDefault(t => t.Text.Length > 0)?.Text}\"";
+    }
+
+    /// <summary>
+    /// In a row its list keeps for later: no longer one of the list's rows, and laid some 10,000 pixels outside the window, where
+    /// several of them share one corner. Such a row that is still in the window counts as any other.
+    /// </summary>
+    private static bool Parked(FrameworkElement element)
+    {
+        DependencyObject row = element;
+        for (var up = VisualTreeHelper.GetParent(row); up is not null; row = up, up = VisualTreeHelper.GetParent(up))
+        {
+            if (up is not ItemsRepeater list || row is not FrameworkElement kept || list.GetElementIndex(kept) >= 0) continue;
+            var at = Bounds(kept);
+            at.Intersect(new Rect(default, element.XamlRoot!.Size));
+            if (at.IsEmpty) return true;
+        }
+        return false;
     }
 
     /// <summary>"On" and "Off" of a switch, the arrows in a number's box: made to share one place, and counted as the one control.</summary>
