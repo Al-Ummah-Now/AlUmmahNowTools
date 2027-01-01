@@ -4,4 +4,8 @@ When you go to another page and come back, Import still has the channel, folder,
 
 Each video in the queue now shows the channel it goes to.
 
+The upload queue has its own page. Import is for choosing and sending videos; the queue shows all that is on its way, with each video’s channel and whether you added it or a channel folder did. After sending, Import keeps the channel and your other choices, ready for the next folder.
+
+On the Queue page you can choose a channel, a source, or both: the list, numbers and buttons are then about those videos alone. You can pause new uploads for one channel, for what you added by hand, or for one folder, while the others go on. What is paused stays so after a restart, until you resume it.
+
 Encoding on this computer now continues close to where it stopped after a pause, or after the app was closed, updated or crashed. Before, it began again from 0%. If it does have to begin again, for example because the file or the settings changed, the video’s line says why.

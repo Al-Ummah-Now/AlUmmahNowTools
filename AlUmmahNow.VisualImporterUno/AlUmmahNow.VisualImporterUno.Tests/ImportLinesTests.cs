@@ -428,7 +428,7 @@ public sealed class ImportLinesTests
         row.ShowNote.Should().BeTrue();
         row.ShowProblemNote.Should().BeFalse();
         row.RemoveFirst.Should().BeTrue();
-        BulkImportViewModel.Summary([item]).Replace(' ', ' ').Should().Be(summary);
+        QueueViewModel.Summary([item]).Replace(' ', ' ').Should().Be(summary);
         BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UtcNow, LogLevel.Info, "", "no_video")).Should().Be(log);
     });
 
@@ -450,7 +450,7 @@ public sealed class ImportLinesTests
         row.Status.Should().Be("Already uploaded — added thumbnail, captions ar, en");
         row.ShowNote.Should().BeTrue();
         row.Note.Replace('\u00A0', ' ').Should().Be("Existing captions for fr were kept. The local file differs.\nCaptions for ur differ from the creator’s. The creator chooses in Studio which to keep.");
-        BulkImportViewModel.Summary([item, new QueueItem()]).Replace('\u00A0', ' ').Should().Be("1 finished · 1 already uploaded");
+        QueueViewModel.Summary([item, new QueueItem()]).Replace('\u00A0', ' ').Should().Be("1 finished · 1 already uploaded");
     });
 
     [Fact]
@@ -487,7 +487,7 @@ public sealed class ImportLinesTests
         row.ShowProblemNote.Should().BeTrue();
         row.ShowNote.Should().BeFalse();
         row.CanResendThumbnail.Should().Be(existing);
-        BulkImportViewModel.Summary([item]).Should().NotContain("stopped");
+        QueueViewModel.Summary([item]).Should().NotContain("stopped");
         foreach (var outcome in new[] { "other_shape", "refused_shape" })
             BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UtcNow, LogLevel.Warning, "x", "sidecar_thumbnail_outcome", [outcome])).Should().Be(note);
         BulkImportViewModel.LogText(new LogLine(DateTimeOffset.UtcNow, LogLevel.Info, "x", "thumbnail_bars_cut")).Should().Be(cut);

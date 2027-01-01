@@ -16,14 +16,14 @@ public class ImportQueueFilterTests : IDisposable
     private readonly CultureInfo _culture = CultureInfo.CurrentUICulture;
     private readonly ShellState _shell;
     private readonly ImportWorkspace _workspace;
-    private readonly BulkImportViewModel _view;
+    private readonly QueueViewModel _view;
 
     public ImportQueueFilterTests()
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
         _shell = DemoShell();
         _workspace = new ImportWorkspace(_shell, new ImportQueue(Path.Combine(_folder.FullName, "queue.json"), []));
-        _view = new BulkImportViewModel(_shell, _workspace, dispatcher: null);
+        _view = new QueueViewModel(_shell, _workspace, dispatcher: null);
     }
 
     private ImportQueue Queue => _workspace.Queue;

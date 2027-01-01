@@ -82,6 +82,11 @@ public sealed class ImportWorkspace : IDisposable
                 Queue.Start();
                 return;
             }
+            if (DemoQueue.On)
+            {
+                DemoQueue.Fill(Queue);
+                return;
+            }
             if (DemoImport.LongQueueScene)
             {
                 Queue.Add(DemoImport.LongQueue());
@@ -156,6 +161,36 @@ public sealed class ImportWorkspace : IDisposable
 
     /// <summary>The folders whose videos go to a channel by themselves; null in the demo, and when their file could not be opened.</summary>
     public FolderPairs? Folders { get; }
+
+    /// <summary>The channel folders whose files the queue may have.</summary>
+    internal IReadOnlyList<FolderPair> QueueFolders => IsDemo ? DemoFolders.QueuePairs : Folders?.Chosen ?? [];
+
+    /// <summary>A folder has one pause, here and on the Channel folders page.</summary>
+    internal async Task PauseFolderAsync(string id, bool pause)
+    {
+        if (IsDemo) DemoQueue.PauseFolder(Queue, id, pause);
+        else if (pause && Folders is { } folders) await folders.PauseAsync(id).ConfigureAwait(false);
+        else Folders?.Resume(id);
+    }
+
+    internal ChannelNames ChannelNames { get; } = new();
+
+    /// <summary>Files an older app added have only their channel's id: the names are asked of the server.</summary>
+    internal async Task AskChannelNamesAsync(IEnumerable<string> ids)
+    {
+        foreach (var id in ids)
+        {
+            try
+            {
+                if (await Api.GetChannelNameAndHandleAsync(id) is { } channel) ChannelNames.Learn(id, channel.Name, channel.Handle);
+            }
+            catch (Exception ex) when (ex is ImportApiException or ArgumentException)
+            {
+                // Asked again at the next visit. One that is gone says nothing about the others; without an answer they have none either
+                if (ex is ImportApiException { Status: 0 or 401 or >= 500 }) break;
+            }
+        }
+    }
 
     public bool FoldersNotOpened { get; private set; }
 
@@ -509,7 +544,7 @@ internal static class DemoImport
     public const string PastedTags = "   Hadith  ,  Good    character ، #صلاة_الفجر ، What to do when a fast is missed because of travel or illness";
 
     /// <param name="captions">Languages named in the caption files' names; "en?" is an English file named without one, its language read from its text.</param>
-    private static ScannedVideo Video(string folder, string name, long size, string? titleAr, string[] captions, bool chapters, bool thumbnail, ScanNote[]? notes = null) =>
+    internal static ScannedVideo Video(string folder, string name, long size, string? titleAr, string[] captions, bool chapters, bool thumbnail, ScanNote[]? notes = null) =>
         new(
             Path.Combine(folder, name),
             size,

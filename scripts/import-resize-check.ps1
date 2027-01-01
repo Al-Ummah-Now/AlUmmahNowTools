@@ -205,7 +205,7 @@ if ($Fixture) {
         $env:TOOLS_DEMO_IMPORT = 'fixture-review'
         $env:TOOLS_DEMO_IMPORT_SCROLL = 'review'
     } else {
-        $env:TOOLS_DEMO_IMPORT_SCROLL = 'end'
+        $env:TOOLS_DEMO_PAGE = 'Queue'
     }
 }
 

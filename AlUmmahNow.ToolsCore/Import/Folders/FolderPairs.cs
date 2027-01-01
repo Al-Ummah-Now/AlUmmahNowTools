@@ -137,6 +137,12 @@ public sealed partial class FolderPairs : IDisposable
 
     // ---------------------------------------------------------------- What the page shows
 
+    /// <summary>The folders alone, without counting their files.</summary>
+    public IReadOnlyList<FolderPair> Chosen
+    {
+        get { lock (_gate) return _live.Select(live => live.Pair).ToList(); }
+    }
+
     public IReadOnlyList<FolderPairView> Pairs()
     {
         var queue = _queue.Items.Where(i => i.PairId is not null && i.Phase != ItemPhase.Done).ToLookup(i => i.PairId!);

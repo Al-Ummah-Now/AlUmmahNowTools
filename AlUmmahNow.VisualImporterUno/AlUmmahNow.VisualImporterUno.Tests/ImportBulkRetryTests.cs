@@ -27,7 +27,7 @@ public class ImportBulkRetryTests : IDisposable
         var finished = Item("finished", StepStatus.Done);
         var unselected = Item("unselected", StepStatus.Failed);
         workspace.Queue.Add([failed, blocked, finished, unselected]);
-        using var view = new BulkImportViewModel(shell, workspace, dispatcher: null);
+        using var view = new QueueViewModel(shell, workspace, dispatcher: null);
 
         Assert.False(view.CanRetrySelected);
         Assert.True(view.CanRetryAllFailed);
@@ -74,7 +74,7 @@ public class ImportBulkRetryTests : IDisposable
             Steps = [new StepState { Kind = ImportStepKind.ExistingThumbnail, Status = StepStatus.Done, SidecarOutcome = "refused_shape" }],
         };
         workspace.Queue.Add([refused, Item("finished", StepStatus.Done)]);
-        using var view = new BulkImportViewModel(shell, workspace, dispatcher: null);
+        using var view = new QueueViewModel(shell, workspace, dispatcher: null);
 
         Assert.True(view.HasFinished);
         await view.ClearFinishedCommand.ExecuteAsync(null);
@@ -100,7 +100,7 @@ public class ImportBulkRetryTests : IDisposable
         waitingForServer.CurrentStep!.WaitingOnServer = true;
         var blocked = Item("blocked", StepStatus.Failed, code: "not_video");
         workspace.Queue.Add([failed, waitingToRetry, paused, waitingForServer, blocked]);
-        using var view = new BulkImportViewModel(shell, workspace, dispatcher: null);
+        using var view = new QueueViewModel(shell, workspace, dispatcher: null);
 
         view.QueueRows[2].IsSelected = true;
         Assert.True(view.CanRetryAllFailed);
@@ -125,7 +125,7 @@ public class ImportBulkRetryTests : IDisposable
         using var session = shell.Session;
         var step = new ReadSource();
         using var workspace = new ImportWorkspace(shell, new ImportQueue(QueuePath, [step]));
-        using var view = new BulkImportViewModel(shell, workspace, dispatcher: null);
+        using var view = new QueueViewModel(shell, workspace, dispatcher: null);
         var restored = Assert.Single(workspace.Queue.Items);
         Assert.NotSame(item, restored);
         Assert.Equal(ItemPhase.Failed, restored.Phase);
@@ -153,7 +153,7 @@ public class ImportBulkRetryTests : IDisposable
         var shell = DemoShell();
         using var session = shell.Session;
         using var workspace = new ImportWorkspace(shell, new ImportQueue(QueuePath, []));
-        using var view = new BulkImportViewModel(shell, workspace, dispatcher: null);
+        using var view = new QueueViewModel(shell, workspace, dispatcher: null);
         var row = Assert.Single(view.QueueRows);
         row.IsSelected = true;
 
@@ -170,12 +170,12 @@ public class ImportBulkRetryTests : IDisposable
     public void Arabic_retry_feedback_uses_localized_count_forms(int queued, int skipped, string first, string second)
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
-        var status = BulkImportViewModel.RetryStatus("Import_BulkRetryQueued", queued, skipped);
+        var status = QueueViewModel.RetryStatus("Import_BulkRetryQueued", queued, skipped);
         Assert.Contains(first, status);
         Assert.Contains(second, status);
         Assert.DoesNotMatch("[a-zA-Z0-9·]", status);
         Assert.Equal("جُدولت إعادة رفع مرئيين، وتُخطّي مرئي واحد",
-            BulkImportViewModel.RetryStatus("Import_BulkRetryQueued", 2, 1));
+            QueueViewModel.RetryStatus("Import_BulkRetryQueued", 2, 1));
     }
 
     private static ShellState DemoShell() =>

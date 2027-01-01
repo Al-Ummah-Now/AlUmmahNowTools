@@ -115,6 +115,13 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
         return page;
     }
 
+    private QueueViewModel OpenQueue()
+    {
+        var page = _workspace.Pages.Get(() => new QueueViewModel(_shell, _workspace, dispatcher: null));
+        page.Attach();
+        return page;
+    }
+
     private BulkImportViewModel ComeBackTo(BulkImportViewModel page)
     {
         page.Detach();
@@ -133,7 +140,6 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
         Find(page, "one", "two", "three");
         page.ReviewRows[1].IsSelected = false;
         page.ReviewRows[2].EditedTags = ["Fasting"];
-        page.QueueFilter = QueueGroup.InProgress;
 
         var back = ComeBackTo(page);
 
@@ -144,6 +150,21 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
         back.ReviewRows[2].Tags.Should().Equal("Fasting");
         back.SelectedCount.Should().Be(2);
         back.AddToQueueCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_queue_opens_on_the_files_it_was_left_on()
+    {
+        var queue = OpenQueue();
+        _workspace.Queue.Add([QueueItem.For(new ScannedVideo("/v/one.mp4", 1, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = "one" }, []), "b", Seerah.Id, DateTimeOffset.UtcNow)]);
+        queue.QueueFilter = QueueGroup.InProgress;
+        queue.Detach();
+
+        var back = OpenQueue();
+        back.Should().BeSameAs(queue);
+        back.QueueFilter.Should().Be(QueueGroup.InProgress);
+        back.QueueRows.Should().ContainSingle();
+        back.Detach();
     }
 
     [Fact]
@@ -198,7 +219,7 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
         _server.BatchChannels.Should().HaveCount(2);
         _server.BatchChannels[0].Should().Contain(Seerah.Id);
         _server.BatchChannels[1].Should().Contain(Quran.Id);
-        back.QueueRows.Select(r => r.Channel).Should().Equal("Channel: Seerah Circle", "Channel: Seerah Circle", "Channel: Quran Recitations Archive");
+        OpenQueue().QueueRows.Select(r => r.Channel).Should().Equal("Seerah Circle · added by hand", "Seerah Circle · added by hand", "Quran Recitations Archive · added by hand");
     }
 
     [Fact]
@@ -229,11 +250,13 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
         for (var visit = 0; visit < 5; visit++)
         {
             page = ComeBackTo(page);
+            var queue = OpenQueue();
             await Task.Delay(50);
-            var row = page.QueueRows.Single();
+            var row = queue.QueueRows.Single();
             row.Progress.Should().Be(42);
             row.ShowProgress.Should().BeTrue();
-            row.Channel.Should().Be("Channel: Seerah Circle");
+            row.Channel.Should().Be("Seerah Circle · added by hand");
+            queue.Detach();
         }
         // Settings, too, only reads
         _ = new AppChoices(_shell, _workspace);
@@ -260,8 +283,8 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("en", "Channel: Seerah Circle")]
-    [InlineData("ar", "القناة: حلقة السيرة")]
+    [InlineData("en", "Seerah Circle · added by hand")]
+    [InlineData("ar", "حلقة السيرة، أُضيف يدويًا")]
     public async Task The_queue_names_the_channel_after_a_restart_in_the_apps_language(string language, string shown)
     {
         var page = Open();
@@ -274,8 +297,9 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
 
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         using var reopened = new ImportWorkspace(_shell, new ImportQueue(QueuePath, []), _server);
-        using var again = new BulkImportViewModel(_shell, reopened, dispatcher: null);
-        again.SelectedChannel?.Id.Should().NotBe(Seerah.Id, "a channel is only chosen by a person");
+        using (var import = new BulkImportViewModel(_shell, reopened, dispatcher: null))
+            import.SelectedChannel?.Id.Should().NotBe(Seerah.Id, "a channel is only chosen by a person");
+        using var again = new QueueViewModel(_shell, reopened, dispatcher: null);
         again.QueueRows.Single().Channel.Should().Be(shown);
         reopened.Queue.Items.Single().Channel!.OwnerEmail.Should().BeNull();
     }
@@ -284,9 +308,9 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
     public async Task A_file_an_older_app_added_asks_for_its_channels_name()
     {
         _workspace.Queue.Add([QueueItem.For(new ScannedVideo("/v/old.mp4", 1, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = "old" }, []), "b", "ch_old", DateTimeOffset.UtcNow)]);
-        var page = Open();
+        var page = OpenQueue();
         for (var i = 0; i < 100 && !page.QueueRows.Single().HasChannel; i++) await Task.Delay(20);
-        page.QueueRows.Single().Channel.Should().Be("Channel: An older channel");
+        page.QueueRows.Single().Channel.Should().Be("An older channel · added by hand");
         page.Detach();
     }
 

@@ -1,7 +1,13 @@
 <!-- Shared Tools page styles on the Fawanees palette: cards, titles, buttons and status pills. -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:shell="using:AlUmmahNow.VisualImporterUno.Shell">
+
+    <!-- Every drop-down: its open list reads from the side the page does -->
+    <Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}">
+        <Setter Property="shell:DropDown.ReadsAsPage" Value="True" />
+    </Style>
 
     <!-- A gold hairline along the card's top that fades into its outline -->
     <LinearGradientBrush x:Key="ToolsCardEdgeBrush" StartPoint="0.5,0" EndPoint="0.5,1">

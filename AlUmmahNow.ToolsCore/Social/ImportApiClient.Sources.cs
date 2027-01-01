@@ -151,6 +151,13 @@ public partial class ImportApiClient
         return result?["file"]?.Deserialize<TakeoutFile>(Json) ?? throw Unreadable();
     }
 
+    /// <summary>A channel's name and its handle, for files that were saved with its id alone; null when admin-api has no name.</summary>
+    public async Task<(string Name, string? Handle)?> GetChannelNameAndHandleAsync(string channelId, CancellationToken ct = default)
+    {
+        var result = await SendAsync(HttpMethod.Get, "/api/content/channels/" + SafePathSegment(channelId, nameof(channelId)), null, ct).ConfigureAwait(false);
+        return result?["name"]?.GetValue<string>() is { Length: > 0 } name ? (name, result["handle"]?.GetValue<string>()) : null;
+    }
+
     /// <summary>A channel's name, for sources listed across channels; null when admin-api has none.</summary>
     public virtual async Task<string?> GetChannelNameAsync(string channelId, CancellationToken ct = default)
     {
