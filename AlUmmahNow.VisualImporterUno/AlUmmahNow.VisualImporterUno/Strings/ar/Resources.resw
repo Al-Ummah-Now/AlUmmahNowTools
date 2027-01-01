@@ -625,7 +625,7 @@
     <value>بانتظار استئناف الرفع</value>
   </data>
   <data name="Import_SumHeld" xml:space="preserve">
-    <value>بانتظار البدء: {0}</value>
+    <value>معلّقة: {0}</value>
   </data>
   <data name="Import_ResumeAll.Text" xml:space="preserve">
     <value>استئناف الكل</value>

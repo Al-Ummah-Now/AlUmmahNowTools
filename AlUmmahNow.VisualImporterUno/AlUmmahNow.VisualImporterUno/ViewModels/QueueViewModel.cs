@@ -91,6 +91,8 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
     private bool _hasPauses;
 
     private IReadOnlyList<QueueHold> Holds => _workspace.IsDemo && DemoQueue.On ? DemoQueue.Holds : [];
+    /// <summary>The pause that what is chosen waits for, its own or a wider one: that is what Resume ends.</summary>
+    private QueueHold? Covering => !Narrowed ? null : Holds.Where(h => (h.ChannelId is null || h.ChannelId == OfChannel || (From is { Length: > 0 } && h.Source == From)) && (h.Source is null || h.Source == From)).Select(h => (QueueHold?)h).FirstOrDefault();
     private string? OfChannel => QueueChannel?.ChannelId;
     private string? From => QueueSource?.PairId;
     private bool Narrowed => From is not null || OfChannel is not null;
@@ -233,7 +235,8 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
     private bool _newPaused;
 
     /// <summary>One button: Pause new uploads, and Resume uploads once it is on.</summary>
-    public string NewUploadsText => Narrowed ? Loc.Format(NewPaused ? "Queue_ResumeNewFor" : "Queue_PauseNewFor", ScopeName) : Loc.Get(NewPaused ? "Import_ResumeNew" : "Import_PauseNew");
+    public string NewUploadsText => Covering is { } hold ? Loc.Format("Queue_ResumeNewFor", ScopeOf(hold))
+        : Narrowed && !NewPaused ? Loc.Format("Queue_PauseNewFor", ScopeName) : Loc.Get(NewPaused ? "Import_ResumeNew" : "Import_PauseNew");
 
     public string NewUploadsTip => Loc.Get(NewPaused ? "Import_ResumeNewTip" : "Import_PauseNewTip");
 
@@ -527,7 +530,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         CanPauseAll = Shown.Pausable > 0 && QueueFilter != QueueGroup.NeedsYou;
         CanResumeAll = Shown.Count(ItemPhase.Paused) > 0;
         CanRecheckAll = Shown.Count(ItemPhase.ServerWorking) > 0;
-        NewPaused = queue.NewPaused || (Narrowed && Holds.Any(h => h == new QueueHold(OfChannel, From) || (From is { Length: > 0 } && h.Source == From)));
+        NewPaused = queue.NewPaused || (Narrowed && Covering is not null);
         ReadScopes();
         foreach (var name in new[] { nameof(ScopeName), nameof(ScopeCount), nameof(PauseText), nameof(ResumeText), nameof(RecheckText), nameof(ClearText), nameof(SelectText), nameof(NewUploadsText) }) OnPropertyChanged(name);
         HasFinished = Shown.Clearable > 0;
