@@ -32,7 +32,8 @@ internal static class DemoScroll
             // With a dialog, also the lists and tips open over it
             foreach (var place in dialog is null ? [root] : VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot!).Select(p => p.Child))
             {
-                foreach (var cut in CutTexts(place)) lines.Add($"FAIL\t{cut}");
+                // A row kept for later has the width it was last tried at: named in the log, and no problem of the page
+                foreach (var (cut, kept) in CutTexts(place)) lines.Add($"{(kept ? "kept" : "FAIL")}\t{cut}");
                 foreach (var over in Overlaps(place)) lines.Add($"FAIL\t{over}");
                 // Uno draws a text's padding on the side it is written for, whatever the direction
                 foreach (var text in Self(place).OfType<TextBlock>().Where(t => t.FlowDirection == FlowDirection.RightToLeft && Math.Abs(t.Padding.Left - t.Padding.Right) > 1 && !string.IsNullOrWhiteSpace(t.Text) && t.ActualWidth > 0 && AppDialogs.IsShown(t)))
@@ -101,7 +102,7 @@ internal static class DemoScroll
     /// The texts wider than their place. Uno gives an element that needs more than its slot all it needs, and clips it to the
     /// slot: the text itself, or something it lies in, is then wider than its slot.
     /// </summary>
-    private static IEnumerable<string> CutTexts(DependencyObject? place)
+    private static IEnumerable<(string Cut, bool Kept)> CutTexts(DependencyObject? place)
     {
         foreach (var text in Self(place).OfType<TextBlock>())
         {
@@ -117,7 +118,8 @@ internal static class DemoScroll
                 var has = Math.Min(slot - element.Margin.Left - element.Margin.Right, element.MaxWidth);
                 if (slot > 0 && needs > has + 1)
                 {
-                    yield return FormattableString.Invariant($"a text is cut: \"{text.Text}\", {element.GetType().Name} {element.Name} needs {needs:F0} and has {has:F0}").ReplaceLineEndings(" ");
+                    var at = Bounds(text);
+                    yield return (FormattableString.Invariant($"a text is cut: \"{text.Text}\", {element.GetType().Name} {element.Name} needs {needs:F0} and has {has:F0}, at {at.X:F0},{at.Y:F0}").ReplaceLineEndings(" "), Parked(text));
                     break;
                 }
                 if (up == place) break;
