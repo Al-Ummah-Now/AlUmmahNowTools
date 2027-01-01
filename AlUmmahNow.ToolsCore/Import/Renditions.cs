@@ -347,7 +347,8 @@ public static class H264Encoders
     /// <summary>
     /// Arguments for a short test encode (0.2 s black 256×144 to null, matching Maktaba's <c>hwaccel.go:encodes</c>
     /// and <c>channel/config.go:DetectEncoderFor</c>) that verifies a hardware encoder's device and driver actually work.
-    /// VideoToolbox is probed with <c>-allow_sw 0 -realtime 1</c> so a Mac without hardware VideoToolbox falls back to <c>libx264</c>.
+    /// VideoToolbox is probed with <c>-allow_sw 0 -realtime 1</c> so a Mac without hardware VideoToolbox falls back to <c>libx264</c>,
+    /// and Media Foundation with <c>-hw_encoding 1</c>: without it, it is always Microsoft's own software encoder.
     /// </summary>
     public static IReadOnlyList<string> ProbeArguments(string encoder, string? vaapiDevice = null)
     {
@@ -360,6 +361,7 @@ public static class H264Encoders
             "-c:v", encoder,
         });
         if (encoder == "h264_videotoolbox") args.AddRange(new[] { "-allow_sw", "0", "-realtime", "1" });
+        if (encoder == "h264_mf") args.AddRange(new[] { "-hw_encoding", "1" });
         args.AddRange(new[] { "-f", "null", "-" });
         return args;
     }
@@ -418,7 +420,9 @@ public static class H264Encoders
         var max = rung.Maxrate.ToString(CultureInfo.InvariantCulture);
         var buf = rung.Bufsize.ToString(CultureInfo.InvariantCulture);
         var gop = keyint.ToString(CultureInfo.InvariantCulture);
-        var common = new[] { S("profile"), rung.Profile, S("g"), gop };
+        // Media Foundation's takes the profile by its number in H.264 only, and refuses the whole encode for a name
+        var profile = encoder != "h264_mf" ? rung.Profile : rung.Profile == "high" ? "100" : "77";
+        var common = new[] { S("profile"), profile, S("g"), gop };
         var rate = encoder switch
         {
             "libx264" => new[] { S("crf"), crf.ToString(CultureInfo.InvariantCulture), S("maxrate"), max, S("bufsize"), buf, S("preset"), "veryfast", S("sc_threshold"), "0" },
@@ -429,13 +433,15 @@ public static class H264Encoders
             "h264_qsv" => new[] { S("b"), average, S("maxrate"), max, S("bufsize"), buf, S("forced_idr"), "1", S("idr_interval"), "0" },
             "h264_amf" => new[] { S("rc"), "vbr_peak", S("b"), average, S("maxrate"), max, S("bufsize"), buf },
             "h264_vaapi" => new[] { S("rc_mode"), "VBR", S("b"), average, S("maxrate"), max, S("bufsize"), buf },
+            // Hardware only, as it was probed: it does not fall back by itself, and its software encoder would mask libx264
+            "h264_mf" => new[] { S("rate_control"), "pc_vbr", S("b"), average, S("maxrate"), max, S("bufsize"), buf, S("hw_encoding"), "1" },
             _ => new[] { S("b"), average, S("maxrate"), max, S("bufsize"), buf },
         };
         return common.Concat(rate);
     }
 
     /// <summary>The pixel format the encoder takes from the scaler (the stream it writes is 4:2:0 either way).</summary>
-    public static string InputFormat(string encoder) => encoder is "h264_qsv" or "h264_vaapi" ? "nv12" : "yuv420p";
+    public static string InputFormat(string encoder) => encoder is "h264_qsv" or "h264_vaapi" or "h264_mf" ? "nv12" : "yuv420p";
 
     /// <summary>Filter tail after <c>scale</c> for the encoder: VAAPI uploads <c>nv12</c> frames to the hardware surface.</summary>
     public static string FilterFormat(string encoder) => encoder == "h264_vaapi" ? "format=nv12,hwupload" : $"format={InputFormat(encoder)}";

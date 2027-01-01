@@ -239,6 +239,21 @@ jobs:
       shell: bash
       run: scripts/fetch-core.sh
 
+    - name: Install ffmpeg (Windows)
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        curl -fsSL --retry 5 --retry-all-errors -o "$RUNNER_TEMP/ffmpeg.zip" https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip
+        echo "b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd  $(cygpath -u "$RUNNER_TEMP")/ffmpeg.zip" | sha256sum -c -
+        7z x -y -o"$RUNNER_TEMP/ffmpeg" "$RUNNER_TEMP/ffmpeg.zip" > /dev/null
+        echo "$RUNNER_TEMP\\ffmpeg\\ffmpeg-9.1-essentials_build\\bin" >> "$GITHUB_PATH"
+
+    - name: Test the system's encoder (Windows)
+      if: runner.os == 'Windows'
+      env:
+        TOOLS_TESTS_NEED_MF: "1"
+      run: dotnet test AlUmmahNow.ToolsCore.Tests/AlUmmahNow.ToolsCore.Tests.csproj -c Release --filter "FullyQualifiedName~MediaFoundation" --logger "console;verbosity=normal"
+
     - name: Test updates
       run: dotnet test AlUmmahNow.ToolsCore.Tests/AlUmmahNow.ToolsCore.Tests.csproj -c Release --filter "FullyQualifiedName~Update|FullyQualifiedName~StagedPackage|FullyQualifiedName~PrivateFolder|FullyQualifiedName~PauseAll|FullyQualifiedName~RemoveAll|FullyQualifiedName~NetworkShare|FullyQualifiedName~Instance|FullyQualifiedName~QueueStop|FullyQualifiedName~SettingsFile"
 
