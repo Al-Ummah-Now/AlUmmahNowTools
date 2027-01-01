@@ -388,8 +388,13 @@ public sealed class QueueItem
         || Steps.Any(s => s.Kind is not (ImportStepKind.Hash or ImportStepKind.Encode)
             && (s.Attempts > 0 || s.Status is StepStatus.Running or StepStatus.Done or StepStatus.Failed));
 
-    /// <summary>Pause new uploads was on when the queue last looked at it (not saved: the queue's own switch is). Only counts while it has not started.</summary>
-    [JsonIgnore] internal bool HeldNew { get; set; }
+    /// <summary>
+    /// The pause of new uploads it waits for, of the whole queue, its channel or what was added by hand, when the queue last looked at
+    /// it (not saved: the queue's own pauses are). Only counts while it has not started.
+    /// </summary>
+    [JsonIgnore] public QueueHold? HeldBy { get; internal set; }
+
+    [JsonIgnore] internal bool HeldNew => HeldBy is not null;
 
     /// <summary>What its channel folder holds (not saved: the folder says so again at the next start).</summary>
     [JsonIgnore] internal PairHold PairHold { get; set; }
@@ -572,7 +577,7 @@ public sealed class QueueSettings
 /// restart where it stopped. A failed step is tried again with backoff; after <see cref="QueueSettings.MaxAttempts"/>
 /// (or at once, when retrying cannot help) it waits as Failed for Retry, and the failure is reported.
 /// </summary>
-public sealed class ImportQueue : IDisposable
+public sealed partial class ImportQueue : IDisposable
 {
     public const int MaxLogLines = 128;
 
@@ -729,7 +734,7 @@ public sealed class ImportQueue : IDisposable
             _headerDirty = true;
             foreach (var item in _items)
             {
-                item.HeldNew = on && !item.Started;
+                LookAtHolds(item);
                 // Stop any running Hash or Encode right away: only files that already started uploading keep running
                 if (item.HeldNew && _running.TryGetValue(item.Id, out var cts)) Cancel(cts);
                 _schedule.Update(item, _byId[item.Id].Sequence, _running.ContainsKey(item.Id));
@@ -850,7 +855,7 @@ public sealed class ImportQueue : IDisposable
                 AppendLog(item, LogLevel.Info, "added", $"Added: {item.Video.FileName}", item.Video.FileName);
                 // Nothing starts while all is paused
                 if (held && item.Pausable) PauseLocked(item);
-                item.HeldNew = _newPaused && !item.Started;
+                LookAtHolds(item);
                 item.PairHold = HoldOf(item);
                 AddEntry(item);
             }
@@ -1710,7 +1715,7 @@ public sealed class ImportQueue : IDisposable
             if (uploadKey is { } key) _runningUploads.Remove(key);
             i.Wait = StepWait.None;
             i.Copying = false;
-            i.HeldNew = _newPaused && !i.Started;
+            LookAtHolds(i);
             i.PairHold = HoldOf(i);
             // Removed while it ran: its files are free now
             if (!Contains(i)) DeleteWork(new[] { i });
@@ -1821,6 +1826,7 @@ public sealed class ImportQueue : IDisposable
         if (_store.ReadHeader() is { } header)
         {
             (_settings, _allPaused, _account, _newPaused) = (header.Settings, header.AllPaused, header.Account, header.NewPaused);
+            _holds.AddRange(header.Holds ?? []);
             foreach (var item in _store.ReadItems()) Restore(item, header.VideoProbeVersion, migrate: false);
             return;
         }
@@ -1886,7 +1892,7 @@ public sealed class ImportQueue : IDisposable
                 migrate = true;
             }
             if (item.Phase != ItemPhase.Paused) item.Paused = false;
-            item.HeldNew = _newPaused && !item.Started;
+            LookAtHolds(item);
             item.PairHold = HoldOf(item);
             ArchiveEarlierLog(item);
             AddEntry(item);
@@ -1901,7 +1907,7 @@ public sealed class ImportQueue : IDisposable
         if (_allPaused != held) _headerDirty = true;
         _allPaused = held;
         if (!_headerDirty && _dirty.Count == 0 && _removed.Count == 0) return;
-        var header = _headerDirty ? new QueueStore.Header(_settings, _allPaused, _account, VideoProbeVersion, _newPaused) : null;
+        var header = _headerDirty ? new QueueStore.Header(_settings, _allPaused, _account, VideoProbeVersion, _newPaused, _holds.Count == 0 ? null : _holds) : null;
         _store.Save(header, _dirty, _removed, _archive);
         foreach (var item in _dirty)
             _schedule.Update(item, _byId[item.Id].Sequence, _running.ContainsKey(item.Id));
