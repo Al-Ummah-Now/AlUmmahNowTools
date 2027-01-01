@@ -28,8 +28,8 @@ public sealed partial class RightToLeftText : Panel
     public Style? TextStyle { get => (Style?)GetValue(TextStyleProperty); set => SetValue(TextStyleProperty, value); }
     public Brush? Foreground { get => (Brush?)GetValue(ForegroundProperty); set => SetValue(ForegroundProperty, value); }
 
-    // Words, and the marks between them (Arabic and Latin punctuation), as separate tokens
-    private static readonly Regex Tokens = new(@"[^\s:;!?.,،؛()\[\]\-–—|/]+|[:;!?.,،؛()\[\]\-–—|/]+");
+    // Words, and the marks between them (Arabic and Latin punctuation), as separate tokens. A channel's @handle is one word
+    private static readonly Regex Tokens = new(@"[@#][\w.\-]*\w|[^\s:;!?.,،؛()\[\]\-–—|/]+|[:;!?.,،؛()\[\]\-–—|/]+");
     private static readonly Regex SpacedDash = new(@"(\s[-–—]\s)");
     private static readonly Regex Mark = new(@"^[:;!?.,،؛()\[\]\-–—|/]+$");
 

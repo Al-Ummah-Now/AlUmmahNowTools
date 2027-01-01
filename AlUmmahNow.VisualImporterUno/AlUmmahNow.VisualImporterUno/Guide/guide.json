@@ -88,8 +88,8 @@
           "items": [
             {
               "text": [
-                "Both use the same upload queue, at the bottom of the Import page. A video from a folder and a video you picked stand in it together.",
-                "كلاهما يستخدم قائمة الرفع نفسها أسفل صفحة الاستيراد، ففيها مرئيات المجلدات والمرئيات التي اخترتها معًا."
+                "Both use the same upload queue, which has a page of its own. A video from a folder and a video you picked stand in it together.",
+                "كلاهما يستخدم قائمة الرفع نفسها، ولها صفحتها الخاصة، ففيها مرئيات المجلدات والمرئيات التي اخترتها معًا."
               ]
             },
             {
@@ -459,12 +459,15 @@
           "title": "@Dashboard_ProblemsTitle",
           "items": [
             {
-              "text": ["Each line names the channel, the folder and what is wrong.", "يذكر كل سطر القناة والمجلد والمشكلة."]
+              "text": [
+                "Each line names the channel, what is wrong, and the folder, or that the videos were added by hand.",
+                "يذكر كل سطر القناة والمشكلة، والمجلد أو أن المرئيات أُضيفت يدويًا."
+              ]
             },
             {
               "text": [
-                "Choose {Dashboard_Show} to open that folder on the Channel folders page.",
-                "اختر {Dashboard_Show} لفتح ذلك المجلد في صفحة مجلدات القنوات."
+                "Choose {Dashboard_Show} to open that folder on the Channel folders page, or that channel’s videos on the Queue page.",
+                "اختر {Dashboard_Show} لفتح ذلك المجلد في صفحة مجلدات القنوات، أو مرئيات تلك القناة في صفحة قائمة الرفع."
               ]
             },
             {
@@ -509,7 +512,7 @@
         "For a one-time upload. For a folder that keeps getting new videos, use Channel folders.",
         "لرفعٍ تقوم به مرة واحدة. أما المجلد الذي تصل إليه مرئيات جديدة باستمرار فاستخدم له مجلدات القنوات."
       ],
-      "opens": ["Import", "Import/QueueCard"],
+      "opens": ["Import", "Queue"],
       "parts": [
         {
           "id": "how",
@@ -539,8 +542,8 @@
             },
             {
               "text": [
-                "Choose the add button at the bottom. The videos join the upload queue and start by themselves.",
-                "اختر زر الإضافة في الأسفل. تنضم المرئيات إلى قائمة الرفع وتبدأ تلقائيًا."
+                "Choose the send button at the bottom. The videos go to the upload queue and start by themselves. The folder is then emptied for the next import; the channel and the other choices stay.",
+                "اختر زر الإرسال في الأسفل. تذهب المرئيات إلى قائمة الرفع وتبدأ تلقائيًا. ثم تُفرَّغ خانة المجلد للاستيراد التالي، وتبقى القناة والاختيارات الأخرى."
               ]
             }
           ]
@@ -622,6 +625,13 @@
               "name": ["Already in the queue", "موجودة في القائمة"],
               "text": ["Videos that are in the queue are not shown a second time.", "لا تُعرض المرئيات الموجودة في القائمة مرة ثانية."],
               "messages": ["Import_AlreadyQueued_Other"]
+            },
+            {
+              "id": "paused",
+              "name": ["New uploads are paused", "الرفع الجديد متوقف مؤقتًا"],
+              "text": ["You can send videos, but they wait in the queue.", "يمكنك إرسال المرئيات، لكنها تنتظر في قائمة الرفع."],
+              "do": ["Resume them on the Queue page.", "استأنف الرفع من صفحة قائمة الرفع."],
+              "messages": ["Import_PausedQueue", "Import_PausedAll", "Import_PausedChannel", "Import_PausedByHand"]
             }
           ]
         }
@@ -789,7 +799,7 @@
                 "لا يُضاف إلى القائمة إلا ما عليه علامة. و{Import_SelectAll} و{Import_SelectNone} يغيّرانها كلها."
               ],
               "default": ["Ticked", "عليه علامة"],
-              "covers": ["ImportView.IsSelected"]
+              "covers": ["ImportView.IsSelected", "QueueView.IsSelected"]
             },
             {
               "id": "titles",
@@ -823,7 +833,7 @@
               "id": "tags",
               "name": "@Tags_Title",
               "text": ["Opens the tags of the video. See the page about tags.", "يفتح وسوم المرئي. وتجد شرحها في صفحة الوسوم."],
-              "covers": ["ImportView.TagsLabel"]
+              "covers": ["ImportView.TagsLabel", "QueueView.TagsLabel"]
             },
             {
               "id": "unfinished",
@@ -841,7 +851,7 @@
                 "Always in sight: how many are selected, the button that adds them to the queue, {Import_GoToQueue}, and the videos that need you.",
                 "ظاهر دائمًا: عدد المحدد، وزر إضافته إلى القائمة، و{Import_GoToQueue}، والمرئيات التي تحتاج إليك."
               ],
-              "covers": ["ImportView.NeedsYouLink", "ImportView.AddButton"]
+              "covers": ["ImportView.AddButton"]
             }
           ]
         },
@@ -1062,61 +1072,64 @@
       "icon": "E8FD",
       "title": "@Import_QueueTitle",
       "what": [
-        "Everything that is uploading, waiting or finished, from Import and from channel folders. It is at the bottom of the Import page, works by itself and goes on after a restart. Under each title is the channel the video goes to.",
-        "كل ما يُرفع أو ينتظر أو اكتمل، من الاستيراد ومن مجلدات القنوات. تجدها أسفل صفحة الاستيراد، وتعمل تلقائيًا وتواصل بعد إعادة التشغيل. وتحت كل عنوان اسم القناة التي يذهب إليها المرئي."
+        "Everything that is uploading, waiting or finished, from Import and from channel folders. It works by itself whatever page is open, and goes on after a restart. Under each title is the channel the video goes to, and whether you added it by hand or it came from the channel’s folder.",
+        "كل ما يُرفع أو ينتظر أو اكتمل، من الاستيراد ومن مجلدات القنوات. وتعمل القائمة تلقائيًا أيًّا كانت الصفحة المفتوحة، وتواصل بعد إعادة التشغيل. وتحت كل عنوان اسم القناة التي يذهب إليها المرئي، وهل أضفته بنفسك أم جاء من مجلد القناة."
       ],
-      "opens": ["Import/QueueCard", "Settings/AtOnceCard"],
+      "opens": ["Queue/QueueCard", "Settings/AtOnceCard"],
       "parts": [
         {
           "id": "all",
           "kind": "options",
-          "title": ["Buttons for the whole queue", "أزرار القائمة كلها"],
+          "title": ["Buttons of the queue", "أزرار القائمة"],
           "intro": [
-            "The buttons that don’t fit are under {Import_QueueMore}.",
-            "تجد الأزرار التي لا يتسع لها المكان تحت {Import_QueueMore}."
+            "The buttons act on the videos that are shown, and the line above them says which and how many: the whole queue, or the channel, source and part you chose. Only {Import_PauseNew} is always for all parts, and for videos added later. The ones that don’t fit are under {Import_QueueMore}.",
+            "تعمل الأزرار على المرئيات المعروضة، ويذكر السطر الذي فوقها أيّها وكم عددها: القائمة كلها، أو القناة والمصدر والجزء الذي اخترته. ويشمل {Import_PauseNew} وحده كل الأجزاء وما يُضاف لاحقًا. وتجد الأزرار التي لا يتسع لها المكان تحت {Import_QueueMore}."
           ],
           "items": [
             {
               "id": "pause-all",
-              "name": "@Import_PauseAll",
+              "name": ["Pause", "إيقاف مؤقت"],
               "text": [
-                "Stops every file that isn’t finished. An upload keeps what it already sent. It stays paused after a restart.",
-                "يوقف كل ملف لم يكتمل. ويحتفظ الرفع بما أُرسل منه. ويبقى متوقفًا بعد إعادة التشغيل."
-              ]
+                "Stops the videos that are shown and aren’t finished. An upload keeps what it already sent. They stay paused after a restart.",
+                "يوقف المرئيات المعروضة التي لم تكتمل. ويحتفظ الرفع بما أُرسل منه. وتبقى متوقفة بعد إعادة التشغيل."
+              ],
+              "covers": ["QueueView.PauseAllButton", "Queue_Pause"]
             },
             {
               "id": "resume-all",
-              "name": "@Import_ResumeAll",
-              "text": ["Carries on from where each file stopped.", "يستكمل كل ملف من حيث توقف."]
+              "name": ["Resume", "استئناف"],
+              "text": ["Carries on from where each video stopped. With the whole queue paused and a channel or source chosen, its later videos go on too, and the others stay paused.", "يستكمل كل مرئي من حيث توقف. وإن كانت القائمة كلها متوقفة واخترت قناة أو مصدرًا، واصلت مرئياته اللاحقة أيضًا وبقي غيرها متوقفًا."],
+              "covers": ["QueueView.ResumeAllButton", "Queue_Resume"]
             },
             {
               "id": "pause-new",
               "name": "@Import_PauseNew",
               "text": [
-                "Files that are uploading finish. Files that have not started uploading wait.",
-                "تكتمل الملفات التي يجري رفعها، وتنتظر التي لم يبدأ رفعها."
+                "Videos that are uploading finish. Videos that have not started uploading wait, and so do those that are added later. With a channel or source chosen it holds only theirs, and the button says whose. A channel folder is paused as a whole, as on the Channel folders page.",
+                "تكتمل المرئيات التي يجري رفعها، وتنتظر التي لم يبدأ رفعها وما يُضاف بعدها. وإن اخترت قناة أو مصدرًا أوقف مرئياته وحدها، ويذكر الزر اسمه. أما مجلد القناة فيتوقف كله، كما في صفحة مجلدات القنوات."
               ],
-              "covers": ["ImportView.PauseNewButton"]
+              "covers": ["QueueView.PauseNewButton", "Queue_PauseNewFor"]
             },
             {
               "id": "resume-new",
               "name": "@Import_ResumeNew",
-              "text": ["The files that waited start again, in their order.", "تبدأ الملفات المنتظرة بترتيبها."],
-              "covers": ["ImportView.ResumeNewButton"]
+              "text": ["The videos that waited start again, in their order.", "تبدأ المرئيات المنتظرة بترتيبها."],
+              "covers": ["QueueView.ResumeNewButton", "Queue_ResumeNewFor"]
             },
             {
               "id": "try-all",
               "name": ["Try all again now", "أعد محاولة الكل الآن"],
               "text": ["Tries every stopped file again.", "يعيد محاولة كل ملف متوقف."],
-              "covers": ["ImportView.RetryAllFailedButton", "Import_RetryAllFailed"]
+              "covers": ["QueueView.RetryAllFailedButton", "Import_RetryAllFailed"]
             },
             {
               "id": "recheck-all",
-              "name": "@Import_RecheckAll",
+              "name": ["Recheck", "إعادة الفحص"],
               "text": [
                 "Asks the server now how the uploaded files are doing, instead of waiting for the next look.",
                 "يسأل الخادم الآن عن حال الملفات المرفوعة بدلًا من انتظار النظرة التالية."
-              ]
+              ],
+              "covers": ["QueueView.RecheckAllButton", "Queue_Recheck"]
             },
             {
               "id": "thumbs",
@@ -1125,22 +1138,43 @@
                 "Shown when an earlier version sent pictures with black bars that were not used. Sends only those pictures.",
                 "يظهر إن أرسلت نسخة سابقة صورًا بأشرطة سوداء فلم تُستخدم. ويرسل تلك الصور وحدها."
               ],
-              "covers": ["ImportView.ResendThumbnailsButton", "Import_ResendThumbnails"]
+              "covers": ["QueueView.ResendThumbnailsButton", "Import_ResendThumbnails"]
             },
             {
               "id": "clear",
-              "name": "@Import_ClearFinished",
+              "name": ["Clear finished", "إزالة ما اكتمل"],
               "text": [
                 "Takes finished files off the list. The videos stay on the site.",
                 "يزيل الملفات المكتملة من القائمة. وتبقى المرئيات على الموقع."
+              ],
+              "covers": ["QueueView.ClearFinishedButton", "Queue_Clear"]
+            }
+          ]
+        },
+        {
+          "id": "paused",
+          "kind": "steps",
+          "title": ["Pausing one channel or source", "إيقاف قناة أو مصدر واحد"],
+          "items": [
+            {
+              "text": ["Choose the channel, where the videos come from, or both.", "اختر القناة، أو مصدر المرئيات، أو كليهما."]
+            },
+            {
+              "text": [
+                "Choose {Import_PauseNew} in the bar. The other channels and sources go on as before.",
+                "اختر {Import_PauseNew} في الشريط. وتواصل القنوات والمصادر الأخرى كما كانت."
               ]
             },
             {
-              "id": "remove-all",
-              "name": "@Import_RemoveAll",
               "text": [
-                "Empties the queue, after a question. Uploaded videos and your files stay. A video from a channel folder then waits for your answer on the Channel folders page.",
-                "يفرغ القائمة بعد سؤالك. وتبقى المرئيات المرفوعة وملفاتك. وما كان من مجلد قناة ينتظر جوابك في صفحة مجلدات القنوات."
+                "The button in the bar then reads {Import_ResumeNew}. What you paused for other channels and sources stands at the top of the page, with how many videos wait for it and its own {Import_RowResume}. All of it stays after a restart.",
+                "يصبح الزر في الشريط {Import_ResumeNew}. أما ما أوقفته لقنوات ومصادر أخرى فيظهر في أعلى الصفحة مع عدد المرئيات التي تنتظره وزر {Import_RowResume} خاص به. ويبقى ذلك كله بعد إعادة التشغيل."
+              ]
+            },
+            {
+              "text": [
+                "A video waits as long as anything it belongs to is paused: the whole queue, its channel, or its source.",
+                "ينتظر المرئي ما دام شيء مما ينتمي إليه متوقفًا: القائمة كلها، أو قناته، أو مصدره."
               ]
             }
           ]
@@ -1152,11 +1186,12 @@
           "items": [
             {
               "id": "select-all",
-              "name": "@Import_SelectQueue",
+              "name": ["Select these", "تحديد هذه"],
               "text": [
                 "Ticks every file that is shown. You can also tick files one by one.",
                 "يضع علامة على كل ملف معروض. ويمكنك وضع العلامات واحدًا واحدًا."
-              ]
+              ],
+              "covers": ["QueueView.SelectQueueButton", "Queue_Select"]
             },
             {
               "id": "retry-selected",
@@ -1169,7 +1204,10 @@
             {
               "id": "remove-selected",
               "name": "@Import_RemoveSelected",
-              "text": ["Takes the ticked files out of the queue.", "يخرج الملفات المحددة من القائمة."]
+              "text": [
+                "Takes the ticked files out of the queue, after a question that names their channels and how many of each.",
+                "يخرج الملفات المحددة من القائمة بعد سؤال يذكر قنواتها وعدد ما لكل منها."
+              ]
             },
             {
               "id": "clear-selection",
@@ -1184,6 +1222,26 @@
           "title": ["Showing a part of the queue", "عرض جزء من القائمة"],
           "items": [
             {
+              "id": "channel",
+              "name": "@Queue_ChannelLabel",
+              "text": [
+                "One channel’s videos, or all channels’. It works together with {Import_FromLabel}: what you choose in both is what is shown, counted and acted on.",
+                "مرئيات قناة واحدة أو القنوات كلها. وتعمل مع {Import_FromLabel}: فما تختاره فيهما هو ما يُعرض ويُعدّ وتعمل عليه الأزرار."
+              ],
+              "default": "@Queue_AllChannels",
+              "covers": ["QueueView.ChannelBox"]
+            },
+            {
+              "id": "from",
+              "name": "@Import_FromLabel",
+              "text": [
+                "Everything, what you added by hand, or one channel folder. With a channel chosen, only its folders are listed.",
+                "الكل، أو ما أضفته بنفسك، أو مجلد قناة واحد. وإن اخترت قناة ظهرت مجلداتها وحدها."
+              ],
+              "default": "@Queue_Everywhere",
+              "covers": ["QueueView.SourceBox", "Import_FromHand"]
+            },
+            {
               "id": "all-files",
               "name": "@Import_FilterAll",
               "text": ["The whole queue.", "القائمة كلها."],
@@ -1193,7 +1251,7 @@
               "id": "needs-you",
               "name": ["Needs you", "بحاجة إليك"],
               "text": ["Only files that stopped, with the reason for each.", "الملفات التي توقفت وحدها مع سبب كل منها."],
-              "covers": ["ImportView.FilterNeedsYou", "ImportView.NeedsYouButton", "Import_FilterNeedsYou"]
+              "covers": ["QueueView.FilterNeedsYou", "QueueView.NeedsYouButton", "Import_FilterNeedsYou"]
             },
             {
               "id": "in-progress",
@@ -1204,14 +1262,11 @@
               "id": "finished",
               "name": "@Import_FilterFinished",
               "text": ["Files that are done.", "الملفات المكتملة."]
-            },
-            {
-              "id": "from",
-              "name": "@Import_FromLabel",
-              "text": ["Everything, what you added by hand, or one channel folder.", "الكل، أو ما أضفته بنفسك، أو مجلد قناة واحد."],
-              "default": "@Import_FromAll",
-              "covers": ["ImportView.SourceBox"]
             }
+          ],
+          "intro": [
+            "The two boxes at the top show once there is more than one channel, a channel folder, or something paused.",
+            "تظهر الخانتان في الأعلى حين تكون هناك أكثر من قناة، أو مجلد قناة، أو شيء متوقف."
           ]
         },
         {
@@ -1273,7 +1328,24 @@
         }
       ],
       "see": ["queue-states", "log", "at-once", "problems-files", "problems-site"],
-      "words": ["pause", "resume", "retry", "remove", "filter", "uploads", "إيقاف", "استئناف", "إعادة", "إزالة", "تصفية"]
+      "words": [
+        "pause",
+        "resume",
+        "retry",
+        "remove",
+        "filter",
+        "uploads",
+        "إيقاف",
+        "استئناف",
+        "إعادة",
+        "إزالة",
+        "تصفية",
+        "channel",
+        "source",
+        "pause a channel",
+        "قناة",
+        "مصدر"
+      ]
     },
     {
       "id": "queue-states",
@@ -1284,7 +1356,7 @@
         "Each file goes through the same steps: it is checked, encoded, uploaded, gets its captions and extras, and is then processed by the server. The line under it says where it is.",
         "يمر كل ملف بالخطوات نفسها: يُفحص، ثم يُرمَّز، ثم يُرفع، ثم تُرسل ترجماته وملحقاته، ثم يعالجه الخادم. ويبيّن السطر تحته أين وصل."
       ],
-      "opens": ["Import/QueueCard"],
+      "opens": ["Queue/QueueCard"],
       "parts": [
         {
           "id": "steps",
@@ -1369,14 +1441,14 @@
               "id": "held",
               "name": ["Waiting on purpose", "بالانتظار عن قصد"],
               "text": [
-                "New uploads are paused, or its channel folder is paused or can’t be reached.",
-                "أُوقف الرفع الجديد، أو أن مجلد قناته متوقف أو يتعذّر الوصول إليه."
+                "New uploads are paused, for the whole queue, for its channel or for what was added by hand, or its channel folder is paused or can’t be reached. The line says which.",
+                "أُوقف الرفع الجديد للقائمة كلها أو لقناته أو لما أُضيف يدويًا، أو أن مجلد قناته متوقف أو يتعذّر الوصول إليه. ويذكر السطر أيّها."
               ],
               "do": [
-                "Choose {Import_ResumeNew}, or look at the folder on the Channel folders page.",
-                "اختر {Import_ResumeNew}، أو انظر إلى المجلد في صفحة مجلدات القنوات."
+                "Resume it at the top of the Queue page or in its bar, or look at the folder on the Channel folders page.",
+                "استأنفه من أعلى صفحة قائمة الرفع أو من شريطها، أو انظر إلى المجلد في صفحة مجلدات القنوات."
               ],
-              "messages": ["ImportPhase_Held", "ImportPhase_HeldFolder"],
+              "messages": ["ImportPhase_Held", "ImportPhase_HeldFolder", "Queue_HeldChannel", "Queue_HeldByHand", "Queue_HeldFolder"],
               "covers": ["ItemPhase.Held"]
             },
             {
@@ -1591,8 +1663,8 @@
         "يحتفظ كل ملف في القائمة بسجل لما حدث له. وهو ما يحتاجه من يريد مساعدتك."
       ],
       "when": ["When a file stopped and the reason isn’t enough.", "حين يتوقف ملف ولا يكفيك السبب المذكور."],
-      "opens": ["Import/QueueCard", "Settings/DiagnosticsCard"],
-      "covers": ["ImportView.EarlierAttemptsTitle"],
+      "opens": ["Queue/QueueCard", "Settings/DiagnosticsCard"],
+      "covers": ["QueueView.EarlierAttemptsTitle"],
       "parts": [
         {
           "id": "how",
@@ -3550,8 +3622,8 @@
               "id": "pause-restart",
               "name": "@Update_SettingsPauseRestart",
               "text": [
-                "Shown when an update is ready while videos are being imported. Pauses them and restarts. Afterwards choose {Import_ResumeAll} on Import.",
-                "يظهر حين يجهز التحديث وثمة مرئيات تُستورد. يوقفها مؤقتًا ويعيد التشغيل. وبعدها اختر {Import_ResumeAll} في صفحة الاستيراد."
+                "Shown when an update is ready while videos are being imported. Pauses them and restarts. Afterwards choose {Import_RowResume} on the Queue page.",
+                "يظهر حين يجهز التحديث وثمة مرئيات تُستورد. يوقفها مؤقتًا ويعيد التشغيل. وبعدها اختر {Import_RowResume} في قائمة الرفع."
               ],
               "covers": ["SettingsPage.UpdatesPauseRestart"]
             },
@@ -3612,8 +3684,8 @@
                 "تعرض النافذة كلها هذا حتى تُحدَّث الأدوات. وتستمر عمليات الاستيراد الجارية أثناء تنزيل التحديث."
               ],
               "do": [
-                "Follow the button. After the restart choose {Import_ResumeAll} on Import; uploads continue from where they stopped.",
-                "اتبع الزر. وبعد إعادة التشغيل اختر {Import_ResumeAll} في صفحة الاستيراد، فيُستكمل الرفع من حيث توقف."
+                "Follow the button. After the restart choose {Import_RowResume} on the Queue page; uploads continue from where they stopped.",
+                "اتبع الزر. وبعد إعادة التشغيل اختر {Import_RowResume} في قائمة الرفع، فيُستكمل الرفع من حيث توقف."
               ],
               "messages": ["Update_ForcedReady", "Update_ForcedStillRunning", "Update_ForcedRefused"],
               "covers": ["UpdateStage.Forced"]
@@ -3998,7 +4070,7 @@
         "Raise the numbers if your computer and connection have room to spare. Lower them if other work gets slow.",
         "ارفع الأرقام إن كان في جهازك واتصالك سعة. وخفّضها إن أبطأت أعمالك الأخرى."
       ],
-      "opens": ["Settings/AtOnceCard", "Import/QueueCard"],
+      "opens": ["Settings/AtOnceCard", "Queue/QueueCard"],
       "parts": [
         {
           "id": "options",
@@ -4806,7 +4878,7 @@
         "The file could not be read or used. Find the message you see below. Your file was not changed.",
         "تعذّرت قراءة الملف أو استخدامه. ابحث أدناه عن الرسالة التي تراها. ولم يتغيّر ملفك."
       ],
-      "opens": ["Import/QueueCard"],
+      "opens": ["Queue/QueueCard"],
       "parts": [
         {
           "id": "missing",
@@ -4967,7 +5039,7 @@
         "The file is fine, but the site could not be reached or refused something. Tools tries again by itself, up to 6 times for each step.",
         "الملف سليم، لكن تعذّر الوصول إلى الموقع أو رفض شيئًا. وتعيد الأدوات المحاولة تلقائيًا حتى ٦ مرات لكل خطوة."
       ],
-      "opens": ["Import/QueueCard"],
+      "opens": ["Queue/QueueCard"],
       "parts": [
         {
           "id": "connection",

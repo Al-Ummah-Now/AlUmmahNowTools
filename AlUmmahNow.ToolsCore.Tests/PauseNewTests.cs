@@ -17,7 +17,7 @@ public class PauseNewTests
     /// Models the real queue: Hash (Parallel = 2), Encode (Parallel = 1), and Upload (Parallel = 3).
     /// Any step can be gated per file; ServerEncodes items skip Encode immediately just like EncodeStep.
     /// </summary>
-    private sealed class Rig : IDisposable
+    internal sealed class Rig : IDisposable
     {
         public readonly string Path = System.IO.Path.Combine(Temp.Folder(), "queue.json");
         public readonly DateTimeOffset Now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
@@ -71,8 +71,12 @@ public class PauseNewTests
             return new ImportQueue(Path, ImportQueueTests.All(Hash, Encode, Upload));
         }
 
-        public QueueItem File(string name, int order = 0, bool serverEncodes = false) =>
-            QueueItem.For(Video(name), "b1", "ch1", Now.AddSeconds(order), serverEncodes: serverEncodes);
+        public QueueItem File(string name, int order = 0, bool serverEncodes = false, string channel = "ch1", string? pair = null)
+        {
+            var item = QueueItem.For(Video(name), "b1", channel, Now.AddSeconds(order), serverEncodes: serverEncodes);
+            item.PairId = pair;
+            return item;
+        }
 
         public void Release(Dictionary<string, TaskCompletionSource> gates, string name)
         {
@@ -107,7 +111,7 @@ public class PauseNewTests
         public void Dispose() => Queue.Dispose();
     }
 
-    private static void AssertHeld(QueueItem item)
+    internal static void AssertHeld(QueueItem item)
     {
         Assert.Equal(ItemPhase.Held, item.Phase);
         Assert.False(item.Started);

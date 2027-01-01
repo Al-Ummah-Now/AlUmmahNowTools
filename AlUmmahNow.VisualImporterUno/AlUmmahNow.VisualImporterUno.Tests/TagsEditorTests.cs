@@ -118,7 +118,7 @@ public sealed class TagsEditorTests : IDisposable, IAsyncLifetime
     public async Task A_file_not_sent_yet_is_changed_in_the_queue_alone()
     {
         var item = Queued(null, "a");
-        using var editor = BulkImportViewModel.QueuedTags(item, "x", _workspace.Queue, _workspace.Api);
+        using var editor = QueueViewModel.QueuedTags(item, "x", _workspace.Queue, _workspace.Api);
         editor.Field.Remove("a");
         editor.Field.Type("b,");
         Assert.True(await editor.SaveAsync());
@@ -131,7 +131,7 @@ public sealed class TagsEditorTests : IDisposable, IAsyncLifetime
     public async Task A_video_on_the_site_shows_and_saves_the_tags_it_has_there()
     {
         var item = Queued("v1", "a");
-        using var editor = BulkImportViewModel.QueuedTags(item, "x", _workspace.Queue, _workspace.Api);
+        using var editor = QueueViewModel.QueuedTags(item, "x", _workspace.Queue, _workspace.Api);
         Assert.False(editor.IsReady);
         await editor.LoadAsync();
         Assert.Equal(["on the site"], editor.Field.Tags);
@@ -144,7 +144,7 @@ public sealed class TagsEditorTests : IDisposable, IAsyncLifetime
     [Fact]
     public async Task Nothing_changed_sends_nothing()
     {
-        using var editor = BulkImportViewModel.QueuedTags(Queued("v1", "a"), "x", _workspace.Queue, _workspace.Api);
+        using var editor = QueueViewModel.QueuedTags(Queued("v1", "a"), "x", _workspace.Queue, _workspace.Api);
         await editor.LoadAsync();
         Assert.True(await editor.SaveAsync());
         Assert.DoesNotContain(_server.Calls, c => c.Method == "PATCH");
@@ -156,7 +156,7 @@ public sealed class TagsEditorTests : IDisposable, IAsyncLifetime
     public async Task Tags_that_cannot_be_read_can_never_be_overwritten(HttpStatusCode status, bool again)
     {
         _server.Status = status;
-        using var editor = BulkImportViewModel.QueuedTags(Queued("v1", "a"), "x", _workspace.Queue, _workspace.Api);
+        using var editor = QueueViewModel.QueuedTags(Queued("v1", "a"), "x", _workspace.Queue, _workspace.Api);
         await editor.LoadAsync();
         Assert.False(editor.IsReady);
         Assert.False(await editor.SaveAsync());
@@ -169,7 +169,7 @@ public sealed class TagsEditorTests : IDisposable, IAsyncLifetime
     public async Task A_refused_save_keeps_the_dialog_and_what_was_typed()
     {
         var item = Queued("v1", "a");
-        using var editor = BulkImportViewModel.QueuedTags(item, "x", _workspace.Queue, _workspace.Api);
+        using var editor = QueueViewModel.QueuedTags(item, "x", _workspace.Queue, _workspace.Api);
         await editor.LoadAsync();
         editor.Field.Type("b,");
         _server.Status = HttpStatusCode.Forbidden;

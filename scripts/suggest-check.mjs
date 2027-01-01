@@ -3,7 +3,7 @@
  * The boxes that suggest while one types, in the real app with the system's own keyboard (the owner's report 2026-11-25: the
  * channels found in Import showed and vanished at once). Starts the app's demo mode on a page, types, and fails unless the
  * list stays. Usage: suggest-check.mjs <exe> <page> [pictures dir]; the page NewChannel is the owner box of Import's New channel dialog.
- * The page ImportBars is another check with the same keyboard: the way through the bars under Import's long list, and their More menu.
+ * The page ImportBars is another check with the same keyboard: the way through the bar under the queue, and its More menu.
  * ImportTitles is a third one: the link that uses all suggested titles goes once pressed, and the keyboard goes on beside it.
  * The keyboard: SendKeys on Windows, System Events on macOS, xdotool on Linux (run under xvfb-run).
  */
@@ -24,7 +24,7 @@ const env = {
 	TOOLS_DEMO_PAGE: dialog ? 'Import' : page, ...(dialog && { TOOLS_DEMO_IMPORT_DIALOG: 'channel', TOOLS_DEMO_IMPORT_CHANNEL: 'filled' }), TOOLS_DEMO_ROLE: 'super_admin', TOOLS_DEMO_IMPORT: 'empty', TOOLS_DEMO_SOCIAL: 'all',
 	TOOLS_DEMO_CHANNELS_MS: '1500', TOOLS_DEMO_SUGGEST_LOG: log,
 	...(page === 'ChannelFolders' && { TOOLS_DEMO_FOLDERS: 'empty', TOOLS_DEMO_FOLDERS_OPEN: 'add' }), // the box is in the dialog that adds a folder
-	...(bars && { TOOLS_DEMO_PAGE: 'Import', TOOLS_DEMO_IMPORT: titles ? 'title-suggestions' : 'review-long', TOOLS_DEMO_IMPORT_LIST: 'top', TOOLS_DEMO_SUGGEST_LOG: '', TOOLS_DEMO_FOCUS_LOG: log, TOOLS_DEMO_FOCUS_SIZE: '480x640' }),
+	...(bars && { TOOLS_DEMO_PAGE: titles ? 'Import' : 'Queue', TOOLS_DEMO_IMPORT: titles ? 'title-suggestions' : 'review-long', TOOLS_DEMO_IMPORT_LIST: 'top', TOOLS_DEMO_SUGGEST_LOG: '', TOOLS_DEMO_FOCUS_LOG: log, TOOLS_DEMO_FOCUS_SIZE: '480x640' }),
 };
 const app = spawn(exe, [], { env, stdio: 'ignore' });
 let ended = false;
@@ -322,7 +322,7 @@ async function titleChecks() {
 	picture('used');
 }
 async function barChecks() {
-	let menu = env.TOOLS_DEMO_LANG === 'ar' ? ['إيقاف الرفع الجديد مؤقتًا', 'إعادة فحص الكل', 'إزالة ما اكتمل', 'تحديد الكل'] : ['Pause new uploads', 'Recheck all', 'Clear finished', 'Select all'];
+	let menu = env.TOOLS_DEMO_LANG === 'ar' ? ['إيقاف الرفع الجديد مؤقتًا', 'إعادة الفحص (٢)', 'إزالة ما اكتمل (٢)', 'تحديد هذه (١١)'] : ['Pause new uploads', 'Recheck (2)', 'Clear finished (2)', 'Select these (11)'];
 	/** Opens the menu with the keyboard and goes down to its last row. */
 	const through = async () => {
 		KEYS.key('Enter');
@@ -334,11 +334,6 @@ async function barChecks() {
 			await until(`the arrow key goes to ${row}`, row);
 		}
 	};
-	await tabs('NeedsYouLink', 'GoToQueueLink', 'AddButton');
-	picture('review');
-	await startAt('GoToQueueLink');
-	KEYS.key('Enter');
-	await until('Go to the queue: the keyboard is in the bar of the queue', 'QueueMoreButton');
 	picture('queue');
 	await tabs('NeedsYouButton', 'RetryAllFailedButton', 'PauseAllButton', 'ResumeAllButton');
 	// How many of the others fit depends on the system's font and the language: the menu has the rest, in the same order
@@ -360,7 +355,7 @@ async function barChecks() {
 	await until('Escape closes the menu, back on its button', 'QueueMoreButton');
 	await through();
 	KEYS.key('Enter');
-	await until('Select all: the keyboard is in the bar of the rows ticked', 'ClearQueueSelectionButton');
+	await until('Select these: the keyboard is in the bar of the rows ticked', 'ClearQueueSelectionButton');
 	picture('ticked');
 	await tabs('ClearQueueSelectionButton', 'RetrySelectedButton', 'RemoveSelectedButton');
 	KEYS.key('Escape');
@@ -391,14 +386,6 @@ async function barChecks() {
 	KEYS.key('Enter');
 	await wait(1500);
 	await until('Show all: the keyboard stays on its button', 'NeedsYouButton');
-	// The same count while the videos to add are on screen
-	await startAt('SelectAllLink');
-	await wait(1500);
-	await startAt('NeedsYouLink');
-	KEYS.key('Enter');
-	// The last button of the bar: the menu, or Select all where the system's font lets every button fit
-	await until('Needs you, from the videos to add: the keyboard is in the bar of the queue', ['QueueMoreButton', 'SelectQueueButton']);
-	picture('stopped-link');
 }
 try {
 	for (let i = 0; i < 240 && !ended && !lines().length; i++) await wait(500);

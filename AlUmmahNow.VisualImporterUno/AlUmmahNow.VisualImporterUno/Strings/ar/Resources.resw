@@ -603,12 +603,6 @@
   <data name="Import_QueueTitle.Text" xml:space="preserve">
     <value>قائمة الرفع</value>
   </data>
-  <data name="Import_RecheckAll.Text" xml:space="preserve">
-    <value>إعادة فحص الكل</value>
-  </data>
-  <data name="Import_PauseAll.Text" xml:space="preserve">
-    <value>إيقاف الكل مؤقتًا</value>
-  </data>
   <data name="Import_PauseNew" xml:space="preserve">
     <value>إيقاف الرفع الجديد مؤقتًا</value>
   </data>
@@ -625,19 +619,10 @@
     <value>بانتظار استئناف الرفع</value>
   </data>
   <data name="Import_SumHeld" xml:space="preserve">
-    <value>بانتظار البدء: {0}</value>
-  </data>
-  <data name="Import_ResumeAll.Text" xml:space="preserve">
-    <value>استئناف الكل</value>
-  </data>
-  <data name="Import_ClearFinished.Text" xml:space="preserve">
-    <value>إزالة ما اكتمل</value>
+    <value>معلّقة: {0}</value>
   </data>
   <data name="Import_RowRecheck.Text" xml:space="preserve">
     <value>إعادة الفحص</value>
-  </data>
-  <data name="Import_RowChannel" xml:space="preserve">
-    <value>القناة: {0}</value>
   </data>
   <data name="Import_RowPause.Text" xml:space="preserve">
     <value>إيقاف مؤقت</value>
@@ -936,23 +921,20 @@
   <data name="Import_NewChannelTaken" xml:space="preserve">
     <value>هذا المعرّف مستخدم. اختر غيره.</value>
   </data>
-  <data name="Import_RemoveAll.Text" xml:space="preserve">
-    <value>إزالة الكل</value>
-  </data>
   <data name="Import_RemoveAllTitle_One" xml:space="preserve">
-    <value>إزالة ملف واحد من قائمة الرفع؟</value>
+    <value>إزالة مرئي واحد من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllTitle_Two" xml:space="preserve">
-    <value>إزالة ملفين من قائمة الرفع؟</value>
+    <value>إزالة مرئيين من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllTitle_Few" xml:space="preserve">
-    <value>إزالة {0} ملفات من قائمة الرفع؟</value>
+    <value>إزالة {0} مرئيات من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllTitle_Many" xml:space="preserve">
-    <value>إزالة {0} ملفًا من قائمة الرفع؟</value>
+    <value>إزالة {0} مرئيًا من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllTitle_Other" xml:space="preserve">
-    <value>إزالة {0} ملف من قائمة الرفع؟</value>
+    <value>إزالة {0} مرئي من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllBody" xml:space="preserve">
     <value>المرئيات التي رُفعت تبقى على الموقع، وملفات هذا الجهاز لا تُمس.</value>
@@ -971,9 +953,6 @@
   </data>
   <data name="Import_RemoveAllUploads_Other" xml:space="preserve">
     <value>تتوقف {0} عملية رفع لم تكتمل.</value>
-  </data>
-  <data name="Import_RemoveAllConfirm" xml:space="preserve">
-    <value>إزالة الكل</value>
   </data>
   <data name="Import_RemoveTitle" xml:space="preserve">
     <value>إزالة من قائمة الرفع؟</value>
@@ -1495,40 +1474,40 @@
     <value>{0} مرئيًا في قائمة الرفع أصلًا، فلا يُعرض مجددًا.</value>
   </data>
   <data name="Import_AddToQueue_One" xml:space="preserve">
-    <value>أضف مرئيًا واحدًا إلى قائمة الرفع</value>
+    <value>أرسل مرئيًا واحدًا إلى قائمة الرفع</value>
   </data>
   <data name="Import_AddToQueue_Other" xml:space="preserve">
-    <value>أضف {0} مرئي إلى قائمة الرفع</value>
+    <value>أرسل {0} مرئي إلى قائمة الرفع</value>
   </data>
   <data name="Import_AddToQueue_Zero" xml:space="preserve">
-    <value>أضف إلى قائمة الرفع</value>
+    <value>أرسل إلى قائمة الرفع</value>
   </data>
   <data name="Import_AddToQueue_Two" xml:space="preserve">
-    <value>أضف مرئيين إلى قائمة الرفع</value>
+    <value>أرسل مرئيين إلى قائمة الرفع</value>
   </data>
   <data name="Import_AddToQueue_Few" xml:space="preserve">
-    <value>أضف {0} مرئيات إلى قائمة الرفع</value>
+    <value>أرسل {0} مرئيات إلى قائمة الرفع</value>
   </data>
   <data name="Import_AddToQueue_Many" xml:space="preserve">
-    <value>أضف {0} مرئيًا إلى قائمة الرفع</value>
+    <value>أرسل {0} مرئيًا إلى قائمة الرفع</value>
   </data>
   <data name="Import_Added_One" xml:space="preserve">
-    <value>أُضيف إلى قائمة الرفع مرئي واحد لقناة:</value>
+    <value>أُرسل إلى قائمة الرفع مرئي واحد لقناة:</value>
   </data>
   <data name="Import_Added_Other" xml:space="preserve">
-    <value>أُضيف إلى قائمة الرفع {0} مرئي لقناة:</value>
+    <value>أُرسل إلى قائمة الرفع {0} مرئي لقناة:</value>
   </data>
   <data name="Import_Added_Zero" xml:space="preserve">
-    <value>أُضيف إلى قائمة الرفع {0} مرئي لقناة:</value>
+    <value>أُرسل إلى قائمة الرفع {0} مرئي لقناة:</value>
   </data>
   <data name="Import_Added_Two" xml:space="preserve">
-    <value>أُضيف إلى قائمة الرفع مرئيان لقناة:</value>
+    <value>أُرسل إلى قائمة الرفع مرئيان لقناة:</value>
   </data>
   <data name="Import_Added_Few" xml:space="preserve">
-    <value>أُضيف إلى قائمة الرفع {0} مرئيات لقناة:</value>
+    <value>أُرسل إلى قائمة الرفع {0} مرئيات لقناة:</value>
   </data>
   <data name="Import_Added_Many" xml:space="preserve">
-    <value>أُضيف إلى قائمة الرفع {0} مرئيًا لقناة:</value>
+    <value>أُرسل إلى قائمة الرفع {0} مرئيًا لقناة:</value>
   </data>
   <data name="Import_SumNoVideo" xml:space="preserve">
     <value>بلا مرئي: {0}</value>
@@ -2855,7 +2834,7 @@
     <value>التحديث جاهز، ويُثبَّت عند إغلاق التطبيق.</value>
   </data>
   <data name="Update_ReadyBusy" xml:space="preserve">
-    <value>التحديث جاهز. إعادة التشغيل توقف عمليات الاستيراد مؤقتًا. اضغط بعدها «استئناف الكل» في صفحة الاستيراد، فيكمل الرفع من حيث توقف.</value>
+    <value>التحديث جاهز. إعادة التشغيل توقف عمليات الاستيراد مؤقتًا. اضغط بعدها «استئناف» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
   </data>
   <data name="Update_ReadyOtherCopy" xml:space="preserve">
     <value>التحديث جاهز. توجد نسخة أخرى من الأدوات مفتوحة، ويلزم إغلاقها أولًا.</value>
@@ -2939,7 +2918,7 @@
     <value>التحديث جاهز. أعد تشغيل التطبيق لتثبيته.</value>
   </data>
   <data name="Update_ForcedPauseHint" xml:space="preserve">
-    <value>ما اكتمل يبقى محفوظًا. بعد إعادة التشغيل اضغط «استئناف الكل» في صفحة الاستيراد، فيكمل الرفع من حيث توقف.</value>
+    <value>ما اكتمل يبقى محفوظًا. بعد إعادة التشغيل اضغط «استئناف» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
   </data>
   <data name="Update_ForcedPausing" xml:space="preserve">
     <value>جارٍ إيقاف عمليات الاستيراد مؤقتًا. يُعاد تشغيل التطبيق عندما تتوقف.</value>
@@ -2951,7 +2930,7 @@
     <value>جارٍ إعادة التشغيل…</value>
   </data>
   <data name="Update_ForcedPaused" xml:space="preserve">
-    <value>عمليات الاستيراد متوقفة مؤقتًا. بعد إعادة التشغيل اضغط «استئناف الكل» في صفحة الاستيراد، فيكمل الرفع من حيث توقف.</value>
+    <value>عمليات الاستيراد متوقفة مؤقتًا. بعد إعادة التشغيل اضغط «استئناف» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
   </data>
   <data name="Update_ForcedStillRunning" xml:space="preserve">
     <value>لم تتوقف إحدى عمليات الاستيراد بعد. انتظر قليلًا ثم حاول مرة أخرى.</value>
@@ -3166,7 +3145,7 @@
   <data name="ImportTitle_Incomplete" xml:space="preserve"><value>اكتب العنوانين، كلًّا بلغته، لاستخدامهما.</value></data>
   <data name="Import_AcceptTitlesNote.Text" xml:space="preserve"><value>هذه العناوين مأخوذة من الترجمات النصية لمرئيات ليس لها عنوان حقيقي.</value></data>
   <data name="Import_ReviewSelected" xml:space="preserve"><value>المحدد: {0} من {1}</value></data>
-  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>الانتقال إلى قائمة الرفع</value></data>
+  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>افتح قائمة الرفع</value></data>
   <data name="ImportTitle_Accept" xml:space="preserve"><value>قبول العنوان</value></data>
   <data name="ImportTitle_Retry" xml:space="preserve"><value>إعادة المحاولة</value></data>
   <data name="ImportTitle_Arabic" xml:space="preserve"><value>العنوان بالعربية</value></data>
@@ -3213,9 +3192,6 @@
   </data>
   <data name="Import_FilterNone_Finished" xml:space="preserve">
     <value>لا مرئيات مكتملة في القائمة.</value>
-  </data>
-  <data name="Import_SelectQueue.Text" xml:space="preserve">
-    <value>تحديد الكل</value>
   </data>
   <data name="Import_ClearQueueSelection.Text" xml:space="preserve">
     <value>إلغاء التحديد</value>
@@ -5500,14 +5476,11 @@
   <data name="Folders_RemoveConfirm" xml:space="preserve">
     <value>أزل المجلد</value>
   </data>
-  <data name="Import_FromAll" xml:space="preserve">
-    <value>كل المرئيات</value>
-  </data>
   <data name="Import_FromHand" xml:space="preserve">
     <value>أُضيفت يدويًا</value>
   </data>
   <data name="Import_FromLabel.Text" xml:space="preserve">
-    <value>من</value>
+    <value>المصدر</value>
   </data>
   <data name="Import_FromNone" xml:space="preserve">
     <value>لا شيء من هذا المجلد في القائمة.</value>
@@ -5739,5 +5712,134 @@
   </data>
   <data name="Guide_Close" xml:space="preserve">
     <value>إغلاق</value>
+  </data>
+  <data name="Nav_Queue.Content" xml:space="preserve">
+    <value>قائمة الرفع</value>
+  </data>
+  <data name="Page_Queue_Title" xml:space="preserve">
+    <value>قائمة الرفع</value>
+  </data>
+  <data name="Page_Queue_Subtitle" xml:space="preserve">
+    <value>كل مرئي في طريقه إلى قنواتك، من الاستيراد ومن مجلدات القنوات.</value>
+  </data>
+  <data name="Queue_EmptyTitle.Text" xml:space="preserve">
+    <value>قائمة الرفع فارغة</value>
+  </data>
+  <data name="Queue_EmptyBody.Text" xml:space="preserve">
+    <value>تظهر المرئيات هنا حين ترسلها من الاستيراد، وحين تصل مرئيات جديدة إلى مجلد قناة.</value>
+  </data>
+  <data name="Queue_ChannelLabel.Text" xml:space="preserve">
+    <value>القناة</value>
+  </data>
+  <data name="Queue_AllChannels" xml:space="preserve">
+    <value>كل القنوات</value>
+  </data>
+  <data name="Queue_Everywhere" xml:space="preserve">
+    <value>كل المصادر</value>
+  </data>
+  <data name="Queue_FolderOf" xml:space="preserve">
+    <value>مجلد {0}</value>
+  </data>
+  <data name="Queue_ScopeByHand" xml:space="preserve">
+    <value>{0}، أُضيفت يدويًا</value>
+  </data>
+  <data name="Queue_Whole" xml:space="preserve">
+    <value>قائمة الرفع كلها</value>
+  </data>
+  <data name="Queue_NoName" xml:space="preserve">
+    <value>اسم القناة غير متاح</value>
+  </data>
+  <data name="Queue_AndPaused" xml:space="preserve">
+    <value>، متوقفة مؤقتًا</value>
+  </data>
+  <data name="Queue_ActsOn.Text" xml:space="preserve">
+    <value>تعمل هذه الأزرار على:</value>
+  </data>
+  <data name="Queue_PauseNewFor" xml:space="preserve">
+    <value>إيقاف الرفع الجديد مؤقتًا: {0}</value>
+  </data>
+  <data name="Queue_ResumeNewFor" xml:space="preserve">
+    <value>استئناف الرفع الجديد: {0}</value>
+  </data>
+  <data name="Queue_Pause" xml:space="preserve">
+    <value>إيقاف مؤقت ({0})</value>
+  </data>
+  <data name="Queue_Resume" xml:space="preserve">
+    <value>استئناف ({0})</value>
+  </data>
+  <data name="Queue_Recheck" xml:space="preserve">
+    <value>إعادة الفحص ({0})</value>
+  </data>
+  <data name="Queue_Clear" xml:space="preserve">
+    <value>إزالة ما اكتمل ({0})</value>
+  </data>
+  <data name="Queue_Select" xml:space="preserve">
+    <value>تحديد هذه ({0})</value>
+  </data>
+  <data name="Queue_PausedName" xml:space="preserve">
+    <value>متوقف مؤقتًا: {0}</value>
+  </data>
+  <data name="Queue_PausedWaiting" xml:space="preserve">
+    <value>مرئيات تنتظر: {0}</value>
+  </data>
+  <data name="Queue_RowByHand" xml:space="preserve">
+    <value>{0}، أُضيف يدويًا</value>
+  </data>
+  <data name="Queue_RowFolder" xml:space="preserve">
+    <value>{0}، من مجلدها</value>
+  </data>
+  <data name="Queue_HeldChannel" xml:space="preserve">
+    <value>بالانتظار: هذه القناة متوقفة مؤقتًا</value>
+  </data>
+  <data name="Queue_HeldFolder" xml:space="preserve">
+    <value>بالانتظار: مجلده متوقف مؤقتًا</value>
+  </data>
+  <data name="Queue_RemoveWhose" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Queue_RemoveConfirm" xml:space="preserve">
+    <value>إزالة ({0})</value>
+  </data>
+  <data name="Queue_NeedsYouBadge" xml:space="preserve">
+    <value>بحاجة إليك: {0}</value>
+  </data>
+  <data name="Queue_ScopeOnly_NeedsYou" xml:space="preserve">
+    <value>بحاجة إليك: {0}</value>
+  </data>
+  <data name="Queue_ScopeOnly_InProgress" xml:space="preserve">
+    <value>قيد العمل: {0}</value>
+  </data>
+  <data name="Queue_ScopeOnly_Finished" xml:space="preserve">
+    <value>مكتملة: {0}</value>
+  </data>
+  <data name="Queue_HeldByHand" xml:space="preserve">
+    <value>بالانتظار: ما أُضيف يدويًا متوقف مؤقتًا</value>
+  </data>
+  <data name="Queue_ChannelNone" xml:space="preserve">
+    <value>لا شيء لهذه القناة في القائمة.</value>
+  </data>
+  <data name="Queue_ChannelHandNone" xml:space="preserve">
+    <value>لا شيء مما أُضيف يدويًا لهذه القناة في القائمة.</value>
+  </data>
+  <data name="Queue_PauseFolderTip" xml:space="preserve">
+    <value>إيقاف هذا المجلد مؤقتًا: تكتمل المرئيات التي بدأ رفعها، وتنتظر البقية، ولا يُبحث فيه عن مرئيات جديدة حتى تستأنفه من هنا أو من صفحة مجلدات القنوات.</value>
+  </data>
+  <data name="Queue_ResumeFolderTip" xml:space="preserve">
+    <value>استئناف هذا المجلد: تتابع مرئياته المنتظرة، ويعود البحث فيه عن مرئيات جديدة.</value>
+  </data>
+  <data name="Import_PausedAll" xml:space="preserve">
+    <value>الرفع الجديد متوقف مؤقتًا. ما ترسله ينتظر في قائمة الرفع حتى تستأنفه هناك.</value>
+  </data>
+  <data name="Import_PausedChannel" xml:space="preserve">
+    <value>الرفع الجديد لهذه القناة متوقف مؤقتًا. ما ترسله ينتظر في قائمة الرفع حتى تستأنفه هناك.</value>
+  </data>
+  <data name="Import_PausedByHand" xml:space="preserve">
+    <value>الرفع الجديد لما يُضاف يدويًا متوقف مؤقتًا. ما ترسله ينتظر في قائمة الرفع حتى تستأنفه هناك.</value>
+  </data>
+  <data name="Queue_NewUploadsScope" xml:space="preserve">
+    <value>{0}: يشمل كل المجموعات وما يُضاف لاحقًا.</value>
+  </data>
+  <data name="Import_PausedQueue" xml:space="preserve">
+    <value>قائمة الرفع متوقفة مؤقتًا. وما ترسله لهذه القناة يتوقف معها حتى تضغط «استئناف» في قائمة الرفع.</value>
   </data>
 </root>

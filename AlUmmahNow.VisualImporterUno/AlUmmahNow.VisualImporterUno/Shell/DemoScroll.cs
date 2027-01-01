@@ -32,7 +32,8 @@ internal static class DemoScroll
             // With a dialog, also the lists and tips open over it
             foreach (var place in dialog is null ? [root] : VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot!).Select(p => p.Child))
             {
-                foreach (var cut in CutTexts(place)) lines.Add($"FAIL\t{cut}");
+                // A row kept for later has the width it was last tried at: named in the log, and no problem of the page
+                foreach (var (cut, kept) in CutTexts(place)) lines.Add($"{(kept ? "kept" : "FAIL")}\t{cut}");
                 foreach (var over in Overlaps(place)) lines.Add($"FAIL\t{over}");
                 // Uno draws a text's padding on the side it is written for, whatever the direction
                 foreach (var text in Self(place).OfType<TextBlock>().Where(t => t.FlowDirection == FlowDirection.RightToLeft && Math.Abs(t.Padding.Left - t.Padding.Right) > 1 && !string.IsNullOrWhiteSpace(t.Text) && t.ActualWidth > 0 && AppDialogs.IsShown(t)))
@@ -101,7 +102,7 @@ internal static class DemoScroll
     /// The texts wider than their place. Uno gives an element that needs more than its slot all it needs, and clips it to the
     /// slot: the text itself, or something it lies in, is then wider than its slot.
     /// </summary>
-    private static IEnumerable<string> CutTexts(DependencyObject? place)
+    private static IEnumerable<(string Cut, bool Kept)> CutTexts(DependencyObject? place)
     {
         foreach (var text in Self(place).OfType<TextBlock>())
         {
@@ -117,7 +118,8 @@ internal static class DemoScroll
                 var has = Math.Min(slot - element.Margin.Left - element.Margin.Right, element.MaxWidth);
                 if (slot > 0 && needs > has + 1)
                 {
-                    yield return FormattableString.Invariant($"a text is cut: \"{text.Text}\", {element.GetType().Name} {element.Name} needs {needs:F0} and has {has:F0}").ReplaceLineEndings(" ");
+                    var at = Bounds(text);
+                    yield return (FormattableString.Invariant($"a text is cut: \"{text.Text}\", {element.GetType().Name} {element.Name} needs {needs:F0} and has {has:F0}, at {at.X:F0},{at.Y:F0}").ReplaceLineEndings(" "), Parked(text));
                     break;
                 }
                 if (up == place) break;
@@ -135,7 +137,7 @@ internal static class DemoScroll
         const double touch = 3;
         var shown = Self(place).OfType<FrameworkElement>()
             .Where(e => e is TextBlock { Opacity: > 0 } text && !string.IsNullOrWhiteSpace(text.Text) || e is ButtonBase or ComboBox or TextBox or ToggleSwitch or Slider or NumberBox)
-            .Where(e => e.ActualWidth > 0 && e.ActualHeight > 0 && AppDialogs.IsShown(e) && !InsideBar(e) && !PartOfOne(e))
+            .Where(e => e.ActualWidth > 0 && e.ActualHeight > 0 && AppDialogs.IsShown(e) && !InsideBar(e) && !PartOfOne(e) && !Parked(e))
             .Select(e => (Part: e, Area: Owner(e), At: Without(e))).ToList();
         for (var i = 0; i < shown.Count; i++)
             for (var j = i + 1; j < shown.Count; j++)
@@ -149,6 +151,29 @@ internal static class DemoScroll
             }
 
         static string Named(FrameworkElement part) => part is TextBlock text ? $"\"{text.Text}\"" : $"{part.GetType().Name} {part.Name} \"{Self(part).OfType<TextBlock>().FirstOrDefault(t => t.Text.Length > 0)?.Text}\"";
+    }
+
+    /// <summary>
+    /// In a row its list keeps for later: no longer one of the list's rows, and laid some 10,000 pixels outside the window, where
+    /// several of them share one corner. Any row nearer than thousands of pixels counts, in the window or not.
+    /// </summary>
+    private static bool Parked(FrameworkElement element)
+    {
+        DependencyObject row = element;
+        for (var up = VisualTreeHelper.GetParent(row); up is not null; row = up, up = VisualTreeHelper.GetParent(up))
+        {
+            if (up is not ItemsRepeater list || row is not FrameworkElement kept || list.GetElementIndex(kept) >= 0) continue;
+            var at = Bounds(kept);
+            if (IsParkedAt(at, element.XamlRoot!.Size)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>Seen at -9910 and -9551: a row that was only scrolled out, or laid a little wrong, is never this far.</summary>
+    internal static bool IsParkedAt(Rect row, Size window)
+    {
+        const double far = 5000;
+        return row.Right < -far || row.Bottom < -far || row.Left > window.Width + far || row.Top > window.Height + far;
     }
 
     /// <summary>"On" and "Off" of a switch, the arrows in a number's box: made to share one place, and counted as the one control.</summary>
@@ -236,7 +261,20 @@ internal static class DemoScroll
         }
     }
 
-    private static Rect Bounds(FrameworkElement element) => element.TransformToVisual(null).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+    /// <summary>
+    /// Where it is on the screen. Uno doesn't mirror a right-to-left text itself: it measures from the left of the text's line, and draws
+    /// at the right of it.
+    /// </summary>
+    private static Rect Bounds(FrameworkElement element)
+    {
+        var x = 0d;
+        if (element is TextBlock { FlowDirection: FlowDirection.RightToLeft, HorizontalAlignment: HorizontalAlignment.Stretch, TextAlignment: TextAlignment.Left or TextAlignment.DetectFromContent } text)
+        {
+            var line = LayoutInformation.GetLayoutSlot(text).Width - text.Margin.Left - text.Margin.Right;
+            if (line > text.ActualWidth && text.MaxWidth >= line) x = line - text.ActualWidth;
+        }
+        return element.TransformToVisual(null).TransformBounds(new Rect(x, 0, element.ActualWidth, element.ActualHeight));
+    }
 
     private static IEnumerable<DependencyObject> Self(DependencyObject? element)
     {

@@ -26,8 +26,15 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
     private sealed class Server : HttpMessageHandler
     {
         public bool Refuse;
+        public Action? Meanwhile;
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(Refuse
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Meanwhile?.Invoke();
+            return Answer();
+        }
+
+        private Task<HttpResponseMessage> Answer() => Task.FromResult(Refuse
             ? new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("{\"success\":false,\"code\":\"forbidden\",\"error\":\"x\"}", Encoding.UTF8, "application/json") }
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":true,\"result\":{\"batch\":{\"id\":\"batch_1\",\"channelId\":\"ch\",\"name\":null}}}", Encoding.UTF8, "application/json") });
     }
@@ -287,7 +294,7 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
         Assert.Equal("230 of 230 selected", _view.ReviewSelectedText);
         for (var i = 0; i < 16; i++) _view.ReviewRows[i].IsSelected = false;
         Assert.Equal("214 of 230 selected", _view.ReviewSelectedText);
-        Assert.Equal("Add 214 videos to the queue", _view.AddButtonText);
+        Assert.Equal("Send 214 videos to the queue", _view.AddButtonText);
 
         // A tick changes the count by one, whatever the other rows say: it never walks them
         _view.ReviewRows[20].LeftReview = true;
@@ -303,23 +310,23 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
     }
 
     [Fact]
-    public async Task Adding_some_says_so_in_the_bar_and_adding_the_rest_in_the_queue()
+    public async Task Sending_some_says_so_in_the_bar_and_sending_the_rest_on_the_page()
     {
         var rows = Found("Lesson one of the series", "Lesson two of the series", "Lesson three of the series");
         var queued = new List<(bool Review, int Queue)>();
-        _view.Added += () => queued.Add((_view.HasReview, _view.QueueCount));
+        _view.Added += () => queued.Add((_view.HasReview, _workspace.Queue.Count));
         rows[2].IsSelected = false;
         await _view.AddToQueueCommand.ExecuteAsync(null);
-        Assert.StartsWith("2 videos added", _view.AddStatus);
-        Assert.Equal("", _view.AddedToQueue);
+        Assert.StartsWith("2 videos sent to the queue for", _view.AddStatus);
+        Assert.Equal("", _view.Sent);
         Assert.Equal("0 of 1 selected", _view.ReviewSelectedText);
 
         _view.SelectAllCommand.Execute(null);
         await _view.AddToQueueCommand.ExecuteAsync(null);
-        Assert.StartsWith("1 video added", _view.AddedToQueue);
+        Assert.StartsWith("1 video sent to the queue for", _view.Sent);
         Assert.Equal("", _view.AddStatus);
-        Assert.False(_view.HasReview);
-        // The queue on the page has the files by the time the page is told to go there
+        Assert.Equal((false, true, false), (_view.HasReview, _view.HasSent, _view.ShowEmptyReview));
+        // The queue has the files by the time the page says so
         Assert.Equal([(true, 2), (false, 3)], queued);
     }
 
@@ -347,13 +354,25 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
         var add = Assert.Single(all, e => ((string?)e.Attribute("Command"))?.Contains("AddToQueueCommand") == true);
         Assert.Contains(Named("ReviewBar"), add.Ancestors());
         Assert.DoesNotContain(Named("PageScroll"), add.Ancestors());
-        foreach (var command in new[] { "PauseAllCommand", "ResumeAllCommand", "RecheckAllCommand", "ClearFinishedCommand" })
-            Assert.Contains(Named("QueueBar"), Assert.Single(all, e => ((string?)e.Attribute("Command"))?.Contains(command) == true).Ancestors());
         Assert.True(all.IndexOf(Named("EncodeCard")) < all.IndexOf(Named("SpeechCard")) && all.IndexOf(Named("SpeechCard")) < all.IndexOf(Named("ReviewCard")));
-        // Tab goes through the page, then the bars; and the list is laid out by the page's own scrolling, so only rows near the window exist
-        Assert.True(all.IndexOf(Named("PageScroll")) < all.IndexOf(Named("ReviewBar")) && all.IndexOf(Named("ReviewBar")) < all.IndexOf(Named("QueueBar")));
+        // Tab goes through the page, then the bar; and the list is laid out by the page's own scrolling, so only rows near the window exist
+        Assert.True(all.IndexOf(Named("PageScroll")) < all.IndexOf(Named("ReviewBar")));
         Assert.Equal("ItemsRepeater", Named("ReviewList").Name.LocalName);
         Assert.Equal([Named("PageScroll")], Named("ReviewList").Ancestors().Where(e => e.Name.LocalName == "ScrollViewer"));
+    }
+
+    [Fact]
+    public void The_queue_is_on_its_own_page_with_its_buttons_in_a_bar_outside_what_scrolls()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        XDocument Page(string name) => XDocument.Load(Path.Combine(Here(), "..", "AlUmmahNow.VisualImporterUno", "Views", name + ".xaml"));
+        var all = Page("QueueView").Descendants().ToList();
+        XElement Named(string name) => all.Single(e => (string?)e.Attribute(x + "Name") == name);
+        foreach (var command in new[] { "PauseAllCommand", "ResumeAllCommand", "RecheckAllCommand", "ClearFinishedCommand" })
+            Assert.Contains(Named("QueueBar"), Assert.Single(all, e => ((string?)e.Attribute("Command"))?.Contains(command) == true).Ancestors());
+        Assert.DoesNotContain(Named("PageScroll"), Named("QueueBar").Ancestors());
+        Assert.True(all.IndexOf(Named("PageScroll")) < all.IndexOf(Named("QueueBar")));
+        Assert.DoesNotContain(Page("ImportView").Descendants().Attributes().Select(a => a.Value), value => value.Contains("ViewModel.Queue"));
     }
 
     [Theory]
@@ -389,4 +408,41 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
     }
 
     private static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+
+    [Fact]
+    public async Task What_the_scan_said_goes_with_the_folder_that_was_sent_and_the_queue_opens_on_its_channel()
+    {
+        ScannedVideo Video(string name) => new(Path.Combine(_folder.FullName, name), 12, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = name }, []);
+        void Scan() => _view.ShowScan(new ScanResult([Video(Guid.NewGuid() + ".mp4")], []) { Unfinished = [Video("half.mp4")] });
+        _view.FolderPath = "/Volumes/Media/Lessons";
+        Scan();
+        _view.ScanMessage = "1 file was left out.";
+        var sentTo = Channel;
+        await _view.AddToQueueCommand.ExecuteAsync(null);
+        Assert.Equal(("", "", false, 0, sentTo), (_view.FolderPath, _view.ScanMessage, _view.HasUnfinished, _view.UnfinishedRows.Count, _view.SentTo));
+
+        // Another folder was typed while that one was on its way
+        _view.FolderPath = "/Volumes/Media/Lessons";
+        Scan();
+        _server.Meanwhile = () => _view.FolderPath = "/Volumes/Media/Next";
+        await _view.AddToQueueCommand.ExecuteAsync(null);
+        Assert.Equal(("/Volumes/Media/Next", true), (_view.FolderPath, _view.HasSent));
+        // Chosen after sending: the queue still opens on the one that was sent to
+        _view.SelectedChannel = new ImportChannel("ch-next", "Next", "next", null);
+        Assert.Equal(sentTo, _view.SentTo);
+    }
+
+    [Fact]
+    public void The_way_to_the_queue_opens_on_what_was_sent_and_its_boxes_have_their_labels()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var views = Path.Combine(Here(), "..", "AlUmmahNow.VisualImporterUno", "Views");
+        Assert.Contains("QueueView.Open(ViewModel.SentTo, QueueHold.ByHand, QueueGroup.All)", File.ReadAllText(Path.Combine(views, "ImportView.xaml.cs")));
+        var all = XDocument.Load(Path.Combine(views, "QueueView.xaml")).Descendants().ToList();
+        foreach (var box in new[] { "ChannelBox", "SourceBox" })
+        {
+            Assert.Equal($"{{Binding ElementName={box}Label}}", (string?)all.Single(e => (string?)e.Attribute(x + "Name") == box).Attribute("AutomationProperties.LabeledBy"));
+            Assert.Equal("TextBlock", all.Single(e => (string?)e.Attribute(x + "Name") == box + "Label").Name.LocalName);
+        }
+    }
 }

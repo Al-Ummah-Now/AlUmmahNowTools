@@ -1,5 +1,5 @@
 name: Suggestions check
-# The boxes that suggest while one types (channels) and the bars of the Import page, in the real app on Windows and macOS with the system's own keyboard.
+# The boxes that suggest while one types (channels) and the bar of the Queue page, in the real app on Windows and macOS with the system's own keyboard.
 # The app runs in its demo mode: nothing is sent to any server.
 on:
   pull_request:
@@ -8,6 +8,7 @@ on:
       - scripts/suggest-check.mjs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Shell/**
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Views/ImportView*
+      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Views/QueueView*
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Views/SocialSourcesPage*
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/Views/ChannelFoldersPage*
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/ViewModels/FolderPairForm.cs
@@ -15,6 +16,7 @@ on:
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/ViewModels/SuggestionSearch.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/ViewModels/ChannelOwnerPicker.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/ViewModels/BulkImportViewModel.cs
+      - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/ViewModels/QueueViewModel.cs
       - AlUmmahNow.VisualImporterUno/AlUmmahNow.VisualImporterUno/ViewModels/SocialSourcesViewModel.cs
       - AlUmmahNow.VisualImporterUno/Directory.Packages.props
       - AlUmmahNow.VisualImporterUno/global.json

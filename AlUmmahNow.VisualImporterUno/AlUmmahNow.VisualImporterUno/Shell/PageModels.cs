@@ -10,6 +10,7 @@ internal static class PageModels
     {
         // Pages on which something is chosen or typed: the same again until the person signs out
         Keep<BulkImportViewModel>(services);
+        Keep<QueueViewModel>(services);
         Keep<SocialSourcesViewModel>(services);
         Keep<ChannelFoldersViewModel>(services);
         Keep<FFmpegSettingsViewModel>(services);

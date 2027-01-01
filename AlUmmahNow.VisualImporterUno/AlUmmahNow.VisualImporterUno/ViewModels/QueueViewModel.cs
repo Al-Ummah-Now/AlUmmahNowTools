@@ -1,0 +1,559 @@
+using System.Collections.ObjectModel;
+using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.ToolsCore.Import.Folders;
+using AlUmmahNow.VisualImporterUno.Shell;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.UI.Dispatching;
+
+namespace AlUmmahNow.VisualImporterUno.ViewModels;
+
+/// <summary>
+/// The Queue page (wiki TOOLS-ADMIN TA-11): every file on its way to a channel, sent from the Import page or found in a channel
+/// folder, and what can be done with them. The queue itself (<see cref="ImportQueue"/>) goes on whatever page is open.
+/// </summary>
+public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDisposable
+{
+    private readonly ShellState _shell;
+    private readonly ImportWorkspace _workspace;
+    internal ImportQueueLogs Logs { get; }
+    private readonly DispatcherQueue? _dispatcher;
+    private bool _attached;
+    private bool _disposed;
+
+    public QueueViewModel() : this(ShellState.Current, ImportWorkspace.Current,
+        App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread())
+    {
+    }
+
+    internal QueueViewModel(ShellState shell, ImportWorkspace workspace, DispatcherQueue? dispatcher)
+    {
+        (_shell, _workspace, _dispatcher) = (shell, workspace, dispatcher);
+        Choices = new AppChoices(shell, workspace);
+        QueueRows = new VirtualQueueRows(CreateQueueRow);
+        Logs = new ImportQueueLogs(_workspace.Queue, _workspace.Api);
+        foreach (var c in DemoImport.Channels.Where(_ => _workspace.IsDemo)) _workspace.ChannelNames.Learn(c.Id, c.LocalizedName);
+        Attach();
+    }
+
+    /// <summary>How much runs at once: made in Settings.</summary>
+    public AppChoices Choices { get; private set; }
+
+    /// <summary>The rows of the queue that <see cref="QueueFilter"/> shows.</summary>
+    public VirtualQueueRows QueueRows { get; }
+
+    /// <summary>Which files of the queue are shown. Select all and the buttons for many files act on these alone.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NothingShownText), nameof(ShowsEverything), nameof(OnlyNeedsYou), nameof(NeedsYouButtonText), nameof(ShowNeedsYouButton))]
+    private QueueGroup _queueFilter;
+
+    partial void OnQueueFilterChanged(QueueGroup value)
+    {
+        BulkRetryStatus = "";
+        SyncQueue();
+    }
+
+    public string PauseText => Loc.Format("Queue_Pause", Shown.Pausable);
+    public string ResumeText => Loc.Format("Queue_Resume", Shown.Count(ItemPhase.Paused));
+    public string RecheckText => Loc.Format("Queue_Recheck", Shown.Count(ItemPhase.ServerWorking));
+    public string ClearText => Loc.Format("Queue_Clear", Shown.Clearable);
+    public string SelectText => Loc.Format("Queue_Select", Shown.Files);
+
+    public string NeedsYouText => Loc.Format("Import_FilterNeedsYou", _groups[QueueGroup.NeedsYou].Files);
+
+    public string NeedsYouTip => Loc.Get("Import_NeedsYouTip");
+    public bool HasNeedsYou => _groups[QueueGroup.NeedsYou].Files > 0;
+    public bool OnlyNeedsYou => QueueFilter == QueueGroup.NeedsYou;
+
+    /// <summary>In the bar, on screen wherever the page is: how many stopped, and one press to list those alone or all again.</summary>
+    public bool ShowNeedsYouButton => HasNeedsYou || OnlyNeedsYou;
+    public string NeedsYouButtonText => OnlyNeedsYou ? Loc.Get("Import_ShowWholeQueue") : NeedsYouText;
+
+    /// <summary>Said in place of the rows when the filter has none.</summary>
+    public string NothingShownText => QueueFilter != QueueGroup.All ? Loc.Get("Import_FilterNone_" + QueueFilter) : (OfChannel, From) switch
+    {
+        (null, null) => "",
+        (_, { Length: > 0 }) => Loc.Get("Import_FromNone"),
+        (null, _) => Loc.Get("Import_FromHandNone"),
+        (_, null) => Loc.Get("Queue_ChannelNone"),
+        _ => Loc.Get("Queue_ChannelHandNone"),
+    };
+
+    [ObservableProperty]
+    private bool _nothingShown;
+
+    private bool IsShown(string id) => _queueStatuses.TryGetValue(id, out var status) && IsShown(status);
+    private bool IsShown(QueueStatus status) => IsFrom(status) && (QueueFilter == QueueGroup.All || status.Group == QueueFilter);
+
+    /// <summary>Null: every file of the queue.</summary>
+    private HashSet<string>? ShownIds() => ShowsEverything ? null
+        : _queueStatuses.Where(entry => IsShown(entry.Value)).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
+
+    /// <summary>How the files that are shown stand.</summary>
+    private QueueTotals Shown => _groups[QueueFilter];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasQueue))]
+    private int _queueCount;
+
+    public bool HasQueue => QueueCount > 0;
+
+    [ObservableProperty]
+    private string _queueSummary = "";
+
+    /// <summary>A file can be paused: Pause all is offered.</summary>
+    [ObservableProperty]
+    private bool _canPauseAll;
+
+    /// <summary>A file is paused: Resume all is offered (with Pause all when others still run).</summary>
+    [ObservableProperty]
+    private bool _canResumeAll;
+
+    [ObservableProperty]
+    private bool _canRecheckAll;
+
+    /// <summary>New uploads of what is chosen are paused: files that started finish, the rest wait for Resume.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NewUploadsText), nameof(NewUploadsTip))]
+    private bool _newPaused;
+
+    [ObservableProperty]
+    private bool _hasFinished;
+
+    [RelayCommand]
+    private Task PauseAllAsync()
+    {
+        // A channel's or a source's later videos too, while the rest of the queue is paused
+        var scope = Scope;
+        return RunOnShown(only => _workspace.Queue.PauseAll(only, scope));
+    }
+
+    [RelayCommand]
+    private Task ResumeAllAsync()
+    {
+        // A channel's or a source's later videos too, while the rest of the queue is paused
+        var scope = Scope;
+        return RunOnShown(only => _workspace.Queue.ResumeAll(only, scope));
+    }
+
+    [RelayCommand]
+    private Task RecheckAllAsync() => RunOnShown(only => _workspace.Queue.RecheckAll(only));
+
+    private Task RunOnShown(Action<HashSet<string>?> act)
+    {
+        var shown = ShownIds();
+        return Task.Run(() => act(shown));
+    }
+
+    [RelayCommand]
+    private async Task ClearFinishedAsync()
+    {
+        // A chosen folder's alone, as every other button
+        var only = !Narrowed ? null : _queueStatuses.Where(entry => entry.Value.Clearable && IsFrom(entry.Value)).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
+        await Task.Run(() => _workspace.Queue.ClearDone(only));
+    }
+
+    public void Pause(QueueRow row) => _workspace.Queue.Pause(row.Id);
+    public void Resume(QueueRow row) => _workspace.Queue.Resume(row.Id);
+    public void Recheck(QueueRow row) => _workspace.Queue.Recheck(row.Id);
+    public void Retry(QueueRow row) => _workspace.Queue.Retry(row.Id);
+    public void LeaveToServer(QueueRow row) => _workspace.Queue.SetServerEncodes(true, row.Id);
+    public void Remove(QueueRow row) => _workspace.Queue.Remove(row.Id);
+
+    private readonly HashSet<string> _selectedQueueIds = new(StringComparer.Ordinal);
+
+    public bool HasQueueSelection => _selectedQueueIds.Count > 0;
+    public string QueueSelectionText => Loc.Plural("Import_QueueSelected", _selectedQueueIds.Count);
+    public string RetryAllFailedText => Loc.Format("Import_RetryAllFailed", Shown.RetryableFailures);
+    public bool CanRetrySelected => !IsSubmittingRetries && _selectedQueueIds.Any(id => _queueStatuses.GetValueOrDefault(id).Retryable);
+    public bool CanRetryAllFailed => !IsSubmittingRetries && Shown.RetryableFailures > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanRetrySelected), nameof(CanRetryAllFailed))]
+    private bool _isSubmittingRetries;
+
+    [ObservableProperty]
+    private string _bulkRetryStatus = "";
+
+    [RelayCommand]
+    private void SelectQueue() => SetQueueSelection(_queueStatuses.Where(entry => IsShown(entry.Value)).Select(entry => entry.Key), true);
+
+    [RelayCommand]
+    private void ClearQueueSelection() => SetQueueSelection(_selectedQueueIds.ToArray(), false);
+
+    private void SetQueueSelection(IEnumerable<string> ids, bool selected)
+    {
+        foreach (var id in ids)
+        {
+            if (selected) _selectedQueueIds.Add(id);
+            else _selectedQueueIds.Remove(id);
+            if (QueueRows.Realized(id) is { } row) row.IsSelected = selected;
+        }
+        OnPropertyChanged(nameof(HasQueueSelection));
+        OnPropertyChanged(nameof(QueueSelectionText));
+        OnPropertyChanged(nameof(CanRetrySelected));
+    }
+
+    private void QueueRowSelected(string id, bool selected)
+    {
+        if (selected && !IsShown(id)) return;
+        if (selected ? _selectedQueueIds.Add(id) : _selectedQueueIds.Remove(id))
+        {
+            OnPropertyChanged(nameof(HasQueueSelection));
+            OnPropertyChanged(nameof(QueueSelectionText));
+            OnPropertyChanged(nameof(CanRetrySelected));
+        }
+    }
+
+    [RelayCommand]
+    private Task RetrySelectedAsync() => CanRetrySelected ? SubmitRetriesAsync(_selectedQueueIds.ToArray()) : Task.CompletedTask;
+
+    public bool HasThumbnailsToResend => Shown.Thumbnails > 0;
+    public string ResendThumbnailsText => Loc.Format("Import_ResendThumbnails", Shown.Thumbnails);
+
+    /// <summary>Only the pictures an older app sent with their bars; nothing else of their files is sent again.</summary>
+    [RelayCommand]
+    private Task ResendThumbnailsAsync()
+    {
+        var pictures = ShowsEverything ? null : _queueStatuses.Where(entry => entry.Value.Thumbnail && IsShown(entry.Value)).Select(entry => entry.Key).ToArray();
+        return Task.Run(() => _workspace.Queue.ResendThumbnails(pictures));
+    }
+
+    public void ResendThumbnail(QueueRow row) => _workspace.Queue.ResendThumbnails([row.Id]);
+
+    [RelayCommand]
+    private Task RetryAllFailedAsync() => !CanRetryAllFailed ? Task.CompletedTask
+        : SubmitRetriesAsync(ShowsEverything ? null : _queueStatuses.Where(entry => entry.Value.Failed && IsShown(entry.Value)).Select(entry => entry.Key).ToArray());
+
+    private async Task SubmitRetriesAsync(string[]? selected)
+    {
+        IsSubmittingRetries = true;
+        var skipped = selected?.Count(id => !_queueStatuses.GetValueOrDefault(id).Retryable) ?? _groups[QueueGroup.All].BlockedFailures;
+        var retrying = selected is null ? _groups[QueueGroup.All].RetryableFailures : selected.Length - skipped;
+        BulkRetryStatus = RetryStatus("Import_BulkRetrying", retrying, skipped);
+        try
+        {
+            var result = await Task.Run(() => _workspace.Queue.RetryMany(selected));
+            BulkRetryStatus = RetryStatus("Import_BulkRetryQueued", result.Queued, result.Skipped);
+        }
+        finally
+        {
+            IsSubmittingRetries = false;
+        }
+    }
+
+    internal static string RetryStatus(string key, int count, int skipped)
+    {
+        var status = Loc.Plural(key, count);
+        if (skipped > 0) status = Loc.Format("Import_BulkRetryWithSkipped", status, Loc.Plural("Import_BulkRetrySkipped", skipped));
+        return Loc.RightToLeftLine(status);
+    }
+
+    /// <summary>The confirmation and its snapshot of files. Work added after the confirmation stays in the queue.</summary>
+    public (ConfirmRequest Request, IReadOnlyList<string> Files) RemoveAllRequest(bool selectedOnly = false)
+    {
+        var items = _workspace.Queue.Items.Where(item => !selectedOnly || _selectedQueueIds.Contains(item.Id)).ToList();
+        var uploads = items.Count(i => i.UploadUnfinished);
+        var stays = Loc.Get("Import_RemoveAllBody");
+        var title = Loc.Plural("Import_RemoveAllTitle", items.Count);
+        var confirm = Loc.Plural("Queue_RemoveConfirm", items.Count);
+        // Whose they are, each channel with its number
+        var whose = items.GroupBy(i => (i.ChannelId, Source: From is null ? null : i.PairId ?? "")).Select(g => Loc.Format("Queue_RemoveWhose", NameOf(new QueueHold(g.Key.ChannelId, g.Key.Source)), g.Count()));
+        return (new ConfirmRequest(title, [.. whose, stays, .. uploads == 0 ? Array.Empty<string>() : [Loc.Plural("Import_RemoveAllUploads", uploads)]], confirm),
+            items.Select(i => i.Id).ToList());
+    }
+
+    /// <summary>Removes these files (after the dialog).</summary>
+    public async Task RemoveAllAsync(IReadOnlyCollection<string> files)
+    {
+        await Task.Run(() => _workspace.Queue.RemoveAll(files));
+        SetQueueSelection(files, false);
+    }
+
+    /// <summary>Now, not once the page has followed.</summary>
+    public bool QueueIsEmpty => _workspace.Queue.Count == 0;
+
+    private readonly object _queueChanges = new();
+    private readonly HashSet<string> _changedIds = new();
+    private bool _rebuildQueue;
+    private bool _syncScheduled;
+
+    private void OnQueueChanged(string? id)
+    {
+        if (_dispatcher is null)
+        {
+            if (_attached && !_disposed) SyncQueue(id is null ? null : [id]);
+            return;
+        }
+
+        lock (_queueChanges)
+        {
+            if (id is null)
+            {
+                _rebuildQueue = true;
+                _changedIds.Clear();
+            }
+            else if (!_rebuildQueue) _changedIds.Add(id);
+            if (_syncScheduled) return;
+            _syncScheduled = true;
+        }
+
+        _ = DispatchQueueChangesAsync();
+    }
+
+    /// <summary>A folder came, went, or was paused on its own page.</summary>
+    private void OnFoldersChanged(string? id)
+    {
+        if (_dispatcher is null)
+        {
+            if (_attached && !_disposed && ReadFolders()) SyncQueue();
+            return;
+        }
+        lock (_queueChanges)
+        {
+            if (_syncScheduled) return;
+            _syncScheduled = true;
+        }
+        _ = DispatchQueueChangesAsync();
+    }
+
+    private async Task DispatchQueueChangesAsync()
+    {
+        await Task.Delay(100).ConfigureAwait(false);
+        if (_dispatcher!.TryEnqueue(DispatcherQueuePriority.Low, ApplyQueueChanges)) return;
+        lock (_queueChanges) _syncScheduled = false;
+    }
+
+    private void ApplyQueueChanges()
+    {
+        string[]? ids;
+        lock (_queueChanges)
+        {
+            ids = _rebuildQueue ? null : _changedIds.ToArray();
+            _changedIds.Clear();
+            _rebuildQueue = _syncScheduled = false;
+        }
+        if (!_attached || _disposed) return;
+        if (ReadFolders()) SyncQueue();
+        else if (ids is not { Length: 0 }) SyncQueue(ids);
+    }
+
+    private QueueRow CreateQueueRow(QueueItem item)
+    {
+        var row = new QueueRow(item.Id, item.Video.FileName, BulkImportViewModel.TitleFor(item.Video.Metadata))
+        {
+            IsSelected = _selectedQueueIds.Contains(item.Id),
+            SelectionChanged = QueueRowSelected,
+        };
+        UpdateQueueRow(item, row);
+        return row;
+    }
+
+    private void UpdateQueueRow(QueueItem item, QueueRow row)
+    {
+        var recentLog = item.Phase is ItemPhase.Failed or ItemPhase.RetryWaiting ? _workspace.Queue.RecentLog(item.Id).Lines : [];
+        row.Update(item, RowSource(item), recentLog, HeldReason(item));
+        if (row.ShowLog) Logs.Refresh(row);
+    }
+
+    private readonly Dictionary<string, QueueStatus> _queueStatuses = new();
+    /// <summary>All files of the chosen source, and each group of them by itself</summary>
+    private readonly Dictionary<QueueGroup, QueueTotals> _groups = Enum.GetValues<QueueGroup>().ToDictionary(group => group, _ => new QueueTotals());
+
+    private void SyncQueue(IReadOnlyList<string>? changed = null)
+    {
+        var queue = _workspace.Queue;
+        var whole = _groups[QueueGroup.All];
+        // Other rows are shown: files came or went, or one goes from a group to another
+        var moved = changed is null;
+        if (changed is null)
+        {
+            _queueStatuses.Clear();
+            foreach (var group in _groups.Values) group.Clear();
+            _scopes.Clear();
+            var items = queue.Items;
+            ReadFolders();
+            ReadPaused();
+            _names = _workspace.ChannelNames.Read(items, _folders, queue.Holds);
+            foreach (var item in items) Update(item);
+        }
+        else
+        {
+            foreach (var id in changed)
+                if (queue.Find(id) is { } item) Update(item);
+        }
+
+        if (ReadScopes(OfChannel, From))
+        {
+            SyncQueue();
+            return;
+        }
+
+        // The next files that are added are seen
+        if (_queueStatuses.Count == 0) QueueFilter = QueueGroup.All;
+        if (moved)
+        {
+            // A row that is not shown is never acted on
+            if (_selectedQueueIds.Where(id => !IsShown(id)).ToArray() is { Length: > 0 } hidden) SetQueueSelection(hidden, false);
+            if (Logs.OpenRow is { } open && !IsShown(open.Id)) Logs.Close();
+            QueueRows.Replace(ShowsEverything ? queue.Items : queue.Items.Where(item => IsShown(item.Id)).ToList());
+        }
+
+        QueueCount = _queueStatuses.Count;
+        NothingShown = QueueCount > 0 && Shown.Files == 0;
+        // Pausing what already stopped would only hide it from Needs you
+        CanPauseAll = Shown.Pausable > 0 && QueueFilter != QueueGroup.NeedsYou;
+        CanResumeAll = Shown.Count(ItemPhase.Paused) > 0;
+        CanRecheckAll = Shown.Count(ItemPhase.ServerWorking) > 0;
+        NewPaused = Covering is not null;
+        foreach (var name in new[] { nameof(ScopeName), nameof(ScopeCount), nameof(ScopeFolder), nameof(HasScopeFolder), nameof(NewUploadsScope), nameof(PauseText), nameof(ResumeText), nameof(RecheckText), nameof(ClearText), nameof(SelectText), nameof(NewUploadsText), nameof(NewUploadsTip) }) OnPropertyChanged(name);
+        HasFinished = Shown.Clearable > 0;
+        QueueSummary = whole.Summary();
+        OnPropertyChanged(nameof(NeedsYouText));
+        OnPropertyChanged(nameof(HasNeedsYou));
+        OnPropertyChanged(nameof(NeedsYouButtonText));
+        OnPropertyChanged(nameof(ShowNeedsYouButton));
+        OnPropertyChanged(nameof(CanRetrySelected));
+        OnPropertyChanged(nameof(CanRetryAllFailed));
+        OnPropertyChanged(nameof(RetryAllFailedText));
+        OnPropertyChanged(nameof(HasThumbnailsToResend));
+        OnPropertyChanged(nameof(ResendThumbnailsText));
+        if (QueueCount == 0) BulkRetryStatus = "";
+
+        void Update(QueueItem item)
+        {
+            var status = QueueStatus.Of(item);
+            if (!_queueStatuses.TryGetValue(item.Id, out var old))
+                Count(status, 1);
+            else if (status != old)
+            {
+                Count(old, -1);
+                Count(status, 1);
+                moved |= (QueueFilter != QueueGroup.All && old.Group != status.Group) || (Narrowed && (old.PairId, old.ChannelId) != (status.PairId, status.ChannelId));
+            }
+            _queueStatuses[item.Id] = status;
+            if (QueueRows.Realized(item.Id) is { } row) UpdateQueueRow(item, row);
+        }
+
+        void Count(QueueStatus status, int direction)
+        {
+            CountScope(status, direction);
+            if (!IsFrom(status)) return;
+            whole.Add(status, direction);
+            _groups[status.Group].Add(status, direction);
+        }
+    }
+
+    internal static string Summary(IReadOnlyList<QueueItem> items)
+    {
+        var totals = new QueueTotals();
+        foreach (var item in items) totals.Add(QueueStatus.Of(item), 1);
+        return totals.Summary();
+    }
+
+    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed, bool Thumbnail, bool Clearable, string? PairId, string ChannelId)
+    {
+        /// <summary>Paused files wait because they were told to: nothing is wrong with them.</summary>
+        public QueueGroup Group => Phase switch
+        {
+            ItemPhase.Failed or ItemPhase.NoVideo => QueueGroup.NeedsYou,
+            ItemPhase.Done => QueueGroup.Finished,
+            _ => QueueGroup.InProgress,
+        };
+
+        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate, item.ThumbnailNotTriedCut, item.Clearable, item.PairId, item.ChannelId);
+    }
+
+    private sealed class QueueTotals
+    {
+        private readonly int[] _phases = new int[Enum.GetValues<ItemPhase>().Length];
+        private int _existing;
+        public int Files { get; private set; }
+        public int Pausable { get; private set; }
+        public int RetryableFailures { get; private set; }
+        public int BlockedFailures { get; private set; }
+        /// <summary>Pictures an older app sent with their bars</summary>
+        public int Thumbnails { get; private set; }
+        public int Clearable { get; private set; }
+        public int Count(ItemPhase phase) => _phases[(int)phase];
+
+        public void Add(QueueStatus status, int direction)
+        {
+            Files += direction;
+            _phases[(int)status.Phase] += direction;
+            if (status is { Phase: ItemPhase.Done, Existing: true }) _existing += direction;
+            if (status.Pausable) Pausable += direction;
+            if (status is { Failed: true, Retryable: true }) RetryableFailures += direction;
+            if (status is { Failed: true, Retryable: false }) BlockedFailures += direction;
+            if (status.Thumbnail) Thumbnails += direction;
+            if (status.Clearable) Clearable += direction;
+        }
+
+        public void Clear()
+        {
+            Array.Clear(_phases);
+            Files = _existing = Pausable = RetryableFailures = BlockedFailures = Thumbnails = Clearable = 0;
+        }
+
+        public string Summary()
+        {
+            var parts = new List<string>();
+            void Add(int count, string key)
+            {
+                if (count > 0) parts.Add(Loc.Plural(key, count).Replace(' ', '\u00A0'));
+            }
+
+            Add(Count(ItemPhase.Done) - _existing, "Import_SumDone");
+            Add(_existing, "Import_SumExisting");
+            Add(Count(ItemPhase.Running), "Import_SumRunning");
+            Add(Count(ItemPhase.ServerWorking), "Import_SumServer");
+            Add(Count(ItemPhase.Waiting), "Import_SumWaiting");
+            Add(Count(ItemPhase.Held), "Import_SumHeld");
+            Add(Count(ItemPhase.RetryWaiting), "Import_SumRetrying");
+            Add(Count(ItemPhase.Paused), "Import_SumPaused");
+            Add(Count(ItemPhase.Failed), "Import_SumFailed");
+            Add(Count(ItemPhase.NoVideo), "Import_SumNoVideo");
+            // A separator stays with the count before it, so no line starts with «·».
+            return Loc.KeepLastWords(string.Join(Loc.IsArabic ? "، " : "\u00A0· ", parts));
+        }
+    }
+
+    // ---------------------------------------------------------------- The page
+
+    /// <summary>Follows the queue while the page is shown.</summary>
+    public void Attach()
+    {
+        if (_attached || _disposed) return;
+        _attached = true;
+        _workspace.Queue.Changed += OnQueueChanged;
+        if (_workspace.Folders is { } folders) folders.Changed += OnFoldersChanged;
+        SyncQueue();
+        _ = NameChannelsAsync();
+    }
+
+    /// <summary>Stops following the queue when the page goes away; the queue itself carries on.</summary>
+    public void Detach()
+    {
+        if (!_attached) return;
+        _attached = false;
+        _workspace.Queue.Changed -= OnQueueChanged;
+        if (_workspace.Folders is { } folders) folders.Changed -= OnFoldersChanged;
+        Logs.Close();
+    }
+
+    public void Dispose()
+    {
+        Detach();
+        _disposed = true;
+    }
+
+    /// <summary>How much runs at once may have been changed in Settings meanwhile.</summary>
+    void IKeptPage.ComeBack() => Choices = new AppChoices(_shell, _workspace);
+
+    void IKeptPage.TakeChoices(object before)
+    {
+        if (before is not QueueViewModel old) return;
+        QueueFilter = old.QueueFilter;
+        Show(old.OfChannel, old.From);
+    }
+}

@@ -100,7 +100,7 @@ public sealed class UpdateBarStateTests : IDisposable
     {
         var state = State(busy: true);
         Assert.Equal(("Pause all and restart", true, true), (state.Action, state.ActionEnabled, state.Pauses));
-        Assert.Contains("Resume all", state.Text);
+        Assert.Contains("press Resume on the Queue page", state.Text);
     }
 
     [Fact]
