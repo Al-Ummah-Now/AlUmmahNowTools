@@ -125,8 +125,8 @@
                     <!-- Whose files: a channel, a source, or both. The counts, the filter and the bar are about these alone -->
                     <shell:TileGrid MinItemWidth="300" MaxColumns="2" Spacing="12" Visibility="{x:Bind ViewModel.HasQueueSources, Mode=OneWay}">
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="Queue_ChannelLabel" Text="Channel" Style="{StaticResource ToolsLabel}" />
-                            <ComboBox x:Name="ChannelBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueChannels}" SelectedItem="{x:Bind ViewModel.QueueChannel, Mode=OneWay}" SelectionChanged="ChannelBox_SelectionChanged">
+                            <TextBlock x:Name="ChannelBoxLabel" x:Uid="Queue_ChannelLabel" Text="Channel" Style="{StaticResource ToolsLabel}" />
+                            <ComboBox x:Name="ChannelBox" AutomationProperties.LabeledBy="{Binding ElementName=ChannelBoxLabel}" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueChannels}" SelectedItem="{x:Bind ViewModel.QueueChannel, Mode=OneWay}" SelectionChanged="ChannelBox_SelectionChanged">
                                 <ComboBox.ItemContainerStyle>
                                     <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
                                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -143,8 +143,8 @@
                             </ComboBox>
                         </StackPanel>
                         <StackPanel Spacing="4">
-                            <TextBlock x:Uid="Import_FromLabel" Text="From" Style="{StaticResource ToolsLabel}" />
-                            <ComboBox x:Name="SourceBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueSources}" SelectedItem="{x:Bind ViewModel.QueueSource, Mode=OneWay}" SelectionChanged="SourceBox_SelectionChanged">
+                            <TextBlock x:Name="SourceBoxLabel" x:Uid="Import_FromLabel" Text="From" Style="{StaticResource ToolsLabel}" />
+                            <ComboBox x:Name="SourceBox" AutomationProperties.LabeledBy="{Binding ElementName=SourceBoxLabel}" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueSources}" SelectedItem="{x:Bind ViewModel.QueueSource, Mode=OneWay}" SelectionChanged="SourceBox_SelectionChanged">
                                 <ComboBox.ItemContainerStyle>
                                     <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
                                         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -312,6 +312,9 @@
                     <shell:RightToLeftText Text="{x:Bind ViewModel.ScopeName, Mode=OneWay}" TextStyle="{StaticResource ToolsLabel}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                     <TextBlock Text="{x:Bind ViewModel.ScopeCount, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
                 </shell:WrapRow>
+                <shell:PathText x:Name="ScopeFolderText" Path="{x:Bind ViewModel.ScopeFolder, Mode=OneWay}" Margin="0,-4,0,0" Visibility="{x:Bind ViewModel.HasScopeFolder, Mode=OneWay}" />
+                <TextBlock x:Name="NewUploadsLine" Text="{x:Bind ViewModel.NewUploadsScope, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" Margin="0,-4,0,0"
+                           Visibility="{x:Bind ViewModel.HasQueueSelection, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}" />
                 <shell:WrapRow x:Name="QueueButtons" Spacing="8" Visibility="{x:Bind ViewModel.HasQueueSelection, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
                     <!-- These always stay in the bar -->
                     <Button x:Name="NeedsYouButton" Style="{StaticResource ToolsSecondaryButton}" Click="NeedsYou_Click"

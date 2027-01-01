@@ -121,10 +121,20 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
     private bool _hasFinished;
 
     [RelayCommand]
-    private Task PauseAllAsync() => RunOnShown(only => _workspace.Queue.PauseAll(only));
+    private Task PauseAllAsync()
+    {
+        // A channel's or a source's later videos too, while the rest of the queue is paused
+        var scope = Scope;
+        return RunOnShown(only => _workspace.Queue.PauseAll(only, scope));
+    }
 
     [RelayCommand]
-    private Task ResumeAllAsync() => RunOnShown(only => _workspace.Queue.ResumeAll(only));
+    private Task ResumeAllAsync()
+    {
+        // A channel's or a source's later videos too, while the rest of the queue is paused
+        var scope = Scope;
+        return RunOnShown(only => _workspace.Queue.ResumeAll(only, scope));
+    }
 
     [RelayCommand]
     private Task RecheckAllAsync() => RunOnShown(only => _workspace.Queue.RecheckAll(only));
@@ -396,7 +406,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         CanResumeAll = Shown.Count(ItemPhase.Paused) > 0;
         CanRecheckAll = Shown.Count(ItemPhase.ServerWorking) > 0;
         NewPaused = Covering is not null;
-        foreach (var name in new[] { nameof(ScopeName), nameof(ScopeCount), nameof(PauseText), nameof(ResumeText), nameof(RecheckText), nameof(ClearText), nameof(SelectText), nameof(NewUploadsText), nameof(NewUploadsTip) }) OnPropertyChanged(name);
+        foreach (var name in new[] { nameof(ScopeName), nameof(ScopeCount), nameof(ScopeFolder), nameof(HasScopeFolder), nameof(NewUploadsScope), nameof(PauseText), nameof(ResumeText), nameof(RecheckText), nameof(ClearText), nameof(SelectText), nameof(NewUploadsText), nameof(NewUploadsTip) }) OnPropertyChanged(name);
         HasFinished = Shown.Clearable > 0;
         QueueSummary = whole.Summary();
         OnPropertyChanged(nameof(NeedsYouText));

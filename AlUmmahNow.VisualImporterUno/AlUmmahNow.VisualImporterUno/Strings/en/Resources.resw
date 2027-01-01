@@ -600,9 +600,6 @@
   <data name="Import_SumHeld" xml:space="preserve">
     <value>{0} on hold</value>
   </data>
-  <data name="Import_ResumeAll.Text" xml:space="preserve">
-    <value>Resume all</value>
-  </data>
   <data name="Import_RowRecheck.Text" xml:space="preserve">
     <value>Recheck</value>
   </data>
@@ -2684,7 +2681,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Update ready. It installs when you close the app.</value>
   </data>
   <data name="Update_ReadyBusy" xml:space="preserve">
-    <value>Update ready. A restart pauses your imports. After it, press Resume all on the Queue page, and uploads continue from where they stopped.</value>
+    <value>Update ready. A restart pauses your imports. After it, press Resume on the Queue page, and uploads continue from where they stopped.</value>
   </data>
   <data name="Update_ReadyOtherCopy" xml:space="preserve">
     <value>Update ready. Another copy of Tools is open. Close it first.</value>
@@ -2744,7 +2741,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>The update is ready. Restart the app to install it.</value>
   </data>
   <data name="Update_ForcedPauseHint" xml:space="preserve">
-    <value>What is finished is kept. After the restart, press Resume all on the Queue page, and uploads continue from where they stopped.</value>
+    <value>What is finished is kept. After the restart, press Resume on the Queue page, and uploads continue from where they stopped.</value>
   </data>
   <data name="Update_ForcedPausing" xml:space="preserve">
     <value>Pausing your imports. The app restarts when they have stopped.</value>
@@ -2756,7 +2753,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Restarting…</value>
   </data>
   <data name="Update_ForcedPaused" xml:space="preserve">
-    <value>Your imports are paused. After the restart, press Resume all on the Queue page, and uploads continue from where they stopped.</value>
+    <value>Your imports are paused. After the restart, press Resume on the Queue page, and uploads continue from where they stopped.</value>
   </data>
   <data name="Update_ForcedStillRunning" xml:space="preserve">
     <value>An import has not stopped yet. Wait a moment, then try again.</value>
@@ -5497,5 +5494,11 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Import_PausedByHand" xml:space="preserve">
     <value>New uploads of videos added by hand are paused. What you send waits in the queue until you resume them there.</value>
+  </data>
+  <data name="Queue_NewUploadsScope" xml:space="preserve">
+    <value>{0}: for all groups, and for videos added later.</value>
+  </data>
+  <data name="Import_PausedQueue" xml:space="preserve">
+    <value>The queue is paused. What you send for this channel is paused too, until you press Resume on the Queue page.</value>
   </data>
 </root>

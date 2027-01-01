@@ -5,12 +5,12 @@ using AlUmmahNow.VisualImporterUno.ViewModels;
 
 namespace AlUmmahNow.VisualImporterUno.Shell;
 
-/// <summary>A made-up queue of several channels, added by hand and from channel folders, for the demo (<c>TOOLS_DEMO_QUEUE=channels</c>, empty but for a pause: <c>paused-empty</c>): nothing is uploaded.</summary>
+/// <summary>A made-up queue of several channels, added by hand and from channel folders, for the demo (<c>TOOLS_DEMO_QUEUE=channels</c>, two of them with one name: <c>same-name</c>, empty but for a pause: <c>paused-empty</c>): nothing is uploaded.</summary>
 internal static class DemoQueue
 {
     private static string Scene => Environment.GetEnvironmentVariable("TOOLS_DEMO_QUEUE") ?? "";
 
-    public static bool On => Scene is "channels" or "paused-empty";
+    public static bool On => Scene is "channels" or "same-name" or "paused-empty";
 
     private const string Lessons = "pair_lessons", Circles = "pair_circles";
 
@@ -53,7 +53,11 @@ internal static class DemoQueue
     {
         if (Scene != "paused-empty") queue.Add(Rows.Select((row, index) => Item(row, index)).ToList());
         // Paused by themselves: a whole channel, and another channel's folder. Or the whole queue
-        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_QUEUE_PAUSED") == "all") queue.PauseNew();
+        if (Environment.GetEnvironmentVariable("TOOLS_DEMO_QUEUE_PAUSED") is { Length: > 0 } paused)
+        {
+            if (paused == "all") queue.PauseNew();
+            else queue.PauseAll();
+        }
         else
         {
             queue.Hold(new(DemoImport.Channels[1].Id, null), DemoImport.Channels[1]);
@@ -66,6 +70,7 @@ internal static class DemoQueue
         var folder = row.Pair is null ? "/Volumes/Media/Ready" : Pairs.First(p => p.Id == row.Pair).Folder;
         var video = DemoImport.Video(folder, row.En + ".mp4", 640_000_000 + index * 97_000_000L, row.Ar, ["ar"], false, true);
         var channel = DemoImport.Channels[row.Channel];
+        if (Scene == "same-name" && row.Channel == 2) channel = channel with { Name = DemoImport.Channels[0].Name, NameLocalized = DemoImport.Channels[0].NameLocalized };
         var item = QueueItem.For(video with { Metadata = video.Metadata with { TitleEn = row.En } }, "batch_channels", channel.Id, DemoImport.Now.AddMinutes(index - 40));
         (item.Channel, item.PairId) = (channel with { OwnerEmail = null }, row.Pair);
         ImportStepKind? at = row.State switch

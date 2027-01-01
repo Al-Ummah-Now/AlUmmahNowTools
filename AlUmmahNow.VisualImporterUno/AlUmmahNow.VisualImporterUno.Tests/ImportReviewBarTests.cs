@@ -26,8 +26,15 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
     private sealed class Server : HttpMessageHandler
     {
         public bool Refuse;
+        public Action? Meanwhile;
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(Refuse
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Meanwhile?.Invoke();
+            return Answer();
+        }
+
+        private Task<HttpResponseMessage> Answer() => Task.FromResult(Refuse
             ? new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("{\"success\":false,\"code\":\"forbidden\",\"error\":\"x\"}", Encoding.UTF8, "application/json") }
             : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"success\":true,\"result\":{\"batch\":{\"id\":\"batch_1\",\"channelId\":\"ch\",\"name\":null}}}", Encoding.UTF8, "application/json") });
     }
@@ -401,4 +408,41 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
     }
 
     private static string Here([CallerFilePath] string path = "") => Path.GetDirectoryName(path)!;
+
+    [Fact]
+    public async Task What_the_scan_said_goes_with_the_folder_that_was_sent_and_the_queue_opens_on_its_channel()
+    {
+        ScannedVideo Video(string name) => new(Path.Combine(_folder.FullName, name), 12, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = name }, []);
+        void Scan() => _view.ShowScan(new ScanResult([Video(Guid.NewGuid() + ".mp4")], []) { Unfinished = [Video("half.mp4")] });
+        _view.FolderPath = "/Volumes/Media/Lessons";
+        Scan();
+        _view.ScanMessage = "1 file was left out.";
+        var sentTo = Channel;
+        await _view.AddToQueueCommand.ExecuteAsync(null);
+        Assert.Equal(("", "", false, 0, sentTo), (_view.FolderPath, _view.ScanMessage, _view.HasUnfinished, _view.UnfinishedRows.Count, _view.SentTo));
+
+        // Another folder was typed while that one was on its way
+        _view.FolderPath = "/Volumes/Media/Lessons";
+        Scan();
+        _server.Meanwhile = () => _view.FolderPath = "/Volumes/Media/Next";
+        await _view.AddToQueueCommand.ExecuteAsync(null);
+        Assert.Equal(("/Volumes/Media/Next", true), (_view.FolderPath, _view.HasSent));
+        // Chosen after sending: the queue still opens on the one that was sent to
+        _view.SelectedChannel = new ImportChannel("ch-next", "Next", "next", null);
+        Assert.Equal(sentTo, _view.SentTo);
+    }
+
+    [Fact]
+    public void The_way_to_the_queue_opens_on_what_was_sent_and_its_boxes_have_their_labels()
+    {
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var views = Path.Combine(Here(), "..", "AlUmmahNow.VisualImporterUno", "Views");
+        Assert.Contains("QueueView.Open(ViewModel.SentTo, QueueHold.ByHand, QueueGroup.All)", File.ReadAllText(Path.Combine(views, "ImportView.xaml.cs")));
+        var all = XDocument.Load(Path.Combine(views, "QueueView.xaml")).Descendants().ToList();
+        foreach (var box in new[] { "ChannelBox", "SourceBox" })
+        {
+            Assert.Equal($"{{Binding ElementName={box}Label}}", (string?)all.Single(e => (string?)e.Attribute(x + "Name") == box).Attribute("AutomationProperties.LabeledBy"));
+            Assert.Equal("TextBlock", all.Single(e => (string?)e.Attribute(x + "Name") == box + "Label").Name.LocalName);
+        }
+    }
 }

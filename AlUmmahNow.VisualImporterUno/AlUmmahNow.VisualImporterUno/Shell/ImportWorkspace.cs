@@ -175,6 +175,23 @@ public sealed class ImportWorkspace : IDisposable
 
     internal ChannelNames ChannelNames { get; } = new();
 
+    /// <summary>Files an older app added have only their channel's id: the names are asked of the server.</summary>
+    internal async Task AskChannelNamesAsync(IEnumerable<string> ids)
+    {
+        foreach (var id in ids)
+        {
+            try
+            {
+                if (await Api.GetChannelNameAndHandleAsync(id) is { } channel) ChannelNames.Learn(id, channel.Name, channel.Handle);
+            }
+            catch (Exception ex) when (ex is ImportApiException or ArgumentException)
+            {
+                // Asked again at the next visit. One that is gone says nothing about the others; without an answer they have none either
+                if (ex is ImportApiException { Status: 0 or 401 or >= 500 }) break;
+            }
+        }
+    }
+
     public bool FoldersNotOpened { get; private set; }
 
     /// <summary>The app starts with the computer and goes on behind its tray icon, and so do the folders' checks (Windows, with desktop widgets on).</summary>

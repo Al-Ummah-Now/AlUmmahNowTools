@@ -182,4 +182,62 @@ public class PauseByChannelTests
         if (json is not null) command.Parameters.AddWithValue("$json", System.Text.Encoding.UTF8.GetBytes(json));
         return System.Text.Encoding.UTF8.GetString((byte[])command.ExecuteScalar()!);
     }
+
+    [Fact]
+    public void A_channel_resumed_while_the_whole_queue_is_paused_takes_its_later_files_with_it()
+    {
+        using var rig = new Rig(gateHash: true);
+        var (a, b) = (rig.File("a.mp4", 0), rig.File("b.mp4", 1, channel: "ch2"));
+        rig.Queue.Add([a, b]);
+        Assert.False(rig.Queue.AddsPaused("ch1"));
+        rig.Queue.PauseAll();
+        Assert.True(rig.Queue.AddsPaused("ch1"));
+
+        rig.Queue.ResumeAll(new HashSet<string> { a.Id }, One);
+        Assert.Equal((false, false, true), (rig.Queue.AddsPaused("ch1"), rig.Queue.AddsPaused("ch1", "p1"), rig.Queue.AddsPaused("ch2")));
+        var (later, other) = (rig.File("c.mp4", 2), rig.File("d.mp4", 3, channel: "ch2"));
+        rig.Queue.Add([later, other]);
+        Assert.Equal((ItemPhase.Waiting, ItemPhase.Waiting, ItemPhase.Paused, ItemPhase.Paused), (a.Phase, later.Phase, b.Phase, other.Phase));
+
+        // Paused again by itself: its later files too
+        rig.Queue.PauseAll(new HashSet<string> { a.Id, later.Id }, One);
+        Assert.True(rig.Queue.AddsPaused("ch1"));
+        // The last one said decides, for what it covers
+        rig.Queue.ResumeAll(new HashSet<string> { a.Id, later.Id }, One);
+        rig.Queue.PauseAll(new HashSet<string> { a.Id }, ByHand);
+        Assert.Equal((true, false), (rig.Queue.AddsPaused("ch1"), rig.Queue.AddsPaused("ch1", "p1")));
+        // All paused again, all resumed: nothing is left of it
+        rig.Queue.PauseAll();
+        Assert.True(rig.Queue.AddsPaused("ch1", "p1"));
+        rig.Queue.ResumeAll();
+        Assert.False(rig.Queue.AddsPaused("ch2"));
+        rig.Queue.PauseAll();
+        Assert.True(rig.Queue.AddsPaused("ch1"));
+    }
+
+    [Fact]
+    public void A_channel_resumed_by_itself_is_kept_over_a_restart_and_files_resumed_by_their_rows_except_nobody()
+    {
+        var path = Path.Combine(Temp.Folder(), "queue.json");
+        QueueItem File(string name, string channel) => QueueItem.For(new ScannedVideo(Path.Combine(Path.GetTempPath(), name), 10, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = name }, []), "b1", channel, DateTimeOffset.UtcNow);
+        var (a, b) = (File("a.mp4", "ch1"), File("b.mp4", "ch2"));
+        using (var queue = new ImportQueue(path, []))
+        {
+            queue.Add([a, b]);
+            queue.PauseAll();
+            queue.Resume(a.Id);
+            Assert.True(queue.AddsPaused("ch1"));
+            queue.Pause(a.Id);
+            queue.ResumeAll(new HashSet<string> { a.Id }, One);
+        }
+        using (var queue = new ImportQueue(path, []))
+        {
+            Assert.Equal((false, true), (queue.AddsPaused("ch1"), queue.AddsPaused("ch2")));
+            // The last paused file goes on: the pause of the whole queue is over, and the next one is for everybody
+            queue.Resume(b.Id);
+            Assert.False(queue.AddsPaused("ch2"));
+            queue.PauseAll();
+            Assert.True(queue.AddsPaused("ch1"));
+        }
+    }
 }

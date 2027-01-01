@@ -854,7 +854,7 @@ public sealed partial class ImportQueue : IDisposable
                 item.EarlierLogAttempts = 0;
                 AppendLog(item, LogLevel.Info, "added", $"Added: {item.Video.FileName}", item.Video.FileName);
                 // Nothing starts while all is paused
-                if (held && item.Pausable) PauseLocked(item);
+                if (held && item.Pausable && PausesLater(item.ChannelId, item.PairId)) PauseLocked(item);
                 LookAtHolds(item);
                 item.PairHold = HoldOf(item);
                 AddEntry(item);
@@ -931,14 +931,16 @@ public sealed partial class ImportQueue : IDisposable
     /// its offset and the time of its next try. A failure that trying again cannot fix stays failed. Kept over a restart.
     /// </summary>
     /// <param name="only">These files alone, as if each was paused by its row; null: every file</param>
-    public void PauseAll(IReadOnlySet<string>? only = null)
+    /// <param name="of">Whose files these are: with the whole queue paused, theirs that are added later are paused too again</param>
+    public void PauseAll(IReadOnlySet<string>? only = null, QueueHold of = default)
     {
         lock (_gate)
         {
             var pausable = Of(only).Where(i => i.Pausable).ToList();
-            if (pausable.Count == 0 && (only is not null || _allPaused || _items.All(i => i.Phase != ItemPhase.Paused))) return;
+            if (pausable.Count == 0 && (only is not null || (_allPaused && _later.Count == 0) || _items.All(i => i.Phase != ItemPhase.Paused))) return;
             foreach (var item in pausable) PauseLocked(item);
             if (only is null) _allPaused = _headerDirty = true;
+            SetLaterLocked(only is null ? QueueHold.Everything : of, paused: true);
             SaveLocked();
         }
         Notify(null);
@@ -946,7 +948,8 @@ public sealed partial class ImportQueue : IDisposable
 
     /// <summary>Every paused file goes on from its own step.</summary>
     /// <param name="only">These files alone, as if each was resumed by its row; null: every file</param>
-    public void ResumeAll(IReadOnlySet<string>? only = null)
+    /// <param name="of">Whose files these are: theirs that are added later go on too, though the rest of the queue stays paused</param>
+    public void ResumeAll(IReadOnlySet<string>? only = null, QueueHold of = default)
     {
         lock (_gate)
         {
@@ -958,6 +961,7 @@ public sealed partial class ImportQueue : IDisposable
                 _allPaused = false;
                 _headerDirty = true;
             }
+            else if (of != QueueHold.Everything) SetLaterLocked(of, paused: false);
             SaveLocked();
         }
         Notify(null);
@@ -1360,6 +1364,7 @@ public sealed partial class ImportQueue : IDisposable
             {
                 foreach (var item in _items.Where(i => i.Pausable)) PauseLocked(item);
                 _allPaused = true;
+                _later.Clear();
             }
             if (_account != account)
             {
@@ -1827,6 +1832,7 @@ public sealed partial class ImportQueue : IDisposable
         {
             (_settings, _allPaused, _account, _newPaused) = (header.Settings, header.AllPaused, header.Account, header.NewPaused);
             _holds.AddRange(header.Holds ?? []);
+            _later.AddRange(header.Later ?? []);
             foreach (var item in _store.ReadItems()) Restore(item, header.VideoProbeVersion, migrate: false);
             return;
         }
@@ -1906,8 +1912,9 @@ public sealed partial class ImportQueue : IDisposable
         var held = HeldLocked;
         if (_allPaused != held) _headerDirty = true;
         _allPaused = held;
+        if (!held) _later.Clear();
         if (!_headerDirty && _dirty.Count == 0 && _removed.Count == 0) return;
-        var header = _headerDirty ? new QueueStore.Header(_settings, _allPaused, _account, VideoProbeVersion, _newPaused, _holds.Count == 0 ? null : _holds) : null;
+        var header = _headerDirty ? new QueueStore.Header(_settings, _allPaused, _account, VideoProbeVersion, _newPaused, _holds.Count == 0 ? null : _holds, _later.Count == 0 ? null : _later) : null;
         _store.Save(header, _dirty, _removed, _archive);
         foreach (var item in _dirty)
             _schedule.Update(item, _byId[item.Id].Sequence, _running.ContainsKey(item.Id));

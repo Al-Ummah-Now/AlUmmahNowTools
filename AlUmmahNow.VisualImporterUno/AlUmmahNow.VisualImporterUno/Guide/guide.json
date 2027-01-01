@@ -631,7 +631,7 @@
               "name": ["New uploads are paused", "الرفع الجديد متوقف مؤقتًا"],
               "text": ["You can send videos, but they wait in the queue.", "يمكنك إرسال المرئيات، لكنها تنتظر في قائمة الرفع."],
               "do": ["Resume them on the Queue page.", "استأنف الرفع من صفحة قائمة الرفع."],
-              "messages": ["Import_PausedAll", "Import_PausedChannel", "Import_PausedByHand"]
+              "messages": ["Import_PausedQueue", "Import_PausedAll", "Import_PausedChannel", "Import_PausedByHand"]
             }
           ]
         }
@@ -1082,8 +1082,8 @@
           "kind": "options",
           "title": ["Buttons of the queue", "أزرار القائمة"],
           "intro": [
-            "The buttons act on the videos that are shown, and the line above them says which and how many: the whole queue, or the channel, source and part you chose. The ones that don’t fit are under {Import_QueueMore}.",
-            "تعمل الأزرار على المرئيات المعروضة، ويذكر السطر الذي فوقها أيّها وكم عددها: القائمة كلها، أو القناة والمصدر والجزء الذي اخترته. وتجد الأزرار التي لا يتسع لها المكان تحت {Import_QueueMore}."
+            "The buttons act on the videos that are shown, and the line above them says which and how many: the whole queue, or the channel, source and part you chose. Only {Import_PauseNew} is always for all parts, and for videos added later. The ones that don’t fit are under {Import_QueueMore}.",
+            "تعمل الأزرار على المرئيات المعروضة، ويذكر السطر الذي فوقها أيّها وكم عددها: القائمة كلها، أو القناة والمصدر والجزء الذي اخترته. ويشمل {Import_PauseNew} وحده كل الأجزاء وما يُضاف لاحقًا. وتجد الأزرار التي لا يتسع لها المكان تحت {Import_QueueMore}."
           ],
           "items": [
             {
@@ -1098,7 +1098,7 @@
             {
               "id": "resume-all",
               "name": ["Resume", "استئناف"],
-              "text": ["Carries on from where each video stopped.", "يستكمل كل مرئي من حيث توقف."],
+              "text": ["Carries on from where each video stopped. With the whole queue paused and a channel or source chosen, its later videos go on too, and the others stay paused.", "يستكمل كل مرئي من حيث توقف. وإن كانت القائمة كلها متوقفة واخترت قناة أو مصدرًا، واصلت مرئياته اللاحقة أيضًا وبقي غيرها متوقفًا."],
               "covers": ["QueueView.ResumeAllButton", "Queue_Resume"]
             },
             {
@@ -1167,8 +1167,8 @@
             },
             {
               "text": [
-                "What is paused stands at the top of the page with how many videos wait for it, also after a restart. {Import_RowResume} beside it ends that pause alone.",
-                "يظهر ما أوقفته في أعلى الصفحة مع عدد المرئيات التي تنتظره، حتى بعد إعادة التشغيل. و{Import_RowResume} بجانبه ينهي ذلك الإيقاف وحده."
+                "The button in the bar then reads {Import_ResumeNew}. What you paused for other channels and sources stands at the top of the page, with how many videos wait for it and its own {Import_RowResume}. All of it stays after a restart.",
+                "يصبح الزر في الشريط {Import_ResumeNew}. أما ما أوقفته لقنوات ومصادر أخرى فيظهر في أعلى الصفحة مع عدد المرئيات التي تنتظره وزر {Import_RowResume} خاص به. ويبقى ذلك كله بعد إعادة التشغيل."
               ]
             },
             {
@@ -3622,8 +3622,8 @@
               "id": "pause-restart",
               "name": "@Update_SettingsPauseRestart",
               "text": [
-                "Shown when an update is ready while videos are being imported. Pauses them and restarts. Afterwards choose {Import_ResumeAll} on the Queue page.",
-                "يظهر حين يجهز التحديث وثمة مرئيات تُستورد. يوقفها مؤقتًا ويعيد التشغيل. وبعدها اختر {Import_ResumeAll} في قائمة الرفع."
+                "Shown when an update is ready while videos are being imported. Pauses them and restarts. Afterwards choose {Import_RowResume} on the Queue page.",
+                "يظهر حين يجهز التحديث وثمة مرئيات تُستورد. يوقفها مؤقتًا ويعيد التشغيل. وبعدها اختر {Import_RowResume} في قائمة الرفع."
               ],
               "covers": ["SettingsPage.UpdatesPauseRestart"]
             },
@@ -3684,8 +3684,8 @@
                 "تعرض النافذة كلها هذا حتى تُحدَّث الأدوات. وتستمر عمليات الاستيراد الجارية أثناء تنزيل التحديث."
               ],
               "do": [
-                "Follow the button. After the restart choose {Import_ResumeAll} on the Queue page; uploads continue from where they stopped.",
-                "اتبع الزر. وبعد إعادة التشغيل اختر {Import_ResumeAll} في قائمة الرفع، فيُستكمل الرفع من حيث توقف."
+                "Follow the button. After the restart choose {Import_RowResume} on the Queue page; uploads continue from where they stopped.",
+                "اتبع الزر. وبعد إعادة التشغيل اختر {Import_RowResume} في قائمة الرفع، فيُستكمل الرفع من حيث توقف."
               ],
               "messages": ["Update_ForcedReady", "Update_ForcedStillRunning", "Update_ForcedRefused"],
               "covers": ["UpdateStage.Forced"]

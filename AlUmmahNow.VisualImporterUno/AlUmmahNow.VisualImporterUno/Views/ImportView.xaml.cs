@@ -102,7 +102,8 @@ public sealed partial class ImportView : Page
         GoToQueueLink.Visibility = Shown(ViewModel.AddStatus.Length > 0);
     }
 
-    private void GoToQueue_Click(object sender, RoutedEventArgs e) => QueueView.Open();
+    /// <summary>On what was just sent, also when the queue was left on another channel or group.</summary>
+    private void GoToQueue_Click(object sender, RoutedEventArgs e) => QueueView.Open(ViewModel.SentTo, QueueHold.ByHand, QueueGroup.All);
 
     /// <summary>With every video sent the page is ready for the next import and shows what went; with some left that is in the bar.</summary>
     private void VideosAdded()

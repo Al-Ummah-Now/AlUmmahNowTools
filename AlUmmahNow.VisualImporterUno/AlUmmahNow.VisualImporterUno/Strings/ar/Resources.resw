@@ -621,9 +621,6 @@
   <data name="Import_SumHeld" xml:space="preserve">
     <value>معلّقة: {0}</value>
   </data>
-  <data name="Import_ResumeAll.Text" xml:space="preserve">
-    <value>استئناف الكل</value>
-  </data>
   <data name="Import_RowRecheck.Text" xml:space="preserve">
     <value>إعادة الفحص</value>
   </data>
@@ -2837,7 +2834,7 @@
     <value>التحديث جاهز، ويُثبَّت عند إغلاق التطبيق.</value>
   </data>
   <data name="Update_ReadyBusy" xml:space="preserve">
-    <value>التحديث جاهز. إعادة التشغيل توقف عمليات الاستيراد مؤقتًا. اضغط بعدها «استئناف الكل» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
+    <value>التحديث جاهز. إعادة التشغيل توقف عمليات الاستيراد مؤقتًا. اضغط بعدها «استئناف» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
   </data>
   <data name="Update_ReadyOtherCopy" xml:space="preserve">
     <value>التحديث جاهز. توجد نسخة أخرى من الأدوات مفتوحة، ويلزم إغلاقها أولًا.</value>
@@ -2921,7 +2918,7 @@
     <value>التحديث جاهز. أعد تشغيل التطبيق لتثبيته.</value>
   </data>
   <data name="Update_ForcedPauseHint" xml:space="preserve">
-    <value>ما اكتمل يبقى محفوظًا. بعد إعادة التشغيل اضغط «استئناف الكل» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
+    <value>ما اكتمل يبقى محفوظًا. بعد إعادة التشغيل اضغط «استئناف» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
   </data>
   <data name="Update_ForcedPausing" xml:space="preserve">
     <value>جارٍ إيقاف عمليات الاستيراد مؤقتًا. يُعاد تشغيل التطبيق عندما تتوقف.</value>
@@ -2933,7 +2930,7 @@
     <value>جارٍ إعادة التشغيل…</value>
   </data>
   <data name="Update_ForcedPaused" xml:space="preserve">
-    <value>عمليات الاستيراد متوقفة مؤقتًا. بعد إعادة التشغيل اضغط «استئناف الكل» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
+    <value>عمليات الاستيراد متوقفة مؤقتًا. بعد إعادة التشغيل اضغط «استئناف» في قائمة الرفع، فيكمل الرفع من حيث توقف.</value>
   </data>
   <data name="Update_ForcedStillRunning" xml:space="preserve">
     <value>لم تتوقف إحدى عمليات الاستيراد بعد. انتظر قليلًا ثم حاول مرة أخرى.</value>
@@ -5838,5 +5835,11 @@
   </data>
   <data name="Import_PausedByHand" xml:space="preserve">
     <value>الرفع الجديد لما يُضاف يدويًا متوقف مؤقتًا. ما ترسله ينتظر في قائمة الرفع حتى تستأنفه هناك.</value>
+  </data>
+  <data name="Queue_NewUploadsScope" xml:space="preserve">
+    <value>{0}: يشمل كل المجموعات وما يُضاف لاحقًا.</value>
+  </data>
+  <data name="Import_PausedQueue" xml:space="preserve">
+    <value>قائمة الرفع متوقفة مؤقتًا. وما ترسله لهذه القناة يتوقف معها حتى تضغط «استئناف» في قائمة الرفع.</value>
   </data>
 </root>

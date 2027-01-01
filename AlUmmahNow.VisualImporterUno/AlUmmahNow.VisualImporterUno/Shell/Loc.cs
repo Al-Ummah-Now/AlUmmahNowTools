@@ -364,7 +364,7 @@ public static class Loc
         return Format("Duration_Seconds", Math.Max(0, span.Seconds));
     }
 
-    private static readonly System.Text.RegularExpressions.Regex NeutralBreak = new(@"(\s*[:;!?.…()\[\]\-–—|/]+\s*)");
+    private static readonly System.Text.RegularExpressions.Regex NeutralBreak = new(@"(\s*(?:[:;!?…()\[\]–—|/]|[.\-](?!(?<=[@#][\w.\-]*)\w))+\s*)");
 
     /// <summary>
     /// An Arabic line (a title) shown in the English interface. Uno's Skia text lays the line out in the window's direction,

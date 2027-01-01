@@ -132,6 +132,13 @@ public sealed partial class QueueViewModel
         }
     }
 
+    /// <summary>A channel can have several folders: which one is chosen.</summary>
+    public string ScopeFolder => QueueSource?.Folder ?? "";
+    public bool HasScopeFolder => ScopeFolder.Length > 0;
+
+    /// <summary>The one button that is about more than what is shown.</summary>
+    public string NewUploadsScope => Loc.Format("Queue_NewUploadsScope", Loc.Get(Covering is null ? "Import_PauseNew" : "Import_ResumeNew"));
+
     private string NameOf(QueueHold scope)
     {
         var channel = scope.ChannelId is { } id ? NameOf(id) : null;
@@ -161,18 +168,7 @@ public sealed partial class QueueViewModel
     {
         var unnamed = _workspace.Queue.Items.Select(item => item.ChannelId).Concat(_workspace.Queue.Holds.Select(h => h.ChannelId)).OfType<string>()
             .Where(id => id.Length > 0 && !_names.ContainsKey(id)).Distinct().ToArray();
-        foreach (var id in unnamed)
-        {
-            try
-            {
-                if (await _workspace.Api.GetChannelNameAsync(id) is { Length: > 0 } name) _workspace.ChannelNames.Learn(id, name);
-            }
-            catch (Exception ex) when (ex is ImportApiException or ArgumentException)
-            {
-                // Asked again at the next visit. One that is gone says nothing about the others; without an answer they have none either
-                if (ex is ImportApiException { Status: 0 or 401 or >= 500 }) break;
-            }
-        }
+        await _workspace.AskChannelNamesAsync(unnamed);
         _namesAsked = true;
         if (unnamed.Length > 0 && _attached && !_disposed) SyncQueue();
     }

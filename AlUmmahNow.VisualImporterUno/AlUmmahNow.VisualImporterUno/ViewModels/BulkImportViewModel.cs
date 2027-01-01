@@ -106,13 +106,25 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
         : string.Join("\n", new[] { SelectedChannel.Handle is { Length: > 0 } h ? "@" + h : null, SelectedChannel.OwnerEmail }.Where(t => !string.IsNullOrEmpty(t)));
 
     /// <summary>What is sent to the chosen channel now would wait for somebody's Resume: that, said before it is sent.</summary>
-    public string PausedNote => SelectedChannel is null || _workspace.Queue.HoldFor(SelectedChannel.Id) is not { } pause ? ""
-        : Loc.Get(pause == QueueHold.Everything ? "Import_PausedAll" : pause.Source is null ? "Import_PausedChannel" : "Import_PausedByHand");
+    public string PausedNote
+    {
+        get
+        {
+            if (SelectedChannel is not { } channel) return "";
+            var lines = new List<string>();
+            // Two buttons on the Queue page end these: both are said
+            if (_saysQueuePaused = _workspace.Queue.AddsPaused(channel.Id)) lines.Add(Loc.Get("Import_PausedQueue"));
+            if (_workspace.Queue.HoldFor(channel.Id) is { } pause) lines.Add(Loc.Get(pause == QueueHold.Everything ? "Import_PausedAll" : pause.Source is null ? "Import_PausedChannel" : "Import_PausedByHand"));
+            return string.Join("\n", lines);
+        }
+    }
 
-    /// <summary>A pause is told as a change of the whole queue, never of one file.</summary>
+    private bool _saysQueuePaused;
+
+    /// <summary>A pause is told as a change of the whole queue, never of one file. That of the whole queue also ends with its last paused file.</summary>
     private void OnQueueChanged(string? id)
     {
-        if (id is not null) return;
+        if (id is not null && !(_saysQueuePaused && !_workspace.Queue.AllPaused)) return;
         if (_dispatcher is null) OnPropertyChanged(nameof(PausedNote));
         else _dispatcher.TryEnqueue(() => OnPropertyChanged(nameof(PausedNote)));
     }
@@ -231,6 +243,9 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
     private string _sent = "";
 
     public bool HasSent => Sent.Length > 0;
+
+    /// <summary>The channel the last videos went to, whatever is chosen by now: the queue opens on it.</summary>
+    public string? SentTo { get; private set; }
 
     /// <summary>Why nothing was added, or empty.</summary>
     [ObservableProperty]
@@ -427,7 +442,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
         AddToQueueCommand.NotifyCanExecuteChanged();
         try
         {
-            var name = Path.GetFileName(CleanFolder(FolderPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+            var folder = FolderPath;
+            var name = Path.GetFileName(CleanFolder(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
             var transcribe = Transcription();
             var translate = TranslateCaptions;
             var batch = await _workspace.Api.CreateBatchAsync(channel.Id, string.IsNullOrWhiteSpace(name) ? null : name);
@@ -449,7 +465,16 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
             SumReview();
             var text = Loc.WithDetail(Loc.Plural("Import_Added", chosen.Count), channel.LocalizedName);
             if (HasReview) AddStatus = text;
-            else (Sent, FolderPath) = (text, "");
+            else
+            {
+                Sent = text;
+                // What the scan said was about that folder. Another one may have been typed meanwhile
+                ScanMessage = "";
+                UnfinishedRows.Replace([]);
+                UnfinishedCount = 0;
+                if (FolderPath == folder) FolderPath = "";
+            }
+            SentTo = channel.Id;
             Added?.Invoke();
         }
         catch (Exception ex)

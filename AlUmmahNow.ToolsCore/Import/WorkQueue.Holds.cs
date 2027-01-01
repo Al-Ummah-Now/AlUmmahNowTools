@@ -24,10 +24,36 @@ public sealed record PausedUploads(string? ChannelId, string? Source, ImportChan
     [System.Text.Json.Serialization.JsonIgnore] public QueueHold Of => new(ChannelId, Source);
 }
 
+/// <summary>While the whole queue is paused: what is added for these from now on goes on by itself, or is paused again.</summary>
+public sealed record LaterFiles(string? ChannelId, string? Source, bool Paused)
+{
+    [System.Text.Json.Serialization.JsonIgnore] public QueueHold Of => new(ChannelId, Source);
+}
+
 /// <summary>Pause new uploads of one channel, of what was added by hand, or of both together. Kept over a restart, beside the pause of the whole queue.</summary>
 public sealed partial class ImportQueue
 {
     private readonly List<PausedUploads> _holds = new();
+
+    /// <summary>Who was resumed by themselves while the whole queue is paused, in that order: the last that covers a file decides. An older app pauses them all.</summary>
+    private readonly List<LaterFiles> _later = new();
+
+    /// <summary>A file that is added for this channel now would be paused with the rest of the queue.</summary>
+    public bool AddsPaused(string channelId, string? pairId = null)
+    {
+        lock (_gate) return HeldLocked && PausesLater(channelId, pairId);
+    }
+
+    private bool PausesLater(string channelId, string? pairId) => _later.LastOrDefault(l => l.Of.Covers(channelId, pairId))?.Paused ?? true;
+
+    private void SetLaterLocked(QueueHold of, bool paused)
+    {
+        // Nothing to except from while the queue is not paused as a whole
+        if (!_allPaused || (paused && _later.Count == 0)) return;
+        _later.RemoveAll(l => (of.ChannelId is null || of.ChannelId == l.ChannelId) && (of.Source is null || of.Source == l.Source));
+        if (of != QueueHold.Everything) _later.Add(new(of.ChannelId, of.Source, paused));
+        _headerDirty = true;
+    }
 
     /// <summary>What is paused by itself, in the order it was paused. Without the pause of the whole queue and those of channel folders.</summary>
     public IReadOnlyList<PausedUploads> Holds

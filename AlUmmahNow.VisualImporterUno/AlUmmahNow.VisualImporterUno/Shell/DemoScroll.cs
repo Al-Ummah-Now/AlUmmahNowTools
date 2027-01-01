@@ -155,7 +155,7 @@ internal static class DemoScroll
 
     /// <summary>
     /// In a row its list keeps for later: no longer one of the list's rows, and laid some 10,000 pixels outside the window, where
-    /// several of them share one corner. Such a row that is still in the window counts as any other.
+    /// several of them share one corner. Any row nearer than thousands of pixels counts, in the window or not.
     /// </summary>
     private static bool Parked(FrameworkElement element)
     {
@@ -164,10 +164,16 @@ internal static class DemoScroll
         {
             if (up is not ItemsRepeater list || row is not FrameworkElement kept || list.GetElementIndex(kept) >= 0) continue;
             var at = Bounds(kept);
-            at.Intersect(new Rect(default, element.XamlRoot!.Size));
-            if (at.IsEmpty) return true;
+            if (IsParkedAt(at, element.XamlRoot!.Size)) return true;
         }
         return false;
+    }
+
+    /// <summary>Seen at -9910 and -9551: a row that was only scrolled out, or laid a little wrong, is never this far.</summary>
+    internal static bool IsParkedAt(Rect row, Size window)
+    {
+        const double far = 5000;
+        return row.Right < -far || row.Bottom < -far || row.Left > window.Width + far || row.Top > window.Height + far;
     }
 
     /// <summary>"On" and "Off" of a switch, the arrows in a number's box: made to share one place, and counted as the one control.</summary>

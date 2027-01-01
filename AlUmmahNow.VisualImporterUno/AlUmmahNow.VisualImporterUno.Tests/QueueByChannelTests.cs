@@ -288,4 +288,130 @@ public class QueueByChannelTests : IDisposable
         Queue.PauseNew();
         Assert.StartsWith("New uploads are paused.", import.PausedNote);
     }
+
+    private sealed class Names : HttpMessageHandler
+    {
+        public readonly List<string> Asked = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked.Add(request.RequestUri!.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"success\":true,\"result\":{\"id\":\"ch-old\",\"name\":\"Fiqh Circles\",\"handle\":\"old.fiqh-1\"}}", System.Text.Encoding.UTF8, "application/json"),
+            });
+        }
+    }
+
+    [Fact]
+    public async Task The_dashboard_asks_for_a_name_it_does_not_have_without_a_visit_to_the_queue()
+    {
+        using var shell = new Disposed(ShellState.Start("", new ShellDemo(new ToolsPreferences { PrimaryLanguage = "en" }, "staff")));
+        await shell.State.Session.RestoreAsync();
+        var server = new Names();
+        using var queue = new ImportQueue(Path.Combine(_root.FullName, "old.json"), []);
+        queue.Add([Item("old", new ImportChannel("ch-old", "", null, null), null, StepStatus.Failed, named: false), Item("f", Fiqh, null, StepStatus.Failed)]);
+        using var workspace = new ImportWorkspace(shell.State, queue, server);
+        Assert.Null(DashboardViewModel.FailedOf(workspace).Single(f => f.ChannelId == "ch-old").Name);
+
+        var dashboard = new DashboardViewModel(workspace, null);
+        dashboard.Show(new([], DashboardViewModel.FailedOf(workspace)));
+        Assert.Empty(server.Asked);
+        dashboard.Attach();
+        dashboard.Show(new([], DashboardViewModel.FailedOf(workspace)));
+        for (var i = 0; i < 200 && DashboardViewModel.FailedOf(workspace).Any(f => f.Name is null); i++) await Task.Delay(10);
+        Assert.Equal("/api/content/channels/ch-old", Assert.Single(server.Asked));
+        // Its name is another channel's too
+        Assert.Equal(["Fiqh Circles @fiqh", "Fiqh Circles @old.fiqh-1"], DashboardViewModel.FailedOf(workspace).Select(f => f.Name).Order());
+        dashboard.Detach();
+    }
+
+    private sealed record Disposed(ShellState State) : IDisposable
+    {
+        public void Dispose() => State.Session.Dispose();
+    }
+
+    [Fact]
+    public void Channels_with_one_name_are_told_apart_by_handle_or_id_everywhere()
+    {
+        var twin = new ImportChannel("ch-twin", "seerah lessons ", "seerah-2", null);
+        var bare = new ImportChannel("ch-bare", "Seerah Lessons", null, null);
+        Queue.Add([Item("a", Seerah), Item("b", twin), Item("c", bare), Item("d", Fiqh)]);
+        Queue.Hold(new(twin.Id, null), twin);
+        using var view = Open();
+        Assert.Equal(["All channels", "Seerah Lessons @seerah", "seerah lessons  @seerah-2", "Seerah Lessons #ch-bare", "Fiqh Circles"], view.QueueChannels.Select(c => c.Name));
+        Assert.Equal("Paused: seerah lessons  @seerah-2", Assert.Single(view.Pauses).Title);
+        Assert.Equal("Seerah Lessons @seerah · added by hand", view.QueueRows[0].Channel);
+        view.SelectQueueCommand.Execute(null);
+        Assert.Contains("Seerah Lessons #ch-bare: 1", view.RemoveAllRequest(selectedOnly: true).Request.Lines);
+        view.ShowChannel(Seerah.Id);
+        Assert.Equal("Seerah Lessons @seerah", view.ScopeName);
+
+        // In an Arabic line the sign stays before the handle
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
+        var names = new ChannelNames().Read([Item("a", Seerah), Item("b", twin with { Name = "x", NameLocalized = Seerah.NameLocalized })], [], []);
+        Assert.Equal("دروس السيرة \u200E@seerah\u200E", names[Seerah.Id]);
+    }
+
+    [Fact]
+    public void A_handle_stays_in_one_piece_when_an_arabic_line_is_put_in_order()
+    {
+        Assert.Equal("3 :دروس السيرة @al-seerah.1", Loc.RightToLeftLine("دروس السيرة @al-seerah.1: 3"));
+    }
+
+    [Fact]
+    public async Task The_bar_says_which_folder_and_what_pause_new_uploads_is_about()
+    {
+        var (first, second) = (AddFolder(Seerah, "Lessons"), AddFolder(Seerah, "Evenings"));
+        Queue.Add([Item("a", Seerah, first.Id), Item("b", Seerah, second.Id)]);
+        using var view = Open();
+        Assert.Equal((false, ""), (view.HasScopeFolder, view.ScopeFolder));
+        view.Show(Seerah.Id, second.Id);
+        Assert.Equal(("Folder of Seerah Lessons", second.Folder, true), (view.ScopeName, view.ScopeFolder, view.HasScopeFolder));
+        view.QueueFilter = QueueGroup.InProgress;
+        Assert.Equal("Pause new uploads: for all groups, and for videos added later.", view.NewUploadsScope);
+        await view.ToggleNewUploadsCommand.ExecuteAsync(null);
+        Assert.Equal("Resume new uploads: for all groups, and for videos added later.", view.NewUploadsScope);
+    }
+
+    [Fact]
+    public async Task Resuming_one_channel_of_a_paused_queue_is_also_for_what_is_sent_to_it_later()
+    {
+        Fill();
+        using var view = Open();
+        using var import = new BulkImportViewModel(_shell, _workspace, dispatcher: null);
+        import.Attach();
+        import.SelectedChannel = Fiqh;
+        await view.PauseAllCommand.ExecuteAsync(null);
+        Assert.StartsWith("The queue is paused.", import.PausedNote);
+
+        view.ShowChannel(Seerah.Id);
+        await view.ResumeAllCommand.ExecuteAsync(null);
+        Assert.StartsWith("The queue is paused.", import.PausedNote);
+        import.SelectedChannel = Seerah;
+        Assert.Equal("", import.PausedNote);
+        Queue.Add([Item("s-later", Seerah), Item("f-later", Fiqh)]);
+        Assert.Equal([ItemPhase.Waiting, ItemPhase.Paused], Phases("s-later", "f-later"));
+
+        // The last paused files go on by their own rows: the note goes too
+        import.SelectedChannel = Fiqh;
+        foreach (var item in Queue.Items.Where(i => i.Phase == ItemPhase.Paused).ToList())
+        {
+            Assert.NotEqual("", import.PausedNote);
+            Queue.Resume(item.Id);
+        }
+        Assert.Equal("", import.PausedNote);
+    }
+
+    [Theory]
+    [InlineData(-9910, 100, true)]
+    [InlineData(-9551, 400, true)]
+    [InlineData(20000, 100, true)]
+    // One pixel outside, or a few screens up the list: checked like any other
+    [InlineData(-101, 100, false)]
+    [InlineData(-3000, 100, false)]
+    [InlineData(801, 100, false)]
+    [InlineData(300, 100, false)]
+    public void The_scroll_check_leaves_out_only_rows_laid_thousands_of_pixels_away(double top, double height, bool parked) =>
+        Assert.Equal(parked, DemoScroll.IsParkedAt(new Windows.Foundation.Rect(20, top, 600, height), new Windows.Foundation.Size(1200, 800)));
 }
