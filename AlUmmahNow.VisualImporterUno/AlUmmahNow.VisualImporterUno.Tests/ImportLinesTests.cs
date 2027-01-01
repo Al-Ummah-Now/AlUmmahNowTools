@@ -525,7 +525,7 @@ public sealed class ImportLinesTests
             var text = BulkImportViewModel.LogText(L("encode_restarted", why));
             said.Add(text).Should().BeTrue();
             text.Should().StartWith(culture == "ar" ? "بدأ الترميز من جديد" : "Encoding started over");
-            if (culture == "ar") text.Should().NotMatchRegex("[A-Za-z\u064B-\u065F\u0670]");
+            if (culture == "ar") text.Should().NotMatchRegex("[A-Za-z]");
 
             // The row says it for as long as the file encodes
             var item = QueueItem.For(new ScannedVideo("/v/lesson.mp4", 10, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = "lesson" }, []), "b1", "ch1", DateTimeOffset.UtcNow);

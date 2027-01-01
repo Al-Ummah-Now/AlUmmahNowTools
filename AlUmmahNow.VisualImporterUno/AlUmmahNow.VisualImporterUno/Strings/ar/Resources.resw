@@ -1810,7 +1810,7 @@
     <value>بدأ الترميز من جديد لأن هذا الإصدار من أدوات المرئيات لا يستطيع المواصلة من حيث توقف</value>
   </data>
   <data name="ImportRestart_unusable" xml:space="preserve">
-    <value>بدأ الترميز من جديد لأن ما رمز من قبل لم يعد صالحا</value>
+    <value>بدأ الترميز من جديد لأن ما أُنجز من قبل لم يعد صالحا</value>
   </data>
   <data name="ImportLog_decode_again" xml:space="preserve">
     <value>جزء من هذا المرئي تالف، فتوقفت عنده أداة الترميز، ويعاد الترميز بدون الجزء التالف</value>
