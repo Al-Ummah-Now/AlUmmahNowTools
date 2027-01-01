@@ -4865,6 +4865,18 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Folders_LeftOutBody" xml:space="preserve">
     <value>You chose not to upload these.</value>
   </data>
+  <data name="Folders_LeftCaptionTitle" xml:space="preserve">
+    <value>Caption files left out: {0}</value>
+  </data>
+  <data name="Folders_LeftCaptionBody" xml:space="preserve">
+    <value>These videos don’t have these caption files. To choose a language for one, let Tools ask again.</value>
+  </data>
+  <data name="Folders_LeftCaptionYes" xml:space="preserve">
+    <value>Ask again</value>
+  </data>
+  <data name="Folders_LeftCaptionYesAll" xml:space="preserve">
+    <value>Ask about all again</value>
+  </data>
   <data name="Folders_ChoiceName" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -5562,7 +5574,7 @@ The posts and videos it already brought stay on the channel.</value>
     <value>Videos: {0}</value>
   </data>
   <data name="Folders_AskAllTitles" xml:space="preserve">
-    <value>Each keeps a number or a video ID as its title.</value>
+    <value>Each keeps a number or a video ID as its title, unless you typed one.</value>
   </data>
   <data name="Folders_AskAllPublic" xml:space="preserve">
     <value>They are public, unless an info file next to a video says otherwise.</value>

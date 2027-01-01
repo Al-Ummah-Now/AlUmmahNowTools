@@ -226,7 +226,17 @@ internal static class DemoFolders
             view.LeftOut > 0 && open.Contains(view.Pair.Id) ? [File("Questions/Rehearsal.mp4", 210, FolderFileState.LeftOut)] : [],
             open.Contains(view.Pair.Id) ? Scene is "settled" or "matched" ? Recognized : Listed : null,
             view.Failed > 0 ? FailedVideos : [],
-            view.Waiting + view.Failed > view.Held) { Held = view.Held > 0 ? Held : [], Asked = asks?.Contains(view.Pair.Id) == true ? view.Asked > 0 ? asked : [] : null }).ToList();
+            view.Waiting + view.Failed > view.Held) { Held = view.Held > 0 ? Held : [], LeftCaptions = view.LeftOut > 0 && open.Contains(view.Pair.Id) ? LeftCaptions : [], Asked = asks?.Contains(view.Pair.Id) == true ? view.Asked > 0 ? asked : [] : null }).ToList();
+    }
+
+    private static IReadOnlyList<FolderFile> LeftCaptions
+    {
+        get
+        {
+            var file = File("Fiqh of Zakah/Zakah on gold.mp4", 640, FolderFileState.OnChannel);
+            (file.ItemId, file.Answer) = ("item", new FolderAnswer { Captions = [new CaptionAnswer(new CaptionMark(".srt", 1, 1), null)] });
+            return [file];
+        }
     }
 
     /// <summary>For the filter of the queue; none unless a scene is asked for.</summary>
@@ -265,8 +275,4 @@ internal sealed class DemoAsks : IFolderAsks
         foreach (var path in answers.Keys) DemoFolders.Answered[path] = true;
     }
     public void LeaveOut(string pair, string path) => DemoFolders.Answered[path] = true;
-    public void UploadAsTheyAre(string pair)
-    {
-        foreach (var file in DemoFolders.WaitForTitle) DemoFolders.Answered[file] = true;
-    }
 }

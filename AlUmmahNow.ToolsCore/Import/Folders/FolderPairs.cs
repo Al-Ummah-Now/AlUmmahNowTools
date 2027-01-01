@@ -151,7 +151,7 @@ public sealed partial class FolderPairs : IDisposable
 
     private FolderPairView View(Live live, IEnumerable<QueueItem> queue)
     {
-        int files = 0, uploaded = 0, waiting = 0, held = 0, comparing = 0, asked = 0, decide = 0, left = 0, failed = 0;
+        int files = 0, uploaded = 0, waiting = 0, held = 0, comparing = 0, asked = 0, titles = 0, decide = 0, left = 0, failed = 0;
         var uploading = false;
         var failedIds = new HashSet<string>();
         foreach (var item in queue)
@@ -167,6 +167,7 @@ public sealed partial class FolderPairs : IDisposable
             files++;
             if (file.IsHeld) held++;
             if (file.IsAsked) asked++;
+            if (file.AsksTitle) titles++;
             if (file.IsCompared) comparing++;
             else if (file.AsksTitle) continue;
             else if (file.State is FolderFileState.Arriving or FolderFileState.New or FolderFileState.Queueing
@@ -176,7 +177,7 @@ public sealed partial class FolderPairs : IDisposable
         }
         // A reading that stands still has no known end
         var progress = live.Progress is FolderProgress.Reading { Left: not null } reading && _time.GetElapsedTime(live.ProgressAt) > ReadingSpeed.Slice ? reading with { Left = null } : live.Progress;
-        return new FolderPairView(live.Pair, live.Problem, live.Work, live.WorkIsFull, progress, NextOf(live), files, uploaded, waiting, failed, decide + asked, left, uploading, _run is not null) { Held = held, Comparing = comparing, Asked = asked };
+        return new FolderPairView(live.Pair, live.Problem, live.Work, live.WorkIsFull, progress, NextOf(live), files, uploaded, waiting, failed, decide + asked, left, uploading, _run is not null) { Held = held, Comparing = comparing, Asked = asked, AskedTitles = titles };
     }
 
     /// <summary>The pair's files a filter wants, by path.</summary>
@@ -347,7 +348,7 @@ public sealed partial class FolderPairs : IDisposable
             if (upload)
             {
                 // What is missing is asked again, by what lies next to the video now
-                if (from == FolderFileState.New && file.Ask?.Seen != file.SideSeen) file.Ask = null;
+                if (file.AskIsOld) file.Ask = null;
                 // The file of today: a changed one has another content than the one that was uploaded
                 if (from == FolderFileState.Changed) Forget(file);
                 if (from is FolderFileState.Unclear or FolderFileState.OnChannel)

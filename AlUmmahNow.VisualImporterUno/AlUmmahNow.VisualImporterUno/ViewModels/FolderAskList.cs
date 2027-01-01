@@ -18,7 +18,6 @@ internal interface IFolderAsks
     void Remember(string pair, string path, string seen, TitleSuggestion? title, string? refused);
     void Answer(string pair, IReadOnlyDictionary<string, FolderAnswer> answers);
     void LeaveOut(string pair, string path);
-    void UploadAsTheyAre(string pair);
 }
 
 internal sealed class FolderAsks(ImportWorkspace workspace) : IFolderAsks
@@ -29,7 +28,6 @@ internal sealed class FolderAsks(ImportWorkspace workspace) : IFolderAsks
     public void Remember(string pair, string path, string seen, TitleSuggestion? title, string? refused) => workspace.Folders?.Remember(pair, path, seen, title, refused);
     public void Answer(string pair, IReadOnlyDictionary<string, FolderAnswer> answers) => workspace.Folders?.Answer(pair, answers);
     public void LeaveOut(string pair, string path) => workspace.Folders?.Decide(pair, [path], upload: false);
-    public void UploadAsTheyAre(string pair) => workspace.Folders?.UploadAsTheyAre(pair);
 }
 
 /// <summary>
@@ -44,6 +42,13 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
     /// <summary>The service has no title for these captions: asking again would say the same.</summary>
     private static readonly string[] Final = ["captions_unavailable", "captions_no_speech", "invalid_excerpt", "title_suggestion_unusable"];
     private static readonly string[] Limits = ["daily_limit", "budget_spent", "translation_paused", "feature_off"];
+
+    /// <summary>A request that failed is not sent again for so long by opening the list: each can count against the day's limit. The row has its Retry.</summary>
+    private static readonly TimeSpan FailedFor = TimeSpan.FromHours(1);
+    private readonly Dictionary<string, (Exception Error, DateTimeOffset At)> _failed = new(StringComparer.Ordinal);
+    /// <summary>Tests: the next title may be asked for now</summary>
+    internal Action? TurnGiven { get; set; }
+    internal TimeProvider Time { get; set; } = TimeProvider.System;
 
     /// <summary>Two titles at once, over all folders.</summary>
     private static readonly SemaphoreSlim Workers = new(2);
@@ -284,6 +289,11 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
             video.SetTitleStatus("ImportTitle_NoCaptions");
             return;
         }
+        if (!again && _failed.TryGetValue(row.Key, out var failed) && Time.GetUtcNow() - failed.At < FailedFor)
+        {
+            ShowFailure(video, failed.Error);
+            return;
+        }
         if (_stopped)
         {
             video.SetTitleStatus("");
@@ -323,6 +333,7 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
             // Before the next one has its turn: it would be sent as well
             if (error is ImportApiException { Code: var code } && Limits.Contains(code)) _stopped = true;
             if (entered) Workers.Release();
+            TurnGiven?.Invoke();
         }
         try
         {
@@ -350,6 +361,8 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
             ShowTexts();
             return;
         }
+        if (error is not null) _failed[key] = (error, Time.GetUtcNow());
+        else if (title is not null) _failed.Remove(key);
         // The row may have been hidden and shown again since
         if (Rows.FirstOrDefault(r => r.Key == key) is not { Pending: true } row) return;
         if (title is null && error is null)
@@ -359,8 +372,13 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
         }
         row.Pending = false;
         if (title is not null) row.Video.ShowSuggestion(title, null, null);
-        else if (error is ImportApiException refused) row.Video.SetTitleError(refused);
-        else row.Video.SetTitleStatus("ImportTitle_Failed", failed: true);
+        else ShowFailure(row.Video, error!);
+    }
+
+    private static void ShowFailure(ReviewRow video, Exception error)
+    {
+        if (error is ImportApiException refused) video.SetTitleError(refused);
+        else video.SetTitleStatus("ImportTitle_Failed", failed: true);
     }
 
     // ---------------------------------------------------------------- The answers
@@ -384,10 +402,20 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
         return rows.Count == 0 ? Task.CompletedTask : DoAsync(rows.Select(r => r.Key).ToList(), rows.Count, source => source.Answer(Row.Id, answers));
     }
 
-    internal Task UploadAllAsync()
+    /// <summary>The videos that wait for a title now, shown or not: what the person is asked about, and nothing that comes while they read it.</summary>
+    internal IReadOnlyList<string> TitleKeys => Waiting.Where(f => f.File.AsksTitle).Select(f => f.Key).ToList();
+
+    /// <summary>Under the title each has, or the one that was typed for it, with the tags and languages that were chosen.</summary>
+    /// <param name="keys">The ones the person was asked about (<see cref="TitleKeys"/>)</param>
+    internal Task UploadAllAsync(IReadOnlyList<string> keys)
     {
-        var titles = Waiting.Where(f => f.File.AsksTitle).Select(f => f.Key).ToList();
-        return DoAsync(titles, titles.Count, source => source.UploadAsTheyAre(Row.Id));
+        var asked = keys.ToHashSet(StringComparer.Ordinal);
+        var all = Waiting.Where(f => f.File.AsksTitle && asked.Contains(f.Key)).ToList();
+        var answers = all.ToDictionary(f => f.File.Path, f =>
+            (Rows.FirstOrDefault(r => r.Key == f.Key)?.Video ?? _before.GetValueOrDefault(f.Key)) is { } video
+                ? FolderAskRow.AnswerOf(f.File, video, asItIs: !(video.HasOwnTitle && video.TitlesUsable))
+                : new FolderAnswer { AsItIs = true, For = (f.File.Size, f.File.ModifiedMs) });
+        return all.Count == 0 ? Task.CompletedTask : DoAsync(all.Select(f => f.Key).ToList(), all.Count, source => source.Answer(Row.Id, answers));
     }
 
     private Task AnswerAsync(IReadOnlyList<FolderAskRow> rows, FolderAnswer answer) =>
@@ -423,6 +451,7 @@ public sealed partial class FolderAskList(FolderPairRow row) : ObservableObject
         SetStop(old._stop);
         foreach (var (key, video) in old._before) _before[key] = video;
         foreach (var row in old.Rows) _before[row.Key] = row.Video;
+        foreach (var (key, failed) in old._failed) _failed[key] = failed;
         (_anyAnswered, _ready) = (old._anyAnswered, old._ready);
         IsOpen = old.IsOpen;
     }
@@ -475,18 +504,23 @@ public sealed partial class FolderAskRow : ObservableObject
         foreach (var choice in Video.LanguageChoices) choice.PropertyChanged -= Edited;
     }
 
+    private IReadOnlyList<CaptionAnswer> Chosen => ChosenOf(File, Video);
+
     /// <summary>The caption files with a language the video has no captions in yet; the others go on waiting.</summary>
-    private IReadOnlyList<CaptionAnswer> Chosen => Video.LanguageChoices.Where(c => c.Language is not null && !c.HasTaken)
-        .Select(c => (File.Ask?.Captions?.FirstOrDefault(m => m.FileOf(File.Path) == c.FileName), c.Language))
+    private static IReadOnlyList<CaptionAnswer> ChosenOf(FolderFile file, ReviewRow video) => video.LanguageChoices.Where(c => c.Language is not null && !c.HasTaken)
+        .Select(c => (file.Ask?.Captions?.FirstOrDefault(m => m.FileOf(file.Path) == c.FileName), c.Language))
         .Where(c => c.Item1 is not null).Select(c => new CaptionAnswer(c.Item1!, c.Language)).ToList();
 
-    internal FolderAnswer Answer(bool asItIs) => !AsksTitle ? new() { Captions = Chosen } : new()
+    internal FolderAnswer Answer(bool asItIs) => AnswerOf(File, Video, asItIs);
+
+    internal static FolderAnswer AnswerOf(FolderFile file, ReviewRow video, bool asItIs) => !file.AsksTitle ? new() { Captions = ChosenOf(file, video) } : new()
     {
+        For = (file.Size, file.ModifiedMs),
         AsItIs = asItIs,
-        TitleAr = asItIs || string.IsNullOrWhiteSpace(Video.SuggestedTitleAr) ? null : Video.SuggestedTitleAr.Trim(),
-        TitleEn = asItIs || string.IsNullOrWhiteSpace(Video.SuggestedTitleEn) ? null : Video.SuggestedTitleEn.Trim(),
-        Tags = Video.EditedTags,
-        Captions = Chosen,
+        TitleAr = asItIs || string.IsNullOrWhiteSpace(video.SuggestedTitleAr) ? null : video.SuggestedTitleAr.Trim(),
+        TitleEn = asItIs || string.IsNullOrWhiteSpace(video.SuggestedTitleEn) ? null : video.SuggestedTitleEn.Trim(),
+        Tags = video.EditedTags,
+        Captions = ChosenOf(file, video),
     };
 
     /// <summary>The video as its row shows it: with what was answered before, and asking only what is still open.</summary>

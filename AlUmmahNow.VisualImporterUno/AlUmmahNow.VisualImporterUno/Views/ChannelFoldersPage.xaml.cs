@@ -155,13 +155,13 @@ public sealed partial class ChannelFoldersPage : Page
 
     private async void AnswerFile(object sender, bool upload)
     {
-        if ((sender as FrameworkElement)?.Tag is FolderFileRow file) await ViewModel.DecideAsync(file.Row, [file.Path], upload);
+        if ((sender as FrameworkElement)?.Tag is FolderFileRow file) await (file.AsksAgain ? ViewModel.AskCaptionsAgainAsync(file.Row, [file.Path]) : ViewModel.DecideAsync(file.Row, [file.Path], upload));
         AppDialogs.KeepFocus(AddButton);
     }
 
     private async void AnswerAll(object sender, bool upload)
     {
-        if ((sender as FrameworkElement)?.Tag is FolderFileGroup group) await ViewModel.DecideAsync(group.Row, group.Paths.ToList(), upload);
+        if ((sender as FrameworkElement)?.Tag is FolderFileGroup group) await (group.AsksAgain ? ViewModel.AskCaptionsAgainAsync(group.Row, group.Paths.ToList()) : ViewModel.DecideAsync(group.Row, group.Paths.ToList(), upload));
         AppDialogs.KeepFocus(AddButton);
     }
 
@@ -196,8 +196,10 @@ public sealed partial class ChannelFoldersPage : Page
 
     private async void AskUploadAll_Click(object sender, RoutedEventArgs e)
     {
-        if (AsksOf(sender) is not { } asks || !await ConfirmDialog.AskAsync(ChannelFoldersViewModel.UploadAllRequest(asks), XamlRoot)) return;
-        await asks.UploadAllAsync();
+        if (AsksOf(sender) is not { } asks) return;
+        var asked = asks.TitleKeys;
+        if (!await ConfirmDialog.AskAsync(ChannelFoldersViewModel.UploadAllRequest(asks), XamlRoot)) return;
+        await asks.UploadAllAsync(asked);
         KeepAt(asks, 0);
     }
 

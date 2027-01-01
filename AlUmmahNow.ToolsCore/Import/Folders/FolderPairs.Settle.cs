@@ -325,6 +325,11 @@ public sealed partial class FolderPairs
     }
 
     /// <summary>Something new is ready for the queue, the folder said something, or a person asked.</summary>
+    internal bool IsDue(string id)
+    {
+        lock (_gate) return Find(id) is { } live && IsDue(live);
+    }
+
     private bool IsDue(Live live)
     {
         lock (_gate)

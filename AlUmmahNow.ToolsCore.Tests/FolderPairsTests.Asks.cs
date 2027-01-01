@@ -94,7 +94,7 @@ public partial class FolderPairsTests
         Say(rig, "2.mp4", new() { AsItIs = true });
         await rig.RunAsync();
         Assert.Equal(["2.mp4"], rig.Site.Made);
-        rig.Folders.UploadAsTheyAre(pair.Id);
+        rig.Folders.Answer(pair.Id, new Dictionary<string, FolderAnswer> { ["1.mp4"] = new() { AsItIs = true }, ["3.mp4"] = new() { AsItIs = true } });
         await rig.RunAsync();
         Assert.Equal(["1.mp4", "2.mp4", "3.mp4"], rig.Site.Made.Order());
 
@@ -324,5 +324,275 @@ public partial class FolderPairsTests
         Assert.True(rig.View.Pair.AskTitles);
         await rig.SettleAsync();
         Assert.Equal((1, 0), (rig.View.Asked, rig.Site.Made.Count));
+    }
+
+    [Theory]
+    [InlineData("Patience.mp4", true)]
+    [InlineData("8.mp4", false)]
+    public async Task A_waiting_video_goes_up_once_it_is_renamed_to_a_real_title(string name, bool goes)
+    {
+        using var rig = new Rig();
+        rig.Bytes("7.mp4", 5_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(1, rig.View.Asked);
+        File.Move(rig.At("7.mp4"), rig.At(name));
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(goes ? [name] : [], rig.Site.Made);
+        Assert.Equal(goes ? 0 : 1, rig.View.Asked);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Upload_drops_a_question_that_was_answered_by_an_info_file_meanwhile(bool deleted)
+    {
+        using var rig = new Rig();
+        var file = rig.Bytes("7.mp4", 5_000, 1);
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(1, rig.View.Asked);
+        if (deleted)
+        {
+            rig.Site.Has(Channel, file, "deleted");
+            rig.Folders.FullRecheck();
+            await rig.SettleAsync();
+            Assert.Equal(FolderFileState.Deleted, rig.File("7.mp4").State);
+        }
+        else rig.Folders.Decide(pair.Id, ["7.mp4"], upload: false);
+        Temp.Write(rig.Root, "7.info.json", """{"id":"abc","title":"Gratitude"}""");
+        await rig.RegularAsync();
+        await rig.RegularAsync();
+        Assert.Empty(rig.Site.Made);
+        rig.Folders.Decide(pair.Id, ["7.mp4"], upload: true);
+        // Also before the next check: nobody is asked the old question
+        Assert.Equal(0, rig.View.Asked);
+        await rig.RunAsync();
+        Assert.Equal(["7.mp4"], rig.Site.Made);
+        Assert.Equal("Gratitude", rig.Queue.Items.Single().Video.Metadata.TitleEn);
+    }
+
+    [Fact]
+    public async Task One_that_was_left_out_stays_out_when_only_its_date_changes()
+    {
+        using var rig = new Rig();
+        rig.Bytes("7.mp4", 5_000, 1);
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        rig.Folders.Decide(pair.Id, ["7.mp4"], upload: false);
+        await rig.Folders.EditAsync(pair.Id, pair.Channel!, pair.Folder, true, pair.Choices, askTitles: false);
+        await rig.RunAsync();
+        File.SetLastWriteTimeUtc(rig.At("7.mp4"), new DateTime(2024, 1, 2, 3, 4, 5, DateTimeKind.Utc));
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        rig.Folders.FullRecheck();
+        await rig.SettleAsync();
+        Assert.Equal((1, 0), (rig.View.LeftOut, rig.Site.Made.Count));
+        rig.Folders.Decide(pair.Id, ["7.mp4"], upload: true);
+        await rig.RunAsync();
+        Assert.Equal(["7.mp4"], rig.Site.Made);
+    }
+
+    [Fact]
+    public async Task A_title_counts_only_for_the_file_it_was_given_for()
+    {
+        using var rig = new Rig();
+        rig.Bytes("7.mp4", 5_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        var file = rig.File("7.mp4");
+        Say(rig, "7.mp4", new() { TitleEn = "Patience", For = (file.Size + 1, file.ModifiedMs) });
+        Say(rig, "7.mp4", new() { TitleEn = "Patience", For = (file.Size, file.ModifiedMs + 1) });
+        await rig.RunAsync();
+        Assert.Equal((1, 0), (rig.View.Asked, rig.Site.Made.Count));
+        Say(rig, "7.mp4", new() { TitleEn = "Patience", For = (file.Size, file.ModifiedMs) });
+        await rig.RunAsync();
+        Assert.Equal((0, 1), (rig.View.Asked, rig.Site.Made.Count));
+    }
+
+    [Fact]
+    public async Task A_caption_file_that_came_while_its_video_was_queued_follows_it_at_once()
+    {
+        using var rig = Asking();
+        rig.Gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.Bytes("Patience.mp4", 5_000, 1);
+        Temp.Write(rig.Root, "Patience.srt", Wordless);
+        rig.Pair();
+        await rig.SettleAsync();
+        Temp.Write(rig.Root, "Patience.vtt", Wordless);
+        await rig.RegularAsync();
+        var open = rig.File("Patience.mp4").Ask!.Captions!;
+        Assert.Equal([".srt", ".vtt"], open.Select(c => c.Name).Order(StringComparer.Ordinal));
+        Say(rig, "Patience.mp4", new() { Captions = [new(open.Single(c => c.Name == ".srt"), "ar"), new(open.Single(c => c.Name == ".vtt"), "en")] });
+        rig.Gate.SetResult();
+        rig.Gate = null;
+        // No other check is waited for
+        await rig.RunAsync();
+        var (with, after) = Captions(rig);
+        Assert.Equal(["ar"], with);
+        Assert.Equal(["en"], after);
+        await rig.RegularAsync();
+        Assert.Equal(1, rig.Site.Sides);
+    }
+
+    [Fact]
+    public async Task A_language_told_after_the_captions_of_the_upload_were_sent_follows_it()
+    {
+        using var rig = Asking();
+        rig.Bytes("Patience.mp4", 5_000, 1);
+        Temp.Write(rig.Root, "Patience.en.srt", Srt);
+        Temp.Write(rig.Root, "Patience.srt", Wordless);
+        rig.Pair();
+        // The site refuses what goes with the upload: that step was tried, and what it sent may have arrived
+        rig.Site.AttachesTaken = 0;
+        await rig.SettleAsync();
+        var tried = rig.Queue.Items.Single();
+        Assert.Equal(ImportStepKind.Attach, tried.CurrentStep!.Kind);
+        Assert.False(rig.Queue.ChooseCaptions(tried.Id, video => video with { Captions = [] }));
+        Say(rig, "Patience.mp4", Language(rig, "Patience.mp4", "ar"));
+        Assert.Equal(["en"], rig.Queue.Items.Single().Video.Captions.Select(c => c.Language));
+        rig.Site.AttachesTaken = int.MaxValue;
+        rig.Queue.Retry(tried.Id);
+        await rig.RunAsync();
+        var (with, after) = Captions(rig);
+        Assert.DoesNotContain("ar", with);
+        Assert.Equal(["ar"], after);
+    }
+
+    [Fact]
+    public async Task A_late_caption_takes_neither_thumbnail_nor_dub_nor_date_along()
+    {
+        using var rig = Asking();
+        rig.Bytes("Patience.mp4", 5_000, 1);
+        rig.Bytes("Patience.jpg", 500, 2);
+        Temp.Write(rig.Root, "Patience.en.srt", Srt);
+        Temp.Write(rig.Root, "Patience.srt", Wordless);
+        Temp.Write(rig.Root, "Patience.json", """{"publishAt":"2019-03-04T00:00:00Z"}""");
+        rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal((1, 0), (rig.View.Uploaded, rig.Site.Sides));
+        // The date in the file is another one now, and a check has not settled that
+        Temp.Write(rig.Root, "Patience.json", """{"publishAt":"2018-03-04T00:00:00Z"}""");
+        Say(rig, "Patience.mp4", Language(rig, "Patience.mp4", "ar"));
+        await rig.RunAsync();
+        Assert.Equal(["ar"], Captions(rig).After);
+        Assert.Equal((1, 0), (rig.Site.Sides, rig.Site.Dates.Count));
+        var late = rig.Queue.Items.Single(i => i.AlreadyImported).Video;
+        Assert.Equal((1, null, 0), (late.Captions.Count, late.ThumbnailPath, late.Dubs.Count));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_late_caption_waits_while_the_info_file_cannot_be_read(bool othersToo)
+    {
+        using var rig = Asking();
+        rig.Bytes("Patience.mp4", 5_000, 1);
+        Temp.Write(rig.Root, "Patience.srt", Wordless);
+        Temp.Write(rig.Root, "Patience.json", """{"title":"Patience"}""");
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        await rig.Folders.PauseAsync(pair.Id);
+        Say(rig, "Patience.mp4", Language(rig, "Patience.mp4", "ar"));
+        using (Unreadable(rig, "Patience.json", "half written"))
+        {
+            if (othersToo)
+            {
+                // A full recheck has a thumbnail to send
+                rig.Bytes("Patience.jpg", 500, 2);
+                rig.Folders.FullRecheck(pair.Id);
+            }
+            rig.Folders.Resume(pair.Id);
+            await rig.SettleAsync();
+            await rig.RegularAsync();
+        }
+        Assert.Empty(Captions(rig).After);
+        Assert.Equal(othersToo ? 1 : 0, rig.Site.Sides);
+        Temp.Write(rig.Root, "Patience.json", """{"title":"Patience"}""");
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.Equal(["ar"], Captions(rig).After);
+    }
+
+    [Fact]
+    public async Task A_suggestion_is_kept_only_for_the_captions_it_was_made_from()
+    {
+        using var rig = new Rig();
+        rig.Bytes("7.mp4", 5_000, 1);
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        var seen = rig.File("7.mp4").Ask!.Seen!;
+        Temp.Write(rig.Root, "7.ar.srt", Srt);
+        await rig.RegularAsync();
+        await rig.PassAsync(TimeSpan.FromSeconds(61));
+        Assert.NotEqual(seen, rig.File("7.mp4").Ask!.Seen);
+        rig.Folders.Remember(pair.Id, "7.mp4", seen, new("الصبر", "Patience"));
+        Assert.Null(rig.File("7.mp4").Suggestion);
+    }
+
+    [Fact]
+    public async Task A_question_that_was_answered_while_the_video_was_compared_does_not_hold_it()
+    {
+        var (rig, disk) = Counting();
+        using var _ = rig;
+        rig.Bytes("7.mp4", 6 * Mib, 1);
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        Assert.Equal(1, rig.View.Asked);
+        // The channel has one of that size now, and the file is read whole for it
+        rig.Site.Has(Channel, rig.At("7.mp4"), sha: new string('a', 64)).Name = "other.mp4";
+        disk.Stop = ("7.mp4", 3 * Mib);
+        rig.Folders.FullRecheck();
+        var check = rig.Folders.TickAsync();
+        await disk.Stopped.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        Assert.True(rig.File("7.mp4") is { InDoubt: true, Ask.Title: true });
+        disk.Stop = null;
+        await rig.Folders.PauseAsync(pair.Id);
+        await check;
+        Temp.Write(rig.Root, "7.info.json", """{"id":"abc","title":"Gratitude"}""");
+        rig.Folders.Resume(pair.Id);
+        await rig.SettleAsync();
+        await rig.RegularAsync();
+        Assert.Equal(["7.mp4"], rig.Site.Made);
+    }
+
+    [Fact]
+    public async Task A_video_that_waits_for_a_title_is_no_work_that_is_due()
+    {
+        using var rig = new Rig();
+        rig.Bytes("7.mp4", 5_000, 1);
+        rig.Pair();
+        await rig.SettleAsync();
+        // A long comparison of other files would give way to it again and again
+        Assert.Equal((1, false), (rig.View.Asked, rig.Folders.IsDue(rig.View.Pair.Id)));
+        rig.Clock.Pass(TimeSpan.FromMinutes(16));
+        Assert.True(rig.Folders.IsDue(rig.View.Pair.Id));
+    }
+
+    [Fact]
+    public async Task A_caption_file_that_was_left_out_can_be_asked_about_again()
+    {
+        using var rig = Asking();
+        foreach (var (name, seed) in new[] { ("Patience", 1), ("Trust", 2) })
+        {
+            rig.Bytes(name + ".mp4", 5_000 + seed, seed);
+            Temp.Write(rig.Root, name + ".srt", Wordless);
+        }
+        var pair = rig.Pair();
+        await rig.SettleAsync();
+        foreach (var name in new[] { "Patience.mp4", "Trust.mp4" }) Say(rig, name, Language(rig, name, null));
+        await rig.RegularAsync();
+        Assert.Equal((0, true, "Patience.srt"), (rig.View.Asked, rig.File("Patience.mp4").HasLeftCaptions, rig.File("Patience.mp4").LeftCaptions.Single()));
+        File.Delete(rig.At("Trust.srt"));
+        await rig.RegularAsync();
+        rig.Folders.AskCaptionsAgain(pair.Id, ["Patience.mp4", "Trust.mp4"]);
+        await rig.RunAsync();
+        // The one whose file is gone has nothing to ask
+        Assert.Equal((1, false, false), (rig.View.Asked, rig.File("Patience.mp4").HasLeftCaptions, rig.File("Trust.mp4").IsAsked));
+        Say(rig, "Patience.mp4", Language(rig, "Patience.mp4", "ar"));
+        await rig.RunAsync();
+        Assert.Equal(["ar"], Captions(rig).After);
+        Assert.Equal(2, rig.Site.Made.Count);
     }
 }

@@ -149,6 +149,12 @@ public sealed partial class FolderPairs
                 live.Files.Remove(file.Path);
                 edits.Removed.Add(file.Path);
                 (file.Path, file.Gone) = (to.Path, false);
+                if (file.Ask is { Title: true })
+                {
+                    // Its name may be a title now. What belongs to it may still be renamed too
+                    file.Ask = null;
+                    if (file.State == FolderFileState.New) Restart(file, now);
+                }
                 live.Files[file.Path] = file;
                 edits.Changed.Add(file);
                 if (file.QueueId is { } id) relocated.Add((file, id));
@@ -223,6 +229,13 @@ public sealed partial class FolderPairs
             // Its info file, or a caption file, is another one now, and may still be on its way
             file.SideSeen = video.Near;
             Restart(file, now);
+            return true;
+        }
+        if (!same && file is { State: FolderFileState.LeftOut, LeftFrom: FolderFileState.New })
+        {
+            // Left out instead of a title: a copy that only has another date would be public. The person can still choose Upload
+            Forget(file);
+            (file.Size, file.ModifiedMs, file.SideSeen) = (video.Size, video.ModifiedMs, video.Near);
             return true;
         }
         var from = file.State == FolderFileState.LeftOut ? file.LeftFrom ?? FolderFileState.TakenOut : file.State;
@@ -465,7 +478,7 @@ public sealed partial class FolderPairs
         lock (_gate)
         {
             ready = live.Files.Values.Where(f => !f.Gone && listing.Videos.ContainsKey(f.Path)
-                && (f is { Checked: true, InDoubt: false } && (f.State == FolderFileState.New || f.State == FolderFileState.Arriving && Still(f)) && !(pair.AskTitles && f.AsksTitle)
+                && (f is { Checked: true, InDoubt: false } && (f.State == FolderFileState.New || f.State == FolderFileState.Arriving && Still(f)) && !(pair.AskTitles && f.AsksTitle && !f.AskIsOld)
                     || f is { State: FolderFileState.OnChannel, ItemId: not null, QueueId: null } && (f.SideSend == SideSend.Wanted || f.OwesCaptions))).ToList();
         }
         if (ready.Count == 0) return;
@@ -505,15 +518,14 @@ public sealed partial class FolderPairs
                     {
                         // Only the caption files whose language was told since; everything else it has was sent
                         var owed = file.SideSend != SideSend.Wanted;
-                        // Its info files cannot be read now: the language they may name is not known, and the next check looks again
-                        if (owed && video.Unread is not null) continue;
                         if (video.Unread is null) file.Ask = AskOf(video, file.Answer, marks, listed.Near, title: false);
                         if (owed)
                         {
                             var late = file.Answer!.Captions!.Where(c => c is { Language: not null, Sent: false }).Select(c => c.File).ToList();
                             video = video with { Captions = video.Captions.Where(c => marks.GetValueOrDefault(c.Path) is { } mark && late.Contains(mark)).ToList(), ThumbnailPath = null, Dubs = [] };
                         }
-                        file.Answer = Sent(file.Answer);
+                        // Its info files cannot be read now: no answer was applied, so it is still owed, and the next check looks again
+                        if (video.Unread is null) file.Answer = Sent(file.Answer);
                         // The file changed or went away since it was asked about
                         if (owed && video.Captions.Count == 0) continue;
                         var side = QueueItem.For(video, batch, pair.ChannelId, now.AddMilliseconds(items.Count), serverEncodes);

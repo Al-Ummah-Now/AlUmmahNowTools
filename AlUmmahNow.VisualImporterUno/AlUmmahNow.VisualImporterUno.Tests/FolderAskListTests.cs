@@ -19,7 +19,6 @@ public sealed class FolderAskListTests : IDisposable
         public readonly ConcurrentQueue<(string Path, TitleSuggestion? Title, string? Refused)> Remembered = new();
         public readonly List<IReadOnlyDictionary<string, FolderAnswer>> Answers = [];
         public readonly List<string> LeftOut = [];
-        public int UploadedAll;
         public bool Refuses;
         public Func<string, string> Excerpt = name => name;
         public Func<string, Task<TitleSuggestion>> Suggest = _ => Task.FromResult(new TitleSuggestion("شروط وجوب الزكاة", "When Zakah Becomes Due"));
@@ -44,7 +43,6 @@ public sealed class FolderAskListTests : IDisposable
             Answers.Add(answers);
         }
         public void LeaveOut(string pair, string path) => LeftOut.Add(path);
-        public void UploadAsTheyAre(string pair) => UploadedAll++;
     }
 
     private readonly CultureInfo _culture = CultureInfo.CurrentUICulture;
@@ -183,6 +181,52 @@ public sealed class FolderAskListTests : IDisposable
     }
 
     [Fact]
+    public void Once_a_limit_is_reached_the_next_in_line_is_not_sent()
+    {
+        _asks.Suggest = _ => Task.FromException<TitleSuggestion>(new ImportApiException(429, "daily_limit", "fixture"));
+        // Time enough for the next one to be sent, if it could
+        List.TurnGiven = () => Thread.Sleep(50);
+        Show(Titles(10));
+        Assert.InRange(_asks.Requests.Count, 1, 2);
+    }
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = new(2027, 1, 1, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public void A_request_that_failed_is_sent_once_and_again_only_by_a_person_or_much_later()
+    {
+        var clock = new Clock();
+        List.Time = clock;
+        _asks.Suggest = _ => Task.FromException<TitleSuggestion>(new ImportApiException(502, "suggestion_failed", "fixture"));
+        for (var n = 0; n < 4; n++)
+        {
+            Show([Title("1.mp4")], open: false);
+            Show([Title("1.mp4")]);
+            Assert.Equal((1, true, true), (_asks.Requests.Count, List.Rows[0].Video.TitleFailed, List.Rows[0].Video.TypesTitle));
+        }
+        // Nor by the page in another language
+        var page = new FolderPairRow("pair");
+        Bind(page);
+        page.Asks.Time = clock;
+        page.Asks.TakeChoices(List);
+        Show([Title("1.mp4")], row: page);
+        Assert.Equal((1, true), (_asks.Requests.Count, page.Asks.Rows[0].Video.TitleFailed));
+
+        List.Rows[0].Video.RetryTitleCommand.Execute(null);
+        Settle();
+        Assert.Equal((2, true), (_asks.Requests.Count, List.Rows[0].Video.TitleFailed));
+        clock.Now += TimeSpan.FromHours(2);
+        _asks.Suggest = new Asks().Suggest;
+        Show([Title("1.mp4")], open: false);
+        Show([Title("1.mp4")]);
+        Assert.Equal((3, true), (_asks.Requests.Count, List.Rows[0].Video.HasTitleSuggestion));
+    }
+
+    [Fact]
     public void A_title_that_comes_after_the_page_was_left_is_kept_and_the_others_wait_for_the_page()
     {
         var gate = new TaskCompletionSource<TitleSuggestion>();
@@ -276,8 +320,58 @@ public sealed class FolderAskListTests : IDisposable
         Show(Titles(14));
         var request = ChannelFoldersViewModel.UploadAllRequest(List);
         Assert.Equal((false, "Videos: 14"), (request.Danger, request.Lines[0]));
-        await List.UploadAllAsync();
-        Assert.Equal((1, 0), (_asks.UploadedAll, List.Rows.Count));
+        await List.UploadAllAsync(List.TitleKeys);
+        Assert.Equal((14, 0), (_asks.Answers[^1].Count, List.Rows.Count));
+        Assert.All(_asks.Answers[^1].Values, a => Assert.Equal((true, null, (5L, 0L)), (a.AsItIs, a.TitleEn, a.For)));
+    }
+
+    [Fact]
+    public async Task All_as_they_are_keeps_what_was_typed_and_chosen_and_takes_only_the_videos_that_were_counted()
+    {
+        _asks.Video = path => path.StartsWith('2') ? Video(path, "ar") : Video(path) with { UnlabelledCaptionPaths = ["/f/" + Path.ChangeExtension(path, ".srt")] };
+        static FolderFile Both(string path)
+        {
+            var file = Title(path);
+            file.Ask = file.Ask! with { Captions = [new CaptionMark(".srt", 9, 9)] };
+            return file;
+        }
+        Show([Both("1.mp4"), Title("2.mp4"), Title("21.mp4"), Title("3.mp4")]);
+        List.Rows[0].Video.SuggestedTitleEn = " Zakah al-Fitr ";
+        List.Rows[0].Video.LanguageChoices[0].Language = "ar";
+        List.Rows[2].Video.SuggestedTitleEn = "Zakah on Gold";
+        List.Rows[3].Video.SuggestedTitleEn = "1234";
+        List.Rows[3].Video.EditedTags = ["zakah"];
+        var asked = List.TitleKeys;
+        // One more comes while the dialog is open
+        Show([Both("1.mp4"), Title("2.mp4"), Title("21.mp4"), Title("3.mp4"), Title("4.mp4")]);
+        await List.UploadAllAsync(asked);
+        var said = Assert.Single(_asks.Answers);
+        Assert.Equal(["1.mp4", "2.mp4", "21.mp4", "3.mp4"], said.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal((false, "Zakah al-Fitr", "ar"), (said["1.mp4"].AsItIs, said["1.mp4"].TitleEn, said["1.mp4"].Captions!.Single().Language));
+        // Suggested and not touched is not typed
+        Assert.True(said["2.mp4"].AsItIs);
+        Assert.Equal((false, "Zakah on Gold", "شروط وجوب الزكاة"), (said["21.mp4"].AsItIs, said["21.mp4"].TitleEn, said["21.mp4"].TitleAr));
+        Assert.Equal((true, "zakah"), (said["3.mp4"].AsItIs, said["3.mp4"].Tags!.Single()));
+        Assert.Equal("4.mp4", Assert.Single(List.Rows).File.Path);
+    }
+
+    [Fact]
+    public async Task A_second_answer_for_the_same_row_does_nothing()
+    {
+        Show([Title("1.mp4"), Title("2.mp4")]);
+        var row = List.Rows[0];
+        await List.SendAsync(row);
+        await List.SendAsItIsAsync(row);
+        await List.LeaveOutAsync(row);
+        Assert.Single(_asks.Answers);
+        Assert.Empty(_asks.LeftOut);
+    }
+
+    [Fact]
+    public void Videos_that_wait_come_before_those_with_only_a_caption_file()
+    {
+        Show([Caption("a.mp4", ".srt"), Title("b.mp4"), Caption("c.mp4", ".srt"), Title("d.mp4")]);
+        Assert.Equal(["b.mp4", "d.mp4", "a.mp4", "c.mp4"], List.Rows.Select(r => r.File.Path));
     }
 
     [Fact]

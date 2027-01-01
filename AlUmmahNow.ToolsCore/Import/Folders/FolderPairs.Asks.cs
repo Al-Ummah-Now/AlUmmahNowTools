@@ -51,8 +51,11 @@ public sealed partial class FolderPairs
         Seen = near,
     }.OrNone;
 
-    private static FolderAnswer? Sent(FolderAnswer? answer) =>
-        answer?.Captions is { } captions ? answer with { Captions = captions.Select(c => c with { Sent = true }).ToList() } : answer;
+    /// <param name="names">Only these (<see cref="CaptionMark.Name"/>); null: all</param>
+    private static FolderAnswer? Sent(FolderAnswer? answer, IReadOnlySet<string>? names = null) =>
+        answer?.Captions is { } captions ? answer with { Captions = captions.Select(c => c with { Sent = c.Sent || names?.Contains(c.File.Name) != false }).ToList() } : answer;
+
+    private static HashSet<string> CaptionNames(ScannedVideo video) => video.Captions.Select(c => CaptionMark.NameOf(video.Path, c.Path)).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>
     /// A person's answers, by path. Each is written down before anything is queued, so none is lost: the next check uploads the
@@ -64,6 +67,8 @@ public sealed partial class FolderPairs
         foreach (var (path, said) in answers)
         {
             if (!live.Files.TryGetValue(path, out var file) || !file.IsAsked) continue;
+            // Another file took its place meanwhile: it is asked about by itself
+            if (said.For is { } given && given != (file.Size, file.ModifiedMs)) continue;
             var open = file.Ask!.Captions ?? [];
             // Only what is asked about now: the list may have been drawn before a file changed
             var captions = (said.Captions ?? []).Where(c => open.Contains(c.File) && (c.Language is null || CaptionChoices.Languages.Contains(c.Language))).Select(c => c with { Sent = false }).ToList();
@@ -76,30 +81,42 @@ public sealed partial class FolderPairs
         if (changed.Count == 0) return;
         _store.SaveFiles(live.Pair.Id, changed, []);
         // What is in the queue and has not sent its captions takes them along
-        var along = changed.Where(f => f is { State: FolderFileState.Queued, QueueId: not null, OwesCaptions: true } && TakesAlong(f)).ToList();
-        foreach (var file in along) file.Answer = Sent(file.Answer);
+        var along = changed.Where(f => f is { State: FolderFileState.Queued, QueueId: not null, OwesCaptions: true }).ToList();
+        foreach (var file in along) file.Answer = Sent(file.Answer, TakenAlong(file));
         _store.SaveFiles(live.Pair.Id, along, []);
         live.Wanted = true;
     });
 
-    private bool TakesAlong(FolderFile file)
+    /// <summary>The caption files that go with the upload now. One that came after the video was queued is not among them: it follows the video.</summary>
+    private HashSet<string> TakenAlong(FolderFile file)
     {
         var said = file.Answer!.Captions!;
-        return _queue.ChooseCaptions(file.QueueId!, video => CaptionChoices.Apply(video,
-            video.UnlabelledCaptionPaths.Select(path => (path, said.FirstOrDefault(c => c.File.Name == CaptionMark.NameOf(video.Path, path))?.Language)).ToList()));
+        HashSet<string> taken = [];
+        _queue.ChooseCaptions(file.QueueId!, video =>
+        {
+            video = CaptionChoices.Apply(video, video.UnlabelledCaptionPaths.Select(path => (path, said.FirstOrDefault(c => c.File.Name == CaptionMark.NameOf(video.Path, path))?.Language)).ToList());
+            taken = CaptionNames(video);
+            return video;
+        });
+        return taken;
     }
 
-    /// <summary>Every video that waits for a title goes up under the one it has.</summary>
-    public void UploadAsTheyAre(string id)
+    /// <summary>The way back from leaving caption files out: the next check asks about those that are still there.</summary>
+    public void AskCaptionsAgain(string id, IReadOnlyCollection<string> paths) => Change(id, live =>
     {
-        Dictionary<string, FolderAnswer> all;
-        lock (_gate)
+        var changed = new List<FolderFile>();
+        foreach (var path in paths)
         {
-            if (Find(id) is not { } live) return;
-            all = live.Files.Values.Where(f => f.AsksTitle).ToDictionary(f => f.Path, _ => new FolderAnswer { AsItIs = true });
+            if (!live.Files.TryGetValue(path, out var file) || !file.HasLeftCaptions) continue;
+            var (left, others) = (file.Answer!.Captions!.Where(c => c.Language is null).Select(c => c.File), file.Answer.Captions!.Where(c => c.Language is not null).ToList());
+            file.Answer = file.Answer with { Captions = others };
+            // Seen: nothing, so that the check looks at what lies next to the video now
+            file.Ask = (file.Ask ?? new()) with { Captions = (file.Ask?.Captions ?? []).Union(left).ToList(), Seen = null };
+            changed.Add(file);
         }
-        Answer(id, all);
-    }
+        _store.SaveFiles(live.Pair.Id, changed, []);
+        live.Wanted |= changed.Count > 0;
+    });
 
     /// <summary>What a suggestion cost is not paid twice, also when the service had none to give.</summary>
     /// <param name="seen">What was next to the video when its captions were read (<see cref="FolderAsk.Seen"/>)</param>
@@ -160,6 +177,7 @@ public sealed partial class FolderPairs
                         // Too late for its upload: looked at again once that is over
                         if (!_queue.ChooseCaptions(file.QueueId ?? "", before => before with { Captions = video.Captions, UnlabelledCaptionPaths = video.UnlabelledCaptionPaths, Notes = video.Notes })) continue;
                         file.Side = listed.Side;
+                        file.Answer = Sent(file.Answer, CaptionNames(video));
                     }
                     else if (named && file.Side != listed.Side) file.SideSend = SideSend.Wanted;
                     file.Ask = ask;

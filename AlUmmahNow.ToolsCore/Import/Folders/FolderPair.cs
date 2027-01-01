@@ -227,6 +227,15 @@ public sealed class FolderFile
     /// <summary>A language was chosen for a caption file after the video had left without it.</summary>
     [JsonIgnore] internal bool OwesCaptions => Answer?.Captions?.Any(c => c is { Language: not null, Sent: false }) == true;
 
+    /// <summary>Something else lies next to it than when it was asked about: the question is asked anew, if it still stands.</summary>
+    [JsonIgnore] internal bool AskIsOld => Ask is not null && Ask.Seen != SideSeen;
+
+    /// <summary>A person left caption files of it out. They can be asked about again.</summary>
+    [JsonIgnore] public bool HasLeftCaptions => !Gone && LeftCaptions.Any() && (State is FolderFileState.Queueing or FolderFileState.Queued || State == FolderFileState.OnChannel && ItemId is not null);
+
+    /// <summary>The names of these, next to the video.</summary>
+    [JsonIgnore] public IEnumerable<string> LeftCaptions => (Answer?.Captions ?? []).Where(c => c.Language is null).Select(c => c.File.FileOf(System.IO.Path.GetFileName(Path)));
+
     /// <summary>It waits for the comparison, not for its upload.</summary>
     [JsonIgnore] public bool IsCompared => !Gone && InDoubt && State is (FolderFileState.Arriving or FolderFileState.New);
 
@@ -287,6 +296,8 @@ public sealed record FolderPairView(FolderPair Pair, FolderProblem Problem, Fold
     public int Held { get; init; }
     /// <summary>Among those to decide: videos that wait for a title, and those with a caption file that waits for its language</summary>
     public int Asked { get; init; }
+    /// <summary>Among these: videos that wait for a title</summary>
+    public int AskedTitles { get; init; }
     /// <summary>The channel may have these; not among the waiting ones</summary>
     public int Comparing { get; init; }
     public bool IsChecking => Work != FolderWork.None;

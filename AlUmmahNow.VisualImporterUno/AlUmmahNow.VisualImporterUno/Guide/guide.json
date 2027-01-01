@@ -2554,6 +2554,19 @@
                 "قلت لا لهذه. فتبقى متروكة، ويمكنك تغيير رأيك هنا."
               ],
               "covers": ["FolderFileState.LeftOut", "Folders_LeftOutTitle"]
+            },
+            {
+              "id": "left-caption",
+              "name": ["Caption files left out", "ملفات ترجمة تُركت"],
+              "text": [
+                "You left these caption files out. Their videos are on the channel, or on their way, without them.",
+                "تركت ملفات الترجمة هذه. ومرئياتها على القناة أو في طريقها إليها من دونها."
+              ],
+              "do": [
+                "{Folders_LeftCaptionYes} puts the file back under the videos that wait for your answer. Choose its language there.",
+                "{Folders_LeftCaptionYes} يعيد الملف إلى ما ينتظر إجابتك. فاختر لغته هناك."
+              ],
+              "covers": ["Folders_LeftCaptionTitle", "Folders_LeftCaptionBody", "Folders_LeftCaptionYesAll"]
             }
           ]
         },
@@ -2598,8 +2611,8 @@
                 "ينتظر ملف الترجمة وحده. فالمرئي يُرفع من دونه، ويُضاف الملف إلى المرئي بعد أن تختار لغته، حتى إن كان قد رُفع."
               ],
               "do": [
-                "Choose the language, then {Folders_AskAddCaptions}. {Folders_AskLeaveCaptions} leaves the file out.",
-                "اختر اللغة ثم {Folders_AskAddCaptions}. و{Folders_AskLeaveCaptions} يدع الملف."
+                "Choose the language, then {Folders_AskAddCaptions}. {Folders_AskLeaveCaptions} leaves the file out; you find it again in the folder’s list of files.",
+                "اختر اللغة ثم {Folders_AskAddCaptions}. و{Folders_AskLeaveCaptions} يدع الملف، وتجده بعد ذلك في قائمة ملفات المجلد."
               ],
               "messages": ["Folders_AskCaptionNote", "Folders_CaptionTaken_ar", "Folders_CaptionTaken_en"]
             },

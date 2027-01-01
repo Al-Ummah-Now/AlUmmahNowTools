@@ -1086,6 +1086,8 @@ public sealed partial class ReviewRow : ObservableObject
         }
         if (!before.HasTitleSuggestion) return;
         ShowSuggestion(new(before.SuggestedTitleAr, before.SuggestedTitleEn), before.TitleTarget, before.TitleChannelId);
+        // What was changed in it is still a person's
+        _suggested = before._suggested;
         if (before.TitleAccepted && HasTitleSuggestion) AcceptTitleCommand.Execute(null);
     }
 

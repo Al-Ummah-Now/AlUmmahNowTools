@@ -5200,6 +5200,18 @@
   <data name="Folders_LeftOutBody" xml:space="preserve">
     <value>اخترت عدم رفع هذه.</value>
   </data>
+  <data name="Folders_LeftCaptionTitle" xml:space="preserve">
+    <value>ملفات ترجمة تُركت: {0}</value>
+  </data>
+  <data name="Folders_LeftCaptionBody" xml:space="preserve">
+    <value>لم تُضف ملفات الترجمة هذه إلى مرئياتها. لاختيار لغة أحدها دع الأدوات تسأل عنه من جديد.</value>
+  </data>
+  <data name="Folders_LeftCaptionYes" xml:space="preserve">
+    <value>اسأل من جديد</value>
+  </data>
+  <data name="Folders_LeftCaptionYesAll" xml:space="preserve">
+    <value>اسأل عن الكل من جديد</value>
+  </data>
   <data name="Folders_ChoiceName" xml:space="preserve">
     <value>{0}: {1}</value>
   </data>
@@ -5897,7 +5909,7 @@
     <value>المرئيات: {0}</value>
   </data>
   <data name="Folders_AskAllTitles" xml:space="preserve">
-    <value>يبقى عنوان كل منها رقمًا أو معرّف مرئي.</value>
+    <value>يبقى عنوان كل منها رقمًا أو معرّف مرئي، إلا ما كتبت له عنوانًا.</value>
   </data>
   <data name="Folders_AskAllPublic" xml:space="preserve">
     <value>تكون عامة، إلا إن ذكر ملف البيانات بجانب المرئي غير ذلك.</value>

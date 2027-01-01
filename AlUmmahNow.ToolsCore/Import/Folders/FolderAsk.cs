@@ -50,6 +50,8 @@ public sealed record FolderAnswer
     /// <summary>Null: the ones its files have</summary>
     public IReadOnlyList<string>? Tags { get; init; }
     public IReadOnlyList<CaptionAnswer>? Captions { get; init; }
+    /// <summary>The file it was given for; null: whatever is there. Not kept: what is kept is forgotten with the file.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public (long Size, long ModifiedMs)? For { get; init; }
 
     internal bool HasTitle => AsItIs || CaptionTitles.CanType(TitleAr, TitleEn);
 

@@ -100,15 +100,25 @@ public sealed partial class BulkImportViewModel
         return Task.Run(() => LoadTitleAsync(row, channelId, ct, asked: true), ct);
     }
 
-    private void OnTitleUi(Action action, CancellationToken ct) =>
-        _dispatcher?.TryEnqueue(DispatcherQueuePriority.Low, () => { if (!ct.IsCancellationRequested) action(); });
+    /// <summary>Tests: there is no window's thread, and the demo asks its server too</summary>
+    internal Action<Action>? TitlePost { get; set; }
 
-    private async Task LoadTitleAsync(ReviewRow row, string? channelId, CancellationToken ct, bool asked = false)
+    private void OnTitleUi(Action action, CancellationToken ct)
+    {
+        void Run()
+        {
+            if (!ct.IsCancellationRequested) action();
+        }
+        if (TitlePost is { } post) post(Run);
+        else _dispatcher?.TryEnqueue(DispatcherQueuePriority.Low, Run);
+    }
+
+    internal async Task LoadTitleAsync(ReviewRow row, string? channelId, CancellationToken ct, bool asked = false)
     {
         if (!row.Video.HasPlaceholderTitle || row.LeftReview || ct.IsCancellationRequested) return;
         // Coming back to the page never asks again for a title that is there, nor replaces what the person wrote in it
         if (row.HasTitleSuggestion && row.TitleChannelId == channelId || row.HasTypedTitle && !asked) return;
-        if (_workspace.IsDemo)
+        if (_workspace.IsDemo && TitlePost is null)
         {
             if (DemoImport.State == "title-suggestions")
                 OnTitleUi(() =>
@@ -174,7 +184,7 @@ public sealed partial class BulkImportViewModel
             {
                 return await work().ConfigureAwait(false);
             }
-            catch (ImportApiException ex) when (attempt < 2 && ex.IsRetryable && ex.Status != 429 && ex.Code is not ("budget_spent" or "translation_paused"))
+            catch (ImportApiException ex) when (attempt < 2 && ex.IsRetryable && ex.Status != 429 && ex.Code is not ("budget_spent" or "translation_paused" or "suggestion_failed"))
             {
                 await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, attempt + 1)), ct).ConfigureAwait(false);
             }
@@ -254,6 +264,10 @@ public sealed partial class ReviewRow
 
     /// <summary>What is in the fields was typed where nothing was suggested: no suggestion takes its place.</summary>
     internal bool HasTypedTitle { get; private set; }
+
+    /// <summary>A person wrote what is in the fields, or changed what was suggested.</summary>
+    internal bool HasOwnTitle => HasTypedTitle || HasTitleSuggestion && _suggested is { } made && (made.Ar, made.En) != (SuggestedTitleAr, SuggestedTitleEn);
+    private TitleSuggestion? _suggested;
 
     /// <summary>Why nothing was suggested, for the way back from an accepted title.</summary>
     private (string Key, bool Failed) _noSuggestion;
@@ -371,6 +385,7 @@ public sealed partial class ReviewRow
             SetTitleStatus("ImportTitle_Failed", failed: true);
             return;
         }
+        _suggested = suggestion;
         var (typedAr, typedEn) = HasTypedTitle ? (SuggestedTitleAr, SuggestedTitleEn) : ("", "");
         (TypesTitle, HasTypedTitle) = (false, false);
         var kept = TitleAccepted && TitleChannelId == channelId && TitleTarget == target && TitlesUsable;
