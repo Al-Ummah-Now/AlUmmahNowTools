@@ -907,10 +907,10 @@
     <value>Remove all</value>
   </data>
   <data name="Import_RemoveAllTitle_One" xml:space="preserve">
-    <value>Remove 1 file from the queue?</value>
+    <value>Remove 1 video from the queue?</value>
   </data>
   <data name="Import_RemoveAllTitle_Other" xml:space="preserve">
-    <value>Remove {0} files from the queue?</value>
+    <value>Remove {0} videos from the queue?</value>
   </data>
   <data name="Import_RemoveAllBody" xml:space="preserve">
     <value>Videos already uploaded stay on the site. Files on your computer aren’t touched.</value>
@@ -5462,14 +5462,11 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Queue_Select" xml:space="preserve">
     <value>Select these ({0})</value>
   </data>
-  <data name="Queue_PausedTitle.Text" xml:space="preserve">
-    <value>Paused</value>
+  <data name="Queue_PausedName" xml:space="preserve">
+    <value>Paused: {0}</value>
   </data>
   <data name="Queue_PausedWaiting" xml:space="preserve">
     <value>Videos waiting: {0}</value>
-  </data>
-  <data name="Queue_PausedBody.Text" xml:space="preserve">
-    <value>Uploads that started will finish. Videos added later wait too, until you resume.</value>
   </data>
   <data name="Queue_RowByHand" xml:space="preserve">
     <value>{0} · added by hand</value>

@@ -14,6 +14,8 @@ public enum QueueGroup
 /// <param name="PairId">The channel folder; null: any, empty: added by hand</param>
 public sealed record QueueSource(string? PairId, string Name, string Folder, string Detail = "")
 {
+    // The list opens in a popup of its own, outside the page's direction
+    public Microsoft.UI.Xaml.FlowDirection Direction => Shell.Loc.IsArabic ? Microsoft.UI.Xaml.FlowDirection.RightToLeft : Microsoft.UI.Xaml.FlowDirection.LeftToRight;
     public bool HasDetail => Detail.Length > 0;
     public bool HasFolder => Folder.Length > 0;
     // What a combo box says and is searched by
@@ -23,6 +25,8 @@ public sealed record QueueSource(string? PairId, string Name, string Folder, str
 /// <summary>A channel with files in the queue; no id: all channels.</summary>
 public sealed record QueueChannel(string? ChannelId, string Name, string Detail)
 {
+    // The list opens in a popup of its own, outside the page's direction
+    public Microsoft.UI.Xaml.FlowDirection Direction => Shell.Loc.IsArabic ? Microsoft.UI.Xaml.FlowDirection.RightToLeft : Microsoft.UI.Xaml.FlowDirection.LeftToRight;
     public override string ToString() => Name;
 }
 
@@ -36,6 +40,7 @@ public readonly record struct QueueHold(string? ChannelId, string? Source)
 public sealed record QueuePause(QueueHold Hold, string Name, string Folder, string Waiting)
 {
     public bool HasFolder => Folder.Length > 0;
+    public string Title => Shell.Loc.Format("Queue_PausedName", Name);
     public string ResumeName => Shell.Loc.Format("Queue_ResumeNewFor", Name);
 }
 

@@ -940,19 +940,19 @@
     <value>إزالة الكل</value>
   </data>
   <data name="Import_RemoveAllTitle_One" xml:space="preserve">
-    <value>إزالة ملف واحد من قائمة الرفع؟</value>
+    <value>إزالة مرئي واحد من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllTitle_Two" xml:space="preserve">
-    <value>إزالة ملفين من قائمة الرفع؟</value>
+    <value>إزالة مرئيين من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllTitle_Few" xml:space="preserve">
-    <value>إزالة {0} ملفات من قائمة الرفع؟</value>
+    <value>إزالة {0} مرئيات من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllTitle_Many" xml:space="preserve">
-    <value>إزالة {0} ملفًا من قائمة الرفع؟</value>
+    <value>إزالة {0} مرئيًا من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllTitle_Other" xml:space="preserve">
-    <value>إزالة {0} ملف من قائمة الرفع؟</value>
+    <value>إزالة {0} مرئي من قائمة الرفع؟</value>
   </data>
   <data name="Import_RemoveAllBody" xml:space="preserve">
     <value>المرئيات التي رُفعت تبقى على الموقع، وملفات هذا الجهاز لا تُمس.</value>
@@ -5507,7 +5507,7 @@
     <value>أُضيفت يدويًا</value>
   </data>
   <data name="Import_FromLabel.Text" xml:space="preserve">
-    <value>من</value>
+    <value>المصدر</value>
   </data>
   <data name="Import_FromNone" xml:space="preserve">
     <value>لا شيء من هذا المجلد في القائمة.</value>
@@ -5803,14 +5803,11 @@
   <data name="Queue_Select" xml:space="preserve">
     <value>تحديد هذه ({0})</value>
   </data>
-  <data name="Queue_PausedTitle.Text" xml:space="preserve">
-    <value>متوقف مؤقتًا</value>
+  <data name="Queue_PausedName" xml:space="preserve">
+    <value>متوقف مؤقتًا: {0}</value>
   </data>
   <data name="Queue_PausedWaiting" xml:space="preserve">
     <value>مرئيات تنتظر: {0}</value>
-  </data>
-  <data name="Queue_PausedBody.Text" xml:space="preserve">
-    <value>يكتمل ما بدأ رفعه. وما يُضاف لاحقًا ينتظر أيضًا حتى تستأنف.</value>
   </data>
   <data name="Queue_RowByHand" xml:space="preserve">
     <value>{0}، أُضيف يدويًا</value>

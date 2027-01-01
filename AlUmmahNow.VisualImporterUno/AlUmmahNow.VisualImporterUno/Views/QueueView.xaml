@@ -92,14 +92,10 @@
             <Border x:Name="QueueCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasQueue, Mode=OneWay}">
                 <StackPanel Spacing="12">
                     <!-- Its buttons are in the bar under the page, so they are at hand however long the queue is -->
-                    <shell:HelpRow Topic="queue">
-                        <TextBlock x:Uid="Import_QueueTitle" Text="Queue" Style="{StaticResource ToolsCardTitle}" />
-                    </shell:HelpRow>
                     <TextBlock x:Name="QueueSummaryText" Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                     <!-- What is paused by itself, each with its own way on -->
                     <Border x:Name="PausedCard" Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind ViewModel.HasPauses, Mode=OneWay}">
                         <StackPanel Spacing="8">
-                            <TextBlock x:Uid="Queue_PausedTitle" Text="Paused" Style="{StaticResource ToolsLabel}" />
                             <ItemsControl ItemsSource="{x:Bind ViewModel.Pauses}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:QueuePause">
@@ -111,21 +107,19 @@
                                             </Grid.ColumnDefinitions>
                                             <FontIcon Glyph="&#xE769;" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource FanousTextSecondaryBrush}" />
                                             <StackPanel Grid.Column="1" Spacing="2">
-                                                <shell:RightToLeftText Text="{x:Bind Name}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
-                                                <TextBlock Text="{x:Bind Folder}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasFolder}" />
-                                                <TextBlock Text="{x:Bind Waiting}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                                                <shell:RightToLeftText Text="{x:Bind Title}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                                                <shell:WrapRow Spacing="10">
+                                                    <TextBlock Text="{x:Bind Waiting}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{x:Bind Folder}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasFolder}" />
+                                                </shell:WrapRow>
                                             </StackPanel>
-                                            <Button Grid.Column="2" Style="{StaticResource ToolsSecondaryButton}" VerticalAlignment="Center" AutomationProperties.Name="{x:Bind ResumeName}">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <FontIcon Glyph="&#xE768;" FontSize="14" />
-                                                    <TextBlock x:Uid="Import_RowResume" Text="Resume" />
-                                                </StackPanel>
-                                            </Button>
+                                            <HyperlinkButton Grid.Column="2" Style="{StaticResource ToolsLinkButton}" Padding="8,4" VerticalAlignment="Top" AutomationProperties.Name="{x:Bind ResumeName}">
+                                                <TextBlock x:Uid="Import_RowResume" Text="Resume" />
+                                            </HyperlinkButton>
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                            <TextBlock x:Uid="Queue_PausedBody" Text="What already started finishes. Videos added later wait too." Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
                         </StackPanel>
                     </Border>
                     <!-- Whose files: a channel, a source, or both. The counts, the filter and the bar are about these alone -->
@@ -133,9 +127,14 @@
                         <StackPanel Spacing="4">
                             <TextBlock x:Uid="Queue_ChannelLabel" Text="Channel" Style="{StaticResource ToolsLabel}" />
                             <ComboBox x:Name="ChannelBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueChannels}" SelectedItem="{x:Bind ViewModel.QueueChannel, Mode=OneWay}" SelectionChanged="ChannelBox_SelectionChanged">
+                                <ComboBox.ItemContainerStyle>
+                                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    </Style>
+                                </ComboBox.ItemContainerStyle>
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:QueueChannel">
-                                        <StackPanel Spacing="1" Padding="0,2">
+                                        <StackPanel Spacing="1" Padding="0,2" FlowDirection="{x:Bind Direction}">
                                             <shell:RightToLeftText Text="{x:Bind Name}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                             <TextBlock Text="{x:Bind Detail}" Style="{StaticResource ToolsMuted}" />
                                         </StackPanel>
@@ -146,9 +145,14 @@
                         <StackPanel Spacing="4">
                             <TextBlock x:Uid="Import_FromLabel" Text="From" Style="{StaticResource ToolsLabel}" />
                             <ComboBox x:Name="SourceBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueSources}" SelectedItem="{x:Bind ViewModel.QueueSource, Mode=OneWay}" SelectionChanged="SourceBox_SelectionChanged">
+                                <ComboBox.ItemContainerStyle>
+                                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    </Style>
+                                </ComboBox.ItemContainerStyle>
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:QueueSource">
-                                        <StackPanel Spacing="1" Padding="0,2">
+                                        <StackPanel Spacing="1" Padding="0,2" FlowDirection="{x:Bind Direction}">
                                             <shell:RightToLeftText Text="{x:Bind Name}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                                 <TextBlock Text="{x:Bind Folder}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasFolder}" />
                                             <TextBlock Text="{x:Bind Detail}" Style="{StaticResource ToolsMuted}" />
