@@ -8,11 +8,12 @@ namespace AlUmmahNow.ToolsCore.Import;
 
 /// <summary>
 /// The encode that can be stopped and go on (<see cref="KeptEncode"/>): the same command as <see cref="Arguments"/>, but each
-/// rung's video is written in parts that begin with a keyframe. At the end the parts are joined without encoding them again, and
-/// the sound is made there in one piece from the whole file, so that it has no joins at all. Nothing is joined that is not
-/// known to be right: every part is as it was when ffmpeg finished it, holds the frames the list says, and was encoded with the
-/// same stream header; and where frames are chosen by time, the list shows each picture when the file does. Whatever is not is
-/// encoded again.
+/// rung's video is written in parts that begin with a keyframe. At the end the parts are joined without encoding them again. The
+/// sound is always made in one piece, by one reading of the whole file, so that it has no joins at all: beside the pictures when
+/// these are read from the start to the end, and else before the parts are joined. Nothing is joined that is not known to be
+/// right: every part is as it was when ffmpeg finished it, holds the frames the list says, and was encoded with the same stream
+/// header; where frames are chosen by time, the list shows each picture when the file does; and where an encode went on, the
+/// file is held against what was made of it, so that none of its pictures is missing. Whatever is not is encoded again.
 /// </summary>
 public sealed partial class FfmpegMediaTools
 {
@@ -25,8 +26,11 @@ public sealed partial class FfmpegMediaTools
     /// <summary>How far before the next frame reading begins; the last: from the start of the file, which needs no seeking at all.</summary>
     private static readonly double[] SeekBack = [2, 10, 60, double.PositiveInfinity];
 
-    /// <summary>How many frames must be the same before a run that goes on is trusted (or all there are)</summary>
+    /// <summary>How many frames must be the same, at the least, before a run that goes on is trusted (<see cref="ToCompare"/>)</summary>
     private const int FramesToCompare = 10;
+
+    /// <summary>For how long the file may have pictures that an encode that went on has not, in seconds: one that cannot be decoded, at most</summary>
+    private const double LongestGap = 0.5;
 
     /// <summary>What this ffmpeg can do.</summary>
     /// <param name="Parts">Encode in parts: 5.1 or later, with the muxers this needs</param>
@@ -47,6 +51,9 @@ public sealed partial class FfmpegMediaTools
     /// <summary>Said to ffmpeg before everything else when it encodes in parts, for the tests: to read no faster than so many times the file's speed</summary>
     internal IReadOnlyList<string> Before { get; init; } = [];
 
+    /// <summary>The table HDR is shown through</summary>
+    internal Func<SdrPlan, EncodeLadderSettings, byte[]> Cube { get; init; } = HdrCubes.For;
+
     /// <summary>ffmpeg's arguments for each run, for the tests</summary>
     internal Action<IReadOnlyList<string>>? OnRun { get; init; }
 
@@ -62,9 +69,8 @@ public sealed partial class FfmpegMediaTools
         if (version.Length == 0 && kept.GoesOn) version = kept.Now.Key!.Ffmpeg;
         // The whole command but for the names and the place it begins at: a new version of the app that asks for something else begins anew
         var told = string.Join('\n', PartArguments("", info, rungs, encoder, settings, device, 0, PartLength(info, settings), null, can.Parts ? can.Steady : kept.Now.Steady));
-        // And what the video's command does not say: how the sound is made where the parts are joined, and the table HDR is shown through
-        told += "\n" + string.Join(' ', rungs.Select(r => info.HasAudio ? r.Audio : 0));
-        if (SdrPlan.For(info.Colour) is { IsHdr: true } hdr) told += "\n" + HdrCubes.Sha256(HdrCubes.For(hdr, settings));
+        // And what the command does not say: the table HDR is shown through
+        if (SdrPlan.For(info.Colour) is { IsHdr: true } hdr) told += "\n" + HdrCubes.Sha256(Cube(hdr, settings));
         var parts = info.Seconds > 0 && can.Parts;
         var key = new EncodeKey(kept.Source, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(told))), encoder, version, info.Decoding);
         // Parts of this very encode could not be used before: not again
@@ -154,6 +160,24 @@ public sealed partial class FfmpegMediaTools
     /// <summary>The frames are chosen by time, so some of the file's may be left out or shown again.</summary>
     private static bool IsTimed(SourceInfo info, EncodeLadderSettings settings, bool steady) => steady || EncodeLadder.CappedFps(info, settings) is not null;
 
+    /// <summary>
+    /// Whether a place in the file can be found by its time. Only in the formats that keep one clock for the whole file: a
+    /// broadcast recording's may begin again in the middle, and then two places have the same time. By what ffmpeg found the file
+    /// to be, whatever its name is.
+    /// </summary>
+    internal static bool HasOneClock(SourceInfo info) => info.Format.Split(',') is var names && (names.Contains("mp4") || names.Contains("matroska"));
+
+    /// <summary>The bit rates the sound is made in, each once.</summary>
+    private static List<int> SoundRates(SourceInfo info, IReadOnlyList<PlannedRung> rungs) => info.HasAudio ? rungs.Select(r => r.Audio).Where(a => a > 0).Distinct().ToList() : [];
+
+    /// <summary>What a reading of the whole file makes beside the pictures: the sound, and the time of every picture the file holds, decoded or not.</summary>
+    private static IEnumerable<string> ReadingArguments(SourceInfo info, IReadOnlyList<PlannedRung> rungs, int run)
+    {
+        foreach (var rate in SoundRates(info, rungs))
+            foreach (var arg in (string[])["-map", "0:a:0", "-c:a:0", "aac", "-b:a:0", rate.ToString(CultureInfo.InvariantCulture), "-ac:a:0", "2", "-movie_timescale", "1000000", KeptEncode.SoundName(run, rate)]) yield return arg;
+        foreach (var arg in (string[])["-map", "0:v:0", "-c:v", "copy", "-flush_packets", "1", "-f", "framehash", "-hash", "murmur3", KeptEncode.PacketsName(run)]) yield return arg;
+    }
+
     private static string Seconds(double value) => value.ToString("0.000000", CultureInfo.InvariantCulture);
 
     /// <summary>One run: every rung's video in parts, and the list of the frames. It runs in the parts' folder, so its names have no path.</summary>
@@ -226,8 +250,11 @@ public sealed partial class FfmpegMediaTools
             ]);
             at = end1 + 3;
         }
+        // Read from its start: the sound in the same reading, as in one go
+        var all = from is null || double.IsInfinity(from.Back);
+        if (all) args.AddRange(ReadingArguments(info, rungs, run));
         // The file's times count from the first of the tracks that are read: the sound is one of them, as in the whole encode
-        if (info.HasAudio) args.AddRange(["-map", "0:a:0", "-c:a", "copy", "-f", "null", "-"]);
+        if (info.HasAudio && !(all && SoundRates(info, rungs).Count > 0)) args.AddRange(["-map", "0:a:0", "-c:a", "copy", "-f", "null", "-"]);
         args.AddRange(["-progress", "pipe:1", "-nostats"]);
         return args;
     }
@@ -240,11 +267,12 @@ public sealed partial class FfmpegMediaTools
             if (outputs.All(o => state.Made.TryGetValue(Path.GetFileName(o), out var size) && File.Exists(o) && new FileInfo(o).Length == size)) return;
             throw new UnusablePartsException("A joined file is gone or cut short", again: "unusable");
         }
-        var hdr = SdrPlan.For(info.Colour) is { IsHdr: true } plan ? HdrCubes.For(plan, settings) : null;
+        var hdr = SdrPlan.For(info.Colour) is { IsHdr: true } plan ? Cube(plan, settings) : null;
         // What the run that was cut short had finished
-        if (state.Open is not null) await CountAsync(ffprobe, rungs, kept, IsTimed(info, settings, steady), ended: false, ct).ConfigureAwait(false);
+        var damaged = state.Open is not null && await CountAsync(ffprobe, info, rungs, kept, IsTimed(info, settings, steady), ended: false, ct).ConfigureAwait(false);
         // Damaged since: from the last good part
-        if (kept.DropDamaged(rungs.Select(r => r.Name)) && state.Runs.Count == 0) throw new UnusablePartsException("The first part is damaged", again: "unusable");
+        damaged |= kept.DropDamaged(rungs.Select(r => r.Name));
+        if (damaged && state.Runs.Count == 0) throw new UnusablePartsException("The first part is damaged", again: "unusable");
         if (!state.Ended)
         {
             var made = Frames(kept, state.Runs);
@@ -253,10 +281,14 @@ public sealed partial class FfmpegMediaTools
             var beyond = next == 0 ? [] : FrameList.Read(kept.FramesPath(state.Runs[^1].Number))!.Frames.Skip(state.Runs[^1].Frames()).ToList();
             if (next > 0)
             {
-                var percent = Math.Floor(100 * KeptEncode.EncodeShare * Math.Clamp(beyond[0].Pts * made.Tick / info.Seconds, 0, 1)).ToString(CultureInfo.InvariantCulture);
+                var at = KeptEncode.PicturesShare * Math.Clamp(beyond[0].Pts * made.Tick / info.Seconds, 0, 1);
+                // More is encoded again than a stop costs, and the row shows it
+                if (damaged) kept.GoBack(at);
+                var percent = Math.Floor(100 * at).ToString(CultureInfo.InvariantCulture);
                 kept.Log(LogLevel.Info, "encode_continued", $"Encoding goes on from {percent}%", percent);
             }
-            for (var attempt = 0; ; attempt++)
+            // Where a time is not one place in the file, or what it goes on with is one still picture that may be anywhere in it: from the start
+            for (var attempt = HasOneClock(info) && !state.ClockBack && Changes(beyond) ? 0 : SeekBack.Length - 1; ; attempt++)
             {
                 if (next > 0 && attempt == SeekBack.Length) throw new UnusablePartsException("The file does not read as it did before");
                 var from = next == 0 ? null : new PartStart(beyond[0].Pts * made.Tick, made.Time(0), made.Tick, SeekBack[attempt]);
@@ -264,9 +296,9 @@ public sealed partial class FfmpegMediaTools
                 if (from is not null && !double.IsInfinity(from.Back) && from.Back >= from.At) continue;
                 if (await RunPartsAsync(ffmpeg, source, info, rungs, encoder, settings, device, steady, hdr, kept, from, beyond, progress, ct).ConfigureAwait(false)) break;
             }
-            await CountAsync(ffprobe, rungs, kept, IsTimed(info, settings, steady), ended: true, ct).ConfigureAwait(false);
+            await CountAsync(ffprobe, info, rungs, kept, IsTimed(info, settings, steady), ended: true, ct).ConfigureAwait(false);
         }
-        await JoinAsync(ffmpeg, ffprobe, source, info, rungs, outputs, encoder, kept, ct).ConfigureAwait(false);
+        await JoinAsync(ffmpeg, ffprobe, source, info, rungs, outputs, encoder, IsTimed(info, settings, steady), kept, progress, ct).ConfigureAwait(false);
         progress.Report(1);
     }
 
@@ -277,6 +309,7 @@ public sealed partial class FfmpegMediaTools
         // A number of its own: a copy of ffmpeg that outlived the app may still write the last one's files
         var run = ++state.LastRun;
         state.Open = run;
+        state.Searched |= from is not null && !double.IsInfinity(from.Back);
         kept.Save();
         if (hdr is not null) await File.WriteAllBytesAsync(kept.PathOf(HdrCubes.FileName), hdr, ct).ConfigureAwait(false);
         var args = PartArguments(source, info, rungs, encoder, settings, device, run, PartLength(info, settings), from, steady);
@@ -287,7 +320,8 @@ public sealed partial class FfmpegMediaTools
         // Only what the check below has not read yet
         var compared = from is null;
         var same = true;
-        var tail = new FrameTail(kept.FramesPath(run));
+        var needed = ToCompare(beyond);
+        var tail = new FrameTail(kept.FramesPath(run), needed);
         // Another header: the encoder is not the one that made the others, whatever its name says
         string? other = null;
         var gate = new object();
@@ -304,7 +338,7 @@ public sealed partial class FfmpegMediaTools
         void Look(bool ended)
         {
             tail.Read();
-            if (!compared && (ended || tail.First.Count >= Math.Min(beyond.Count, FramesToCompare)))
+            if (!compared && (ended || tail.First.Count >= needed))
             {
                 compared = true;
                 same = Meets(beyond, tail.First);
@@ -323,9 +357,9 @@ public sealed partial class FfmpegMediaTools
             Note();
             if (same && compared && tail.Tick > 0 && tail.Last is { } last)
             {
-                var done = Math.Clamp(last * tail.Tick / info.Seconds, 0, 1);
-                kept.Reach(done * KeptEncode.EncodeShare);
-                progress.Report(done);
+                var done = Math.Clamp(last * tail.Tick / info.Seconds, 0, 1) * KeptEncode.PicturesShare;
+                kept.Reach(done);
+                progress.Report(done / KeptEncode.EncodeShare);
             }
         }
         int code;
@@ -357,17 +391,27 @@ public sealed partial class FfmpegMediaTools
         if (!same && !gone && !(nothing && code != 0 && double.IsInfinity(from!.Back))) return false;
         await ThrowIfStoppedAsync(ffmpeg, source, info, encoder, code, error, () =>
         {
-            // Whether it read the pictures to their end; the sound is made, and measured, where the parts are joined
+            // Whether it read the pictures to their end; the sound is measured where the parts are joined
             var seconds = tail.Last is { } last ? (last + 1) * tail.Tick : 0;
             return Task.FromResult(info.Missing(new SourceInfo(0, 0, 0, 0, false, seconds, seconds), sound: false) is null);
         }, ct).ConfigureAwait(false);
         return true;
     }
 
+    /// <summary>The picture changes in these frames, so they can only be one place in the file.</summary>
+    private static bool Changes(List<(long Pts, string Hash)> beyond) => beyond.Any(f => f.Hash != beyond[0].Hash);
+
+    /// <summary>
+    /// How many frames are compared: as many as it takes to see the picture change, since a still one is the same in many
+    /// places. All there are when it does not: then the file is read from its start, where no place has to be found.
+    /// </summary>
+    internal static int ToCompare(List<(long Pts, string Hash)> beyond) =>
+        Changes(beyond) ? Math.Min(beyond.Count, Math.Max(FramesToCompare, beyond.FindIndex(f => f.Hash != beyond[0].Hash) + 1)) : beyond.Count;
+
     /// <summary>The run read the same pictures at the same times as the one before it had, where it goes on.</summary>
     private static bool Meets(List<(long Pts, string Hash)> beyond, List<(long Pts, string Hash)> next)
     {
-        var count = Math.Min(beyond.Count, next.Count);
+        var count = ToCompare(beyond);
         return count > 0 && next.Take(count).SequenceEqual(beyond.Take(count));
     }
 
@@ -393,15 +437,22 @@ public sealed partial class FfmpegMediaTools
     /// <summary>Counts the frames of the parts the open run finished in every rung, and keeps those that are proven. The rest of that run is deleted.</summary>
     /// <param name="timed">The frames were chosen by time</param>
     /// <param name="ended">The run reached the end of the file</param>
-    private async Task CountAsync(string ffprobe, IReadOnlyList<PlannedRung> rungs, KeptEncode kept, bool timed, bool ended, CancellationToken ct)
+    /// <returns>True: a part it had finished is not as it was then</returns>
+    private async Task<bool> CountAsync(string ffprobe, SourceInfo info, IReadOnlyList<PlannedRung> rungs, KeptEncode kept, bool timed, bool ended, CancellationToken ct)
     {
         var state = kept.Now;
         var number = state.Open!.Value;
         var list = FrameList.Read(kept.FramesPath(number)) ?? new FrameList();
         // The app may have ended before that run was compared with the one before it
-        if (!ended && state.Runs is [.., var before] && !Meets((FrameList.Read(kept.FramesPath(before.Number))?.Frames ?? []).Skip(before.Frames()).Take(1000).ToList(), list.Frames)) list = new FrameList();
-        if (timed && list.Frames.Count > 0) CheckPictures(list, FrameList.Read(kept.PathOf(KeptEncode.TimesName(number))) ?? new FrameList(), state.Runs.Count == 0, ended);
+        if (!ended && state.Runs is [.., var before] && !Meets((FrameList.Read(kept.FramesPath(before.Number))?.Frames ?? []).Skip(before.Frames()).ToList(), list.Frames)) list = new FrameList();
+        var seen = timed ? FrameList.Read(kept.PathOf(KeptEncode.TimesName(number))) ?? new FrameList() : null;
+        if (seen is not null && list.Frames.Count > 0) CheckPictures(list, seen, state.Runs.Count == 0, ended);
+        // Every picture's packet is there, in the order it was read, when it was read from the start
+        var packets = FrameList.Read(kept.PathOf(KeptEncode.PacketsName(number)));
+        if (packets is { GoesBack: true }) state.ClockBack = true;
+        var damaged = false;
         var counts = await Task.WhenAll(rungs.Select(rung => CountPartsAsync(ffprobe, kept, number, rung.Name, list, ct))).ConfigureAwait(false);
+        foreach (var (rung, i) in rungs.Select((r, i) => (r, i))) damaged |= list.Frames.Count > 0 && counts[i].Count < Listed(kept, number, rung.Name).Count && kept.IsNoted(KeptEncode.PartName(number, rung.Name, counts[i].Count));
         var run = new KeptEncode.Run { Number = number };
         for (var i = 0; i < counts.Min(c => c.Count) && counts.All(c => c[i] == counts[0][i]); i++) run.Parts.Add(counts[0][i]);
         if (ended && (run.Parts.Count != counts.Max(c => c.Count) || run.Frames() != list.Frames.Count)) throw new UnusablePartsException($"The parts hold {run.Frames()} of the {list.Frames.Count} frames that were encoded");
@@ -410,12 +461,30 @@ public sealed partial class FfmpegMediaTools
         if (run.Parts.Count > 0)
         {
             state.Runs.Add(run);
-            kept.NoteList(number);
+            kept.NoteFile(KeptEncode.FramesName(number));
+            if (timed) kept.NoteFile(KeptEncode.TimesName(number));
         }
         state.Open = null;
         state.Ended = ended;
-        kept.Save();
-        kept.Tidy(state.Runs.SelectMany(r => rungs.SelectMany(rung => r.Parts.Select((_, i) => KeptEncode.PartName(r.Number, rung.Name, i))).Append(KeptEncode.FramesName(r.Number))).ToHashSet(StringComparer.Ordinal));
+        if (ended && packets is not null) NoteReading(info, rungs, kept, number);
+        // What the state on the disk names stays until there is another
+        if (kept.Save()) kept.Tidy(Used(info, rungs, kept));
+        return damaged;
+    }
+
+    /// <summary>This run read the whole file, and made the sound.</summary>
+    private static void NoteReading(SourceInfo info, IReadOnlyList<PlannedRung> rungs, KeptEncode kept, int run)
+    {
+        foreach (var name in SoundRates(info, rungs).Select(rate => KeptEncode.SoundName(run, rate)).Append(KeptEncode.PacketsName(run))) kept.NoteFile(name);
+        kept.Now.Reading = run;
+    }
+
+    /// <summary>The files that are still needed.</summary>
+    private static HashSet<string> Used(SourceInfo info, IReadOnlyList<PlannedRung> rungs, KeptEncode kept)
+    {
+        var used = kept.Now.Runs.SelectMany(r => rungs.SelectMany(rung => r.Parts.Select((_, i) => KeptEncode.PartName(r.Number, rung.Name, i))).Append(KeptEncode.FramesName(r.Number)).Append(KeptEncode.TimesName(r.Number))).ToHashSet(StringComparer.Ordinal);
+        if (kept.Now.Reading is { } reading) used.UnionWith(SoundRates(info, rungs).Select(rate => KeptEncode.SoundName(reading, rate)).Append(KeptEncode.PacketsName(reading)));
+        return used;
     }
 
     /// <summary>
@@ -520,13 +589,22 @@ public sealed partial class FfmpegMediaTools
             if (double.TryParse(line.TrimEnd(','), NumberStyles.Float, CultureInfo.InvariantCulture, out var time)) yield return time;
     }
 
-    /// <summary>Every rung's MP4 from its parts, without encoding the video again, and with the sound made in one piece from the file.</summary>
-    private async Task JoinAsync(string ffmpeg, string ffprobe, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, KeptEncode kept, CancellationToken ct)
+    /// <summary>Every rung's MP4 from its parts and the sound, without encoding either again.</summary>
+    private async Task JoinAsync(string ffmpeg, string ffprobe, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, IReadOnlyList<string> outputs, string encoder, bool timed, KeptEncode kept, IProgress<double> progress, CancellationToken ct)
     {
         var state = kept.Now;
         if (kept.DropDamaged(rungs.Select(r => r.Name))) throw new UnusablePartsException("A part was damaged while the others were made", again: "unusable");
         var frames = Frames(kept, state.Runs);
         if (frames.Frames.Count == 0) throw new LocalEncodeException("ffmpeg_failed", "ffmpeg encoded no pictures");
+        // The sound takes most of this time, where it was not made beside the pictures
+        var read = KeptEncode.PicturesShare;
+        if (!IsRead(info, rungs, kept))
+        {
+            read += 0.8 * (KeptEncode.EncodeShare - KeptEncode.PicturesShare);
+            await ReadAsync(ffmpeg, source, info, rungs, encoder, kept, Share(KeptEncode.PicturesShare, read), ct).ConfigureAwait(false);
+        }
+        var reading = state.Reading!.Value;
+        if (state.Runs.Count > 1) CheckNoneIsMissing(info, kept, frames, timed);
         // Where each part begins, to the microsecond; each length from those, so that rounding does not add up
         var starts = new List<long>();
         var at = 0;
@@ -535,9 +613,7 @@ public sealed partial class FfmpegMediaTools
             starts.Add(InPart(frames.Time(at)));
             at += part;
         }
-        var sound = info.HasAudio && rungs.Any(r => r.Audio > 0);
         var args = new List<string> { "-hide_banner", "-loglevel", "level+warning", "-nostdin", "-y" };
-        if (sound) args.AddRange(["-i", source]);
         foreach (var rung in rungs)
         {
             var list = new StringBuilder("ffconcat version 1.0\n");
@@ -550,52 +626,152 @@ public sealed partial class FfmpegMediaTools
             await File.WriteAllTextAsync(kept.PathOf(rung.Name + ".txt"), list.ToString(), ct).ConfigureAwait(false);
             args.AddRange(["-itsoffset", Seconds(frames.Time(0)), "-f", "concat", "-i", rung.Name + ".txt"]);
         }
+        var rates = SoundRates(info, rungs);
+        foreach (var rate in rates)
+        {
+            // ffmpeg begins every file it reads at 0: this one where the sound does (the file says so to the millionth, as asked for)
+            var name = KeptEncode.SoundName(reading, rate);
+            var (_, begins, _) = await RunAsync(ffprobe, ["-v", "error", "-show_entries", "format=start_time", "-of", "csv=p=0", name], null, ct, kept.Folder).ConfigureAwait(false);
+            args.AddRange(["-itsoffset", Seconds(Times(begins).FirstOrDefault()), "-i", name]);
+        }
         var made = rungs.Select(r => kept.PathOf(r.Name + ".joined.mp4")).ToList();
         for (var i = 0; i < rungs.Count; i++)
         {
-            args.AddRange(["-map", string.Create(CultureInfo.InvariantCulture, $"{i + (sound ? 1 : 0)}:v:0")]);
-            if (sound && rungs[i].Audio > 0) args.AddRange(["-map", "0:a:0", "-c:a:0", "aac", "-b:a:0", rungs[i].Audio.ToString(CultureInfo.InvariantCulture), "-ac:a:0", "2"]);
-            args.AddRange(["-c:v", "copy", "-movflags", "+faststart", Path.GetFileName(made[i])]);
+            args.AddRange(["-map", string.Create(CultureInfo.InvariantCulture, $"{i}:v:0")]);
+            if (rates.IndexOf(rungs[i].Audio) is var sound and >= 0) args.AddRange(["-map", string.Create(CultureInfo.InvariantCulture, $"{rungs.Count + sound}:a:0")]);
+            args.AddRange(["-c", "copy", "-movflags", "+faststart", Path.GetFileName(made[i])]);
         }
-        // Its pictures are not used here, but the file's times count from the first of the tracks that are read
-        if (sound) args.AddRange(["-map", "0:v:0", "-c:v", "copy", "-t", "0.1", "-f", "null", "-"]);
         args.AddRange(["-progress", "pipe:1", "-nostats"]);
-        OnRun?.Invoke(args);
-
-        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        stall.CancelAfter(StallLimit);
-        long furthest = 0;
-        int code;
-        string error;
-        try
-        {
-            (code, _, error) = await RunAsync(ffmpeg, args, line =>
-            {
-                if (!line.StartsWith("out_time_us=", StringComparison.Ordinal) || !long.TryParse(line.AsSpan("out_time_us=".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var us) || us <= furthest) return;
-                furthest = us;
-                stall.CancelAfter(StallLimit);
-            }, stall.Token, kept.Folder).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-        {
-            throw await StalledAsync(source, "ffmpeg", StallLimit, "ffmpeg_failed", ct).ConfigureAwait(false);
-        }
+        var (code, error) = await FollowAsync(ffmpeg, source, info, args, kept, Share(read, KeptEncode.EncodeShare), ct).ConfigureAwait(false);
         await ThrowIfStoppedAsync(ffmpeg, source, info, encoder, code, error, () => IsWholeAsync(info, rungs, made, ct), ct).ConfigureAwait(false);
         await Task.WhenAll(made.Select(path => CheckJoinedAsync(ffprobe, path, frames, ct))).ConfigureAwait(false);
         for (var i = 0; i < made.Count; i++)
         {
             // On the disk before the parts are gone
-            using (var file = new FileStream(made[i], FileMode.Open, FileAccess.ReadWrite))
+            using (var file = new FileStream(made[i], FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete))
             {
                 file.Flush(flushToDisk: true);
                 state.Made[Path.GetFileName(outputs[i])] = file.Length;
             }
-            File.Move(made[i], outputs[i], overwrite: true);
+            if (!KeptEncode.Try(() => File.Move(made[i], outputs[i], overwrite: true))) File.Copy(made[i], outputs[i], overwrite: true);
         }
         state.Joined = true;
         kept.Reach(KeptEncode.EncodeShare);
+        if (kept.Save()) kept.Tidy(outputs.Select(o => Path.GetFileName(o)!).ToHashSet(StringComparer.Ordinal));
+
+        // Of the step, from one place to another
+        Action<double> Share(double from, double to) => done =>
+        {
+            var reached = from + (done * (to - from));
+            kept.Reach(reached);
+            progress.Report(reached / KeptEncode.EncodeShare);
+        };
+    }
+
+    /// <summary>The sound and the list of the file's pictures were made by one reading of all of it, and are as they were then.</summary>
+    private static bool IsRead(SourceInfo info, IReadOnlyList<PlannedRung> rungs, KeptEncode kept) =>
+        kept.Now.Reading is { } run && SoundRates(info, rungs).Select(rate => KeptEncode.SoundName(run, rate)).Append(KeptEncode.PacketsName(run)).All(kept.IsAsFinished);
+
+    /// <summary>Reads the whole file once, where no run that encoded its pictures did: one that went on near where it had stopped.</summary>
+    private async Task ReadAsync(string ffmpeg, string source, SourceInfo info, IReadOnlyList<PlannedRung> rungs, string encoder, KeptEncode kept, Action<double> done, CancellationToken ct)
+    {
+        var run = ++kept.Now.LastRun;
+        var args = new List<string> { "-hide_banner", "-loglevel", "level+warning", "-nostdin", "-y", "-i", source };
+        args.AddRange(ReadingArguments(info, rungs, run));
+        // The file's times count from the first of the tracks that are read, as where the pictures were encoded
+        if (info.HasAudio && SoundRates(info, rungs).Count == 0) args.AddRange(["-map", "0:a:0", "-c:a", "copy", "-f", "null", "-"]);
+        args.AddRange(["-progress", "pipe:1", "-nostats"]);
+        var (code, error) = await FollowAsync(ffmpeg, source, info, args, kept, done, ct).ConfigureAwait(false);
+        await ThrowIfStoppedAsync(ffmpeg, source, info, encoder, code, error, () =>
+        {
+            var packets = FrameList.Read(kept.PathOf(KeptEncode.PacketsName(run)));
+            var seconds = packets is { Frames.Count: > 0 } ? packets.Time(packets.Frames.Count - 1) : 0;
+            return Task.FromResult(info.Missing(new SourceInfo(0, 0, 0, 0, false, seconds, seconds), sound: false) is null);
+        }, ct).ConfigureAwait(false);
+        NoteReading(info, rungs, kept, run);
+        // A stop during the join has it to go on from
         kept.Save();
-        kept.Tidy(outputs.Select(o => Path.GetFileName(o)!).ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>Runs ffmpeg in the parts' folder, and tells how far it is.</summary>
+    private async Task<(int Code, string Error)> FollowAsync(string ffmpeg, string source, SourceInfo info, IReadOnlyList<string> args, KeptEncode kept, Action<double> done, CancellationToken ct)
+    {
+        OnRun?.Invoke(args);
+        using var stall = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        stall.CancelAfter(StallLimit);
+        long furthest = 0;
+        try
+        {
+            var (code, _, error) = await RunAsync(ffmpeg, [.. Before, .. args], line =>
+            {
+                if (!line.StartsWith("out_time_us=", StringComparison.Ordinal) || !long.TryParse(line.AsSpan("out_time_us=".Length), NumberStyles.Integer, CultureInfo.InvariantCulture, out var us) || us <= furthest) return;
+                furthest = us;
+                stall.CancelAfter(StallLimit);
+                done(Math.Clamp(us / 1_000_000.0 / info.Seconds, 0, 1));
+            }, stall.Token, kept.Folder).ConfigureAwait(false);
+            return (code, error);
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            throw await StalledAsync(source, "ffmpeg", StallLimit, "ffmpeg_failed", ct).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>
+    /// None of the file's pictures is missing where the encode went on, by the file itself: a reading of all of it, in which
+    /// nothing was decoded, nothing searched and nothing left out, says when each of its pictures is shown.
+    /// </summary>
+    private static void CheckNoneIsMissing(SourceInfo info, KeptEncode kept, FrameList frames, bool timed)
+    {
+        var state = kept.Now;
+        var packets = FrameList.Read(kept.PathOf(KeptEncode.PacketsName(state.Reading!.Value))) ?? throw new UnusablePartsException("The list of the file's pictures is gone");
+        // The frames; and where these are chosen by time, and one may be shown again for long, the pictures that were decoded too
+        var made = Enumerable.Range(0, frames.Frames.Count).Select(frames.Time).ToList();
+        var decoded = new List<double>();
+        foreach (var run in timed ? state.Runs : [])
+        {
+            var list = FrameList.Read(kept.FramesPath(run.Number)) ?? throw new UnusablePartsException("A list of frames is gone");
+            var (first, last) = (list.Time(0) - (list.Tick / 2), list.Time(run.Frames() - 1) + (list.Tick / 2));
+            if (kept.IsAsFinished(KeptEncode.TimesName(run.Number)) && FrameList.Read(kept.PathOf(KeptEncode.TimesName(run.Number))) is { } seen)
+                decoded.AddRange(Enumerable.Range(0, seen.Frames.Count).Select(seen.Time).Where(t => (t >= first || run == state.Runs[0]) && t <= last));
+            else throw new UnusablePartsException("A list of pictures is gone");
+        }
+        var file = Enumerable.Range(0, packets.Frames.Count).Select(packets.Time).ToList();
+        var near = (frames.Tick / 2) + 0.002;
+        double? Lost(double until) => Missing(file.Where(t => t <= until).ToList(), made.Where(t => t <= until).ToList(), near)
+            ?? (timed ? Missing(file.Where(t => t <= until).ToList(), decoded.Where(t => t <= until).ToList(), near) : null);
+        if (Lost(double.PositiveInfinity) is not { } at) return;
+        // A damaged file has pictures that cannot be decoded, and they are missing in one go too. One that showed that before anything
+        // went on, and was read from its start each time, is right as it is. Where a place was searched for, nothing tells the two apart
+        if (!state.Searched && Lost(frames.Time(state.Runs[0].Frames() - 1)) is not null) return;
+        throw new UnusablePartsException($"At {Seconds(at)} s the file has pictures that were not encoded");
+    }
+
+    /// <summary>Where the file has pictures for a while and none of them was made; null: nowhere.</summary>
+    /// <param name="file">When each of the file's pictures is shown, in any order</param>
+    /// <param name="made">When each that was made is</param>
+    /// <param name="near">How far the two may be apart</param>
+    internal static double? Missing(IReadOnlyList<double> file, IReadOnlyList<double> made, double near)
+    {
+        if (made.Count == 0) return 0;
+        var (due, there) = (file.Order().ToList(), made.Order().ToList());
+        // What is before the first is not shown in one go either: the first run began where the file does
+        due.RemoveAll(t => t < there[0] - near);
+        if (due.Count < 2) return null;
+        var usual = (due[^1] - due[0]) / (due.Count - 1);
+        var (before, lost) = (there[0], (double?)null);
+        var next = 0;
+        foreach (var t in due)
+        {
+            while (next < there.Count && there[next] < t - near) next++;
+            if (next < there.Count && there[next] <= t + near)
+            {
+                if (lost is not null && t - before > LongestGap) return lost;
+                (before, lost) = (t, null);
+            }
+            else lost ??= t;
+        }
+        return lost is not null && due[^1] + usual - before > LongestGap ? lost : null;
     }
 
     /// <summary>The joined video has every frame that was encoded, each at its own time, and no other.</summary>
@@ -611,7 +787,8 @@ public sealed partial class FfmpegMediaTools
     }
 
     /// <summary>Follows a list of frames while ffmpeg writes it, without keeping it.</summary>
-    private sealed class FrameTail(string path)
+    /// <param name="first">How many of the first frames are compared</param>
+    private sealed class FrameTail(string path, int first)
     {
         private long _at;
         private string _rest = "";
@@ -635,7 +812,7 @@ public sealed partial class FfmpegMediaTools
                 var list = FrameList.Parse(text[..end]);
                 if (list.Tick > 0) Tick = list.Tick;
                 if (list.Frames.Count == 0) return;
-                First.AddRange(list.Frames.Take(1000 - First.Count));
+                First.AddRange(list.Frames.Take(first - First.Count));
                 Last = list.Frames[^1].Pts;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

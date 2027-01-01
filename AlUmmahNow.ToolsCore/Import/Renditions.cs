@@ -111,6 +111,9 @@ public sealed record SourceInfo(int Width, int Height, int Rotation, double Fps,
     /// <summary>The picture's track; null when nothing was read of it.</summary>
     public VideoTrack? Video { get; init; }
 
+    /// <summary>What ffmpeg found the file to be, by its names for it ("mov,mp4,m4a,3gp,3g2,mj2"), whatever the file is called.</summary>
+    public string Format { get; init; } = "";
+
     /// <summary>How its video is to be decoded.</summary>
     public SourceDecoding Decoding { get; init; }
 
@@ -700,6 +703,7 @@ public sealed partial class FfmpegMediaTools : IMediaTools
             sound is null ? 0 : Length(sound))
         {
             Colour = SourceColour.Of(video),
+            Format = Text(root?["format"]?["format_name"]),
             Video = Text(video["codec_name"]) is { Length: > 0 } codec ? new VideoTrack((int)Number(video["index"]), codec, Text(video["profile"]), Text(video["pix_fmt"])) : null,
         };
     }
@@ -1786,14 +1790,12 @@ public sealed class EncodeStep : IImportStep
                             kept.Show(0.9 + (0.1 * (i + 1) / rungs.Count));
                         }
                     }
-                    // Together: until then a stop has all of them to go on from
-                    foreach (var o in outputs) File.Delete(o);
                     foreach (var failed in pendingBlacklist) _media.MarkEncoderFailed(failed, transientBusy: false);
                     break;
                 }
                 catch (LocalEncodeException ex) when (!ct.IsCancellationRequested && hardware && ex.Code is "ffmpeg_failed" or "gpu_busy" or "output_invalid" or "too_short" or "colour_tags")
                 {
-                    foreach (var o in outputs) File.Delete(o);
+                    foreach (var o in outputs) KeptEncode.Try(() => File.Delete(o));
                     foreach (var name in names) WorkFiles.DeleteRendition(_workRoot, item.Id, name);
                     if (ex.Code == "gpu_busy")
                     {
@@ -1823,7 +1825,6 @@ public sealed class EncodeStep : IImportStep
             {
                 throw new LocalEncodeException("too_large", "The renditions are larger than the server takes");
             }
-            kept.Delete();
             item.Renditions = new RenditionSet
             {
                 Directory = directory,
@@ -1835,6 +1836,9 @@ public sealed class EncodeStep : IImportStep
                 PartBytes = single ? limits.PartBytes : 0,
             };
             context.Save();
+            // Only now that the file is known to be done: a stop until then has the joined files to go on from, and one of these that
+            // cannot be deleted costs no more than its room, until the work folder goes
+            kept.Delete();
             var size = (bytes / 1048576.0).ToString("0.#", CultureInfo.InvariantCulture);
             // Args: rungs, encoded bytes, the original file's bytes (shown beside each other)
             // The rungs alone: the shared audio is not one

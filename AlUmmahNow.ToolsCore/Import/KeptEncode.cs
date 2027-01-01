@@ -26,6 +26,9 @@ public sealed class KeptEncode
     /// <summary>The encode's share of the step; packaging is the rest</summary>
     internal const double EncodeShare = 0.9;
 
+    /// <summary>The pictures' share of the step; the sound, where it is still to be made, and the join are the rest of the encode's</summary>
+    internal const double PicturesShare = 0.85;
+
     private const string StateName = "kept.json";
 
     private readonly IStepContext _context;
@@ -68,6 +71,12 @@ public sealed class KeptEncode
         public Dictionary<string, string> Headers { get; set; } = new();
         /// <summary>The joined files' sizes</summary>
         public Dictionary<string, long> Made { get; set; } = new();
+        /// <summary>The run that read the file from its start to its end: it made the sound, and a list of every picture the file holds</summary>
+        public int? Reading { get; set; }
+        /// <summary>The file's clock was seen going back, so a place in it cannot be found by its time</summary>
+        public bool ClockBack { get; set; }
+        /// <summary>A run went on from a place that was searched for, not read up to from the start</summary>
+        public bool Searched { get; set; }
     }
 
     /// <param name="directory">The file's work folder</param>
@@ -82,7 +91,7 @@ public sealed class KeptEncode
         _state = state ?? new State();
         if (_state.Open is { } open && Seconds > 0 && FrameList.Read(FramesPath(open)) is { Frames.Count: > 0 } list)
         {
-            Reach(EncodeShare * Math.Clamp(list.Time(list.Frames.Count - 1) / Seconds, 0, 1));
+            Reach(PicturesShare * Math.Clamp(list.Time(list.Frames.Count - 1) / Seconds, 0, 1));
         }
         _floor = _state.Key?.Source == source && !_state.Whole ? _state.Reached : 0;
     }
@@ -112,6 +121,9 @@ public sealed class KeptEncode
     internal static string FramesName(int run) => string.Create(CultureInfo.InvariantCulture, $"r{run}-frames.txt");
     /// <summary>The time of every picture that run read, where the frames were chosen from them by time</summary>
     internal static string TimesName(int run) => string.Create(CultureInfo.InvariantCulture, $"r{run}-times.txt");
+    /// <summary>The time of every picture in the file, as it is stored: ffmpeg decodes nothing for it</summary>
+    internal static string PacketsName(int run) => string.Create(CultureInfo.InvariantCulture, $"r{run}-packets.txt");
+    internal static string SoundName(int run, int rate) => string.Create(CultureInfo.InvariantCulture, $"r{run}-sound-{rate}.m4a");
     internal string FramesPath(int run) => PathOf(FramesName(run));
 
     /// <summary>Shows how far the step is: never less than was shown before it was stopped, unless it starts again (which is said).</summary>
@@ -210,6 +222,14 @@ public sealed class KeptEncode
         if (fraction > _state.Reached) _state.Reached = fraction;
     }
 
+    /// <summary>Much of what was made is damaged: the row shows how far it really is.</summary>
+    internal void GoBack(double fraction)
+    {
+        _floor = Math.Min(_floor, fraction);
+        _state.Reached = Math.Min(_state.Reached, fraction);
+        Show(0);
+    }
+
     /// <summary>Remembers the parts that were just finished, as they are on the disk now.</summary>
     /// <returns>What is wrong when a part's stream header is not that of the parts before it; null when all is well</returns>
     internal string? Note(int run, IEnumerable<(string Rung, int Parts)> finished)
@@ -238,18 +258,28 @@ public sealed class KeptEncode
         return null;
     }
 
-    internal void NoteList(int run) => _state.Hashes[FramesName(run)] = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(FramesPath(run))));
+    /// <summary>Remembers a file as it is now. One that cannot be read is not remembered, and not used.</summary>
+    internal void NoteFile(string name)
+    {
+        if (Hash(name) is { } hash) _state.Hashes[name] = hash;
+    }
+
+    /// <summary>It was finished, and remembered.</summary>
+    internal bool IsNoted(string name) => _state.Hashes.ContainsKey(name);
 
     /// <summary>The file has the bytes it had when it was finished.</summary>
-    internal bool IsAsFinished(string name)
+    internal bool IsAsFinished(string name) => _state.Hashes.TryGetValue(name, out var hash) && hash == Hash(name);
+
+    private string? Hash(string name)
     {
         try
         {
-            return _state.Hashes.TryGetValue(name, out var hash) && hash == Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(PathOf(name))));
+            using var file = new FileStream(PathOf(name), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return Convert.ToHexStringLower(SHA256.HashData(file));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return false;
+            return null;
         }
     }
 
@@ -284,8 +314,11 @@ public sealed class KeptEncode
     /// <summary>NUT's mark of a sync point, which every file has before its first frame</summary>
     private static ReadOnlySpan<byte> FirstFrame => [0x4E, 0x4B, 0xE4, 0xAD, 0xEE, 0xCA, 0x45, 0x69];
 
-    /// <summary>Written whole or not at all.</summary>
-    internal void Save()
+    /// <summary>
+    /// Written whole or not at all. An encode never ends over it: without it, the next start goes on from what was written before.
+    /// </summary>
+    /// <returns>False: it could not be written</returns>
+    internal bool Save() => Try(() =>
     {
         Directory.CreateDirectory(Folder);
         var path = PathOf(StateName);
@@ -295,12 +328,36 @@ public sealed class KeptEncode
             file.Flush(flushToDisk: true);
         }
         File.Move(path + ".new", path, overwrite: true);
+    });
+
+    /// <summary>
+    /// Does something with a file, again a few times when it cannot: a virus scanner or an indexer may be reading a file that was
+    /// just written, for a moment.
+    /// </summary>
+    /// <returns>False: it still could not</returns>
+    internal static bool Try(Action act)
+    {
+        for (var wait = 25; ; wait *= 2)
+        {
+            try
+            {
+                act();
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (wait > 400) return false;
+                Thread.Sleep(wait);
+            }
+        }
     }
 
     /// <summary>Deletes what no state names: the parts of a run that was cut short, or that another copy of ffmpeg still wrote.</summary>
     internal void Tidy(IReadOnlySet<string> used)
     {
-        foreach (var path in Directory.EnumerateFiles(Folder).ToList())
+        List<string> files = [];
+        Try(() => files = Directory.EnumerateFiles(Folder).ToList());
+        foreach (var path in files)
         {
             var name = Path.GetFileName(path);
             if (name == StateName || used.Contains(name)) continue;
@@ -309,12 +366,13 @@ public sealed class KeptEncode
         }
     }
 
+    /// <summary>As much of it as can be: what cannot be deleted now goes with the file's work folder.</summary>
     internal void Delete()
     {
         // The files the encode made, by name; a folder or a link in there is not ours
         if (!Directory.Exists(Folder)) return;
         Tidy(new HashSet<string>());
-        File.Delete(PathOf(StateName));
+        Try(() => File.Delete(PathOf(StateName)));
     }
 
     /// <summary>There is something to go on from in this work folder.</summary>
@@ -348,6 +406,13 @@ internal sealed class FrameList
     public List<(long Pts, string Hash)> Frames { get; } = new();
 
     public double Time(int index) => Frames[index].Pts * Tick;
+
+    /// <summary>
+    /// The times at which its pictures are sent do not always go on: in a list of the file's own packets, its clock went back.
+    /// (ffmpeg then gives them all the last time there was.)
+    /// </summary>
+    public bool GoesBack { get; private set; }
+    private long _sent = long.MinValue;
 
     /// <summary>Null when nothing can be read of it. A last line that was cut short is left out.</summary>
     public static FrameList? Read(string path)
@@ -387,6 +452,12 @@ internal sealed class FrameList
         if (line.Length == 0 || line[0] == '#') return;
         // stream, dts, pts, duration, size, hash
         var cells = line.ToString().Split(',', StringSplitOptions.TrimEntries);
-        if (cells.Length >= 6 && long.TryParse(cells[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pts)) Frames.Add((pts, cells[5]));
+        if (cells.Length >= 6 && long.TryParse(cells[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pts))
+        {
+            Frames.Add((pts, cells[5]));
+            if (!long.TryParse(cells[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var sent)) return;
+            GoesBack |= sent <= _sent;
+            _sent = sent;
+        }
     }
 }
