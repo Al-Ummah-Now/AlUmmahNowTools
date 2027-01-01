@@ -317,8 +317,18 @@ public sealed partial class ReviewRow
 
     private bool IsBlank => string.IsNullOrWhiteSpace(SuggestedTitleAr) && string.IsNullOrWhiteSpace(SuggestedTitleEn);
 
-    private void ShowHint() => TitleHint = !ShowTitleFields || !(TypesTitle || InFolder) || TitleAccepted && TitlesUsable || HasTitleSuggestion && TitlesUsable ? ""
-        : Loc.KeepLastWords(Loc.Get(NeedsBoth ? "ImportTitle_Incomplete" : IsBlank || TitlesUsable ? "ImportTitle_TypeOne" : "ImportTitle_TypeRefused"));
+    private void ShowHint() => TitleHint = !ShowTitleFields || !(TypesTitle || InFolder) || TitleAccepted && TitlesUsable || (HasTitleSuggestion || NeedsBoth) && TitlesUsable ? ""
+        : Loc.KeepLastWords(Loc.Get(NeedsBoth ? BothHint : IsBlank || TitlesUsable ? "ImportTitle_TypeOne" : "ImportTitle_TypeRefused"));
+
+    private string BothHint => CaptionTitles.ProblemOf(SuggestedTitleAr, SuggestedTitleEn) switch
+    {
+        TitleProblem.Placeholder => "ImportTitle_IsNumber",
+        TitleProblem.VideoWord => "ImportTitle_HasVideoWord",
+        TitleProblem.LatinLetters => "ImportTitle_HasLatin",
+        TitleProblem.Signs => "ImportTitle_HasSigns",
+        TitleProblem.Language => "ImportTitle_TypeRefused",
+        _ => "ImportTitle_Incomplete",
+    };
 
     [ObservableProperty]
     private bool _titleFailed;
@@ -335,6 +345,14 @@ public sealed partial class ReviewRow
     public string RetryTitleLabel => Loc.Get("ImportTitle_Retry");
     public string ArabicTitleLabel => Loc.Get("ImportTitle_Arabic");
     public string EnglishTitleLabel => Loc.Get("ImportTitle_English");
+    /// <summary>The title a video that is up already has there; the row shows it with a suggestion and without one.</summary>
+    internal string LiveTitle
+    {
+        get => _liveTitle;
+        init => LivePlaceholderTitle = _liveTitle = value;
+    }
+    private readonly string _liveTitle = "";
+
     public bool HasLivePlaceholderTitle => LivePlaceholderTitle.Length > 0;
 
     private void SetTitleText(string key) => TitleStatus = key.Length == 0 ? "" : Loc.RightToLeftLine(Loc.Get(key));
@@ -358,7 +376,7 @@ public sealed partial class ReviewRow
         HasTitleSuggestion = false;
         if (!HasTypedTitle)
         {
-            (TitleAccepted, TitleChannelId, TitleTarget, LivePlaceholderTitle) = (false, null, null, "");
+            (TitleAccepted, TitleChannelId, TitleTarget, LivePlaceholderTitle) = (false, null, null, LiveTitle);
             OnPropertyChanged(nameof(HasLivePlaceholderTitle));
             (SuggestedTitleAr, SuggestedTitleEn) = ("", "");
         }
@@ -398,7 +416,7 @@ public sealed partial class ReviewRow
         if (!kept) TitleAccepted = false;
         TitleChannelId = channelId;
         TitleTarget = target;
-        LivePlaceholderTitle = target?.Title ?? "";
+        LivePlaceholderTitle = LiveTitle.Length > 0 ? LiveTitle : target?.Title ?? "";
         OnPropertyChanged(nameof(HasLivePlaceholderTitle));
         if (!kept)
         {

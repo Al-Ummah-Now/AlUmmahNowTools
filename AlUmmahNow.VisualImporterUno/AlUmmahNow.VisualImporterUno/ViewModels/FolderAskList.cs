@@ -43,6 +43,9 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
     /// <summary>The videos are up already, and their titles on the channel are changed (<see cref="TitleCheck"/>).</summary>
     internal bool Fixes { get; } = fixes;
     private int _kept;
+    /// <summary>Their first try had no clear answer, so the title that is there now may be theirs.</summary>
+    private int _perhaps;
+    private readonly HashSet<string> _unsure = new(StringComparer.Ordinal);
 
     private const int FirstShown = 10;
     private const int MoreShown = 50;
@@ -272,10 +275,13 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
     {
         if (check != Check)
         {
-            Check?.Stop();
+            Check?.Stop(this);
             (Check, Source) = (check, check);
-            (_ready, _kept, _anyAnswered, Error) = (0, 0, false, "");
+            (_ready, _kept, _perhaps, _anyAnswered, Error) = (0, 0, 0, false, "");
             _before.Clear();
+            _unsure.Clear();
+            _failed.Clear();
+            check?.Resume(this);
             Show(0, null);
         }
         if (check is not null) Show(0, check.Found);
@@ -285,14 +291,17 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
     {
         IsShown = Check is not null;
         if (Check is not { } check) return;
-        Title = check.IsRunning ? Loc.Get("Folders_TitlesChecking") : HasAny ? Loc.Format("Folders_TitlesFound", _count) : Loc.Get(check.Error is null ? "Folders_TitlesNone" : "Folders_TitlesStopped");
+        Title = check.IsRunning ? Loc.Get("Folders_TitlesChecking") : HasAny ? Loc.Format("Folders_TitlesFound", _count) : Loc.Get(check.Error is null && check.NotChecked == 0 ? "Folders_TitlesNone" : "Folders_TitlesStopped");
         var lines = new List<string>();
         if (check.IsRunning && check.Total > 0) lines.Add(Loc.Format("Folders_TitlesProgress", check.Done, check.Total));
         if (check.Error is { } error) lines.Add(error is ImportApiException api ? BulkImportViewModel.ErrorText(api) : Loc.Get("Folders_TitlesUnread"));
         if (HasAny) lines.Add(Loc.Get("Folders_TitlesBody"));
         if (_ready > 0) lines.Add(Loc.Format("Folders_TitlesChanged", _ready));
         if (_kept > 0) lines.Add(Loc.Format("Folders_TitlesKept", _kept));
-        if (!check.IsRunning && check.NotChecked > 0) lines.Add(Loc.Format("Folders_TitlesNotChecked", check.NotChecked) + "\n" + Loc.Get("Folders_TitlesNotCheckedWhy"));
+        if (_perhaps > 0) lines.Add(Loc.Format("Folders_TitlesPerhaps", _perhaps));
+        if (!check.IsRunning)
+            foreach (var (key, count) in new[] { ("Folders_TitlesAway", check.Away), ("Folders_TitlesNeedRecheck", check.NeedRecheck), ("Folders_TitlesElsewhere", check.Elsewhere), ("Folders_TitlesGone", check.Gone), ("Folders_TitlesOwn", check.Titled) })
+                if (count > 0) lines.Add(Loc.Format(key, count));
         Body = string.Join("\n", lines.SelectMany(l => l.Split('\n')).Select(Loc.KeepLastWords));
     }
 
@@ -302,6 +311,7 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
     internal void Resume()
     {
         _run ??= new CancellationTokenSource();
+        Check?.Resume(this);
         foreach (var waits in Rows.Where(r => r.Pending).ToList()) Ask(waits);
     }
 
@@ -310,6 +320,7 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
     {
         _run?.Cancel();
         _run = null;
+        Check?.Pause(this);
         if (!Fixes) (_anyAnswered, _ready) = (false, 0);
         ShowTexts();
     }
@@ -331,7 +342,8 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
             else video.SetTitleError(new ImportApiException(409, known.Refused ?? "", ""));
             return;
         }
-        if (video.Video.Captions.Count == 0 && video.Video.UnlabelledCaptionPaths.Count == 0)
+        // Of a video that is up already the site may have captions of its own
+        if (!Fixes && video.Video.Captions.Count == 0 && video.Video.UnlabelledCaptionPaths.Count == 0)
         {
             video.SetTitleStatus("ImportTitle_NoCaptions");
             return;
@@ -365,7 +377,7 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
                 var excerpt = await source.ExcerptAsync(row.Video.Video, ct).ConfigureAwait(false);
                 // A turn may still be given while the page is being left
                 ct.ThrowIfCancellationRequested();
-                if (excerpt.Length == 0) error = new ImportApiException(409, "captions_no_speech", "");
+                if (excerpt.Length == 0 && !Fixes) error = new ImportApiException(409, "captions_no_speech", "");
                 else if (!_stopped && !row.Video.LeftReview)
                     title = await BulkImportViewModel.RetryTitleCallAsync(() => source.SuggestAsync(excerpt, row.File.Path, Row.Pair.ChannelId), ct).ConfigureAwait(false);
             }
@@ -456,7 +468,8 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
             foreach (var one in rows)
             {
                 await SendAsync(one).ConfigureAwait(true);
-                if (HasError) return;
+                // The page came in another language meanwhile: the rest is there to be used
+                if (HasError || _next is not null) return;
             }
             return;
         }
@@ -486,6 +499,7 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
     private async Task DoAsync(IReadOnlyList<string> keys, int uploads, Func<IFolderAsks, Task> answer)
     {
         if (Source is not { } source || keys.Any(_answered.Contains)) return;
+        var check = Check;
         // Gone from the list at once: nothing is answered twice, and the next one is there for the keyboard
         _answered.UnionWith(keys);
         Error = "";
@@ -493,42 +507,68 @@ public sealed partial class FolderAskList(FolderPairRow row, bool fixes = false)
         try
         {
             await Task.Run(() => answer(source)).ConfigureAwait(true);
-            _anyAnswered = true;
-            _ready += uploads;
-            foreach (var key in keys) _before.Remove(key);
-            if (Fixes) ShowTexts();
+            if (Latest is var list && list.Check == check) list.Done(keys, uploads);
         }
         catch (ImportApiException ex) when (Fixes && (ex.Code == "title_changed" || ex.Status == 404))
         {
             // Somebody wrote a title on the site meanwhile, or deleted the video: that stays
-            _kept++;
-            ShowTexts();
+            if (Latest is var list && list.Check == check) list.Kept(keys, changed: ex.Status != 404);
         }
         catch (Exception ex)
         {
             Serilog.Log.Warning(ex, "[Folders] An answer could not be saved");
-            _answered.ExceptWith(keys);
-            Error = Loc.WithDetail(Loc.Get(Fixes ? "Folders_TitleNotChanged" : "Folders_AnswerNotSaved"), ex is ImportApiException api ? BulkImportViewModel.ErrorText(api) : null);
-            Place();
+            if (Latest is var list && list.Check == check) list.NotSaved(keys, ex);
         }
-        Changed?.Invoke();
+        Latest.Changed?.Invoke();
     }
+
+    private void Done(IReadOnlyList<string> keys, int uploads)
+    {
+        _anyAnswered = true;
+        _ready += uploads;
+        foreach (var key in keys) _before.Remove(key);
+        if (Fixes) ShowTexts();
+    }
+
+    private void Kept(IReadOnlyList<string> keys, bool changed)
+    {
+        if (changed && keys.Any(_unsure.Contains)) _perhaps++;
+        else _kept++;
+        ShowTexts();
+    }
+
+    private void NotSaved(IReadOnlyList<string> keys, Exception ex)
+    {
+        _answered.ExceptWith(keys);
+        // The site may have done it, and only its answer got lost
+        if (ex is not ImportApiException { Status: >= 400 and < 500 }) _unsure.UnionWith(keys);
+        Error = Loc.WithDetail(Loc.Get(Fixes ? "Folders_TitleNotChanged" : "Folders_AnswerNotSaved"), ex is ImportApiException api ? BulkImportViewModel.ErrorText(api) : null);
+        Place();
+    }
+
+    /// <summary>The same list on the page in another language: what comes back of an answer belongs there.</summary>
+    private FolderAskList? _next;
+    private FolderAskList Latest => _next?.Latest ?? this;
 
     // ---------------------------------------------------------------- The page in another language
 
     internal void TakeChoices(FolderAskList old)
     {
+        old._next = this;
         _limit = old._limit;
         SetStop(old._stop);
         foreach (var (key, video) in old._before) _before[key] = video;
         foreach (var row in old.Rows) _before[row.Key] = row.Video;
         foreach (var (key, failed) in old._failed) _failed[key] = failed;
-        (_anyAnswered, _ready, _kept) = (old._anyAnswered, old._ready, old._kept);
+        (_anyAnswered, _ready, _kept, _perhaps, Error) = (old._anyAnswered, old._ready, old._kept, old._perhaps, "");
+        _unsure.UnionWith(old._unsure);
         if (Fixes)
         {
             (Check, Source) = (old.Check, old.Check);
             _answered.UnionWith(old._answered);
             _all = old._all;
+            Check?.Take(this);
+            if (_run is not null) Check?.Resume(this);
         }
         IsOpen = old.IsOpen;
     }
@@ -542,7 +582,8 @@ public sealed partial class FolderAskRow : ObservableObject
     internal FolderAskRow(FolderAskList list, string key, FolderFile file, ScannedVideo? video)
     {
         (_list, Key, File) = (list, key, file);
-        Video = new ReviewRow(Shown(list.Row.Pair, file, video), file.Path, asks: true) { InFolder = true, NeedsBoth = list.Fixes };
+        Video = new ReviewRow(Shown(list.Row.Pair, file, video), file.Path, asks: true) { InFolder = true, NeedsBoth = list.Fixes,
+            LiveTitle = list.Check?.TargetOf(file.Path)?.Title is { } live ? Loc.Format("Folders_TitleLive", live) : "" };
         _canSend = Sendable;
         Video.PropertyChanged += Edited;
         foreach (var choice in Video.LanguageChoices) choice.PropertyChanged += Edited;

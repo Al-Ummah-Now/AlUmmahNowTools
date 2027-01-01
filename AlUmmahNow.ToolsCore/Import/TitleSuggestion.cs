@@ -9,6 +9,9 @@ namespace AlUmmahNow.ToolsCore.Import;
 public sealed record TitleSuggestion(string Ar, string En);
 public sealed record ExistingPlaceholderTitle(string ItemId, string VideoId, string? Title, string? Snapshot);
 
+/// <summary>Why a pair of titles can't be used (<see cref="CaptionTitles.ProblemOf"/>).</summary>
+public enum TitleProblem { None, Missing, Placeholder, VideoWord, LatinLetters, Signs, Language }
+
 public static partial class CaptionTitles
 {
     public const int MaxTitle = 160;
@@ -43,6 +46,18 @@ public static partial class CaptionTitles
         suggestion is { } pair && ValidTitle(pair.Ar) && ValidTitle(pair.En)
         && ArabicLetter().IsMatch(pair.Ar) && !AnyLatinLetter().IsMatch(pair.Ar)
         && !pair.Ar.Contains("فيديو", StringComparison.Ordinal) && LatinLetter().IsMatch(pair.En);
+
+    /// <summary>The first reason why <see cref="CanAccept"/> refuses these two, in the order a person can act on them.</summary>
+    public static TitleProblem ProblemOf(string? ar, string? en)
+    {
+        if (string.IsNullOrWhiteSpace(ar) || string.IsNullOrWhiteSpace(en)) return TitleProblem.Missing;
+        if (CanAccept(new(ar, en))) return TitleProblem.None;
+        if (IsPlaceholder(ar) || IsPlaceholder(en)) return TitleProblem.Placeholder;
+        if (InvalidTitle().IsMatch(ar.Trim()) || InvalidTitle().IsMatch(en.Trim())) return TitleProblem.Signs;
+        if (!ArabicLetter().IsMatch(ar) || !LatinLetter().IsMatch(en)) return TitleProblem.Language;
+        if (ar.Contains("فيديو", StringComparison.Ordinal)) return TitleProblem.VideoWord;
+        return AnyLatinLetter().IsMatch(ar) ? TitleProblem.LatinLetters : TitleProblem.Language;
+    }
 
     /// <summary>
     /// Titles a person typed: one language is enough, and none of them may be only a number or a video's ID. Each has letters of its

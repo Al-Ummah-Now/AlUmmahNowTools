@@ -5630,29 +5630,30 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Folders_TitlesFound" xml:space="preserve">
     <value>On the channel without a real title: {0}</value>
   </data>
-  <data name="Folders_TitlesNone" xml:space="preserve">
-    <value>No title on the channel needs a change</value>
-  </data>
+  <data name="Folders_TitlesNone" xml:space="preserve"><value>No title to change was found</value></data>
   <data name="Folders_TitlesStopped" xml:space="preserve">
     <value>The titles couldn’t all be checked</value>
   </data>
   <data name="Folders_TitlesUnread" xml:space="preserve">
     <value>The folder can’t be read right now. Try again later.</value>
   </data>
-  <data name="Folders_TitlesBody" xml:space="preserve">
-    <value>Their title is only a number or a video ID. A title that somebody wrote on the site is never replaced.</value>
-  </data>
+  <data name="Folders_TitlesBody" xml:space="preserve"><value>Their title is only a number or a video ID. A title that somebody wrote on the site is never replaced. A new title shows on the site at once.</value></data>
+  <data name="Folders_TitlesAway" xml:space="preserve"><value>Not checked, because their files can’t be read right now: {0}. Try again later.</value></data>
+  <data name="Folders_TitlesNeedRecheck" xml:space="preserve"><value>Not checked, because Tools recognized their files without reading them whole: {0}. Do a full recheck first, then check the titles again.</value></data>
+  <data name="Folders_TitlesElsewhere" xml:space="preserve"><value>Not checked, because Tools can’t ask the site about them: {0}. You can look at their titles on the site.</value></data>
+  <data name="Folders_TitlesGone" xml:space="preserve"><value>Not checked, because their files are no longer in the folder: {0}</value></data>
+  <data name="Folders_TitlesOwn" xml:space="preserve"><value>Not checked, because their files have a real title: {0}</value></data>
+  <data name="Folders_TitlesPerhaps" xml:space="preserve"><value>Have another title on the site now, perhaps from your first try: {0}</value></data>
+  <data name="Folders_TitleLive" xml:space="preserve"><value>Title on the channel now: {0}</value></data>
+  <data name="ImportTitle_IsNumber" xml:space="preserve"><value>A number or a video ID isn’t a title.</value></data>
+  <data name="ImportTitle_HasVideoWord" xml:space="preserve"><value>In the Arabic title, write “مرئي” instead of “فيديو”.</value></data>
+  <data name="ImportTitle_HasLatin" xml:space="preserve"><value>The Arabic title can’t contain Latin letters.</value></data>
+  <data name="ImportTitle_HasSigns" xml:space="preserve"><value>A title can’t contain signs like { } &lt; &gt;.</value></data>
   <data name="Folders_TitlesChanged" xml:space="preserve">
     <value>Titles changed: {0}</value>
   </data>
   <data name="Folders_TitlesKept" xml:space="preserve">
     <value>Left as they are, because they changed on the site meanwhile: {0}</value>
-  </data>
-  <data name="Folders_TitlesNotChecked" xml:space="preserve">
-    <value>Not checked: {0}</value>
-  </data>
-  <data name="Folders_TitlesNotCheckedWhy" xml:space="preserve">
-    <value>Tools recognized these files without reading them whole, or can’t read them now. Do a full recheck first, then check the titles again.</value>
   </data>
   <data name="Folders_TitlesClose.Text" xml:space="preserve">
     <value>Close this list</value>

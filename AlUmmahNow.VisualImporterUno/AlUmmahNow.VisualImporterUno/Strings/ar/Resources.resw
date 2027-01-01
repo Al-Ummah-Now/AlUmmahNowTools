@@ -5983,29 +5983,30 @@
   <data name="Folders_TitlesFound" xml:space="preserve">
     <value>على القناة بلا عنوان حقيقي: {0}</value>
   </data>
-  <data name="Folders_TitlesNone" xml:space="preserve">
-    <value>لا عنوان على القناة يحتاج إلى تغيير</value>
-  </data>
+  <data name="Folders_TitlesNone" xml:space="preserve"><value>لم يُعثر على عنوان يحتاج إلى تغيير</value></data>
   <data name="Folders_TitlesStopped" xml:space="preserve">
     <value>تعذّر فحص العناوين كلها</value>
   </data>
   <data name="Folders_TitlesUnread" xml:space="preserve">
     <value>تتعذّر قراءة المجلد الآن. حاول لاحقًا.</value>
   </data>
-  <data name="Folders_TitlesBody" xml:space="preserve">
-    <value>عنوانها رقم أو معرّف مرئي فقط. ولا يُستبدل أبدًا عنوان كتبه أحد على الموقع.</value>
-  </data>
+  <data name="Folders_TitlesBody" xml:space="preserve"><value>عنوانها رقم أو معرّف مرئي فقط. ولا يُستبدل أبدًا عنوان كتبه أحد على الموقع. ويظهر العنوان الجديد على الموقع فورًا.</value></data>
+  <data name="Folders_TitlesAway" xml:space="preserve"><value>لم تُفحص لأن قراءة ملفاتها متعذّرة الآن: {0}. حاول لاحقًا.</value></data>
+  <data name="Folders_TitlesNeedRecheck" xml:space="preserve"><value>لم تُفحص لأن الأدوات عرفت ملفاتها دون قراءتها كاملة: {0}. أجرِ إعادة فحص كاملة أولًا، ثم افحص العناوين من جديد.</value></data>
+  <data name="Folders_TitlesElsewhere" xml:space="preserve"><value>لم تُفحص لأن الأدوات لا تستطيع سؤال الموقع عنها: {0}. يمكنك النظر في عناوينها على الموقع.</value></data>
+  <data name="Folders_TitlesGone" xml:space="preserve"><value>لم تُفحص لأن ملفاتها لم تعد في المجلد: {0}</value></data>
+  <data name="Folders_TitlesOwn" xml:space="preserve"><value>لم تُفحص لأن لملفاتها عنوانًا حقيقيًا: {0}</value></data>
+  <data name="Folders_TitlesPerhaps" xml:space="preserve"><value>لها الآن عنوان آخر على الموقع، وربما كان من محاولتك الأولى: {0}</value></data>
+  <data name="Folders_TitleLive" xml:space="preserve"><value>العنوان على القناة الآن: {0}</value></data>
+  <data name="ImportTitle_IsNumber" xml:space="preserve"><value>الرقم أو معرّف المرئي ليس عنوانًا.</value></data>
+  <data name="ImportTitle_HasVideoWord" xml:space="preserve"><value>اكتب في العنوان العربي «مرئي» بدلًا من «فيديو».</value></data>
+  <data name="ImportTitle_HasLatin" xml:space="preserve"><value>لا يمكن أن يتضمن العنوان العربي حروفًا لاتينية.</value></data>
+  <data name="ImportTitle_HasSigns" xml:space="preserve"><value>لا يمكن أن يتضمن العنوان رموزًا مثل { } &lt; &gt;.</value></data>
   <data name="Folders_TitlesChanged" xml:space="preserve">
     <value>عناوين تغيّرت: {0}</value>
   </data>
   <data name="Folders_TitlesKept" xml:space="preserve">
     <value>بقيت كما هي لأنها تغيّرت على الموقع في هذه الأثناء: {0}</value>
-  </data>
-  <data name="Folders_TitlesNotChecked" xml:space="preserve">
-    <value>لم يُفحص: {0}</value>
-  </data>
-  <data name="Folders_TitlesNotCheckedWhy" xml:space="preserve">
-    <value>عرفت الأدوات هذه الملفات دون قراءتها كاملة، أو تتعذّر قراءتها الآن. أجرِ إعادة فحص كاملة أولًا، ثم افحص العناوين من جديد.</value>
   </data>
   <data name="Folders_TitlesClose.Text" xml:space="preserve">
     <value>أغلق هذه القائمة</value>

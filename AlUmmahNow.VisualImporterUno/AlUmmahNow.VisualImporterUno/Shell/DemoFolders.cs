@@ -291,11 +291,12 @@ internal sealed class DemoTitleSite : ITitleSite
 {
     public IReadOnlyList<FolderFile> OnChannel(string pair) => Enumerable.Range(142, 5)
         .Select(n => new FolderFile { Path = $"Fiqh of Zakah/0{n}.mp4", Size = (1_100L - 7 * (n - 142)) * 1024 * 1024, State = FolderFileState.OnChannel, Sha256 = n < 145 ? $"hash{n}" : null }).ToList();
-    // Without captions: no file of the demo is there to take a title from
+    // Without captions: no file of the demo is there to take a title from, so the suggestions are from those on the site
     public IReadOnlyDictionary<string, ScannedVideo> Read(string pair, IReadOnlyCollection<string> paths, CancellationToken ct) =>
         paths.ToDictionary(path => path, path => DemoFolders.AskedVideo(path) with { Captions = [] });
     public Task<ExistingPlaceholderTitle?> FindAsync(string channel, string sha256, CancellationToken ct) =>
         Task.FromResult<ExistingPlaceholderTitle?>(new("item_" + sha256, "video_" + sha256, sha256[4..], "snapshot"));
-    public Task<TitleSuggestion> SuggestAsync(string excerpt, string video, string channel) => Task.FromResult(DemoFolders.SuggestedTitle(excerpt));
+    public Task<TitleSuggestion> SuggestAsync(string excerpt, string video, string channel) => video.EndsWith("144", StringComparison.Ordinal)
+        ? Task.FromException<TitleSuggestion>(new ImportApiException(409, "captions_unavailable", "")) : Task.FromResult(DemoFolders.SuggestedTitle("0" + video[^3..]));
     public Task UpdateAsync(ExistingPlaceholderTitle target, TitleSuggestion title) => Task.CompletedTask;
 }

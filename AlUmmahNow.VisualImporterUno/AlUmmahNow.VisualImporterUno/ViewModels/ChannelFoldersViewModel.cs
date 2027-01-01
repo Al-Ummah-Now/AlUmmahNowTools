@@ -150,7 +150,14 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
             else if (at != i) Rows.Move(at, i);
             Rows[i].Show(snapshots[i]);
         }
-        while (Rows.Count > snapshots.Count) Rows.RemoveAt(Rows.Count - 1);
+        while (Rows.Count > snapshots.Count)
+        {
+            // Nothing more is asked about a folder that was removed
+            var gone = Rows[^1];
+            gone.Asks.Pause();
+            gone.Fixes.Show((TitleCheck?)null);
+            Rows.RemoveAt(Rows.Count - 1);
+        }
         HasRows = Rows.Count > 0;
         CanCheckAll = snapshots.Any(s => !s.View.Pair.Paused);
     }
@@ -211,11 +218,14 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         else Refresh();
     }
 
+    /// <summary>Tests: what the check of titles asks</summary>
+    internal ITitleSite? Titles { get; set; }
+
     /// <summary>Looks for videos of this folder that are on the channel under a number. Only ever asked for, never by itself.</summary>
     public Task CheckTitlesAsync(FolderPairRow row)
     {
         if (!row.CanCheckTitles) return Task.CompletedTask;
-        var check = new TitleCheck(_workspace.IsDemo ? new DemoTitleSite() : new TitleSite(_workspace), row.Id, row.Pair.ChannelId, Refresh);
+        var check = new TitleCheck(Titles ?? (_workspace.IsDemo ? new DemoTitleSite() : new TitleSite(_workspace.Api, _workspace.Folders)), row.Pair, Refresh);
         row.Fixes.Show(check);
         return Task.Run(check.RunAsync);
     }
@@ -496,6 +506,8 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
         HasHeld = Held.Count > 0;
 
         Asks.Show(CountsKnown ? view.Asked : 0, shown.Asked);
+        // It is about the videos of the channel, and of the folder, that the pair had
+        if (Fixes.Check is { } other && !other.IsFor(Pair)) Fixes.Show((TitleCheck?)null);
         Fixes.Show(Fixes.Check);
         CanCheckTitles = CountsKnown && view.Uploaded > 0 && Fixes.Check is not { IsRunning: true };
 
