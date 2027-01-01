@@ -322,7 +322,7 @@ async function titleChecks() {
 	picture('used');
 }
 async function barChecks() {
-	let menu = env.TOOLS_DEMO_LANG === 'ar' ? ['إيقاف الرفع الجديد مؤقتًا', 'إعادة فحص الكل', 'إزالة ما اكتمل', 'تحديد الكل'] : ['Pause new uploads', 'Recheck all', 'Clear finished', 'Select all'];
+	let menu = env.TOOLS_DEMO_LANG === 'ar' ? ['إيقاف الرفع الجديد مؤقتًا', 'إعادة الفحص (٢)', 'إزالة ما اكتمل (٢)', 'تحديد هذه (١١)'] : ['Pause new uploads', 'Recheck (2)', 'Clear finished (2)', 'Select these (11)'];
 	/** Opens the menu with the keyboard and goes down to its last row. */
 	const through = async () => {
 		KEYS.key('Enter');
@@ -355,7 +355,7 @@ async function barChecks() {
 	await until('Escape closes the menu, back on its button', 'QueueMoreButton');
 	await through();
 	KEYS.key('Enter');
-	await until('Select all: the keyboard is in the bar of the rows ticked', 'ClearQueueSelectionButton');
+	await until('Select these: the keyboard is in the bar of the rows ticked', 'ClearQueueSelectionButton');
 	picture('ticked');
 	await tabs('ClearQueueSelectionButton', 'RetrySelectedButton', 'RemoveSelectedButton');
 	KEYS.key('Escape');
