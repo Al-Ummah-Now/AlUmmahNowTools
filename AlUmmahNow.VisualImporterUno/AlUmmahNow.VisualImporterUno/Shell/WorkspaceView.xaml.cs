@@ -188,11 +188,12 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             try
             {
                 ContentFrame.Navigate(page.Page);
-                // A page that opens with a text box first would otherwise open mid-edit, caret blinking, and one with a help button with its tip out;
+                // A page that opens with a text box first would otherwise open mid-edit, caret blinking, and one with a help button with its tip out.
+                // A paused upload's Resume goes when it is pressed, and would hand the keyboard, tip and all, to whatever is next;
                 // focus stays with the menu item that opened it
                 DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
                 {
-                    if (XamlRoot != null && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox or AutoSuggestBox or PasswordBox or HelpButton)
+                    if (XamlRoot != null && Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(XamlRoot) is TextBox or AutoSuggestBox or PasswordBox or HelpButton or HyperlinkButton { Tag: ViewModels.QueuePause })
                         QuietFocus.On(NavView.SelectedItem as NavigationViewItem);
                 });
             }

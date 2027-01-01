@@ -53,6 +53,8 @@ page('queue-folder', 'Queue', { TOOLS_DEMO_FOLDERS: 'list', TOOLS_DEMO_IMPORT_FR
 for (const state of ['job', 'items', 'takeout', 'add']) page(`socialsources-${state}`, 'SocialSources', { TOOLS_DEMO_SOCIAL: state }, [NARROW, NORMAL]);
 page('import-empty', 'import', { TOOLS_DEMO_IMPORT: 'empty' });
 page('queue-empty', 'queue', { TOOLS_DEMO_IMPORT: 'empty' });
+page('queue-channels', 'queue', { TOOLS_DEMO_QUEUE: 'channels' }, [NARROW, NORMAL]);
+page('queue-empty-paused', 'queue', { TOOLS_DEMO_QUEUE: 'paused-empty' });
 PAGES.push(['page-log', queued('log', { TOOLS_DEMO_IMPORT: 'tag-shortened', TOOLS_DEMO_IMPORT_ROW: '0' }), [NORMAL], []]);
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
