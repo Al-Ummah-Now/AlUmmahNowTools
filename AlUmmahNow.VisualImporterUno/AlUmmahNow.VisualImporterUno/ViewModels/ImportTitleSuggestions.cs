@@ -262,6 +262,9 @@ public sealed partial class ReviewRow
     /// <summary>In a channel folder's list the row's answer stands for the button that accepts a title.</summary>
     internal bool InFolder { get; init; }
 
+    /// <summary>The site changes a title only in both languages at once.</summary>
+    internal bool NeedsBoth { get; init; }
+
     public bool ShowTitleFields => HasTitleSuggestion || TypesTitle;
     public bool ShowTitleButton => ShowTitleFields && !InFolder;
 
@@ -315,7 +318,7 @@ public sealed partial class ReviewRow
     private bool IsBlank => string.IsNullOrWhiteSpace(SuggestedTitleAr) && string.IsNullOrWhiteSpace(SuggestedTitleEn);
 
     private void ShowHint() => TitleHint = !ShowTitleFields || !(TypesTitle || InFolder) || TitleAccepted && TitlesUsable || HasTitleSuggestion && TitlesUsable ? ""
-        : Loc.KeepLastWords(Loc.Get(IsBlank || TitlesUsable ? "ImportTitle_TypeOne" : "ImportTitle_TypeRefused"));
+        : Loc.KeepLastWords(Loc.Get(NeedsBoth ? "ImportTitle_Incomplete" : IsBlank || TitlesUsable ? "ImportTitle_TypeOne" : "ImportTitle_TypeRefused"));
 
     [ObservableProperty]
     private bool _titleFailed;
@@ -424,7 +427,7 @@ public sealed partial class ReviewRow
     }
 
     /// <summary>A suggestion is accepted in both languages, as it was made. What a person types needs one, and in a folder's list all is theirs to change.</summary>
-    internal bool TitlesUsable => TypesTitle || InFolder ? CaptionTitles.CanType(SuggestedTitleAr, SuggestedTitleEn) : CaptionTitles.CanAccept(new(SuggestedTitleAr, SuggestedTitleEn));
+    internal bool TitlesUsable => !NeedsBoth && (TypesTitle || InFolder) ? CaptionTitles.CanType(SuggestedTitleAr, SuggestedTitleEn) : CaptionTitles.CanAccept(new(SuggestedTitleAr, SuggestedTitleEn));
 
     private bool CanAcceptTitle() => !LeftReview && ShowTitleFields && !TitleAccepted && TitlesUsable;
 

@@ -5618,4 +5618,55 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportTitle_TypeRefused" xml:space="preserve">
     <value>Write each title in its own language. A number or a video ID isn’t a title.</value>
   </data>
+  <data name="Folders_ActionTitles" xml:space="preserve">
+    <value>Check titles on the channel</value>
+  </data>
+  <data name="Folders_TitlesChecking" xml:space="preserve">
+    <value>Checking the titles on the channel…</value>
+  </data>
+  <data name="Folders_TitlesProgress" xml:space="preserve">
+    <value>Checked: {0} of {1}</value>
+  </data>
+  <data name="Folders_TitlesFound" xml:space="preserve">
+    <value>On the channel without a real title: {0}</value>
+  </data>
+  <data name="Folders_TitlesNone" xml:space="preserve">
+    <value>No title on the channel needs a change</value>
+  </data>
+  <data name="Folders_TitlesStopped" xml:space="preserve">
+    <value>The titles couldn’t all be checked</value>
+  </data>
+  <data name="Folders_TitlesUnread" xml:space="preserve">
+    <value>The folder can’t be read right now. Try again later.</value>
+  </data>
+  <data name="Folders_TitlesBody" xml:space="preserve">
+    <value>Their title is only a number or a video ID. A title that somebody wrote on the site is never replaced.</value>
+  </data>
+  <data name="Folders_TitlesChanged" xml:space="preserve">
+    <value>Titles changed: {0}</value>
+  </data>
+  <data name="Folders_TitlesKept" xml:space="preserve">
+    <value>Left as they are, because they changed on the site meanwhile: {0}</value>
+  </data>
+  <data name="Folders_TitlesNotChecked" xml:space="preserve">
+    <value>Not checked: {0}</value>
+  </data>
+  <data name="Folders_TitlesNotCheckedWhy" xml:space="preserve">
+    <value>Tools recognized these files without reading them whole, or can’t read them now. Do a full recheck first, then check the titles again.</value>
+  </data>
+  <data name="Folders_TitlesClose.Text" xml:space="preserve">
+    <value>Close this list</value>
+  </data>
+  <data name="Folders_TitleUse" xml:space="preserve">
+    <value>Use this title</value>
+  </data>
+  <data name="Folders_TitleLeave" xml:space="preserve">
+    <value>Leave it as it is</value>
+  </data>
+  <data name="Folders_TitleNotChanged" xml:space="preserve">
+    <value>The title couldn’t be changed.</value>
+  </data>
+  <data name="Folders_AnswerNotSaved" xml:space="preserve">
+    <value>Your answer couldn’t be saved. Try again.</value>
+  </data>
 </root>

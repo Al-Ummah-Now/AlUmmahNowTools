@@ -2030,6 +2030,15 @@
               ]
             },
             {
+              "id": "check-titles",
+              "name": "@Folders_ActionTitles",
+              "text": [
+                "Looks for videos that Tools uploaded from this folder and that are on the channel with only a number or a video ID as their title. You can give each a title, in Arabic and in English. A title that somebody wrote on the site is never replaced, and nothing is changed until you choose {Folders_TitleUse}.",
+                "يبحث عن مرئيات رفعتها الأدوات من هذا المجلد وعنوانها على القناة رقم أو معرّف مرئي فقط. ويمكنك أن تعطي كلًا منها عنوانًا بالعربية وبالإنجليزية. ولا يُستبدل أبدًا عنوان كتبه أحد على الموقع، ولا يتغيّر شيء حتى تختار {Folders_TitleUse}."
+              ],
+              "covers": ["Folders_TitlesFound", "Folders_TitlesBody", "Folders_TitlesClose"]
+            },
+            {
               "id": "edit",
               "name": "@Folders_ActionEdit",
               "text": [

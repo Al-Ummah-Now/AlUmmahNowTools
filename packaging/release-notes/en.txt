@@ -5,3 +5,5 @@ If the videos in a folder are numbered on purpose, turn the question off for tha
 When nothing shows the language of a caption file, the video still uploads and only the caption file waits, in the same list. Once you choose its language it is added to the video, even if the video is already up.
 
 In Import you can now type a title yourself when none can be suggested, in Arabic, in English or in both.
+
+Videos that Tools already uploaded from a folder under a number can get a title too. Choose “Check titles on the channel” in the folder’s More menu. A title that somebody wrote on the site is never replaced.

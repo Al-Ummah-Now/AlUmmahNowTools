@@ -83,7 +83,7 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         _attached = true;
         if (_workspace.Folders is { } folders) folders.Changed += OnChanged;
         _workspace.Queue.Changed += OnChanged;
-        foreach (var row in Rows) row.Asks.Resume();
+        foreach (var list in Lists) list.Resume();
         Refresh();
     }
 
@@ -93,7 +93,7 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         _attached = false;
         if (_workspace.Folders is { } folders) folders.Changed -= OnChanged;
         _workspace.Queue.Changed -= OnChanged;
-        foreach (var row in Rows) row.Asks.Pause();
+        foreach (var list in Lists) list.Pause();
     }
 
     void IKeptPage.ComeBack() => ReadBefore();
@@ -108,7 +108,12 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         lock (old._openAsks) asks = [.. old._openAsks];
         lock (_openAsks) _openAsks.UnionWith(asks);
         foreach (var row in Rows)
-            if (old.Rows.FirstOrDefault(r => r.Id == row.Id) is { } was) row.Asks.TakeChoices(was.Asks);
+            if (old.Rows.FirstOrDefault(r => r.Id == row.Id) is { } was)
+            {
+                row.Asks.TakeChoices(was.Asks);
+                row.Fixes.TakeChoices(was.Fixes);
+                if (row.Fixes.Check is { } check) check.Changed = Refresh;
+            }
     }
 
     private void OnChanged(string? id) => Refresh();
@@ -150,11 +155,17 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         CanCheckAll = snapshots.Any(s => !s.View.Pair.Paused);
     }
 
+    private IEnumerable<FolderAskList> Lists => Rows.SelectMany(r => new[] { r.Asks, r.Fixes });
+
     private FolderPairRow NewRow(string id)
     {
         var row = new FolderPairRow(id);
-        (row.Asks.Source, row.Asks.Post, row.Asks.Changed) = (_asks, _post, Refresh);
-        if (_attached) row.Asks.Resume();
+        row.Asks.Source = _asks;
+        foreach (var list in new[] { row.Asks, row.Fixes })
+        {
+            (list.Post, list.Changed) = (_post, Refresh);
+            if (_attached) list.Resume();
+        }
         return row;
     }
 
@@ -199,6 +210,17 @@ public sealed partial class ChannelFoldersViewModel : ObservableObject, IKeptPag
         if (_workspace.IsDemo) ShowSnapshots(Take());
         else Refresh();
     }
+
+    /// <summary>Looks for videos of this folder that are on the channel under a number. Only ever asked for, never by itself.</summary>
+    public Task CheckTitlesAsync(FolderPairRow row)
+    {
+        if (!row.CanCheckTitles) return Task.CompletedTask;
+        var check = new TitleCheck(_workspace.IsDemo ? new DemoTitleSite() : new TitleSite(_workspace), row.Id, row.Pair.ChannelId, Refresh);
+        row.Fixes.Show(check);
+        return Task.Run(check.RunAsync);
+    }
+
+    public void CloseTitles(FolderPairRow row) => row.Fixes.Show((TitleCheck?)null);
 
     /// <summary>The tags of a video that waits for its title, as it will go to the queue.</summary>
     internal TagsEditor EditTags(FolderPairRow row, ReviewRow video) => new(video.Title,
@@ -339,6 +361,9 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
     /// <summary>What waits for a title or a caption language</summary>
     public FolderAskList Asks => _asks ??= new FolderAskList(this);
     private FolderAskList? _asks;
+    /// <summary>Videos on the channel whose title is only a number, once a person asked for them</summary>
+    public FolderAskList Fixes => _fixes ??= new FolderAskList(this, fixes: true);
+    private FolderAskList? _fixes;
     public FolderPair Pair { get; private set; } = new();
     internal IReadOnlyList<string> FailedIds { get; private set; } = [];
 
@@ -382,6 +407,7 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
     [ObservableProperty] private bool _canPause;
     [ObservableProperty] private bool _canResume;
     [ObservableProperty] private bool _canCheck;
+    internal bool CanCheckTitles { get; private set; }
     [ObservableProperty] private bool _canShowQueue;
 
     /// <summary>The one thing to do about a pair that stopped, or empty.</summary>
@@ -470,6 +496,8 @@ public sealed partial class FolderPairRow(string id) : ObservableObject
         HasHeld = Held.Count > 0;
 
         Asks.Show(CountsKnown ? view.Asked : 0, shown.Asked);
+        Fixes.Show(Fixes.Check);
+        CanCheckTitles = CountsKnown && view.Uploaded > 0 && Fixes.Check is not { IsRunning: true };
 
         var result = view.Pair.Result;
         HasResult = result is not null;

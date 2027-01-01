@@ -5971,4 +5971,55 @@
   <data name="Folders_AskUse_Other" xml:space="preserve">
     <value>استخدم {0} عنوان مقترح وارفع</value>
   </data>
+  <data name="Folders_ActionTitles" xml:space="preserve">
+    <value>افحص العناوين على القناة</value>
+  </data>
+  <data name="Folders_TitlesChecking" xml:space="preserve">
+    <value>تُفحص العناوين على القناة…</value>
+  </data>
+  <data name="Folders_TitlesProgress" xml:space="preserve">
+    <value>فُحص: {0} من {1}</value>
+  </data>
+  <data name="Folders_TitlesFound" xml:space="preserve">
+    <value>على القناة بلا عنوان حقيقي: {0}</value>
+  </data>
+  <data name="Folders_TitlesNone" xml:space="preserve">
+    <value>لا عنوان على القناة يحتاج إلى تغيير</value>
+  </data>
+  <data name="Folders_TitlesStopped" xml:space="preserve">
+    <value>تعذّر فحص العناوين كلها</value>
+  </data>
+  <data name="Folders_TitlesUnread" xml:space="preserve">
+    <value>تتعذّر قراءة المجلد الآن. حاول لاحقًا.</value>
+  </data>
+  <data name="Folders_TitlesBody" xml:space="preserve">
+    <value>عنوانها رقم أو معرّف مرئي فقط. ولا يُستبدل أبدًا عنوان كتبه أحد على الموقع.</value>
+  </data>
+  <data name="Folders_TitlesChanged" xml:space="preserve">
+    <value>عناوين تغيّرت: {0}</value>
+  </data>
+  <data name="Folders_TitlesKept" xml:space="preserve">
+    <value>بقيت كما هي لأنها تغيّرت على الموقع في هذه الأثناء: {0}</value>
+  </data>
+  <data name="Folders_TitlesNotChecked" xml:space="preserve">
+    <value>لم يُفحص: {0}</value>
+  </data>
+  <data name="Folders_TitlesNotCheckedWhy" xml:space="preserve">
+    <value>عرفت الأدوات هذه الملفات دون قراءتها كاملة، أو تتعذّر قراءتها الآن. أجرِ إعادة فحص كاملة أولًا، ثم افحص العناوين من جديد.</value>
+  </data>
+  <data name="Folders_TitlesClose.Text" xml:space="preserve">
+    <value>أغلق هذه القائمة</value>
+  </data>
+  <data name="Folders_TitleUse" xml:space="preserve">
+    <value>استخدم هذا العنوان</value>
+  </data>
+  <data name="Folders_TitleLeave" xml:space="preserve">
+    <value>اتركه كما هو</value>
+  </data>
+  <data name="Folders_TitleNotChanged" xml:space="preserve">
+    <value>تعذّر تغيير العنوان.</value>
+  </data>
+  <data name="Folders_AnswerNotSaved" xml:space="preserve">
+    <value>تعذّر حفظ إجابتك. حاول مرة أخرى.</value>
+  </data>
 </root>
