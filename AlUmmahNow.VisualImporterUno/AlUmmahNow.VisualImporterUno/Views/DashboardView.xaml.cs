@@ -1,3 +1,4 @@
+using AlUmmahNow.ToolsCore.Import;
 using AlUmmahNow.VisualImporterUno.ViewModels;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -25,8 +26,8 @@ namespace AlUmmahNow.VisualImporterUno.Views
 
         private void Problem_Click(object sender, RoutedEventArgs e)
         {
-            if ((sender as FrameworkElement)?.Tag is DashboardProblem { PairId: null })
-                QueueView.Open("", QueueGroup.NeedsYou);
+            if ((sender as FrameworkElement)?.Tag is DashboardProblem { PairId: null } byHand)
+                QueueView.Open(byHand.ChannelId, QueueHold.ByHand, QueueGroup.NeedsYou);
             else Window?.NavigateToChannelFoldersView();
         }
     }

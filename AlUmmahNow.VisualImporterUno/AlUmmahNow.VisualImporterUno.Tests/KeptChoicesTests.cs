@@ -219,7 +219,7 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
         _server.BatchChannels.Should().HaveCount(2);
         _server.BatchChannels[0].Should().Contain(Seerah.Id);
         _server.BatchChannels[1].Should().Contain(Quran.Id);
-        OpenQueue().QueueRows.Select(r => r.Channel).Should().Equal("Channel: Seerah Circle", "Channel: Seerah Circle", "Channel: Quran Recitations Archive");
+        OpenQueue().QueueRows.Select(r => r.Channel).Should().Equal("Seerah Circle · added by hand", "Seerah Circle · added by hand", "Quran Recitations Archive · added by hand");
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
             var row = queue.QueueRows.Single();
             row.Progress.Should().Be(42);
             row.ShowProgress.Should().BeTrue();
-            row.Channel.Should().Be("Channel: Seerah Circle");
+            row.Channel.Should().Be("Seerah Circle · added by hand");
             queue.Detach();
         }
         // Settings, too, only reads
@@ -283,8 +283,8 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("en", "Channel: Seerah Circle")]
-    [InlineData("ar", "القناة: حلقة السيرة")]
+    [InlineData("en", "Seerah Circle · added by hand")]
+    [InlineData("ar", "حلقة السيرة، أُضيف يدويًا")]
     public async Task The_queue_names_the_channel_after_a_restart_in_the_apps_language(string language, string shown)
     {
         var page = Open();
@@ -310,7 +310,7 @@ public sealed class KeptChoicesTests : IDisposable, IAsyncLifetime
         _workspace.Queue.Add([QueueItem.For(new ScannedVideo("/v/old.mp4", 1, 0, "video/mp4", [], null, null, null, new ImportMetadata { FallbackTitle = "old" }, []), "b", "ch_old", DateTimeOffset.UtcNow)]);
         var page = OpenQueue();
         for (var i = 0; i < 100 && !page.QueueRows.Single().HasChannel; i++) await Task.Delay(20);
-        page.QueueRows.Single().Channel.Should().Be("Channel: An older channel");
+        page.QueueRows.Single().Channel.Should().Be("An older channel · added by hand");
         page.Detach();
     }
 

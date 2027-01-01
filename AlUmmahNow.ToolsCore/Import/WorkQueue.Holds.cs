@@ -87,11 +87,15 @@ public sealed partial class ImportQueue
         SaveLocked();
     }
 
-    /// <summary>Whether the file waits for Resume, and for which: the widest, as the others alone would not let it go on.</summary>
-    private void LookAtHolds(QueueItem item)
+    /// <summary>What a file that is added for this channel now would wait for; null: nothing (a channel folder says so itself).</summary>
+    public QueueHold? HoldFor(string channelId, string? pairId = null)
     {
-        item.HeldBy = item.Started ? null
-            : _newPaused ? QueueHold.Everything
-            : _holds.Where(h => h.Of.Covers(item.ChannelId, item.PairId)).OrderBy(h => h.Source is not null).Select(h => (QueueHold?)h.Of).FirstOrDefault();
+        lock (_gate) return HoldForLocked(channelId, pairId);
     }
+
+    /// <summary>The widest, as ending another alone would not let it go on.</summary>
+    private QueueHold? HoldForLocked(string channelId, string? pairId) => _newPaused ? QueueHold.Everything
+        : _holds.Where(h => h.Of.Covers(channelId, pairId)).OrderBy(h => h.Source is not null).Select(h => (QueueHold?)h.Of).FirstOrDefault();
+
+    private void LookAtHolds(QueueItem item) => item.HeldBy = item.Started ? null : HoldForLocked(item.ChannelId, item.PairId);
 }

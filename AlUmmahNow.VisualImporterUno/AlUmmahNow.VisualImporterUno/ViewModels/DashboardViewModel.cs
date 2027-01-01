@@ -7,8 +7,8 @@ using Microsoft.UI.Dispatching;
 
 namespace AlUmmahNow.VisualImporterUno.ViewModels;
 
-/// <summary>Something on the dashboard that needs a person: a channel folder, or the files added by hand (no folder).</summary>
-public sealed record DashboardProblem(string? PairId, string Title, string Folder, string Text, bool GoesOn)
+/// <summary>Something on the dashboard that needs a person: a channel folder, or the files added by hand for a channel (no folder).</summary>
+public sealed record DashboardProblem(string? PairId, string Title, string Folder, string Text, bool GoesOn, string? ChannelId = null)
 {
     public bool HasFolder => Folder.Length > 0;
     public bool Stops => !GoesOn;
@@ -22,7 +22,10 @@ public sealed partial class DashboardViewModel : ObservableObject
     private readonly Follower<Figures> _follower;
     private bool _attached;
 
-    internal sealed record Figures(IReadOnlyList<FolderPairView> Pairs, int FailedByHand);
+    internal sealed record Figures(IReadOnlyList<FolderPairView> Pairs, IReadOnlyList<FailedByHand> ByHand);
+
+    /// <summary>Files added by hand for one channel that could not be uploaded.</summary>
+    internal sealed record FailedByHand(string ChannelId, string Name, int Files);
 
     public DashboardViewModel() : this(ImportWorkspace.Current, App.Current?.MainWindow?.DispatcherQueue ?? DispatcherQueue.GetForCurrentThread())
     {
@@ -71,8 +74,17 @@ public sealed partial class DashboardViewModel : ObservableObject
     private void OnChanged(string? id) => _follower.Changed();
 
     private Figures Read() => _workspace.IsDemo
-        ? new(DemoFolders.Snapshots(new HashSet<string>()).Select(s => s.View).ToList(), 0)
-        : new(_workspace.Folders?.Pairs() ?? [], _workspace.Queue.Items.Count(i => i.PairId is null && i.Phase == ItemPhase.Failed));
+        ? new(DemoFolders.Snapshots(new HashSet<string>()).Select(s => s.View).ToList(), DemoQueue.On ? FailedOf(_workspace) : [])
+        : new(_workspace.Folders?.Pairs() ?? [], FailedOf(_workspace));
+
+    internal static IReadOnlyList<FailedByHand> FailedOf(ImportWorkspace workspace)
+    {
+        var items = workspace.Queue.Items;
+        var failed = items.Where(i => i.PairId is null && i.Phase == ItemPhase.Failed).GroupBy(i => i.ChannelId).ToList();
+        if (failed.Count == 0) return [];
+        var names = workspace.ChannelNames.Read(items, workspace.QueueFolders, workspace.Queue.Holds);
+        return failed.Select(files => new FailedByHand(files.Key, names.GetValueOrDefault(files.Key) ?? Loc.Get("Queue_NoName"), files.Count())).ToList();
+    }
 
     internal void Show(Figures figures)
     {
@@ -89,8 +101,9 @@ public sealed partial class DashboardViewModel : ObservableObject
         CountsText = pairs.Count == 0 || known.Count > 0 ? "" : FolderWords.NoCounts(pairs.FirstOrDefault(p => !p.Pair.Paused && p.Problem == FolderProblem.None) ?? pairs[0]);
 
         var problems = pairs.Where(p => !p.Pair.Paused && p.Problem != FolderProblem.None || p.Failed > 0 || p.ToDecide > 0).Select(ProblemOf).ToList();
-        if (figures.FailedByHand > 0) problems.Add(new(null, Loc.Get("Import_FromHand"), "", Loc.Format("Dashboard_ProblemFailed", figures.FailedByHand), GoesOn: false));
-        NeedsYou = Loc.Number(pairs.Sum(p => (long)p.Failed + p.ToDecide + (!p.Pair.Paused && FolderAlerts.Stopped(p) ? 1 : 0)) + figures.FailedByHand);
+        problems.AddRange(figures.ByHand.Select(channel =>
+            new DashboardProblem(null, channel.Name, "", Loc.Get("Import_FromHand") + "\n" + Loc.Format("Dashboard_ProblemFailed", channel.Files), GoesOn: false, channel.ChannelId)));
+        NeedsYou = Loc.Number(pairs.Sum(p => (long)p.Failed + p.ToDecide + (!p.Pair.Paused && FolderAlerts.Stopped(p) ? 1 : 0)) + figures.ByHand.Sum(channel => channel.Files));
         HasProblems = problems.Count > 0;
         if (problems.SequenceEqual(Problems)) return;
         Problems.Clear();

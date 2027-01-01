@@ -180,7 +180,9 @@ internal static class DemoFolders
     }
 
     /// <summary>For the filter of the queue; none unless a scene is asked for.</summary>
-    public static IReadOnlyList<FolderPair> QueuePairs => Scene is "" or "empty" ? [] : [Lessons(), Circles(), Recitations()];
+    internal static IReadOnlyList<FolderPair> AllPairs => [Lessons(), Circles(), Recitations()];
+
+    public static IReadOnlyList<FolderPair> QueuePairs => DemoQueue.On ? DemoQueue.Pairs : Scene is "" or "empty" ? [] : [Lessons(), Circles(), Recitations()];
 
     /// <summary>Every second file of the demo's queue is the first folder's, and the ones that wait are held with it when it is paused.</summary>
     public static void Mark(IReadOnlyList<QueueItem> items)

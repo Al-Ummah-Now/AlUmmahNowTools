@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using AlUmmahNow.ToolsCore.Import;
+using AlUmmahNow.ToolsCore.Import.Folders;
 using AlUmmahNow.VisualImporterUno.Shell;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -17,7 +18,6 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
     private readonly ImportWorkspace _workspace;
     internal ImportQueueLogs Logs { get; }
     private readonly DispatcherQueue? _dispatcher;
-    private readonly Dictionary<string, string> _channelNames = new();
     private bool _attached;
     private bool _disposed;
 
@@ -32,7 +32,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         Choices = new AppChoices(shell, workspace);
         QueueRows = new VirtualQueueRows(CreateQueueRow);
         Logs = new ImportQueueLogs(_workspace.Queue, _workspace.Api);
-        foreach (var c in DemoImport.Channels.Where(_ => _workspace.IsDemo)) _channelNames[c.Id] = c.LocalizedName;
+        foreach (var c in DemoImport.Channels.Where(_ => _workspace.IsDemo)) _workspace.ChannelNames.Learn(c.Id, c.LocalizedName);
         Attach();
     }
 
@@ -53,44 +53,11 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         SyncQueue();
     }
 
-    /// <summary>Where the files come from: all, by hand, and each channel folder. Only offered once there is a channel folder.</summary>
-    public ObservableCollection<QueueSource> QueueSources { get; } = new();
-
-    [ObservableProperty]
-    private bool _hasQueueSources;
-
-    /// <summary>Whose files the queue shows and counts, and its buttons act on; null: everybody's.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(NothingShownText), nameof(ShowsEverything))]
-    private QueueSource? _queueSource;
-
-    partial void OnQueueSourceChanged(QueueSource? value)
-    {
-        BulkRetryStatus = "";
-        SyncQueue();
-    }
-
-    private string? From => QueueSource?.PairId;
-    public bool ShowsEverything => QueueFilter == QueueGroup.All && From is null;
-    private bool IsFrom(QueueStatus status) => From is not { } from || (status.PairId ?? "") == from;
-
-    internal void ReadSources()
-    {
-        var pairs = _workspace.IsDemo ? DemoFolders.QueuePairs : _workspace.Folders?.Pairs().Select(p => p.Pair).ToList() ?? [];
-        var sources = pairs.Count == 0 ? [] : new List<QueueSource> { new(null, Loc.Get("Import_FromAll"), ""), new("", Loc.Get("Import_FromHand"), "") };
-        sources.AddRange(pairs.Select(p => new QueueSource(p.Id, p.Channel?.LocalizedName ?? "", p.Folder)));
-        foreach (var pair in pairs)
-            if (pair.Channel is { } channel) _channelNames[pair.ChannelId] = channel.LocalizedName;
-        if (sources.SequenceEqual(QueueSources)) return;
-        var from = From;
-        QueueSources.Clear();
-        foreach (var source in sources) QueueSources.Add(source);
-        HasQueueSources = sources.Count > 0;
-        ShowFrom(from);
-    }
-
-    /// <param name="pairId">Null: everything; empty: what was added by hand</param>
-    public void ShowFrom(string? pairId) => QueueSource = QueueSources.FirstOrDefault(s => s.PairId == pairId) ?? QueueSources.FirstOrDefault();
+    public string PauseText => Loc.Format("Queue_Pause", Shown.Pausable);
+    public string ResumeText => Loc.Format("Queue_Resume", Shown.Count(ItemPhase.Paused));
+    public string RecheckText => Loc.Format("Queue_Recheck", Shown.Count(ItemPhase.ServerWorking));
+    public string ClearText => Loc.Format("Queue_Clear", Shown.Clearable);
+    public string SelectText => Loc.Format("Queue_Select", Shown.Files);
 
     public string NeedsYouText => Loc.Format("Import_FilterNeedsYou", _groups[QueueGroup.NeedsYou].Files);
 
@@ -103,7 +70,14 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
     public string NeedsYouButtonText => OnlyNeedsYou ? Loc.Get("Import_ShowWholeQueue") : NeedsYouText;
 
     /// <summary>Said in place of the rows when the filter has none.</summary>
-    public string NothingShownText => QueueFilter == QueueGroup.All ? From is null ? "" : Loc.Get(From.Length == 0 ? "Import_FromHandNone" : "Import_FromNone") : Loc.Get("Import_FilterNone_" + QueueFilter);
+    public string NothingShownText => QueueFilter != QueueGroup.All ? Loc.Get("Import_FilterNone_" + QueueFilter) : (OfChannel, From) switch
+    {
+        (null, null) => "",
+        (_, { Length: > 0 }) => Loc.Get("Import_FromNone"),
+        (null, _) => Loc.Get("Import_FromHandNone"),
+        (_, null) => Loc.Get("Queue_ChannelNone"),
+        _ => Loc.Get("Queue_ChannelHandNone"),
+    };
 
     [ObservableProperty]
     private bool _nothingShown;
@@ -138,15 +112,10 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
     [ObservableProperty]
     private bool _canRecheckAll;
 
-    /// <summary>Pause new uploads is on: files that started finish, the rest wait for Resume uploads.</summary>
+    /// <summary>New uploads of what is chosen are paused: files that started finish, the rest wait for Resume.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(NewUploadsText), nameof(NewUploadsTip))]
     private bool _newPaused;
-
-    /// <summary>One button: Pause new uploads, and Resume uploads once it is on.</summary>
-    public string NewUploadsText => Loc.Get(NewPaused ? "Import_ResumeNew" : "Import_PauseNew");
-
-    public string NewUploadsTip => Loc.Get(NewPaused ? "Import_ResumeNewTip" : "Import_PauseNewTip");
 
     [ObservableProperty]
     private bool _hasFinished;
@@ -156,17 +125,6 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
 
     [RelayCommand]
     private Task ResumeAllAsync() => RunOnShown(only => _workspace.Queue.ResumeAll(only));
-
-    [RelayCommand]
-    private Task ToggleNewUploadsAsync()
-    {
-        var queue = _workspace.Queue;
-        return Task.Run(() =>
-        {
-            if (queue.NewPaused) queue.ResumeNew();
-            else queue.PauseNew();
-        });
-    }
 
     [RelayCommand]
     private Task RecheckAllAsync() => RunOnShown(only => _workspace.Queue.RecheckAll(only));
@@ -181,7 +139,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
     private async Task ClearFinishedAsync()
     {
         // A chosen folder's alone, as every other button
-        var only = From is null ? null : _queueStatuses.Where(entry => entry.Value.Clearable && IsFrom(entry.Value)).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
+        var only = !Narrowed ? null : _queueStatuses.Where(entry => entry.Value.Clearable && IsFrom(entry.Value)).Select(entry => entry.Key).ToHashSet(StringComparer.Ordinal);
         await Task.Run(() => _workspace.Queue.ClearDone(only));
     }
 
@@ -288,8 +246,10 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         var uploads = items.Count(i => i.UploadUnfinished);
         var stays = Loc.Get("Import_RemoveAllBody");
         var title = Loc.Plural("Import_RemoveAllTitle", items.Count);
-        var confirm = Loc.Get(selectedOnly ? "Import_RemoveSelectedName" : "Import_RemoveAllConfirm");
-        return (new ConfirmRequest(title, uploads == 0 ? [stays] : [stays, Loc.Plural("Import_RemoveAllUploads", uploads)], confirm),
+        var confirm = Loc.Plural("Queue_RemoveConfirm", items.Count);
+        // Whose they are, each channel with its number
+        var whose = items.GroupBy(i => (i.ChannelId, Source: From is null ? null : i.PairId ?? "")).Select(g => Loc.Format("Queue_RemoveWhose", NameOf(new QueueHold(g.Key.ChannelId, g.Key.Source)), g.Count()));
+        return (new ConfirmRequest(title, [.. whose, stays, .. uploads == 0 ? Array.Empty<string>() : [Loc.Plural("Import_RemoveAllUploads", uploads)]], confirm),
             items.Select(i => i.Id).ToList());
     }
 
@@ -331,6 +291,22 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         _ = DispatchQueueChangesAsync();
     }
 
+    /// <summary>A folder came, went, or was paused on its own page.</summary>
+    private void OnFoldersChanged(string? id)
+    {
+        if (_dispatcher is null)
+        {
+            if (_attached && !_disposed && ReadFolders()) SyncQueue();
+            return;
+        }
+        lock (_queueChanges)
+        {
+            if (_syncScheduled) return;
+            _syncScheduled = true;
+        }
+        _ = DispatchQueueChangesAsync();
+    }
+
     private async Task DispatchQueueChangesAsync()
     {
         await Task.Delay(100).ConfigureAwait(false);
@@ -347,7 +323,9 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
             _changedIds.Clear();
             _rebuildQueue = _syncScheduled = false;
         }
-        if (_attached && !_disposed) SyncQueue(ids);
+        if (!_attached || _disposed) return;
+        if (ReadFolders()) SyncQueue();
+        else if (ids is not { Length: 0 }) SyncQueue(ids);
     }
 
     private QueueRow CreateQueueRow(QueueItem item)
@@ -364,37 +342,11 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
     private void UpdateQueueRow(QueueItem item, QueueRow row)
     {
         var recentLog = item.Phase is ItemPhase.Failed or ItemPhase.RetryWaiting ? _workspace.Queue.RecentLog(item.Id).Lines : [];
-        row.Update(item, ChannelName(item), recentLog);
+        row.Update(item, RowSource(item), recentLog, HeldReason(item));
         if (row.ShowLog) Logs.Refresh(row);
     }
 
-    /// <summary>The name of the channel the file goes to, which was settled when it was added: never the one chosen on the page now.</summary>
-    private string? ChannelName(QueueItem item) => item.Channel is { } own && own.Id == item.ChannelId ? own.LocalizedName : _channelNames.GetValueOrDefault(item.ChannelId);
-
-    /// <summary>Files an older app added have only their channel's id: its name is asked once.</summary>
-    private async Task NameChannelsAsync()
-    {
-        var unnamed = _workspace.Queue.Items.Where(item => ChannelName(item) is null).Select(item => item.ChannelId).Distinct().ToArray();
-        var found = false;
-        foreach (var id in unnamed)
-        {
-            try
-            {
-                if (await _workspace.Api.GetChannelNameAsync(id) is not { Length: > 0 } name) continue;
-                _channelNames[id] = name;
-                found = true;
-            }
-            catch (Exception ex) when (ex is ImportApiException or ArgumentException)
-            {
-                // The rows go without; asked again at the next visit
-                break;
-            }
-        }
-        if (found && _attached && !_disposed) SyncQueue();
-    }
-
     private readonly Dictionary<string, QueueStatus> _queueStatuses = new();
-    private readonly QueueTotals _everything = new();
     /// <summary>All files of the chosen source, and each group of them by itself</summary>
     private readonly Dictionary<QueueGroup, QueueTotals> _groups = Enum.GetValues<QueueGroup>().ToDictionary(group => group, _ => new QueueTotals());
 
@@ -408,13 +360,23 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         {
             _queueStatuses.Clear();
             foreach (var group in _groups.Values) group.Clear();
-            _everything.Clear();
-            foreach (var item in queue.Items) Update(item);
+            _scopes.Clear();
+            var items = queue.Items;
+            ReadFolders();
+            ReadPaused();
+            _names = _workspace.ChannelNames.Read(items, _folders, queue.Holds);
+            foreach (var item in items) Update(item);
         }
         else
         {
             foreach (var id in changed)
                 if (queue.Find(id) is { } item) Update(item);
+        }
+
+        if (ReadScopes(OfChannel, From))
+        {
+            SyncQueue();
+            return;
         }
 
         // The next files that are added are seen
@@ -433,7 +395,8 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         CanPauseAll = Shown.Pausable > 0 && QueueFilter != QueueGroup.NeedsYou;
         CanResumeAll = Shown.Count(ItemPhase.Paused) > 0;
         CanRecheckAll = Shown.Count(ItemPhase.ServerWorking) > 0;
-        NewPaused = queue.NewPaused;
+        NewPaused = Covering is not null;
+        foreach (var name in new[] { nameof(ScopeName), nameof(ScopeCount), nameof(PauseText), nameof(ResumeText), nameof(RecheckText), nameof(ClearText), nameof(SelectText), nameof(NewUploadsText), nameof(NewUploadsTip) }) OnPropertyChanged(name);
         HasFinished = Shown.Clearable > 0;
         QueueSummary = whole.Summary();
         OnPropertyChanged(nameof(NeedsYouText));
@@ -456,7 +419,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
             {
                 Count(old, -1);
                 Count(status, 1);
-                moved |= (QueueFilter != QueueGroup.All && old.Group != status.Group) || (From is not null && old.PairId != status.PairId);
+                moved |= (QueueFilter != QueueGroup.All && old.Group != status.Group) || (Narrowed && (old.PairId, old.ChannelId) != (status.PairId, status.ChannelId));
             }
             _queueStatuses[item.Id] = status;
             if (QueueRows.Realized(item.Id) is { } row) UpdateQueueRow(item, row);
@@ -464,7 +427,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
 
         void Count(QueueStatus status, int direction)
         {
-            _everything.Add(status, direction);
+            CountScope(status, direction);
             if (!IsFrom(status)) return;
             whole.Add(status, direction);
             _groups[status.Group].Add(status, direction);
@@ -478,7 +441,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         return totals.Summary();
     }
 
-    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed, bool Thumbnail, bool Clearable, string? PairId)
+    private readonly record struct QueueStatus(ItemPhase Phase, bool Existing, bool Pausable, bool Retryable, bool Failed, bool Thumbnail, bool Clearable, string? PairId, string ChannelId)
     {
         /// <summary>Paused files wait because they were told to: nothing is wrong with them.</summary>
         public QueueGroup Group => Phase switch
@@ -488,7 +451,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
             _ => QueueGroup.InProgress,
         };
 
-        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate, item.ThumbnailNotTriedCut, item.Clearable, item.PairId);
+        public static QueueStatus Of(QueueItem item) => new(item.Phase, item.AlreadyImported, item.Pausable, item.CanRetry, item.IsFailedRetryCandidate, item.ThumbnailNotTriedCut, item.Clearable, item.PairId, item.ChannelId);
     }
 
     private sealed class QueueTotals
@@ -553,7 +516,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         if (_attached || _disposed) return;
         _attached = true;
         _workspace.Queue.Changed += OnQueueChanged;
-        ReadSources();
+        if (_workspace.Folders is { } folders) folders.Changed += OnFoldersChanged;
         SyncQueue();
         _ = NameChannelsAsync();
     }
@@ -564,6 +527,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
         if (!_attached) return;
         _attached = false;
         _workspace.Queue.Changed -= OnQueueChanged;
+        if (_workspace.Folders is { } folders) folders.Changed -= OnFoldersChanged;
         Logs.Close();
     }
 
@@ -579,8 +543,7 @@ public sealed partial class QueueViewModel : ObservableObject, IKeptPage, IDispo
     void IKeptPage.TakeChoices(object before)
     {
         if (before is not QueueViewModel old) return;
-        foreach (var (id, name) in old._channelNames) _channelNames.TryAdd(id, name);
         QueueFilter = old.QueueFilter;
-        ShowFrom(old.From);
+        Show(old.OfChannel, old.From);
     }
 }

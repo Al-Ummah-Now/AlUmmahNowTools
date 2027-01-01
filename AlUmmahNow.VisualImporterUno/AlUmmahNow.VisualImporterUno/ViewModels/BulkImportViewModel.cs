@@ -45,7 +45,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
         if (_workspace.IsDemo && !DemoImport.Empty && !DemoImport.DubQueueScene && !DemoImport.LongQueueScene)
         {
             ChannelSearch.Show(DemoImport.Channels);
-            if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_CHOSEN") != "none") SelectedChannel = DemoImport.Channels[0];
+            if (Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_CHOSEN") is var chosen && chosen != "none") SelectedChannel = DemoImport.Channels[int.TryParse(chosen, out var at) ? at : 0];
             FolderPath = DemoImport.Folder;
             ShowScan(DemoImport.State is "fixture-review" or "title-suggestions" && DemoImport.Fixture is { } fixture
                 ? FolderScanner.Scan(fixture, true, "en") : DemoImport.Scan());
@@ -88,7 +88,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
     public ChannelSearch ChannelSearch { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasChannel), nameof(ChannelSummary))]
+    [NotifyPropertyChangedFor(nameof(HasChannel), nameof(ChannelSummary), nameof(PausedNote))]
     [NotifyCanExecuteChangedFor(nameof(AddToQueueCommand))]
     private ImportChannel? _selectedChannel;
 
@@ -104,6 +104,18 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
     public string ChannelSummary => SelectedChannel is null
         ? ""
         : string.Join("\n", new[] { SelectedChannel.Handle is { Length: > 0 } h ? "@" + h : null, SelectedChannel.OwnerEmail }.Where(t => !string.IsNullOrEmpty(t)));
+
+    /// <summary>What is sent to the chosen channel now would wait for somebody's Resume: that, said before it is sent.</summary>
+    public string PausedNote => SelectedChannel is null || _workspace.Queue.HoldFor(SelectedChannel.Id) is not { } pause ? ""
+        : Loc.Get(pause == QueueHold.Everything ? "Import_PausedAll" : pause.Source is null ? "Import_PausedChannel" : "Import_PausedByHand");
+
+    /// <summary>A pause is told as a change of the whole queue, never of one file.</summary>
+    private void OnQueueChanged(string? id)
+    {
+        if (id is not null) return;
+        if (_dispatcher is null) OnPropertyChanged(nameof(PausedNote));
+        else _dispatcher.TryEnqueue(() => OnPropertyChanged(nameof(PausedNote)));
+    }
 
     private async Task<IReadOnlyList<ImportChannel>> FindChannelsAsync(string query, CancellationToken ct) => await _workspace.Api.ListChannelsAsync(query, 1, ct);
 
@@ -437,7 +449,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
             SumReview();
             var text = Loc.WithDetail(Loc.Plural("Import_Added", chosen.Count), channel.LocalizedName);
             if (HasReview) AddStatus = text;
-            else Sent = text;
+            else (Sent, FolderPath) = (text, "");
             Added?.Invoke();
         }
         catch (Exception ex)
@@ -919,6 +931,8 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
     {
         if (_attached || _disposed) return;
         _attached = true;
+        _workspace.Queue.Changed += OnQueueChanged;
+        OnPropertyChanged(nameof(PausedNote));
         StartTitleSuggestions();
     }
 
@@ -927,6 +941,7 @@ public sealed partial class BulkImportViewModel : ObservableObject, IKeptPage, I
     {
         if (!_attached) return;
         _attached = false;
+        _workspace.Queue.Changed -= OnQueueChanged;
         StopTitleSuggestions();
         ChannelSearch.Cancel();
         // About a text that is no longer in the box
@@ -1398,9 +1413,9 @@ public sealed partial class QueueRow : ObservableObject
         _ => Loc.Get("ImportPhase_Running_" + kind),
     };
 
-    internal void Update(QueueItem item, string? channel, IReadOnlyList<LogLine>? recentLog = null)
+    internal void Update(QueueItem item, string? channel, IReadOnlyList<LogLine>? recentLog = null, string? held = null)
     {
-        Channel = channel is { Length: > 0 } ? Loc.Format("Import_RowChannel", channel) : "";
+        Channel = channel ?? "";
         ShowTags(item);
         var step = item.CurrentStep;
         var phase = item.Phase;
@@ -1439,7 +1454,7 @@ public sealed partial class QueueRow : ObservableObject
             ItemPhase.ServerWorking => Loc.Get("ImportPhase_ServerWorking"),
             ItemPhase.RetryWaiting when retryAt is { } at => Loc.Format("ImportPhase_RetryAt", Loc.TimeWithZone(at.LocalDateTime)),
             ItemPhase.Paused => Loc.Get("ImportPhase_Paused"),
-            ItemPhase.Held => Loc.Get(item.HeldByFolder ? "ImportPhase_HeldFolder" : "ImportPhase_Held"),
+            ItemPhase.Held => held ?? Loc.Get(item.HeldByFolder ? "ImportPhase_HeldFolder" : "ImportPhase_Held"),
             ItemPhase.Failed => Loc.Format("ImportPhase_Failed", stepName),
             _ => Loc.Format("ImportPhase_Waiting", stepName),
         };

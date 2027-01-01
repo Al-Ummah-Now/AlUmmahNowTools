@@ -24,6 +24,27 @@
                 <TextBlock Text="{Binding}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
             </Border>
         </DataTemplate>
+        <!-- New uploads that somebody paused, and their own way on -->
+        <DataTemplate x:Key="PauseTemplate" x:DataType="vm:QueuePause">
+            <Grid ColumnSpacing="12" Padding="0,4">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <FontIcon Glyph="&#xE769;" FontSize="16" VerticalAlignment="Top" Margin="0,2,0,0" Foreground="{ThemeResource FanousTextSecondaryBrush}" />
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <shell:RightToLeftText Text="{x:Bind Title, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                    <shell:WrapRow Spacing="10">
+                        <TextBlock Text="{x:Bind Waiting, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind Folder}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasFolder}" />
+                    </shell:WrapRow>
+                </StackPanel>
+                <HyperlinkButton Grid.Column="2" Style="{StaticResource ToolsLinkButton}" Padding="8,4" VerticalAlignment="Top" Tag="{x:Bind}" Click="ResumePause_Click" AutomationProperties.Name="{x:Bind ResumeName, Mode=OneWay}">
+                    <TextBlock x:Uid="Import_RowResume" Text="Resume" />
+                </HyperlinkButton>
+            </Grid>
+        </DataTemplate>
         <DataTemplate x:Key="QueueLogEntryTemplate" x:DataType="vm:LogEntry">
             <Grid ColumnSpacing="12" RowSpacing="2" Padding="0,4" SizeChanged="LogEntry_SizeChanged">
                 <Grid.ColumnDefinitions>
@@ -81,6 +102,8 @@
                         <TextBlock x:Uid="Queue_EmptyTitle" Text="The queue is empty" Style="{StaticResource ToolsCardTitle}" />
                     </shell:HelpRow>
                     <TextBlock x:Uid="Queue_EmptyBody" Text="Videos show here when you send them from Import, and when a channel folder gets new ones." Style="{StaticResource ToolsBody}" />
+                    <!-- The next videos will wait for it: what is paused can be ended here too -->
+                    <ItemsControl x:Name="EmptyPauses" ItemsSource="{x:Bind ViewModel.Pauses}" ItemTemplate="{StaticResource PauseTemplate}" Visibility="{x:Bind ViewModel.HasPauses, Mode=OneWay}" />
                     <shell:WrapRow Spacing="8">
                         <shell:AppLinkButton Opens="Import" TextKey="Page_Import_Title" />
                         <shell:AppLinkButton Opens="ChannelFolders" TextKey="Page_ChannelFolders_Title" />
@@ -92,17 +115,35 @@
             <Border x:Name="QueueCard" Style="{StaticResource ToolsCard}" Visibility="{x:Bind ViewModel.HasQueue, Mode=OneWay}">
                 <StackPanel Spacing="12">
                     <!-- Its buttons are in the bar under the page, so they are at hand however long the queue is -->
-                    <shell:HelpRow Topic="queue">
-                        <TextBlock x:Uid="Import_QueueTitle" Text="Queue" Style="{StaticResource ToolsCardTitle}" />
-                    </shell:HelpRow>
                     <TextBlock x:Name="QueueSummaryText" Text="{x:Bind ViewModel.QueueSummary, Mode=OneWay}" Style="{StaticResource ToolsMuted}" TextWrapping="Wrap" />
-                    <!-- Whose files: all, by hand, or a channel folder's. The counts, the filter and the bar are about these alone -->
-                    <StackPanel Spacing="4" Visibility="{x:Bind ViewModel.HasQueueSources, Mode=OneWay}">
-                        <TextBlock x:Uid="Import_FromLabel" Text="From" Style="{StaticResource ToolsLabel}" />
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*" MaxWidth="520" />
-                            </Grid.ColumnDefinitions>
+                    <!-- What is paused by itself, each with its own way on -->
+                    <Border x:Name="PausedCard" Style="{StaticResource ToolsInsetCard}" Visibility="{x:Bind ViewModel.HasPauses, Mode=OneWay}">
+                        <StackPanel Spacing="8">
+                            <ItemsControl ItemsSource="{x:Bind ViewModel.Pauses}" ItemTemplate="{StaticResource PauseTemplate}" />
+                        </StackPanel>
+                    </Border>
+                    <!-- Whose files: a channel, a source, or both. The counts, the filter and the bar are about these alone -->
+                    <shell:TileGrid MinItemWidth="300" MaxColumns="2" Spacing="12" Visibility="{x:Bind ViewModel.HasQueueSources, Mode=OneWay}">
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Uid="Queue_ChannelLabel" Text="Channel" Style="{StaticResource ToolsLabel}" />
+                            <ComboBox x:Name="ChannelBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueChannels}" SelectedItem="{x:Bind ViewModel.QueueChannel, Mode=OneWay}" SelectionChanged="ChannelBox_SelectionChanged">
+                                <ComboBox.ItemContainerStyle>
+                                    <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
+                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                    </Style>
+                                </ComboBox.ItemContainerStyle>
+                                <ComboBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:QueueChannel">
+                                        <StackPanel Spacing="1" Padding="0,2" FlowDirection="{x:Bind Direction}">
+                                            <shell:RightToLeftText Text="{x:Bind Name, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                                            <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ComboBox.ItemTemplate>
+                            </ComboBox>
+                        </StackPanel>
+                        <StackPanel Spacing="4">
+                            <TextBlock x:Uid="Import_FromLabel" Text="From" Style="{StaticResource ToolsLabel}" />
                             <ComboBox x:Name="SourceBox" HorizontalAlignment="Stretch" ItemsSource="{x:Bind ViewModel.QueueSources}" SelectedItem="{x:Bind ViewModel.QueueSource, Mode=OneWay}" SelectionChanged="SourceBox_SelectionChanged">
                                 <ComboBox.ItemContainerStyle>
                                     <Style TargetType="ComboBoxItem" BasedOn="{StaticResource DefaultComboBoxItemStyle}">
@@ -112,14 +153,15 @@
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:QueueSource">
                                         <StackPanel Spacing="1" Padding="0,2" FlowDirection="{x:Bind Direction}">
-                                            <shell:RightToLeftText Text="{x:Bind Name}" TextStyle="{StaticResource ToolsBody}" />
-                                            <TextBlock Text="{x:Bind Folder}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasFolder}" />
+                                            <shell:RightToLeftText Text="{x:Bind Name, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                                                <TextBlock Text="{x:Bind Folder}" Style="{StaticResource ToolsMuted}" FlowDirection="LeftToRight" HorizontalAlignment="Left" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" Visibility="{x:Bind HasFolder}" />
+                                            <TextBlock Text="{x:Bind Detail, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
                                         </StackPanel>
                                     </DataTemplate>
                                 </ComboBox.ItemTemplate>
                             </ComboBox>
-                        </Grid>
-                    </StackPanel>
+                        </StackPanel>
+                    </shell:TileGrid>
                     <!-- Which files are listed; the buttons of the bar act on these alone -->
                     <shell:WrapRow x:Name="QueueFilters" Spacing="8">
                         <RadioButton x:Name="FilterAll" x:Uid="Import_FilterAll" Content="All" GroupName="queue-filter" Style="{StaticResource ToolsFilterChoice}" Tag="All" Checked="QueueFilter_Checked" />
@@ -264,6 +306,12 @@
         <Border x:Name="QueueBar" LostFocus="Bar_LostFocus" Grid.Row="1" Visibility="{x:Bind ViewModel.HasQueue, Mode=OneWay}"
                 Background="{ThemeResource FanousSurfaceBrush}" BorderBrush="{ThemeResource FanousOutlineBrush}" BorderThickness="0,1,0,0">
             <StackPanel x:Name="QueueBarContent" SizeChanged="QueueBarContent_SizeChanged" MaxWidth="1200" Padding="24,10,24,12" Spacing="8">
+                <!-- What they act on, in words, and how many -->
+                <shell:WrapRow x:Name="ScopeLine" Spacing="6">
+                    <TextBlock x:Uid="Queue_ActsOn" Text="These buttons act on:" Style="{StaticResource ToolsMuted}" />
+                    <shell:RightToLeftText Text="{x:Bind ViewModel.ScopeName, Mode=OneWay}" TextStyle="{StaticResource ToolsLabel}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
+                    <TextBlock Text="{x:Bind ViewModel.ScopeCount, Mode=OneWay}" Style="{StaticResource ToolsMuted}" />
+                </shell:WrapRow>
                 <shell:WrapRow x:Name="QueueButtons" Spacing="8" Visibility="{x:Bind ViewModel.HasQueueSelection, Mode=OneWay, Converter={StaticResource InverseBoolToVisibility}}">
                     <!-- These always stay in the bar -->
                     <Button x:Name="NeedsYouButton" Style="{StaticResource ToolsSecondaryButton}" Click="NeedsYou_Click"
@@ -283,13 +331,13 @@
                             Visibility="{x:Bind ViewModel.CanPauseAll, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE769;" FontSize="14" />
-                            <TextBlock x:Uid="Import_PauseAll" Text="Pause all" />
+                            <TextBlock Text="{x:Bind ViewModel.PauseText, Mode=OneWay}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="ResumeAllButton" Style="{StaticResource ToolsPrimaryButton}" Command="{x:Bind ViewModel.ResumeAllCommand}" Visibility="{x:Bind ViewModel.CanResumeAll, Mode=OneWay}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE768;" FontSize="14" />
-                            <TextBlock x:Uid="Import_ResumeAll" Text="Resume all" />
+                            <TextBlock Text="{x:Bind ViewModel.ResumeText, Mode=OneWay}" />
                         </StackPanel>
                     </Button>
                     <!-- Pause new uploads, on: the active look, offering to resume. It stays in the bar, so one sees why files wait -->
@@ -319,14 +367,14 @@
                             AutomationProperties.LabeledBy="{Binding ElementName=RecheckAllText}">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <FontIcon Glyph="&#xE72C;" FontSize="14" />
-                            <TextBlock x:Name="RecheckAllText" x:Uid="Import_RecheckAll" Text="Recheck all" />
+                            <TextBlock x:Name="RecheckAllText" Text="{x:Bind ViewModel.RecheckText, Mode=OneWay}" />
                         </StackPanel>
                     </Button>
                     <Button x:Name="ClearFinishedButton" Style="{StaticResource ToolsSecondaryButton}" Command="{x:Bind ViewModel.ClearFinishedCommand}">
-                        <TextBlock x:Uid="Import_ClearFinished" Text="Clear finished" />
+                        <TextBlock Text="{x:Bind ViewModel.ClearText, Mode=OneWay}" />
                     </Button>
                     <Button x:Name="SelectQueueButton" Style="{StaticResource ToolsSecondaryButton}" Click="SelectQueue_Click">
-                        <TextBlock x:Uid="Import_SelectQueue" Text="Select all" />
+                        <TextBlock Text="{x:Bind ViewModel.SelectText, Mode=OneWay}" />
                     </Button>
                     <Button x:Name="QueueMoreButton" Style="{StaticResource ToolsSecondaryButton}" Visibility="Collapsed">
                         <Button.Flyout>

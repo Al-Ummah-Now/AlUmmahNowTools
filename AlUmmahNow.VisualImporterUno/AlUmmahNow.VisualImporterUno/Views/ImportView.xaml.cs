@@ -104,7 +104,7 @@ public sealed partial class ImportView : Page
 
     private void GoToQueue_Click(object sender, RoutedEventArgs e) => QueueView.Open();
 
-    /// <summary>With every video sent the page is ready for the next import and says what went, at its top; with some left that is in the bar.</summary>
+    /// <summary>With every video sent the page is ready for the next import and shows what went; with some left that is in the bar.</summary>
     private void VideosAdded()
     {
         if (ViewModel.HasReview)
@@ -112,7 +112,13 @@ public sealed partial class ImportView : Page
             AppDialogs.KeepFocus(GoToQueueLink);
             return;
         }
-        PageScroll.ChangeView(null, 0, null, true);
+        // From the top of the page, as far down as it takes to see it whole
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
+        {
+            UpdateLayout();
+            var end = SentCard.TransformToVisual(PageContent).TransformPoint(new Windows.Foundation.Point(0, SentCard.ActualHeight)).Y + PageContent.Padding.Bottom;
+            PageScroll.ChangeView(null, Math.Max(0, end - PageScroll.ViewportHeight), null, true);
+        });
         AppDialogs.KeepFocus(SentQueueLink);
     }
 

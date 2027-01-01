@@ -3,3 +3,7 @@ A channel folder is now compared with every video of its channel, also those upl
 When you go to another page and come back, Import still has the channel, folder, videos and options you chose, and opens where you left it. Before, the channel was empty even while videos were uploading. Social sources, Channel folders and Video tools keep what you chose or typed as well. All of it is cleared when you sign out.
 
 Each video in the queue now shows the channel it goes to.
+
+The upload queue has a page of its own. Import is for choosing videos and sending them; the queue shows everything on its way, with the channel of each video and whether you added it by hand or it came from a channel folder. After sending, Import keeps the channel and your other choices, ready for the next folder.
+
+On the Queue page you can choose a channel, a source, or both: the list, the numbers and the buttons are then about those videos alone. You can pause new uploads for one channel, for what you added by hand, or for one folder, while the others go on. What is paused stays so after a restart, and the top of the page shows it with its own Resume.

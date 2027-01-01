@@ -1,3 +1,4 @@
+using AlUmmahNow.ToolsCore.Import;
 using AlUmmahNow.VisualImporterUno.Shell;
 using AlUmmahNow.VisualImporterUno.ViewModels;
 using Microsoft.UI.Xaml;
@@ -59,7 +60,7 @@ public sealed partial class QueueView : Page
     {
         if (e.PropertyName == nameof(ViewModel.QueueFilter)) ShowQueueFilter();
         else if (e.PropertyName is nameof(ViewModel.HasQueue) or nameof(ViewModel.CanPauseAll) or nameof(ViewModel.CanResumeAll) or nameof(ViewModel.CanRecheckAll) or nameof(ViewModel.HasFinished)
-            or nameof(ViewModel.NewPaused) or nameof(ViewModel.RetryAllFailedText) or nameof(ViewModel.ResendThumbnailsText) or nameof(ViewModel.HasQueueSelection) or nameof(ViewModel.NothingShown) or nameof(ViewModel.NeedsYouButtonText)) FitQueueBarSoon();
+            or nameof(ViewModel.NewPaused) or nameof(ViewModel.ScopeName) or nameof(ViewModel.ScopeCount) or nameof(ViewModel.RetryAllFailedText) or nameof(ViewModel.ResendThumbnailsText) or nameof(ViewModel.HasQueueSelection) or nameof(ViewModel.NothingShown) or nameof(ViewModel.NeedsYouButtonText)) FitQueueBarSoon();
     }
 
     /// <summary>Only what stopped, from its first row; pressed again, the whole queue.</summary>
@@ -75,9 +76,9 @@ public sealed partial class QueueView : Page
     [
         (ResendThumbnailsButton, ViewModel.HasThumbnailsToResend, ViewModel.ResendThumbnailsText, () => ViewModel.ResendThumbnailsCommand.Execute(null)),
         (PauseNewButton, !ViewModel.NewPaused, ViewModel.NewUploadsText, () => ViewModel.ToggleNewUploadsCommand.Execute(null)),
-        (RecheckAllButton, ViewModel.CanRecheckAll, Loc.Get("Import_RecheckAll/Text"), () => ViewModel.RecheckAllCommand.Execute(null)),
-        (ClearFinishedButton, ViewModel.HasFinished, Loc.Get("Import_ClearFinished/Text"), () => ViewModel.ClearFinishedCommand.Execute(null)),
-        (SelectQueueButton, !ViewModel.NothingShown, Loc.Get("Import_SelectQueue/Text"), () => SelectQueue_Click(this, new RoutedEventArgs())),
+        (RecheckAllButton, ViewModel.CanRecheckAll, ViewModel.RecheckText, () => ViewModel.RecheckAllCommand.Execute(null)),
+        (ClearFinishedButton, ViewModel.HasFinished, ViewModel.ClearText, () => ViewModel.ClearFinishedCommand.Execute(null)),
+        (SelectQueueButton, !ViewModel.NothingShown, ViewModel.SelectText, () => SelectQueue_Click(this, new RoutedEventArgs())),
     ];
 
     private bool _fitting;
@@ -129,16 +130,16 @@ public sealed partial class QueueView : Page
         static bool Usable(Control button) => button.IsEnabled && AppDialogs.IsShown(button);
     }
 
-    /// <summary>What the page opens on, for what sends here: files of a channel folder (empty: added by hand) of one group.</summary>
-    private static (string? Pair, QueueGroup Group)? OpenOn { get; set; }
+    /// <summary>What the page opens on, for what sends here: files of a channel, of a channel folder (empty: added by hand), or of both, of one group.</summary>
+    private static (string? Channel, string? Pair, QueueGroup Group)? OpenOn { get; set; }
 
     /// <summary>The page, as it was left.</summary>
     public static void Open() => (App.Current.MainWindow as MainWindow)?.NavigateToQueueView();
 
     /// <summary>The page, on these files alone.</summary>
-    public static void Open(string? pair, QueueGroup group)
+    public static void Open(string? channel, string? pair, QueueGroup group)
     {
-        OpenOn = (pair, group);
+        OpenOn = (channel, pair, group);
         Open();
     }
 
@@ -150,14 +151,43 @@ public sealed partial class QueueView : Page
         _askedFor = OpenOn is not null;
         if (OpenOn is not { } asked) return;
         OpenOn = null;
-        ViewModel.ShowFrom(asked.Pair);
+        ViewModel.Show(asked.Channel, asked.Pair);
         ViewModel.QueueFilter = asked.Group;
+    }
+
+    private void ChannelBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // Null while its list is filled again
+        if (ChannelBox.SelectedItem is QueueChannel channel) ViewModel.QueueChannel = channel;
     }
 
     private void SourceBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // Null while its list is filled again
         if (SourceBox.SelectedItem is QueueSource source) ViewModel.QueueSource = source;
+    }
+
+    /// <summary>The entry goes with its pause, and the keyboard was on it: it goes on at the next one, or at the channel.</summary>
+    private async void ResumePause_Click(object sender, RoutedEventArgs e)
+    {
+        if ((sender as FrameworkElement)?.Tag is not QueuePause pause) return;
+        await ViewModel.ResumeAsync(pause);
+        AppDialogs.KeepFocus(() => NextPause() ?? (ViewModel.HasQueue ? ViewModel.HasQueueSources ? ChannelBox : QueueFocus : null));
+    }
+
+    private Control? NextPause()
+    {
+        if (!ViewModel.HasPauses) return null;
+        return First(ViewModel.HasQueue ? PausedCard : EmptyPauses);
+
+        static HyperlinkButton? First(DependencyObject element)
+        {
+            for (var i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+            {
+                var child = VisualTreeHelper.GetChild(element, i);
+                if ((child as HyperlinkButton ?? First(child)) is { } found) return found;
+            }
+            return null;
+        }
     }
 
     private RadioButton ChosenFilter => ViewModel.QueueFilter switch
@@ -589,12 +619,14 @@ public sealed partial class QueueView : Page
     /// <summary>
     /// Frames of the queue, demo only: its filter (<c>TOOLS_DEMO_IMPORT_FILTER=NeedsYou|InProgress|Finished</c>, <c>TOOLS_DEMO_IMPORT_FROM=folder</c>),
     /// a place in it (<c>TOOLS_DEMO_IMPORT_SCROLL=row5|log</c>), its dialogs (<c>TOOLS_DEMO_IMPORT_DIALOG=log|log-history|remove|remove-all|tags|tags-tip|tags-typing|tags-long|tags-error</c>)
-    /// and what is pressed first (<c>TOOLS_DEMO_IMPORT_PRESS=more|sources|tick</c>).
+    /// and what is pressed first (<c>TOOLS_DEMO_IMPORT_PRESS=more|tick</c>).
     /// </summary>
     private async void ShowForFrame()
     {
         if (!ImportWorkspace.Current.IsDemo) return;
         static string? Asked(string name) => Environment.GetEnvironmentVariable("TOOLS_DEMO_IMPORT_" + name);
+        if (int.TryParse(Environment.GetEnvironmentVariable("TOOLS_DEMO_QUEUE_CHANNEL"), out var ofChannel)) ViewModel.ShowChannel(DemoImport.Channels[ofChannel].Id);
+        if (Asked("FROM") == "hand") ViewModel.Show(Environment.GetEnvironmentVariable("TOOLS_DEMO_QUEUE_CHANNEL") is { Length: > 0 } ? ViewModel.QueueChannel?.ChannelId : null, QueueHold.ByHand);
         if (Asked("FROM") == "folder") ViewModel.ShowFrom(DemoFolders.QueuePairs[0].Id);
         if (Enum.TryParse<QueueGroup>(Asked("FILTER"), out var shown)) ViewModel.QueueFilter = shown;
         if (DemoImport.State is "bulk-retry-selected" or "bulk-retry-running")
@@ -614,7 +646,14 @@ public sealed partial class QueueView : Page
         // The window has its size by then, and the XamlRoot a dialog needs
         await Task.Delay(1500);
         if (press == "more" && QueueMoreButton.Visibility == Visibility.Visible) QueueMoreMenu.ShowAt(QueueMoreButton);
+        if (press == "resume" && NextPause() is { } resume) ResumePause_Click(resume, new RoutedEventArgs());
+        if (press == "channels") ChannelBox.IsDropDownOpen = true;
         if (press == "sources") SourceBox.IsDropDownOpen = true;
+        if (press == "remove")
+        {
+            ViewModel.SelectQueueCommand.Execute(null);
+            await ConfirmQueueRemovalAsync(selectedOnly: true);
+        }
         if (press == "tick") foreach (var ticked in ViewModel.QueueRows.Take(2)) ticked.IsSelected = true;
         // TOOLS_DEMO_IMPORT_ROW picks the row (the transcribed one is 10); the upload retry otherwise
         var row = ViewModel.QueueRows.Skip(int.TryParse(Asked("ROW"), out var index) ? index : 3).FirstOrDefault();

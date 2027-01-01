@@ -311,9 +311,9 @@ public sealed class ChannelFoldersTests : IDisposable
 
         using var _ = _workspace;
         var dashboard = new DashboardViewModel(_workspace, null);
-        dashboard.Show(new([View(first, work: FolderWork.Listing, full: true, waiting: 340)], 0));
+        dashboard.Show(new([View(first, work: FolderWork.Listing, full: true, waiting: 340)], []));
         Assert.Equal(("", "", "Comparing with the channel’s videos"), (dashboard.Uploaded, dashboard.Waiting, dashboard.CountsText));
-        dashboard.Show(new([View(first, work: FolderWork.Listing, full: true, waiting: 340), View(Pair("p2"), uploaded: 212, waiting: 3)], 0));
+        dashboard.Show(new([View(first, work: FolderWork.Listing, full: true, waiting: 340), View(Pair("p2"), uploaded: 212, waiting: 3)], []));
         Assert.Equal(("212", "3", ""), (dashboard.Uploaded, dashboard.Waiting, dashboard.CountsText));
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("ar");
         Assert.Equal("تُقارن بمرئيات القناة", Row(View(first, work: FolderWork.ReadingChannel, full: true)).CountsText);
@@ -504,13 +504,14 @@ public sealed class ChannelFoldersTests : IDisposable
             View(Pair("p3"), FolderProblem.NoPermission),
             View(Pair("p4", paused: true), FolderProblem.ChannelGone),
             View(Pair("p5"), failed: 2, decide: 3),
-        ], FailedByHand: 4));
+        ], [new("ch1", "Seerah Lessons", 3), new("ch2", "Fiqh Circles", 1)]));
         Assert.Equal(("2", "2 of 5 working", "1,200", "7"), (dashboard.Working, dashboard.WorkingCaption, dashboard.Uploaded, dashboard.Waiting));
         // Two failed, three to decide, one stopped and four added by hand; a drive that is away comes back by itself
         Assert.Equal("10", dashboard.NeedsYou);
-        Assert.Equal(["p2", "p3", "p5", null], dashboard.Problems.Select(p => p.PairId));
-        Assert.Equal([true, false, false, false], dashboard.Problems.Select(p => p.GoesOn));
+        Assert.Equal(["p2", "p3", "p5", null, null], dashboard.Problems.Select(p => p.PairId));
+        Assert.Equal([true, false, false, false, false], dashboard.Problems.Select(p => p.GoesOn));
         Assert.Equal("Couldn’t be uploaded: 2\nFor you to decide: 3", dashboard.Problems[2].Text);
+        Assert.Equal(("ch1", "Seerah Lessons", "Added by hand\nCouldn’t be uploaded: 3"), (dashboard.Problems[3].ChannelId, dashboard.Problems[3].Title, dashboard.Problems[3].Text));
     }
 
     [Fact]

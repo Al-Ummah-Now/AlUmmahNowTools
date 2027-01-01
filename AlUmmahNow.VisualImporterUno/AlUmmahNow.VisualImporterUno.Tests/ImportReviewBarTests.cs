@@ -287,7 +287,7 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
         Assert.Equal("230 of 230 selected", _view.ReviewSelectedText);
         for (var i = 0; i < 16; i++) _view.ReviewRows[i].IsSelected = false;
         Assert.Equal("214 of 230 selected", _view.ReviewSelectedText);
-        Assert.Equal("Add 214 videos to the queue", _view.AddButtonText);
+        Assert.Equal("Send 214 videos to the queue", _view.AddButtonText);
 
         // A tick changes the count by one, whatever the other rows say: it never walks them
         _view.ReviewRows[20].LeftReview = true;
@@ -310,13 +310,13 @@ public sealed class ImportReviewBarTests : IDisposable, IAsyncLifetime
         _view.Added += () => queued.Add((_view.HasReview, _workspace.Queue.Count));
         rows[2].IsSelected = false;
         await _view.AddToQueueCommand.ExecuteAsync(null);
-        Assert.StartsWith("2 videos added", _view.AddStatus);
+        Assert.StartsWith("2 videos sent to the queue for", _view.AddStatus);
         Assert.Equal("", _view.Sent);
         Assert.Equal("0 of 1 selected", _view.ReviewSelectedText);
 
         _view.SelectAllCommand.Execute(null);
         await _view.AddToQueueCommand.ExecuteAsync(null);
-        Assert.StartsWith("1 video added", _view.Sent);
+        Assert.StartsWith("1 video sent to the queue for", _view.Sent);
         Assert.Equal("", _view.AddStatus);
         Assert.Equal((false, true, false), (_view.HasReview, _view.HasSent, _view.ShowEmptyReview));
         // The queue has the files by the time the page says so

@@ -66,6 +66,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             };
             foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
                 AutomationProperties.SetName(item, item.Content?.ToString() ?? "");
+            FollowStopped();
             // Social sources are managed by super admins only (wiki TOOLS-ADMIN TA-13): nobody else sees the page in the menu
             SocialSourcesItem.Visibility = ShellState.Current?.Session.Profile?.Can(ViewModels.SocialSourcesViewModel.Permission) == true ? Visibility.Visible : Visibility.Collapsed;
             WidgetsItem.Visibility = Widgets.WidgetService.PageShown ? Visibility.Visible : Visibility.Collapsed;
@@ -78,6 +79,46 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             DemoFocus.Start(this);
             DemoAway.Start(this, ContentFrame, Select);
         }
+
+        private readonly ImportWorkspace _workspace = ImportWorkspace.Current;
+        private readonly TextBlock _stoppedCount = new() { FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
+        private ViewModels.Follower<int>? _stopped;
+        private Border? _stoppedPill;
+        private string _queueName = "";
+        private int _stoppedNow;
+
+        /// <summary>How many videos stopped, beside Queue in the menu, whatever page is open.</summary>
+        private void FollowStopped()
+        {
+            _queueName = QueueItem.Content?.ToString() ?? "";
+            _stoppedPill = new Border { Style = (Style)Application.Current.Resources["ToolsPill"], Padding = new Thickness(8, 1, 8, 1), Child = _stoppedCount, VerticalAlignment = VerticalAlignment.Center };
+            QueueItem.Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { new TextBlock { Text = _queueName, VerticalAlignment = VerticalAlignment.Center }, _stoppedPill } };
+            ActualThemeChanged += (_, _) => ShowStopped(_stoppedNow);
+            _stopped = new(() => StoppedIn(_workspace.Queue), ShowStopped, show => DispatcherQueue.TryEnqueue(() => show()));
+            _workspace.Queue.Changed += QueueChanged;
+            ShowStopped(StoppedIn(_workspace.Queue));
+        }
+
+        private void QueueChanged(string? id) => _stopped?.Changed();
+
+        internal static int StoppedIn(AlUmmahNow.ToolsCore.Import.ImportQueue queue) =>
+            queue.Items.Count(i => i.Phase is AlUmmahNow.ToolsCore.Import.ItemPhase.Failed or AlUmmahNow.ToolsCore.Import.ItemPhase.NoVideo);
+
+        private void ShowStopped(int stopped)
+        {
+            if (_isClosing || _stoppedPill is null) return;
+            _stoppedNow = stopped;
+            var alarm = (Brush)Application.Current.Resources["FanousErrorTextBrush"];
+            (_stoppedCount.Text, _stoppedCount.Foreground, _stoppedPill.BorderBrush) = (Loc.Number(stopped), alarm, alarm);
+            _stoppedPill.Visibility = stopped > 0 ? Visibility.Visible : Visibility.Collapsed;
+            // All that is left of the entry in the narrow menu
+            if (stopped > 0) QueueIcon.Foreground = alarm;
+            else QueueIcon.ClearValue(IconElement.ForegroundProperty);
+            AutomationProperties.SetName(QueueItem, QueueLabel);
+            ShowPaneState();
+        }
+
+        private string QueueLabel => _stoppedNow == 0 ? _queueName : _queueName + ". " + Loc.Format("Queue_NeedsYouBadge", _stoppedNow);
 
         public ViewState CurrentView => _currentView;
 
@@ -213,7 +254,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
             var collapsed = !NavView.IsPaneOpen;
             foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
             {
-                ToolTipService.SetToolTip(item, collapsed && item.Content is string label
+                ToolTipService.SetToolTip(item, collapsed && (ReferenceEquals(item, QueueItem) ? QueueLabel : item.Content as string) is { } label
                     ? new ToolTip { Content = Loc.PopupLine(label), FlowDirection = FlowDirection.LeftToRight }
                     : null);
             }
@@ -263,6 +304,7 @@ namespace AlUmmahNow.VisualImporterUno.Shell
         public void Dispose()
         {
             _isClosing = true;
+            _workspace.Queue.Changed -= QueueChanged;
             if (_paneChanged is { } callback) NavView.UnregisterPropertyChangedCallback(NavigationView.IsPaneOpenProperty, callback);
         }
     }

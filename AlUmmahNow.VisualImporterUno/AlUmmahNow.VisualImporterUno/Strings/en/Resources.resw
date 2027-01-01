@@ -582,12 +582,6 @@
   <data name="Import_QueueTitle.Text" xml:space="preserve">
     <value>Upload queue</value>
   </data>
-  <data name="Import_RecheckAll.Text" xml:space="preserve">
-    <value>Recheck all</value>
-  </data>
-  <data name="Import_PauseAll.Text" xml:space="preserve">
-    <value>Pause all</value>
-  </data>
   <data name="Import_PauseNew" xml:space="preserve">
     <value>Pause new uploads</value>
   </data>
@@ -604,19 +598,13 @@
     <value>Waiting: new uploads are paused</value>
   </data>
   <data name="Import_SumHeld" xml:space="preserve">
-    <value>{0} waiting to start</value>
+    <value>{0} on hold</value>
   </data>
   <data name="Import_ResumeAll.Text" xml:space="preserve">
     <value>Resume all</value>
   </data>
-  <data name="Import_ClearFinished.Text" xml:space="preserve">
-    <value>Clear finished</value>
-  </data>
   <data name="Import_RowRecheck.Text" xml:space="preserve">
     <value>Recheck</value>
-  </data>
-  <data name="Import_RowChannel" xml:space="preserve">
-    <value>Channel: {0}</value>
   </data>
   <data name="Import_RowPause.Text" xml:space="preserve">
     <value>Pause</value>
@@ -903,14 +891,11 @@
   <data name="Import_NewChannelTaken" xml:space="preserve">
     <value>That handle is taken. Choose another.</value>
   </data>
-  <data name="Import_RemoveAll.Text" xml:space="preserve">
-    <value>Remove all</value>
-  </data>
   <data name="Import_RemoveAllTitle_One" xml:space="preserve">
-    <value>Remove 1 file from the queue?</value>
+    <value>Remove 1 video from the queue?</value>
   </data>
   <data name="Import_RemoveAllTitle_Other" xml:space="preserve">
-    <value>Remove {0} files from the queue?</value>
+    <value>Remove {0} videos from the queue?</value>
   </data>
   <data name="Import_RemoveAllBody" xml:space="preserve">
     <value>Videos already uploaded stay on the site. Files on your computer aren’t touched.</value>
@@ -920,9 +905,6 @@
   </data>
   <data name="Import_RemoveAllUploads_Other" xml:space="preserve">
     <value>{0} unfinished uploads are stopped.</value>
-  </data>
-  <data name="Import_RemoveAllConfirm" xml:space="preserve">
-    <value>Remove all</value>
   </data>
   <data name="Import_RemoveTitle" xml:space="preserve">
     <value>Remove from the queue?</value>
@@ -1408,19 +1390,19 @@
     <value>{0} videos are already in the queue, so they aren’t shown again.</value>
   </data>
   <data name="Import_AddToQueue_One" xml:space="preserve">
-    <value>Add 1 video to the queue</value>
+    <value>Send 1 video to the queue</value>
   </data>
   <data name="Import_AddToQueue_Other" xml:space="preserve">
-    <value>Add {0} videos to the queue</value>
+    <value>Send {0} videos to the queue</value>
   </data>
   <data name="Import_AddToQueue_Zero" xml:space="preserve">
-    <value>Add to the queue</value>
+    <value>Send to the queue</value>
   </data>
   <data name="Import_Added_One" xml:space="preserve">
-    <value>1 video added to the queue for:</value>
+    <value>1 video sent to the queue for:</value>
   </data>
   <data name="Import_Added_Other" xml:space="preserve">
-    <value>{0} videos added to the queue for:</value>
+    <value>{0} videos sent to the queue for:</value>
   </data>
   <data name="Import_SumNoVideo" xml:space="preserve">
     <value>{0} no video</value>
@@ -2957,7 +2939,7 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="ImportTitle_Incomplete" xml:space="preserve"><value>Fill in both titles, each in its own language, to use them.</value></data>
   <data name="Import_AcceptTitlesNote.Text" xml:space="preserve"><value>These titles come from the captions of videos that have no real title.</value></data>
   <data name="Import_ReviewSelected" xml:space="preserve"><value>{0} of {1} selected</value></data>
-  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>Go to the queue</value></data>
+  <data name="Import_GoToQueue.Text" xml:space="preserve"><value>Open the queue</value></data>
   <data name="ImportTitle_Accept" xml:space="preserve"><value>Accept title</value></data>
   <data name="ImportTitle_Retry" xml:space="preserve"><value>Retry</value></data>
   <data name="ImportTitle_Arabic" xml:space="preserve"><value>Arabic title</value></data>
@@ -3004,9 +2986,6 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Import_FilterNone_Finished" xml:space="preserve">
     <value>No finished videos in the queue.</value>
-  </data>
-  <data name="Import_SelectQueue.Text" xml:space="preserve">
-    <value>Select all</value>
   </data>
   <data name="Import_ClearQueueSelection.Text" xml:space="preserve">
     <value>Clear selection</value>
@@ -5168,9 +5147,6 @@ The posts and videos it already brought stay on the channel.</value>
   <data name="Folders_RemoveConfirm" xml:space="preserve">
     <value>Remove folder</value>
   </data>
-  <data name="Import_FromAll" xml:space="preserve">
-    <value>All videos</value>
-  </data>
   <data name="Import_FromHand" xml:space="preserve">
     <value>Added by hand</value>
   </data>
@@ -5413,5 +5389,113 @@ The posts and videos it already brought stay on the channel.</value>
   </data>
   <data name="Queue_EmptyBody.Text" xml:space="preserve">
     <value>Videos show here when you send them from Import, and when a channel folder gets new ones.</value>
+  </data>
+  <data name="Queue_ChannelLabel.Text" xml:space="preserve">
+    <value>Channel</value>
+  </data>
+  <data name="Queue_AllChannels" xml:space="preserve">
+    <value>All channels</value>
+  </data>
+  <data name="Queue_Everywhere" xml:space="preserve">
+    <value>Everywhere</value>
+  </data>
+  <data name="Queue_FolderOf" xml:space="preserve">
+    <value>Folder of {0}</value>
+  </data>
+  <data name="Queue_ScopeByHand" xml:space="preserve">
+    <value>{0}, added by hand</value>
+  </data>
+  <data name="Queue_Whole" xml:space="preserve">
+    <value>The whole queue</value>
+  </data>
+  <data name="Queue_NoName" xml:space="preserve">
+    <value>Channel name not available</value>
+  </data>
+  <data name="Queue_AndPaused" xml:space="preserve">
+    <value> · paused</value>
+  </data>
+  <data name="Queue_ActsOn.Text" xml:space="preserve">
+    <value>These buttons act on:</value>
+  </data>
+  <data name="Queue_PauseNewFor" xml:space="preserve">
+    <value>Pause new uploads: {0}</value>
+  </data>
+  <data name="Queue_ResumeNewFor" xml:space="preserve">
+    <value>Resume new uploads: {0}</value>
+  </data>
+  <data name="Queue_Pause" xml:space="preserve">
+    <value>Pause ({0})</value>
+  </data>
+  <data name="Queue_Resume" xml:space="preserve">
+    <value>Resume ({0})</value>
+  </data>
+  <data name="Queue_Recheck" xml:space="preserve">
+    <value>Recheck ({0})</value>
+  </data>
+  <data name="Queue_Clear" xml:space="preserve">
+    <value>Clear finished ({0})</value>
+  </data>
+  <data name="Queue_Select" xml:space="preserve">
+    <value>Select these ({0})</value>
+  </data>
+  <data name="Queue_PausedName" xml:space="preserve">
+    <value>Paused: {0}</value>
+  </data>
+  <data name="Queue_PausedWaiting" xml:space="preserve">
+    <value>Videos waiting: {0}</value>
+  </data>
+  <data name="Queue_RowByHand" xml:space="preserve">
+    <value>{0} · added by hand</value>
+  </data>
+  <data name="Queue_RowFolder" xml:space="preserve">
+    <value>{0} · from its folder</value>
+  </data>
+  <data name="Queue_HeldChannel" xml:space="preserve">
+    <value>Waiting: this channel is paused</value>
+  </data>
+  <data name="Queue_HeldFolder" xml:space="preserve">
+    <value>Waiting: its folder is paused</value>
+  </data>
+  <data name="Queue_RemoveWhose" xml:space="preserve">
+    <value>{0}: {1}</value>
+  </data>
+  <data name="Queue_RemoveConfirm" xml:space="preserve">
+    <value>Remove ({0})</value>
+  </data>
+  <data name="Queue_NeedsYouBadge" xml:space="preserve">
+    <value>Needs you: {0}</value>
+  </data>
+  <data name="Queue_ScopeOnly_NeedsYou" xml:space="preserve">
+    <value>Needs you: {0}</value>
+  </data>
+  <data name="Queue_ScopeOnly_InProgress" xml:space="preserve">
+    <value>In progress: {0}</value>
+  </data>
+  <data name="Queue_ScopeOnly_Finished" xml:space="preserve">
+    <value>Finished: {0}</value>
+  </data>
+  <data name="Queue_HeldByHand" xml:space="preserve">
+    <value>Waiting: videos added by hand are paused</value>
+  </data>
+  <data name="Queue_ChannelNone" xml:space="preserve">
+    <value>Nothing for this channel is in the queue.</value>
+  </data>
+  <data name="Queue_ChannelHandNone" xml:space="preserve">
+    <value>Nothing added by hand for this channel is in the queue.</value>
+  </data>
+  <data name="Queue_PauseFolderTip" xml:space="preserve">
+    <value>Pause this folder: videos already uploading finish, the others wait, and Tools looks for no new ones until you resume it, here or on the Channel folders page.</value>
+  </data>
+  <data name="Queue_ResumeFolderTip" xml:space="preserve">
+    <value>Resume this folder: its waiting videos go on, and Tools looks for new ones again.</value>
+  </data>
+  <data name="Import_PausedAll" xml:space="preserve">
+    <value>New uploads are paused. What you send waits in the queue until you resume them there.</value>
+  </data>
+  <data name="Import_PausedChannel" xml:space="preserve">
+    <value>New uploads for this channel are paused. What you send waits in the queue until you resume them there.</value>
+  </data>
+  <data name="Import_PausedByHand" xml:space="preserve">
+    <value>New uploads of videos added by hand are paused. What you send waits in the queue until you resume them there.</value>
   </data>
 </root>

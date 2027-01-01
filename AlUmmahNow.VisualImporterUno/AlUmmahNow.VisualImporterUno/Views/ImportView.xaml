@@ -76,6 +76,9 @@
                                 <TextBlock Text="{x:Bind ViewModel.SelectedChannel.LocalizedName, Mode=OneWay}" Style="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" />
                                 <shell:LinesText Text="{x:Bind ViewModel.ChannelSummary, Mode=OneWay}" TextStyle="{StaticResource ToolsMuted}"
                                            Visibility="{x:Bind ViewModel.ChannelSummary, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
+                                <!-- What is sent now would wait -->
+                                <shell:LinesText x:Name="PausedLine" Text="{x:Bind ViewModel.PausedNote, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" Margin="0,6,0,0"
+                                           AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.PausedNote, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
                                 <!-- Just made here: who owns it -->
                                 <shell:LinesText Text="{x:Bind ViewModel.ChannelMade, Mode=OneWay}" TextStyle="{StaticResource ToolsBody}" Foreground="{ThemeResource FanousTextPrimaryBrush}" Margin="0,6,0,0"
                                            AutomationProperties.LiveSetting="Polite" Visibility="{x:Bind ViewModel.ChannelMade, Mode=OneWay, Converter={StaticResource StringToVisibility}}" />
