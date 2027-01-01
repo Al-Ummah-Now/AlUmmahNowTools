@@ -168,6 +168,8 @@ public sealed partial class FfmpegMediaTools
         var before = "";
         var cut = "";
         double grid = 0;
+        // A steady rate begins where the file does: pictures that begin after the sound have their first one shown until then
+        var late = steady && (from is null || double.IsInfinity(from.Back)) ? ":start_time=0" : "";
         if (from is not null)
         {
             var seek = double.IsInfinity(from.Back) ? 0 : Math.Max(0, from.At - from.Back);
@@ -188,10 +190,10 @@ public sealed partial class FfmpegMediaTools
         // Every picture's own time, before some are left out or shown again: what the list is held against
         if (IsTimed(info, settings, steady)) before += "split=2[seen][timed];[timed]";
         // By time, not by what came before: a run that goes on takes the same frames of a 60 fps file as one that never stopped
-        if (EncodeLadder.CappedFps(info, settings) is { } fps) before += "fps=" + fps.ToString(CultureInfo.InvariantCulture) + ",";
+        if (EncodeLadder.CappedFps(info, settings) is { } fps) before += "fps=" + fps.ToString(CultureInfo.InvariantCulture) + late + ",";
         // The rate the MP4 would have: the file's own, where it says a likely one. Not the very same pictures: where the file has
         // none for a while, the MP4's way shows the next one a frame too early, and this the one that is still on
-        else if (steady) before += string.Create(CultureInfo.InvariantCulture, $"fps='if(between(source_fps,1,{settings.Video.FpsCap.AboveFps}),source_fps,{settings.Video.FpsCap.Fps})',");
+        else if (steady) before += string.Create(CultureInfo.InvariantCulture, $"fps='if(between(source_fps,1,{settings.Video.FpsCap.AboveFps}),source_fps,{settings.Video.FpsCap.Fps})'{late},");
         // Cut after that: the frame it goes on with may be the one before it, shown again
         before += cut;
         chain = chain.Replace("[0:v]", "[0:v]" + before, StringComparison.Ordinal);
@@ -434,6 +436,8 @@ public sealed partial class FfmpegMediaTools
             begins.Add((long)Math.Floor(place - near));
             begins.Add((long)Math.Floor(place + near));
         }
+        // A steady rate shows the first picture from the file's beginning, also where it comes after the sound
+        if (fromStart && source.Frames.Count > 0) begins.Add(0);
         if (!ended)
         {
             var read = source.Frames.Count == 0 ? double.NegativeInfinity : source.Time(source.Frames.Count - 1) + (list.Tick / 2);
