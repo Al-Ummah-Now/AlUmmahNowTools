@@ -34,6 +34,7 @@ on:
       - scripts/no-test-hooks.mjs
       - scripts/vpk-pack.sh
       - scripts/mac-bundle.sh
+      - scripts/hdiutil-attach.sh
       - scripts/smoke-close.sh
       - scripts/smoke-close.ps1
       - scripts/smoke-second.sh
